@@ -353,6 +353,13 @@ với một DataSource, đúng một nguồn cước `JdbcSettlementApproval.Cha
 chế độ mô phỏng do bộ chạy chọn. Khi xem trước và lập, tham số giữ chỗ
 `reservedBy` là null. Khi duyệt và chi, chỉ loại trừ việc giữ chỗ của
 chính quyết toán đang kiểm tra. Thiếu chứng minh lịch sử đầy đủ thì chặn.
+Trong lô E, nguồn Finance phải chứng minh đủ người thu, nộp, đếm, chốt,
+duyệt trừ và chi trước khi gộp các tài khoản trùng để kiểm độc lập.
+Đối chiếu người chốt với kỳ và người duyệt trừ với chứng từ gốc.
+Tham số `payer` của `Charges.current` chỉ có giá trị tại bước yêu cầu chi
+và ghi biên nhận mô phỏng. Đối chiếu tài khoản, mã và phiên bản phân công,
+tổ chức và thao tác với nguồn đã khóa. Web chỉ tạo khóa khi gửi lệnh.
+Giữ chặn khi chưa chứng minh được danh tính thực, kể cả khi có bí danh.
 Bộ ghép dùng chung nguồn V98.5 cho tra cứu lệnh, lịch sử và sao kê.
 Không đăng ký HTTP, cấp quyền hay tự gọi `post`. Vẫn cần phiên Finance
 độc lập và quyền Merchant do Identity kiểm tra trong từng giao dịch.
