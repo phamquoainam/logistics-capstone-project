@@ -315,10 +315,10 @@ export default function StationHandbacks() {
       <div className="si-results"><h2>Chờ nhận tại {site}</h2><span>{page.items.length} hồ sơ trên trang</span></div>
       {!page.items.length ? <p role="status">{trail.length === 1 ? 'Không có hồ sơ chờ nhận tại trạm này.' : 'Không còn hồ sơ trên trang này.'}</p>
         : <div className="si-table" role="region" aria-label="Hồ sơ trả kiện" tabIndex={0}>
-          <table><thead><tr><th scope="col">Mã lô</th><th scope="col">Đã xác nhận trả</th>
+          <table><thead><tr><th scope="col">Mã lô</th><th scope="col">Xác nhận trả</th>
             <th scope="col">Số kiện</th><th scope="col">Thao tác</th></tr></thead>
             <tbody>{page.items.map(item => <tr key={item.confirmation} aria-current={detail?.summary.confirmation === item.confirmation || undefined}>
-              <th scope="row"><code>{item.shipment}</code></th><td>{stamp(item.confirmedAt)}</td>
+              <th scope="row"><code>{item.shipment}</code></th><td>{stamp(item.confirmedAt)}<br /><code>{item.confirmation}</code></td>
               <td>{item.count}</td><td><button type="button" disabled={locked} aria-label={'Xem kiện của lô ' + item.shipment}
                 ref={node => { if (node && returnTo.current === item.confirmation) selected.current = node; }}
                 onClick={event => void inspect(item, event.currentTarget)}>Xem kiện</button></td>
@@ -335,6 +335,7 @@ export default function StationHandbacks() {
       <div className="si-results"><h2 id="handback-detail" ref={heading} tabIndex={-1}>Kiện trong lô</h2>
         <button disabled={locked} onClick={closeDetail}>Đóng chi tiết</button></div>
       <p>Mã lô <code>{detail.summary.shipment}</code></p>
+      <p>Mã xác nhận của nhân viên giao hàng <code>{detail.summary.confirmation}</code></p>
       <p role="status">Bạn đã quét {scanned}/{detail.summary.count} kiện. {!pending && !confirming && 'Lô vẫn do nhân viên giao hàng giữ đến khi trạm xác nhận nhận đủ.'}</p>
       {scanned !== detail.summary.count && <form className="si-filters" aria-label="Quét kiện trả về"
         onSubmit={event => { event.preventDefault(); void recordScan(); }}>

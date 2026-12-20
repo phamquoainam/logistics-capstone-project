@@ -17,6 +17,7 @@
 @media (max-width:48rem) {
   .hb-page .si-filters label, .hb-page .si-filters button { width:100%; }
   .hb-page .si-table table { table-layout:fixed; }
+  .hb-page .si-table th[scope=col] { white-space:normal; overflow-wrap:anywhere; }
   .hb-page .si-table :is(th, td, th[scope=row]) { min-width:0; padding:.7rem .35rem; vertical-align:middle; }
   .hb-page .si-table:not(.hb-parcels) tr > :nth-child(2) { width:26%; }
   .hb-page .si-table:not(.hb-parcels) tr > :nth-child(3) { width:14%; text-align:center; }

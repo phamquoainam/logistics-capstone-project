@@ -81,12 +81,15 @@ for (const width of [1280, 390]) test('Station queue ' + width, async ({ page })
     return;
   }
   const view = page.getByRole('button',{name:/Xem kiện của lô/});
+  await expect(page.getByRole('row').filter({ hasText: item.shipment })).toContainText(item.confirmation);
   await view.click({ timeout:8000 });
+  await expect(page.locator('.hb-page .si-detail')).toContainText('Mã xác nhận của nhân viên giao hàng ' + item.confirmation);
   await expect(page.getByRole('heading',{name:'Kiện trong lô'})).toBeFocused();
   await expect(page.getByText(/Bạn đã quét 1\/2/)).toBeVisible();
   await expect(page.getByText('Chưa quét')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
   expect(await page.locator('.hb-page .si-table').evaluateAll(elements => elements.every(el => el.scrollWidth <= el.clientWidth + 1))).toBeTruthy();
+  expect(await page.getByRole('columnheader').evaluateAll(headers => headers.every(th => th.scrollWidth <= th.clientWidth + 1))).toBeTruthy();
   if (width === 1280) expect(await page.locator('.iw-logo img').evaluate((el: HTMLImageElement) => el.naturalWidth > 0)).toBeTruthy();
 
   const barcode = page.getByLabel('Mã vạch trên kiện');
@@ -165,6 +168,8 @@ for (const width of [1280, 390]) test('Station queue ' + width, async ({ page })
   await expect(view).toHaveCount(20);
   await page.getByRole('button',{name:'Trang sau'}).click();
   await expect(page.getByText(id(130))).toBeVisible();
+  await expect(page.getByText(id(30), { exact: true })).toBeVisible();
+  await expect(page.getByText(id(10), { exact: true })).toHaveCount(0);
   await expect(view).toHaveCount(1);
   await expect(page.getByRole('button',{name:'Trang sau'})).toBeDisabled();
   await page.getByRole('button',{name:'Trang trước'}).click();
@@ -186,6 +191,7 @@ for (const width of [1280, 390]) test('Station queue ' + width, async ({ page })
   await view.click();
   await expect(page.getByRole('alert')).toContainText('không có quyền');
   await expect(view).toHaveCount(0);
+  await expect(page.getByText(item.confirmation, { exact: true })).toHaveCount(0);
   expect(calls).toBe(width === 390 ? 15 : 14);
   // The same visible code must never authorize recovery against a replacement Station.
   status = 200;
