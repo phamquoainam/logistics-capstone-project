@@ -28,7 +28,10 @@ public final class CodReviewEvidencePostgresCases {
     private final DataSource ds;
     private final JdbcTemplate jdbc;
     private final TransactionTemplate tx;
-    private final UUID reviewer=id(), assignment=id(), caseId=id();
+    private UUID reviewer=id();
+    private final UUID assignment=id(), caseId=id();
+    private com.elogistic.backend.identity.internal.web.RemittanceIssuerFixture.Session signedReviewer;
+    private final java.util.Map<UUID,UUID> people=new java.util.HashMap<>();
     private final Document origin=doc("1");
     private final Roster roster=new Roster(id(),id(),id(),id(),id(),id());
     private final LocalDate day=LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"));
@@ -131,6 +134,15 @@ public final class CodReviewEvidencePostgresCases {
         return tx.execute(t->store().record(access(actor),command(p,op,key)));
     }
 
+    private Receipt signedRecord(Review review,UUID key,Operation operation,boolean revoke) throws Exception {
+        active=review;
+        var command=command(review,operation,key);
+        var duty=new CodCaseAccess.Assignment(reviewer,assignment,1,command.binding());
+        var issuer=new com.elogistic.backend.identity.internal.infrastructure.IsolatedReconciliationIssuer(ds,people);
+        return com.elogistic.backend.identity.internal.web.RemittanceIssuerFixture.signedControl(
+                signedReviewer,issuer,duty,roster.actors(),authority->store().record(authority,command),revoke);
+    }
+
     private void checkClose(LocalDate date, UUID id) {
         tx.executeWithoutResult(t->store().requireControl(
                 org.springframework.transaction.support.TransactionSynchronizationManager.getResource(ds),
@@ -192,8 +204,12 @@ public final class CodReviewEvidencePostgresCases {
     // original receipts, controls and Orders readers run on the same database.
     private com.elogistic.backend.identity.api.IdentitySessionCommands.AccessGrant readerGrant;
     public CodReviewEvidencePostgresCases withReader(
-            com.elogistic.backend.identity.api.IdentitySessionCommands.AccessGrant reader) {
+            com.elogistic.backend.identity.api.IdentitySessionCommands.AccessGrant reader) throws Exception {
         readerGrant=java.util.Objects.requireNonNull(reader);
+        reviewer=reader.accountId();
+        people.put(reviewer,id());
+        for (var other:roster.actors()) people.put(other,id());
+        signedReviewer=com.elogistic.backend.identity.internal.web.RemittanceIssuerFixture.reviewSession(ds,reader);
         return this;
     }
 
@@ -291,7 +307,13 @@ public final class CodReviewEvidencePostgresCases {
             t.setRollbackOnly();
         });
         assertEquals(1,count());
-        var first=record(control,reviewer,key,Operation.CONFIRM);
+        if (signedReviewer!=null) {
+            assertThrows(SecurityException.class,()->signedRecord(control,key,Operation.CONFIRM,true));
+            assertEquals(1,count(),"Revocation before commit must roll the review back");
+        }
+        var first=signedReviewer==null?record(control,reviewer,key,Operation.CONFIRM):
+                assertDoesNotThrow(()->signedRecord(control,key,Operation.CONFIRM,false));
+        if(signedReviewer!=null)assertEquals(first,assertDoesNotThrow(()->signedRecord(control,key,Operation.RECEIPT,false)));
         var changed=review(Kind.CONTROL,1,"b",reviewer);
         assertThrows(com.elogistic.backend.finance.api.CodReconciliationReceipts.Conflict.class,
                 ()->record(changed,reviewer,key,Operation.CONFIRM));
@@ -317,7 +339,9 @@ public final class CodReviewEvidencePostgresCases {
                 null,new Balance(balance.balance().charge()+1,0,0),roster);
         assertThrows(DataAccessException.class,()->record(mixed,reviewer,id(),Operation.CONFIRM));
         var balanceKey=id();
-        var second=record(balance,reviewer,balanceKey,Operation.CONFIRM);
+        var second=signedReviewer==null?record(balance,reviewer,balanceKey,Operation.CONFIRM):
+                assertDoesNotThrow(()->signedRecord(balance,balanceKey,Operation.CONFIRM,false));
+        if(signedReviewer!=null)assertEquals(second,assertDoesNotThrow(()->signedRecord(balance,balanceKey,Operation.RECEIPT,false)));
         assertNotEquals(first.id(),second.id());
         assertEquals(second,record(balance,reviewer,balanceKey,Operation.RECEIPT));
         assertEquals(3,count());

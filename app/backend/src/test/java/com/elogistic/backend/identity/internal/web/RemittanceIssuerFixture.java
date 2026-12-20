@@ -34,9 +34,8 @@ public final class RemittanceIssuerFixture {
     private RemittanceIssuerFixture() {}
     private static final String ORIGIN = "https://127.0.0.1";
 
-    /** Isolated PG only. Uses the existing Finance login and no additional grant. */
-    public static <T> void signedPreview(DataSource source, AccessGrant reader, UUID organization, UUID id,
-            Function<CodReconciliationAccess,T> preview, T expected) throws Exception {
+    /** Test-only Finance transport. No Courier or Cashier scope. */
+    public static Session reviewSession(DataSource source, AccessGrant reader) throws Exception {
         var clock=Clock.systemUTC();
         var tokens=tokens("FINANCE");
         var token=tokens.issue(reader);
@@ -44,6 +43,61 @@ public final class RemittanceIssuerFixture {
         var staff=ProductionStaffRequestAdmission.finance(browser,ORIGIN);
         var challenge=browser.rebind(null,reader.sessionId());
         var finance=JdbcFinanceChargesAdmission.cashier(source,verifier(tokens),staff::authorizeCashier,clock);
+        return new Session() {
+            public DataSource source(){ return source; }
+            public UUID courier(){ throw new SecurityException(); }
+            public UUID cashier(){ throw new SecurityException(); }
+            public UUID station(){ throw new SecurityException(); }
+            public <V> V execute(RemittanceAccess.Action action,RemittanceWorkflow.Work<V> op){ throw new SecurityException(); }
+            public <V> V freight(IsolatedReconciliationIssuer issuer,FreightAdjustmentAccess.Binding op,
+                    Function<FreightAdjustmentAccess,V> work){ throw new SecurityException(); }
+            public <V> V settle(IsolatedReconciliationIssuer issuer,CodSettlementAccess.Operation op,
+                    Function<CodSettlementAccess,V> work){ throw new SecurityException(); }
+            public <V> V reconcile(IsolatedReconciliationIssuer issuer,CodReconciliationAccess.Action action,
+                    UUID org,Function<CodReconciliationAccess,V> work) throws Exception {
+                if(action!=CodReconciliationAccess.Action.READ)throw new SecurityException();
+                var request=UUID.randomUUID();
+                var http=new MockHttpServletRequest("POST","");
+                http.setSecure(true);
+                http.addHeader("Authorization","Bearer "+token);
+                http.addHeader("Origin",ORIGIN);
+                http.setCookies(new Cookie("__Host-argopost.finance.csrf",challenge.cookie()));
+                http.addHeader("X-CSRF-Token",challenge.token());
+                try(var ignored=staff.enter(request,token,reader.sessionId(),http)){
+                    return finance.execute(token,request,session->issuer.issue(session,action,org,work));
+                }
+            }
+        };
+    }
+
+    public static <T> T signedControl(Session session, IsolatedReconciliationIssuer issuer,
+            com.elogistic.backend.finance.api.CodCaseAccess.Assignment assigned, List<UUID> others,
+            Function<com.elogistic.backend.finance.api.CodCaseAccess,T> record,
+            boolean revoke) throws Exception {
+        var op=assigned.binding();
+        if(op.action()!=com.elogistic.backend.finance.api.CodCaseAccess.Action.COD_CONTROL_RECORD)
+            throw new SecurityException();
+        var realm=new org.springframework.jdbc.core.JdbcTemplate(session.source()).queryForObject(
+                "SELECT identity.workforce_realm('TEST')",UUID.class);
+        var start=java.time.Instant.now().minusSeconds(1);
+        var until=start.plusSeconds(90);
+        issuer.append(new IsolatedReconciliationIssuer.Duty(UUID.randomUUID(),1,realm,op.scopeId(),
+                assigned.actorId(),start,until,java.util.Set.of(
+                    IsolatedReconciliationIssuer.Permission.COD_RECONCILIATION_READ),false));
+        issuer.assignCase(new IsolatedReconciliationIssuer.CaseDuty(
+                realm,assigned,start,until,java.util.Set.copyOf(others)));
+        return issuer.issueCase(session,op,access->{
+            var result=record.apply(access);
+            if(revoke)issuer.revokeCase(assigned.assignmentId(),assigned.version());
+            return result;
+        });
+    }
+
+    /** Isolated PG only. Uses the existing Finance login and no additional grant. */
+    public static <T> void signedPreview(DataSource source, AccessGrant reader, UUID organization, UUID id,
+            Function<CodReconciliationAccess,T> preview, T expected) throws Exception {
+        var clock=Clock.systemUTC();
+        var transport=reviewSession(source,reader);
         var realm=new org.springframework.jdbc.core.JdbcTemplate(source).queryForObject(
                 "SELECT identity.workforce_realm('TEST')",UUID.class);
         var issuer=new IsolatedReconciliationIssuer(source,Map.of(reader.accountId(),UUID.randomUUID()));
@@ -53,23 +107,13 @@ public final class RemittanceIssuerFixture {
                 start,start.plusSeconds(90),permissions,false));
         class Signed {
             T read(UUID requestedOrg, boolean revoke) throws Exception {
-                var request=UUID.randomUUID();
-                var http=new MockHttpServletRequest("POST","");
-                http.setSecure(true);
-                http.addHeader("Authorization","Bearer "+token);
-                http.addHeader("Origin",ORIGIN);
-                http.setCookies(new Cookie("__Host-argopost.finance.csrf",challenge.cookie()));
-                http.addHeader("X-CSRF-Token",challenge.token());
-                try(var ignored=staff.enter(request,token,reader.sessionId(),http)){
-                    return finance.execute(token,request,session->issuer.issue(session,
-                            CodReconciliationAccess.Action.READ,requestedOrg,access->{
-                        var result=preview.apply(access);
-                        org.junit.jupiter.api.Assertions.assertEquals(expected,result);
-                        if(revoke)issuer.append(new IsolatedReconciliationIssuer.Duty(id,2,realm,organization,
-                                reader.accountId(),start,start.plusSeconds(90),permissions,true));
-                        return result;
-                    }));
-                }
+                return transport.reconcile(issuer,CodReconciliationAccess.Action.READ,requestedOrg,access->{
+                    var result=preview.apply(access);
+                    org.junit.jupiter.api.Assertions.assertEquals(expected,result);
+                    if(revoke)issuer.append(new IsolatedReconciliationIssuer.Duty(id,2,realm,organization,
+                            reader.accountId(),start,start.plusSeconds(90),permissions,true));
+                    return result;
+                });
             }
         }
         var test=new Signed();
