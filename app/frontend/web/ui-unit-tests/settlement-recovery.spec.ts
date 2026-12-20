@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { build } from 'vite';
 import react from '@vitejs/plugin-react';
+import { businessContextsFixture, organizationA, organizationB } from './support/business-fixture';
 
 // Browser regression only. All requests are intercepted, including the TEST login.
 const origin = 'https://finance.example.invalid';
@@ -15,6 +16,7 @@ test.beforeAll(async () => {
       'import.meta.env.VITE_RECONCILIATION_READ': '"TEST"',
       'import.meta.env.VITE_SETTLEMENT_HISTORY': '"TEST"',
       'import.meta.env.VITE_SETTLEMENT_PAYOUT': '"TEST"',
+      'import.meta.env.VITE_MERCHANT_STATEMENTS': '"TEST"',
     },
     build: { write: false },
   });
@@ -132,4 +134,73 @@ test('tải lại khi chờ chi chỉ đọc lịch sử, thu hồi quyền ph�
   await expect(history).toHaveCount(0);
   await expect(page.locator('body')).not.toContainText(id(3));
   expect(calls.map(call => call.operation)).toEqual(['payout', 'receipt', 'receipt']);
+});
+
+test('bản kê theo tổ chức chỉ hiện số đã đối chiếu và xóa kết quả khi mất quyền', async ({ page }) => {
+  const businessDate = '2026-12-17';
+  const summary = { organization: organizationA, settlement: id(3), businessDate, grossVnd: '36000',
+    deductionsVnd: '6000', netVnd: '30000', payment: 'AWAITING_RESULT' };
+  const prefix = '/api/v1/customer/organizations/' + organizationA + '/cod-statements/';
+  const calls: string[] = [];
+  let response: 'paid' | 'other' | 'revoked' = 'paid';
+  await page.route('**/*', route => {
+    const req = route.request(), url = new URL(req.url());
+    if (url.origin !== origin || url.search) return route.abort();
+    const path = url.pathname;
+    if (!path.startsWith('/api/')) {
+      const file = assets.get(path.startsWith('/merchant/') ? '/index.html' : path);
+      return file ? route.fulfill(file) : route.abort();
+    }
+    const json = (value: unknown, status = 200) => route.fulfill({ status, json: value,
+      headers: { 'Cache-Control': 'no-store' } });
+    if (path.endsWith('/csrf')) return json({ challenge: 'synthetic-business-csrf' });
+    if (path.endsWith('/refresh')) return json({ accountId: id(1), accessToken: 'synthetic-business-access',
+      expiresAt: new Date(Date.now() + 900000).toISOString() });
+    if (path.endsWith('/me')) return json({ accountId: id(1), displayName: 'Synthetic Customer',
+      verifiedEmail: 'synthetic@example.invalid', securityVersion: 1 });
+    if (path.endsWith('/business-contexts')) return json({ schemaVersion: 'BUSINESS_CONTEXTS_V1',
+      items: businessContextsFixture.map(c => c.organizationId === organizationA
+        ? { ...c, permissions: [...c.permissions, 'cod.statement.read'] } : c) });
+    if (!path.includes('/cod-statements/')) return json({ code: 'RESOURCE_NOT_FOUND' }, 404);
+    calls.push(path);
+    expect(req.method()).toBe('POST');
+    expect(req.headers()['x-csrf-token']).toBe('synthetic-business-csrf');
+    if (path === prefix + 'list') {
+      expect(req.postDataJSON()).toEqual({ businessDate });
+      return json([summary]);
+    }
+    expect(path).toBe(prefix + 'detail');
+    expect(req.postDataJSON()).toEqual({ settlementId: summary.settlement });
+    if (response === 'revoked') return json({ code: 'RESOURCE_NOT_FOUND' }, 404);
+    return json({ summary: { ...summary, payment: 'PAID',
+      organization: response === 'other' ? organizationB : organizationA },
+      shipments: [{ reference: id(4), amountVnd: '36000' }],
+      deductions: [{ reference: id(5), amountVnd: '6000' }] });
+  });
+  const view = page.getByRole('region', { name: 'Bản kê COD' });
+  const search = view.getByRole('button');
+  await page.goto(origin + '/merchant/' + organizationA + '/statements');
+  await view.getByLabel('Ngày đối soát').fill(businessDate);
+  await search.click();
+  await expect(view.getByText('Đã chi', { exact: true })).toBeVisible();
+  await expect(view.locator('dd')).toHaveText([/36\.000/, /6\.000/, /30\.000/]);
+  await expect(view.getByRole('table')).toHaveCount(2);
+  await page.setViewportSize({ width: 360, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  response = 'other';
+  await search.click();
+  await expect(view.getByRole('alert')).toContainText('Chưa xác minh');
+  await expect(view.getByRole('table')).toHaveCount(0);
+  response = 'paid';
+  await view.getByRole('button', { name: 'Thử lại' }).click();
+  await expect(view.getByRole('table')).toHaveCount(2);
+  response = 'revoked';
+  await search.click();
+  await expect(view.getByRole('alert')).toContainText('Không thể xem');
+  await expect(view).not.toContainText(summary.settlement);
+  await expect(view.getByRole('table')).toHaveCount(0);
+  await page.goto(origin + '/merchant/' + organizationB + '/statements');
+  await expect(page.getByRole('heading', { name: 'Bản kê COD không khả dụng' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Bản kê COD' })).toHaveCount(0);
+  expect(calls).toEqual(Array(4).fill([prefix + 'list', prefix + 'detail']).flat());
 });
