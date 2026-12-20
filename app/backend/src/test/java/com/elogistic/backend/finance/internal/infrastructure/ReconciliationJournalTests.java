@@ -244,7 +244,10 @@ public class ReconciliationJournalTests {
     }
 
     private Original reviewed() {
-        var proof = closing.issued;
+        return reviewed(closing.issued);
+    }
+
+    private Original reviewed(CodReconciliationAccess.Assignment proof) {
         var reader = new Reader() {
             @Override public Assignment requireCurrent(Object resource, UUID organization) {
                 super.requireCurrent(resource,organization);
@@ -263,6 +266,19 @@ public class ReconciliationJournalTests {
         obligation(randomUUID(),org);
         closeSchema();
         var cmd = reviewed();
+        var duty = closing.issued;
+        var read = CodReconciliationAccess.Action.READ;
+        // Same day and amounts. Each change in authority requires a fresh preview before close.
+        for (var other : List.of(
+                new CodReconciliationAccess.Assignment(randomUUID(),duty.assignmentId(),duty.version(),org,read),
+                new CodReconciliationAccess.Assignment(duty.actorId(),randomUUID(),duty.version(),org,read),
+                new CodReconciliationAccess.Assignment(duty.actorId(),duty.assignmentId(),duty.version()+1,org,read))) {
+            var stale = reviewed(other);
+            assertNotEquals(cmd.digest(),stale.digest());
+            assertThrows(Conflict.class, () -> tx.execute(s -> close.close(closing,stale)));
+            assertEquals(0,db.queryForObject("SELECT count(*) FROM finance.cod_reconciliation_period",Integer.class));
+            assertEquals(0,db.queryForObject("SELECT count(*) FROM finance.cod_reconciliation_line",Integer.class));
+        }
         var receipt = tx.execute(s -> close.close(closing,cmd));
         assertEquals(2,receipt.lines());
         assertEquals(100,receipt.matchedVnd());

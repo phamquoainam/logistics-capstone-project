@@ -156,6 +156,10 @@ Trong TEST cô lập, `ReconciliationCloseHttp` chỉ nhận POST tại
 khi bật `finance.reconciliation.close.enabled=true` và có đủ dependency.
 Gửi qua HTTPS với phiên FINANCE, CSRF, `Idempotency-Key` UUID và JSON gồm
 `businessDate` cùng `snapshotDigest` SHA-256 chữ thường từ lần xem trước.
+Mã xem trước gắn với người thực hiện, tổ chức, mã và phiên bản phân công.
+Nếu thay đổi người chốt hoặc phân công trước khi gửi lệnh, người có quyền
+chốt phải xem lại cùng kỳ bằng phiên của mình. Dù số tiền không đổi, máy chủ
+từ chối mã cũ trước khi ghi kỳ. Quyền đọc không cấp quyền chốt.
 Không gửi số tiền hay line items. Nếu mất phản hồi, gọi `/receipt` với khóa
 và nội dung gốc. Không tự gửi lại lệnh ghi. Phản hồi không được lưu cache.
 Trả 400 với đầu vào sai, 403 khi quyền bị từ chối, 409 khi xung đột và 503
