@@ -172,6 +172,31 @@ class NativeCodStationTests {
         assertThrows(IllegalArgumentException.class,()->new CourierNativeHttpsHost.LoadReceipts(keys.scans(),nil));
     }
 
+    @Test void onwardLegRejectsSameSiteBeforeOpeningSessions() {
+        var db=org.mockito.Mockito.mock(javax.sql.DataSource.class);
+        var error=assertThrows(IllegalStateException.class,()->CurrentLegCommandPostgresCases.receiveCodLeg(
+                null,db,site,site,id(),null,id(),null,labels,(trip,key,ops,grant)->fail()));
+        assertEquals("E_ISOLATED_ONWARD_LEG_REQUIRED",error.getMessage());
+        org.mockito.Mockito.verifyNoInteractions(db);
+    }
+
+    @Test void onwardRejectsExpiredWrongShipmentOrSwappedLabelsAndClosesBeforeLogin() throws Exception {
+        var db=org.mockito.Mockito.mock(javax.sql.DataSource.class);
+        var start=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        for(int i=0;i<3;i++) {
+            var prepared=org.mockito.Mockito.mock(CourierNativeHttpsPreparation.class);
+            var original=new NativeCodCohortProof.Original(i==1?id():shipment,id(),50000,start,start.plusSeconds(120));
+            var until=i==0 ? Instant.EPOCH : original.until();
+            var pair=i==2 ? List.of(new Label(second,shipment,labels.getLast().barcode()),
+                    new Label(first,shipment,labels.getFirst().barcode())) : labels;
+            assertThrows(AssertionError.class,()->DeliveryAssignmentNativePostgresCases.deliverCodFromHub(
+                    null,db,id(),site,pair,original,id(),null,id(),null,until,prepared,null,null));
+            org.mockito.Mockito.verify(prepared).close();
+            org.mockito.Mockito.verifyNoMoreInteractions(prepared);
+        }
+        org.mockito.Mockito.verifyNoInteractions(db);
+    }
+
     @Test void observerFailureCannotAdvanceOrRetryAndAClosedLegCannotCollect() throws Exception {
         var db=org.mockito.Mockito.mock(javax.sql.DataSource.class);
         var admission=org.mockito.Mockito.mock(JdbcOperationalStaffAdmission.class);

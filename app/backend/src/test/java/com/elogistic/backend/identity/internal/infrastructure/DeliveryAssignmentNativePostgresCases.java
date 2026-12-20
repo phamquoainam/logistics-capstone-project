@@ -135,11 +135,44 @@ final class DeliveryAssignmentNativePostgresCases {
         };
     }
     private static JdbcCourierAdmission admission(DataSource source,IdentitySessionCommands.AccessGrant grant){
+        return admission(source,grant,Clock.systemUTC());
+    }
+    private static JdbcCourierAdmission admission(DataSource source,IdentitySessionCommands.AccessGrant grant,Clock clock){
         return new JdbcCourierAdmission(source,token->{
             assertEquals("assignment-courier",token);
             return new CustomerAccessVerifier.Claim(grant.sessionId(),grant.accountId(),grant.authVersion(),grant.issuedAt(),grant.expiresAt());
-        },(id,session)->assertEquals(grant.sessionId(),session),Clock.systemUTC());
+        },(id,session)->assertEquals(grant.sessionId(),session),clock);
     }
+
+    // Recheck the same issued session on its PostgreSQL clock. The transport verifier accepts
+    // only its own token, so do not widen it to accept the assignment token too.
+    static JdbcCourierAdmission onwardCourier(DataSource source, UUID courier, IdentitySessionCommands.AccessGrant grant) {
+        assertTrue(courier.equals(grant.accountId()),"E_COURIER_CHANGED");
+        var admission=admission(source,grant,new CurrentLegCommandPostgresCases.NextLegClock(source,java.time.ZoneOffset.UTC));
+        admission.execute("assignment-courier",UUID.randomUUID(),c->{
+            assertTrue(grant.sessionId().equals(c.sessionId()) && courier.equals(c.actor().accountId()),
+                    "E_COURIER_SESSION_CHANGED");
+            return courier(admission,c).accountId();
+        });
+        return admission;
+    }
+
+    /** Single entry from a freshly received Hub pair. No grant issuance or fallback to a second CREATE. */
+    static NativeCodCohortProof.Receipt deliverCodFromHub(AdminOnboardingPostgresFixture fixture, DataSource source,
+            UUID hub, UUID site, List<StationParcelReads.Label> pair, NativeCodCohortProof.Original original,
+            UUID staff, CourierNativeHttpsHost.Credentials dispatcher, UUID courier, CourierNativeHttpsHost.Credentials mobile,
+            java.time.Instant deadline, CourierNativeHttpsPreparation prepared,
+            CourierNativeHttpsHost.LoadConsumer observer, NativeCodCohortProof.CollectionDevice collection) throws Exception {
+        try (prepared) {
+            var labels=List.copyOf(pair);
+            var until=NativeCodCohortProof.deadline(deadline,original);
+            requireCodInputs(fixture,source,labels,original,staff,dispatcher,courier,mobile,until,prepared,observer,collection);
+            return CurrentLegCommandPostgresCases.receiveCodLeg(fixture,source,hub,site,staff,dispatcher,courier,mobile,
+                    labels,(trip,key,ops,grant)->deliverCodAfterReceiving(fixture,source,site,trip,key,labels,original,
+                            staff,ops,dispatcher,courier,onwardCourier(source,courier,grant),mobile,until,prepared,observer,collection));
+        }
+    }
+
     /** Isolated E from the final receiving receipt. No new grant, second Courier or command fallback. */
     static NativeCodCohortProof.Receipt deliverCodAfterReceiving(AdminOnboardingPostgresFixture fixture,
             DataSource source, UUID site, UUID trip, UUID receivingConfirmationKey,
@@ -152,21 +185,8 @@ final class DeliveryAssignmentNativePostgresCases {
         try (prepared) {
             var labels=List.copyOf(pair);
             var until=NativeCodCohortProof.deadline(deadline,original);
-            var scanner=System.getProperty("test.pod.real-av-port","");
-            NativeCodCohortProof.requireDevice(collection,null,Boolean.getBoolean("test.pod.full-application"),scanner);
-            assertTrue(scanner.matches("[1-9][0-9]{0,4}") && Integer.parseInt(scanner)<=65535);
-            assertNotNull(observer);
-            assertFalse(observer instanceof NativeCodCohortProof.Device
-                    || observer instanceof CourierNativeHttpsHost.RevocationConsumer
-                    || observer instanceof NativeCodStation.LoadOnly);
-            assertNotEquals(staff,courier);
-            for (var credentials:List.of(dispatcher,mobile))
-                assertTrue(!credentials.login().isBlank() && !credentials.password().isBlank());
-            assertFalse(dispatcher.login().equalsIgnoreCase(mobile.login()));
-            var jar=java.nio.file.Path.of(Objects.requireNonNull(System.getProperty("test.pod.full-application-jar")));
-            prepared.requirePreparedJar(jar,until);
-            NativeCodCohortProof.requireUnassigned(source,labels,original,
-                    CourierCompletionWriterPostgresCases.unrelated(fixture));
+            var jar=requireCodInputs(fixture,source,labels,original,staff,dispatcher,courier,mobile,
+                    until,prepared,observer,collection);
             var workflow=new LinehaulReceivingWorkflow(ops,driver,new JdbcLinehaulTransport(source,true,"TEST"),
                     new JdbcLinehaulReceiving(source,true,"TEST"),new JdbcStationParcelReads(source,true));
             var receiving=NativeCodStation.recoverFinal(workflow,ops,staff,site,trip,receivingConfirmationKey,labels);
@@ -200,6 +220,33 @@ final class DeliveryAssignmentNativePostgresCases {
                     dispatcher.login(),dispatcher.password(),mobile.login(),mobile.password(),until,prepared,
                     observer,collection);
         }
+    }
+
+    private static java.nio.file.Path requireCodInputs(AdminOnboardingPostgresFixture fixture, DataSource source,
+            List<StationParcelReads.Label> labels, NativeCodCohortProof.Original original,
+            UUID staff, CourierNativeHttpsHost.Credentials dispatcher, UUID courier, CourierNativeHttpsHost.Credentials mobile,
+            java.time.Instant until, CourierNativeHttpsPreparation prepared, CourierNativeHttpsHost.LoadConsumer observer,
+            NativeCodCohortProof.CollectionDevice collection) throws Exception {
+        assertTrue(java.time.Instant.now().isBefore(until),"E_ORIGINAL_DEADLINE_REQUIRED");
+        assertEquals(original.shipment(),NativeCodCohortProof.shipment(labels));
+        assertTrue(labels.stream().allMatch(label->PilotLabelRenderer.barcode(label.parcelId()).equals(label.barcode())),
+                "E_ORIGINAL_LABELS_REQUIRED");
+        var scanner=System.getProperty("test.pod.real-av-port","");
+        NativeCodCohortProof.requireDevice(collection,null,Boolean.getBoolean("test.pod.full-application"),scanner);
+        assertTrue(scanner.matches("[1-9][0-9]{0,4}") && Integer.parseInt(scanner)<=65535);
+        assertNotNull(observer);
+        assertFalse(observer instanceof NativeCodCohortProof.Device
+                || observer instanceof CourierNativeHttpsHost.RevocationConsumer
+                || observer instanceof NativeCodStation.LoadOnly);
+        assertNotEquals(staff,courier);
+        for (var credentials:List.of(dispatcher,mobile))
+            assertTrue(!credentials.login().isBlank() && !credentials.password().isBlank());
+        assertFalse(dispatcher.login().equalsIgnoreCase(mobile.login()));
+        var jar=java.nio.file.Path.of(Objects.requireNonNull(System.getProperty("test.pod.full-application-jar")));
+        prepared.requirePreparedJar(jar,until);
+        NativeCodCohortProof.requireUnassigned(source,labels,original,
+                CourierCompletionWriterPostgresCases.unrelated(fixture));
+        return jar;
     }
 
     private static NativeCodCohortProof.Receipt completeCodDelivery(AdminOnboardingPostgresFixture fixture, DataSource source, UUID site,
