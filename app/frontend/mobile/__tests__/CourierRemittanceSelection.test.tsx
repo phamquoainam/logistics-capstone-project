@@ -251,6 +251,85 @@ const pending = { requestId: id(11), submittedAt: '2026-12-17T04:00:00Z', lines:
 const readReview = () => response('/review', reviewed);
 const active = () => true;
 
+const verifiedCount = {
+  receiptId: id(20), countedAt: '2026-12-17T04:02:00Z', countedVnd: 125000,
+  acceptedVnd: 125000, outstandingVnd: 0, excessVnd: 0, discrepancy: true,
+};
+const counted = { ...pending, lines: [{ ...declaration, count: verifiedCount }] };
+
+it.each([
+  ['submission time', { ...counted, submittedAt: '2026-12-17T04:00:00.000000001Z' }],
+  ['missing count', pending],
+  ['receipt ID', { ...counted, lines: [{ ...declaration, count: { ...verifiedCount, receiptId: id(21) } }] }],
+  ['count time', { ...counted, lines: [{ ...declaration, count: {
+    ...verifiedCount, countedAt: '2026-12-17T04:02:00.000000001Z',
+  } }] }],
+  ['cash amount', { ...counted, lines: [{ ...declaration, count: {
+    ...verifiedCount, countedVnd: 124000, acceptedVnd: 124000, outstandingVnd: 1000,
+  } }] }],
+] as const)('rejects a changed %s after a verified count and keeps the original receipt lookup', async (_, changed) => {
+  const fetch = jest.fn().mockResolvedValueOnce(readReview()).mockResolvedValueOnce(readReview())
+    .mockResolvedValueOnce(response('', { requestId: pending.requestId }))
+    .mockResolvedValueOnce(response('/receipt', pending))
+    .mockResolvedValueOnce(response('/receipt', counted))
+    .mockResolvedValueOnce(response('/receipt', changed))
+    .mockResolvedValueOnce(response('/receipt', pending))
+    .mockResolvedValueOnce(response('/receipt', { ...counted, submittedAt: '2026-12-17T04:00:00.000Z' }));
+  const { service } = await signedIn(fetch, false, true);
+  const quote = await service.reviewRemittance(actor, station.id, shift, [id(7)], active);
+  const initial = await service.submitRemittance(quote, [declaration], id(12), active);
+  const refresh = () => service.remittanceReceipt(id(12), active);
+  expect(initial.lines[0].count).toBeNull();
+  await expect(refresh()).resolves.toMatchObject(counted);
+  await expect(refresh()).rejects.toThrow('REMITTANCE_CONTEXT_CHANGED');
+  await expect(refresh()).rejects.toThrow('REMITTANCE_CONTEXT_CHANGED');
+  await expect(service.remittanceHolder(id(12), initial, id(7), { holder: 'COURIER', key: id(13) }, active)).rejects.toThrow();
+  expect((await refresh()).lines[0].count).toEqual(verifiedCount);
+  expect(fetch.mock.calls.filter(([url]) => url === submitUrl)).toHaveLength(1);
+  for (const [url, options] of fetch.mock.calls.slice(3)) {
+    expect(url).toBe(submitUrl + '/receipt');
+    expect(options.body).toBe(fetch.mock.calls[3][1].body);
+  }
+  service.dispose();
+});
+
+it('retires the earlier declaration control when a refresh contradicts the pending request', async () => {
+  const fetch = jest.fn().mockResolvedValueOnce(readReview()).mockResolvedValueOnce(readReview())
+    .mockResolvedValueOnce(response('', { requestId: pending.requestId }))
+    .mockResolvedValueOnce(response('/receipt', pending))
+    .mockResolvedValueOnce(response('/receipt', { ...pending, submittedAt: verifiedCount.countedAt }))
+    .mockResolvedValueOnce(response('/receipt', counted));
+  const { service } = await signedIn(fetch, false, true);
+  const quote = await service.reviewRemittance(actor, station.id, shift, [id(7)], active);
+  const initial = await service.submitRemittance(quote, [declaration], id(12), active);
+  await expect(service.remittanceReceipt(id(12), active)).rejects.toThrow('REMITTANCE_CONTEXT_CHANGED');
+  await expect(service.remittanceHolder(id(12), initial, id(7), { holder: 'COURIER', key: id(13) }, active))
+    .rejects.toThrow('REMITTANCE_CONTEXT_CHANGED');
+  await expect(service.remittanceReceipt(id(12), active)).resolves.toMatchObject(counted);
+  expect(fetch.mock.calls.slice(3).map(([url]) => url)).toEqual(Array(3).fill(submitUrl + '/receipt'));
+  service.dispose();
+});
+
+it('keeps each counted amount bound to its collection even if Finance reorders the lines', async () => {
+  const second = { ...declaration, collectionId: id(8) };
+  const review = response('/review', { ...reviewed, items: [due, { ...due, collectionId: id(8) }] });
+  const short = { ...verifiedCount, countedVnd: 120000, acceptedVnd: 120000, outstandingVnd: 5000 };
+  const lines = [counted.lines[0], { ...second, count: short }];
+  const fetch = jest.fn().mockResolvedValueOnce(review).mockResolvedValueOnce(review)
+    .mockResolvedValueOnce(response('', { requestId: pending.requestId }))
+    .mockResolvedValueOnce(response('/receipt', { ...pending, lines }))
+    .mockResolvedValueOnce(response('/receipt', { ...pending, lines: [...lines].reverse() }))
+    .mockResolvedValueOnce(response('/receipt', { ...pending, lines: [
+      { ...declaration, count: short }, { ...second, count: verifiedCount },
+    ] }));
+  const { service } = await signedIn(fetch, false, true);
+  const quote = await service.reviewRemittance(actor, station.id, shift, [id(7), id(8)], active);
+  const original = await service.submitRemittance(quote, [declaration, second], id(12), active);
+  await expect(service.remittanceReceipt(id(12), active)).resolves.toEqual(original);
+  await expect(service.remittanceReceipt(id(12), active)).rejects.toThrow('REMITTANCE_CONTEXT_CHANGED');
+  service.dispose();
+});
+
 it('keeps commands disabled unless both selection and receipt recovery are enabled', () => {
   for (const missing of ['remittanceHistory', 'remittanceSelection', 'remittanceSubmission']) {
     const client = createCourierNativeApiClient({ baseUrl: origin, fetchImpl: jest.fn(), remittanceHistory: true,

@@ -939,6 +939,24 @@ Identity, Station và mở ca dùng fixture trong bộ thử. Chưa kiểm chọ
 xuyên luồng và phục hồi trên APK qua HTTPS. Không thêm chức năng nộp tiền,
 lưu lệnh trên đĩa hoặc tự gửi lại. Trạng thái FIN-03 vẫn mở.
 
+### 7.43. FIN-03 đối chiếu biên nhận sau khi làm mới
+
+20/12 · SOURCE/TEST · [V96 của Finance](https://github.com/phamquoainam/logistics-capstone-project/blob/3003d3852d67e732e8efc964fe8cdcf7355cf8c2/app/backend/src/test/resources/cod-remittance-migration/V96__cod_cashier_remittance.sql#L73)
+chỉ cho một biên nhận kiểm đếm trên mỗi lần nộp. Trước sửa, trong năm ca
+phản hồi giả lập, Mobile chấp nhận giờ nộp thay đổi, kết quả đếm biến mất,
+mã biên nhận khác, giờ đếm khác hoặc số đếm khác dù cùng mã lần nộp.
+
+[Mobile](../../../app/frontend/mobile/src/features/delivery/courierDeliveryAssignmentService.ts)
+cho phép chuyển từ chờ đếm sang đã đếm. Khi đọc lại cùng lệnh trong phiên,
+ứng dụng đối chiếu từng mã khoản, kể cả khi thứ tự trả về thay đổi. Nếu
+phản hồi mâu thuẫn, chặn thao tác từ màn hình cũ và giữ dữ kiện đã xác minh
+để tra lại. Không lưu thêm trên thiết bị, không tự gửi lại.
+
+[Kiểm thử](../../../app/frontend/mobile/__tests__/CourierRemittanceSelection.test.tsx)
+đạt 119/119 ca FIN-03 trong tổng số 763/763 Jest Mobile. TypeScript và
+ESLint đạt. Còn kiểm trên Android qua HTTPS với khoản thu E và Cashier
+đúng ca trên cùng PostgreSQL.
+
 <a id="fin03-holder-time"></a>
 ### 7.42. Kiểm tra giờ khai báo người giữ tiền
 

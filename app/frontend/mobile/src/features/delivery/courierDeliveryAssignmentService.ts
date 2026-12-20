@@ -6,7 +6,7 @@ import type { FailureObservation } from './courierFailureObservation';
 import { handbackEnvelope, type HandbackCommand, type HandbackConfirmation,
   type HandbackSelection } from '../returns/courierHandbacks';
 import { failureEnvelope, type FailureCommand, type FailureResult } from './courierFailureReport';
-import type { RemittanceShift, SelectionQuery } from './courierRemittanceSelection';
+import { remittanceInstant, type RemittanceShift, type SelectionQuery } from './courierRemittanceSelection';
 import type { Holder, HolderStatement, remittanceCommands } from './courierRemittanceSubmission';
 import type { ReceiptLookup, lookupRemittanceReceipt } from './courierRemittanceHistory';
 import { reviewCourierRemittance } from './courierRemittanceReview';
@@ -20,9 +20,21 @@ type Quote = Awaited<ReturnType<ReturnType<typeof remittanceCommands>['review']>
 type History = Awaited<ReturnType<typeof lookupRemittanceReceipt>>;
 type Remittance = {
   lookup: ReceiptLookup; shift: RemittanceShift; requestId?: string; busy: boolean;
-  statements: Map<string, HolderStatement>; history?: History;
+  statements: Map<string, HolderStatement>; history?: History; historyCurrent: boolean;
 };
 const remittanceConflict = () => new CourierApiError({ status: 409, code: 'REMITTANCE_CONTEXT_CHANGED' });
+
+// V96 permits a single immutable count per request. The decoder already
+// orders lines by the original command and checks every derived VND amount.
+function consistentHistory(previous: History, next: History) {
+  return remittanceInstant(previous.submittedAt) === remittanceInstant(next.submittedAt)
+    && previous.lines.every(({ count, collectionId }, index) => {
+      const line = next.lines[index];
+      return line.collectionId === collectionId && (!count || (line.count !== null
+        && count.receiptId === line.count.receiptId && count.countedVnd === line.count.countedVnd
+        && remittanceInstant(count.countedAt) === remittanceInstant(line.count.countedAt)));
+    });
+}
 
 type CodReceiptBatch = {
   count: number;
@@ -244,7 +256,7 @@ export class CourierDeliveryAssignmentService {
     const fresh = await this.reviewRemittance(courierId, stationId, shift, ids, active);
     check();
     const lookup = this.bindOriginal(key, review, fresh, fresh);
-    const record: Remittance = { lookup, shift, busy: true, statements: new Map() };
+    const record: Remittance = { lookup, shift, busy: true, statements: new Map(), historyCurrent: false };
     try {
       await this.withCodScope(courierId, stationId, async token => {
         // Never repeat a financial write when runAuthenticated refreshes the token.
@@ -265,12 +277,15 @@ export class CourierDeliveryAssignmentService {
     const record = this.remittances.get(key);
     if (!record || record.busy || !active()) throw remittanceConflict();
     record.busy = true;
-    record.history = undefined;
+    // Invalidate old buttons even on failure, keeping the last facts for comparison.
+    record.historyCurrent = false;
     try {
       const history = await this.readOriginal(record.lookup)(active);
       if (record.requestId && history.requestId !== record.requestId) throw remittanceConflict();
+      if (record.history && !consistentHistory(record.history, history)) throw remittanceConflict();
       record.requestId = history.requestId;
       record.history = history;
+      record.historyCurrent = true;
       return history;
     } finally { record.busy = false; }
   }
@@ -278,7 +293,7 @@ export class CourierDeliveryAssignmentService {
   async remittanceHolder(key: string, history: History, collectionId: string,
     choice: { holder: Holder; key: string } | 'receipt', active: () => boolean) {
     const record = this.remittances.get(key);
-    if (!record || record.busy || history !== record.history || !active()
+    if (!record || record.busy || !record.historyCurrent || history !== record.history || !active()
       || (choice !== 'receipt' && history.lines.find(line => line.collectionId === collectionId)?.count !== null))
       throw remittanceConflict();
     const { bound, reader } = record.lookup;
