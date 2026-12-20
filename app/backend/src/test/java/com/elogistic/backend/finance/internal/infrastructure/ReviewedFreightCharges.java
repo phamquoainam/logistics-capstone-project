@@ -53,7 +53,7 @@ public final class ReviewedFreightCharges implements JdbcSettlementApproval.Char
         var org=period.organization();
         var shipment=period.matched().iterator().next().shipment();
         var approval=jdbc.query("""
-                SELECT a.receipt_id,a.obligation_id,a.source_receipt_ref,a.revision,a.reason_code,
+                SELECT a.receipt_id,a.obligation_id,a.source_receipt_ref,a.revision,a.reason_code,a.actor_id,
                        a.charge_vnd,a.paid_vnd,a.deducted_vnd,a.amount_vnd,d.settlement_id,
                        a.xmin IS DISTINCT FROM CAST(pg_current_xact_id_if_assigned() AS xid) AS committed
                   FROM finance.freight_transaction a
@@ -68,7 +68,8 @@ public final class ReviewedFreightCharges implements JdbcSettlementApproval.Char
             var review=new Review(rs.getObject("source_receipt_ref",UUID.class),rs.getLong("revision"));
             var result=new Approved(review,rs.getObject("obligation_id",UUID.class),rs.getObject("receipt_id",UUID.class),
                     rs.getObject("amount_vnd",Long.class),rs.getObject("charge_vnd",Long.class),
-                    rs.getObject("paid_vnd",Long.class),rs.getObject("deducted_vnd",Long.class),rs.getString("reason_code"));
+                    rs.getObject("paid_vnd",Long.class),rs.getObject("deducted_vnd",Long.class),rs.getString("reason_code"),
+                    rs.getObject("actor_id",UUID.class));
             if (rs.next()) throw unavailable();
             return result;
         },org,shipment);
@@ -84,6 +85,8 @@ public final class ReviewedFreightCharges implements JdbcSettlementApproval.Char
                 || !Objects.equals(approval.chargeVnd(),balance.chargeVnd()) || !Objects.equals(approval.paidVnd(),balance.paidVnd())
                 || !Objects.equals(approval.deductedVnd(),balance.deductedVnd()) || !Objects.equals(approval.amountVnd(),balance.requestedVnd()))
             throw unavailable();
+        var obligation=period.matched().iterator().next().obligation();
+        JdbcFreightDeductionApproval.requireChecks(jdbc,balance,obligation,approval.actor());
         var line=new Deduction(org,balance.obligation(),approval.receipt(),balance.review().revision(),
                 balance.requestedVnd(),balance.chargeVnd(),balance.paidVnd(),balance.deductedVnd(),
                 balance.control(),Allocation.UNALLOCATED);
@@ -91,6 +94,7 @@ public final class ReviewedFreightCharges implements JdbcSettlementApproval.Char
             @Override public void beforeCommit(boolean readOnly) {
                 bound.run();
                 if (!balance.equals(balances.locked(holder,document,approval.review()))) throw unavailable();
+                JdbcFreightDeductionApproval.requireChecks(jdbc,balance,obligation,approval.actor());
                 bound.run();
             }
         });
@@ -98,7 +102,7 @@ public final class ReviewedFreightCharges implements JdbcSettlementApproval.Char
     }
 
     private record Approved(Review review, UUID charge, UUID receipt, Long amountVnd, Long chargeVnd,
-                            Long paidVnd, Long deductedVnd, String reason) {
+                            Long paidVnd, Long deductedVnd, String reason, UUID actor) {
         @Override public String toString() { return "ApprovedFreight[redacted]"; }
     }
 

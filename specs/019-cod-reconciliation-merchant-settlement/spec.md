@@ -35,6 +35,21 @@ Thiếu, thừa, nộp nhầm, sai chứng từ hoặc sai Merchant phải có h
 
 Chống trùng khoản COD, khấu trừ, tạo kỳ, đóng kỳ và chi khi có cạnh tranh hoặc replay. Bảo đảm rollback và audit. Yêu cầu hoặc phê duyệt chưa phải chi thành công. Nếu chưa rõ kết quả, tra giao dịch và chứng từ gốc trước retry, không tạo khoản thay thế. Chỉ xác nhận chi thành công theo bằng chứng có thẩm quyền và state machine. Giữ bất biến snapshot kỳ đóng, dòng tiền, khoản trừ và tham chiếu. Sai sót xử lý bằng điều chỉnh hoặc đảo có liên kết ở kỳ mở tiếp theo, không hồi tố hay tự mở lại.
 
+<a id="independent-review-e"></a>
+**Lô E Business COD mới trên TEST cô lập · quyết định ngày 20/12/2026.**
+Một người Finance độc lập kiểm tra hai hồ sơ của cùng tổ chức, vận đơn và kỳ.
+Ghi riêng kết quả kiểm soát tranh chấp, giữ tiền và hạn chế của FIN-04 với
+kết quả đối chứng số dư cước của FIN-05. Mỗi kết quả có chứng từ và phiên bản
+riêng. Không dùng một kết quả thay cho kết quả kia.
+
+Nguồn Finance phải chứng minh đủ lịch sử thu, điều chỉnh, khấu trừ và tranh
+chấp. Không suy ra số dư từ UNPAID hoặc truy vấn rỗng. Phải xác minh người
+đối chứng khác người thu, nộp, đếm, chốt kỳ, duyệt trừ cước và chi theo
+danh tính thực, kể cả khi đổi tài khoản. Chỉ người được giao đúng chứng từ
+mới được duyệt toàn bộ số cước hợp lệ còn lại. Giữ khóa và kiểm tra hiệu lực
+đến commit. Thiếu nguồn, thiếu người tham gia, sai phạm vi, hết hạn hoặc
+thay đổi phiên bản thì dừng. Quy tắc này không cấp quyền mới.
+
 <a id="freight-discharge"></a>
 **DEC-19 · Thời điểm giảm dư nợ cước trong ca E, SOURCE/TEST ngày 19/12/2026**
 

@@ -88,6 +88,8 @@ final class SettlementFreightPostgresCases {
         upgrade.validate();
         assertEquals(original,booking(db));
         try(var c=db.runtimeConnection(); var s=c.createStatement()) {
+            com.elogistic.backend.finance.internal.infrastructure.SettlementPeriodTests.verifyMissingChecks(
+                    c,original.get(2),original.get(1),original.get(0),original.get(3));
             // Reject invalid commands against the real obligation. No positive balance is seeded.
             var sql="""
                     INSERT INTO finance.freight_transaction(receipt_id,obligation_id,operation_key,

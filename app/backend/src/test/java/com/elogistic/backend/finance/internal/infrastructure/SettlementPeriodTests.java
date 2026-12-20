@@ -32,6 +32,7 @@ public class SettlementPeriodTests {
     private final JdbcDataSource source = new JdbcDataSource();
     private final JdbcTemplate db = new JdbcTemplate(source);
     private final UUID org=randomUUID(), period=randomUUID(), first=randomUUID(), second=randomUUID();
+    private final UUID reviewer=randomUUID(), controlsReceipt=randomUUID(), closer=randomUUID();
     private final ZoneId zone = ZoneId.of("Asia/Ho_Chi_Minh");
     private final LocalDate date = LocalDate.of(2026,12,18);
     private final Instant end = date.plusDays(1).atStartOfDay(zone).toInstant();
@@ -86,7 +87,7 @@ public class SettlementPeriodTests {
             create schema finance;
             create table finance.cod_reconciliation_period(id uuid,organization_id uuid,business_date date,zone_id text,
                 revision bigint,policy_version text,starts_at timestamp with time zone,ends_at timestamp with time zone,
-                closed_at timestamp with time zone,snapshot_digest binary(32),line_count int,matched_vnd bigint,xmin bigint);
+                closed_at timestamp with time zone,snapshot_digest binary(32),line_count int,matched_vnd bigint,xmin bigint,actor_id uuid);
             create table finance.cod_reconciliation_line(period_id uuid,obligation_id uuid,shipment_id uuid,
                 expected_vnd bigint,outcome text,exclusion_reason text,collected_vnd bigint,accepted_vnd bigint,
                 collection_id uuid,request_id uuid,count_receipt_id uuid,xmin bigint);
@@ -94,10 +95,11 @@ public class SettlementPeriodTests {
                 currency text,environment text,policy_version text);
             create table finance.cod_control_revision(id uuid,organization_id uuid,obligation_id uuid,revision bigint,
                 disputed boolean,held boolean,restricted boolean,recorded_at timestamp with time zone,
-                valid_until timestamp with time zone,xmin bigint,environment text,policy_version text);
+                valid_until timestamp with time zone,xmin bigint,environment text,policy_version text,
+                evidence_id uuid,evidence_version bigint);
             """);
-        db.update("insert into finance.cod_reconciliation_period values(?,?,?,?,1,'DEC-19',?,?,?,?,3,150,1)",
-                period,org,date,zone.getId(),date.atStartOfDay(zone).toInstant(),end,end,new byte[32]);
+        db.update("insert into finance.cod_reconciliation_period values(?,?,?,?,1,'DEC-19',?,?,?,?,3,150,1,?)",
+                period,org,date,zone.getId(),date.atStartOfDay(zone).toInstant(),end,end,new byte[32],closer);
         line(first,100,true);
         line(second,50,true);
         line(randomUUID(),30,false);
@@ -194,8 +196,8 @@ public class SettlementPeriodTests {
     }
 
     private void control(UUID item,long revision,boolean held) {
-        db.update("insert into finance.cod_control_revision values(?,?,?,?,false,?,false,?,?,1,'TEST','DEC-19')",
-                randomUUID(),org,item,revision,held,end,end.plusSeconds(86400));
+        db.update("insert into finance.cod_control_revision values(?,?,?,?,false,?,false,?,?,1,'TEST','DEC-19',?,?)",
+                randomUUID(),org,item,revision,held,end,end.plusSeconds(86400),first.equals(item)?controlsReceipt:randomUUID(),revision);
     }
 
     private Preview preview() { return tx.execute(s -> reader.preview(proof,org,date)); }
@@ -427,9 +429,9 @@ public class SettlementPeriodTests {
         for (var invalid:List.of(balance(randomUUID(),0,0,53000,Control.CLEAR),
                 balance(quote,1,0,52999,Control.CLEAR),
                 new Balance(randomUUID(),freight.shipment(),freight.obligation(),quote,evidence,
-                        period,date,zone,53000,0,0,53000,original.reason(),Control.CLEAR),
+                        period,date,zone,53000,0,0,53000,original.reason(),Control.CLEAR,checks),
                 new Balance(org,freight.shipment(),freight.obligation(),quote,evidence,
-                        randomUUID(),date,zone,53000,0,0,53000,original.reason(),Control.CLEAR))) {
+                        randomUUID(),date,zone,53000,0,0,53000,original.reason(),Control.CLEAR,checks))) {
             current.set(invalid);
             assertThrows(IllegalStateException.class,read::run);
         }
@@ -442,6 +444,11 @@ public class SettlementPeriodTests {
                 s.setRollbackOnly();
             });
         }
+        tx.executeWithoutResult(s -> {
+            db.update("update finance.freight_transaction set actor_id=?",reviewer);
+            assertThrows(SecurityException.class,()->periods.summarize(proof,org,date));
+            s.setRollbackOnly();
+        });
         var verified=tx.execute(s -> periods.preview(proof,org,date));
         assertEquals(receipt.id(),verified.deductions().getFirst().evidence());
         assertEquals(97000,verified.netVnd());
@@ -922,10 +929,13 @@ public class SettlementPeriodTests {
         return new Assignment(assignment.actorId(),assignment.assignmentId(),1,document);
     };
     private final JdbcFreightDeductionApproval.Review evidence=new JdbcFreightDeductionApproval.Review(randomUUID(),1);
+    private final JdbcFreightDeductionApproval.Review controlEvidence=new JdbcFreightDeductionApproval.Review(controlsReceipt,1);
+    private final JdbcFreightDeductionApproval.Checks checks=new JdbcFreightDeductionApproval.Checks(
+            controlEvidence,reviewer,reviewer,assignment.actorId());
 
     private Balance balance(UUID quote,long paid,long deducted,long amount,Control control) {
         return new Balance(org,freight.shipment(),freight.obligation(),quote,evidence,period,date,zone,
-                53000,paid,deducted,amount,"APPROVED_FREIGHT",control);
+                53000,paid,deducted,amount,"APPROVED_FREIGHT",control,checks);
     }
 
     private int freightCount() {
@@ -973,6 +983,59 @@ public class SettlementPeriodTests {
         assertEquals(receipt,tx.execute(s->recover.receipt(assigned,findFreight,evidence)).orElseThrow());
         assertEquals(1,freightCount());
         assertEquals(1,journalSize());
+    }
+
+    @Test void freightReviewRequiresSeparateCurrentEvidenceFromOneIndependentReviewer() {
+        settlementTables();
+        var quote=freightTables();
+        assertThrows(IllegalStateException.class,()->new JdbcFreightDeductionApproval.Checks(
+                controlEvidence,reviewer,randomUUID(),assignment.actorId()));
+        assertThrows(IllegalStateException.class,()->new JdbcFreightDeductionApproval.Checks(
+                null,reviewer,reviewer,assignment.actorId()));
+        for (var actor:List.of(assignment.actorId(),closer)) {
+            var sameActor=new JdbcFreightDeductionApproval.Checks(controlEvidence,actor,actor,assignment.actorId());
+            var service=new JdbcFreightDeductionApproval(source,"TEST",results,(r,b,v) ->
+                    new Balance(org,b.shipment(),b.obligation(),quote,v,period,date,zone,53000,0,0,
+                            53000,"APPROVED_FREIGHT",Control.CLEAR,sameActor));
+            assertThrows(SecurityException.class,()->tx.execute(s->service.approve(assigned,approveFreight,evidence)));
+        }
+        var reused=new JdbcFreightDeductionApproval.Checks(evidence,reviewer,reviewer,assignment.actorId());
+        assertThrows(IllegalStateException.class,()->new Balance(org,freight.shipment(),freight.obligation(),quote,
+                evidence,period,date,zone,53000,0,0,53000,"APPROVED_FREIGHT",Control.CLEAR,reused));
+        var service=new JdbcFreightDeductionApproval(source,"TEST",results,(r,b,v)->balance(quote,0,0,53000,Control.CLEAR));
+        var substitute=randomUUID();
+        assertThrows(SecurityException.class,()->tx.execute(s->service.approve(
+                (r,b)->new Assignment(substitute,assignment.assignmentId(),1,b),approveFreight,evidence)));
+        for (var change:List.of("evidence_id=random_uuid()","evidence_version=2","valid_until=recorded_at")) {
+            assertThrows(IllegalStateException.class,()->tx.executeWithoutResult(s->{
+                service.approve(assigned,approveFreight,evidence);
+                assertEquals(1,freightCount());
+                db.update("update finance.cod_control_revision set "+change+" where obligation_id=?",first);
+            }));
+            assertEquals(0,freightCount());
+        }
+        assertEquals(53000,tx.execute(s->service.approve(assigned,approveFreight,evidence)).approvedVnd());
+        assertEquals(1,freightCount());
+    }
+
+    /** Joined V98.4 negative read only. No control, balance or approval is persisted. */
+    public static void verifyMissingChecks(java.sql.Connection connection,UUID org,UUID shipment,
+                                           UUID freight,UUID quote) {
+        var jdbc=new JdbcTemplate(new org.springframework.jdbc.datasource.SingleConnectionDataSource(connection,true));
+        var reviewer=randomUUID();
+        var approver=randomUUID();
+        var controls=new JdbcFreightDeductionApproval.Review(randomUUID(),1);
+        var checks=new JdbcFreightDeductionApproval.Checks(controls,reviewer,reviewer,approver);
+        var amount=jdbc.queryForObject("select amount_vnd from finance.pilot_shipping_obligation where id=?",
+                Long.class,freight);
+        var cod=jdbc.queryForObject("select id from finance.cod_obligation where shipment_id=? and organization_id=?",
+                UUID.class,shipment,org);
+        var probe=new Balance(org,shipment,freight,quote,new JdbcFreightDeductionApproval.Review(randomUUID(),1),
+                randomUUID(),LocalDate.of(2026,12,18),SettlementTestConfiguration.ZONE,amount,0,0,amount,
+                "UNISSUED_TEST",Control.CLEAR,checks);
+        var denied=assertThrows(IllegalStateException.class,()->JdbcFreightDeductionApproval.requireChecks(
+                jdbc,probe,cod,approver));
+        assertEquals("FREIGHT_APPROVAL_UNAVAILABLE",denied.getMessage());
     }
 
     @Test void freightApprovalRejectsMissingOrStaleBalanceAndRollsBackOnLateChange() {
@@ -1043,7 +1106,7 @@ public class SettlementPeriodTests {
                 UUID.class,freight.obligation());
         var service=new JdbcFreightDeductionApproval(source,"TEST",results,(r,b,v) ->
                 new Balance(org,b.shipment(),b.obligation(),quote,v,period,date,zone,53000,0,15,
-                        52985,"APPROVED_FREIGHT",Control.CLEAR));
+                        52985,"APPROVED_FREIGHT",Control.CLEAR,checks));
         var next=new JdbcFreightDeductionApproval.Review(randomUUID(),2);
         var command=new Binding(org,freight.shipment(),freight.obligation(),approveFreight.action(),randomUUID());
         Runnable approveNext=() -> tx.execute(s -> service.approve(assigned,command,next));
@@ -1113,8 +1176,8 @@ public class SettlementPeriodTests {
         var id=randomUUID();
         var shipment=randomUUID();
         var obligation=randomUUID();
-        db.update("insert into finance.cod_reconciliation_period values(?,?,?,?,1,'DEC-19',?,?,?,?,1,?,1)",
-                id,org,day,zone.getId(),start,cutoff,cutoff,new byte[32],gross);
+        db.update("insert into finance.cod_reconciliation_period values(?,?,?,?,1,'DEC-19',?,?,?,?,1,?,1,?)",
+                id,org,day,zone.getId(),start,cutoff,cutoff,new byte[32],gross,closer);
         db.update("insert into finance.cod_obligation values(?,?,?,?,'VND','TEST','BUSINESS_COD_CASH_V1')",
                 obligation,shipment,org,gross);
         db.update("insert into finance.cod_reconciliation_line values(?,?,?,?,'MATCHED',null,?,?,?,?,?,1)",

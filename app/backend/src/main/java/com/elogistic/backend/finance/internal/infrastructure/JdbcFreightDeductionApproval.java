@@ -34,7 +34,9 @@ final class JdbcFreightDeductionApproval {
     /** Sole Finance source for new Business COD TEST cohorts. Under the same transaction it
      * must prove eligible period membership and lock the original receipt, complete payment,
      * adjustment, deduction and dispute history, restrictions and policy through commit.
-     * Unknown coverage is unavailable, including when no payments were found. */
+     * It authenticates both reviewers and checks the complete roster (collection,
+     * remittance, count, close, deduction and payout) by underlying person, including
+     * aliases. Unknown coverage is unavailable, including when no payments were found. */
     interface Balances {
         Balance locked(Object resource, Binding document, Review review);
     }
@@ -46,11 +48,23 @@ final class JdbcFreightDeductionApproval {
         @Override public String toString() { return "FreightReview[redacted]"; }
     }
 
+    /** Private source binding, never supplied by the HTTP caller. The two results stay separate. */
+    record Checks(Review controls, UUID controlReviewer, UUID balanceReviewer, UUID assignedApprover) {
+        Checks {
+            if (controls==null || !valid(controlReviewer) || !controlReviewer.equals(balanceReviewer)
+                    || !valid(assignedApprover))
+                throw unavailable();
+        }
+        @Override public String toString() { return "FreightChecks[redacted]"; }
+    }
+
     record Balance(UUID organization, UUID shipment, UUID obligation, UUID quote, Review review,
                    UUID period, LocalDate businessDate, ZoneId zone,
-                   long chargeVnd, long paidVnd, long deductedVnd, long requestedVnd, String reason, Control control) {
+                   long chargeVnd, long paidVnd, long deductedVnd, long requestedVnd, String reason, Control control,
+                   Checks checks) {
         Balance {
             if (!valid(organization) || !valid(shipment) || !valid(obligation) || !valid(quote) || review==null
+                    || checks==null || review.sourceReceipt().equals(checks.controls().sourceReceipt())
                     || !valid(period) || businessDate==null || zone==null
                     || chargeVnd<1 || paidVnd<0 || paidVnd>chargeVnd || deductedVnd<0 || deductedVnd>chargeVnd-paidVnd
                     || requestedVnd<1 || requestedVnd!=chargeVnd-paidVnd-deductedVnd
@@ -112,7 +126,7 @@ final class JdbcFreightDeductionApproval {
                 || !balance.shipment().equals(document.shipment()) || !balance.obligation().equals(document.obligation())
                 || !balance.review().equals(review) || !balance.quote().equals(original.quote())
                 || balance.chargeVnd()!=original.bookedVnd()) throw unavailable();
-        var eligible=eligible(balance);
+        var eligible=eligible(balance,duty.actorId());
         verifyHistory(balance);
         authorize.run();
         var receipt=new Receipt(UUID.randomUUID(),review.revision(),balance.requestedVnd());
@@ -131,7 +145,7 @@ final class JdbcFreightDeductionApproval {
                 @Override public void beforeCommit(boolean readOnly) {
                     bound.run();
                     if (!balance.equals(balances.locked(holder,document,review))
-                            || !eligible.equals(eligible(balance))) throw unavailable();
+                            || !eligible.equals(eligible(balance,duty.actorId()))) throw unavailable();
                     bound.run();
                 }
             });
@@ -170,7 +184,7 @@ final class JdbcFreightDeductionApproval {
 
     // Check the source against committed FIN-04 facts, not a period supplied by the caller.
     // Issued receipts stay readable even after allocation, closure or a later hold.
-    private Eligibility eligible(Balance balance) {
+    private Eligibility eligible(Balance balance,UUID approver) {
         var organization=balance.organization();
         var closed=JdbcSettlementPeriod.closed(jdbc,balance.zone(),organization,balance.businessDate());
         if (!closed.id().equals(balance.period())) throw unavailable();
@@ -181,11 +195,40 @@ final class JdbcFreightDeductionApproval {
         var current=controls.get(Optional.of(item.obligation()));
         if (merchant==null || current==null || merchant.state()!=Control.CLEAR || current.state()!=Control.CLEAR)
             throw unavailable();
+        requireChecks(jdbc,balance,item.obligation(),approver);
         var period=new Period(organization,closed.id(),balance.businessDate(),closed.digest(),closed.lines(),
                 closed.total(),merchant);
         if (JdbcSettlementJournal.allocations(jdbc,period).get(item.obligation())!=Allocation.UNALLOCATED)
             throw unavailable();
         return new Eligibility(period,current);
+    }
+
+    // The organization lock is held. Re-read the exact current obligation evidence
+    // when consuming an approval as well as when issuing it. Never fall back to an older clear row.
+    static void requireChecks(JdbcTemplate jdbc,Balance balance,UUID codObligation,UUID approver) {
+        var reviewer=balance.checks().balanceReviewer();
+        var controls=balance.checks().controls();
+        if (!balance.checks().assignedApprover().equals(approver) || reviewer.equals(approver))
+            throw new SecurityException();
+        var closers=jdbc.query("""
+                SELECT p.actor_id
+                  FROM finance.cod_reconciliation_period p
+                  JOIN finance.cod_reconciliation_line l ON l.period_id=p.id
+                  JOIN finance.cod_control_revision c ON c.organization_id=p.organization_id
+                       AND c.obligation_id=l.obligation_id
+                 WHERE p.organization_id=? AND p.id=? AND l.shipment_id=? AND l.obligation_id=?
+                   AND l.outcome='MATCHED' AND c.evidence_id=? AND c.evidence_version=?
+                   AND c.environment='TEST' AND c.policy_version='DEC-19'
+                   AND NOT c.disputed AND NOT c.held AND NOT c.restricted
+                   AND c.recorded_at<=clock_timestamp() AND c.valid_until>clock_timestamp()
+                   AND c.xmin IS DISTINCT FROM CAST(pg_current_xact_id_if_assigned() AS xid)
+                   AND NOT EXISTS (SELECT FROM finance.cod_control_revision newer
+                       WHERE newer.organization_id=c.organization_id AND newer.obligation_id=c.obligation_id
+                         AND newer.revision>c.revision)
+                """,(rs,n)->rs.getObject(1,UUID.class),balance.organization(),balance.period(),balance.shipment(),
+                codObligation,controls.sourceReceipt(),controls.revision());
+        if (closers.size()!=1 || !valid(closers.getFirst())) throw unavailable();
+        if (reviewer.equals(closers.getFirst())) throw new SecurityException();
     }
 
     private void verifyHistory(Balance balance) {
