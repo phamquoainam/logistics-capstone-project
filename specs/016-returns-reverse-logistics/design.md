@@ -214,6 +214,23 @@ coverage, link có hướng, hiệu lực theo giờ DB và năng lực nhận t
 tuyến. Thiếu nguồn, hết hiệu lực, không có tuyến hoặc nhiều tuyến đều chặn
 lập chuyến và giữ nguyên custody. Không tạo quyền ghi, biên nhận hay phí hoàn.
 
+#### Giới hạn lập chuyến hoàn C trong TEST cô lập
+
+Theo [quyết định của Nam](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7889819541),
+chỉ nhân viên đã được phân công V95.18 tại trạm giữ hàng (A2 trong ca C),
+khác người duyệt hoàn, được tiếp tục sau khi `T14_PLAN` đạt. Kiểm tra riêng
+quyền hiện hành tại đúng trạm của từng thao tác, quyền của lái xe ở hai đầu
+và hiệu lực phân công. Trạm phải đã nhận lại đủ hai kiện. Quyết định
+`APPROVED` v2 phải còn hiệu lực, đúng Shipment, tập kiện, phiên bản và tuyến
+ngược đến điểm gửi gốc (A1). Chặn nếu có hold, tranh chấp, phân bổ trùng,
+thiếu nguồn hoặc DB không ràng buộc được đúng quyết định với thao tác ghi.
+
+Giữ các kiểm tra đến commit. Tái sử dụng phân loại, tạo và niêm phong
+Manifest, lập chuyến đến `ASSIGNED`. Kiểm tra sai phạm vi, ghi trùng và
+rollback. Dừng trước bàn giao, chuyển custody, xuất chuyến và ghi `RETURNED`.
+Không thêm quyền, HTTP hoặc mở phiên. Trạng thái `ASSIGNED` chỉ xác nhận
+phân công. Phần xác minh người nhận và biên nhận cuối vẫn độc lập.
+
 <a id="t14-orders"></a>
 ## T14 — Kiểm tra bàn giao cho người gửi
 

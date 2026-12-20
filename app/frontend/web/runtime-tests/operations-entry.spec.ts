@@ -240,6 +240,28 @@ test('verified Operations Staff accepts both real Customer parcels at its assign
       await expect(pending.locator('.sd-detail')).toContainText(saved.id);
       expect(await pending.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await pending.close();
+      // Keep the original Ops session and both labels. The first order's receipt must disappear.
+      const previousScans = scanPosts, previousAcceptances = acceptancePosts;
+      const blockedScan = page.waitForResponse(r => r.request().method() === 'POST' &&
+        r.url() === origin + '/api/v1/ops/sites/' + trace.siteId + '/scans');
+      const field = page.locator('#intake-barcode');
+      await field.fill(other.codes[0]);
+      await field.press('Enter');
+      const denial = await blockedScan;
+      expect(denial.status()).toBe(409);
+      expect((await denial.json()).code).toBe('INTAKE_POLICY_BLOCKED');
+      await expect(page.getByRole('alert')).toContainText('Đọc lại dữ liệu đã lưu');
+      await expect(page.getByRole('region', { name: 'Receipt tiếp nhận', exact: true })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Xác nhận tiếp nhận đủ kiện', exact: true })).toBeDisabled();
+      await expect(field).toBeDisabled();
+      const reopened = page.waitForResponse(r => r.request().method() === 'GET' &&
+        r.url() === origin + '/api/v1/ops/sites/' + trace.siteId + '/shipments/' + other.id);
+      await page.getByRole('button', { name: 'Đọc lại dữ liệu đã lưu', exact: true }).click();
+      expect((await reopened).status()).toBe(200);
+      await expect(page.getByRole('status')).toContainText('Đã đọc lại');
+      await expect(page.locator('.so-intake')).toContainText('0/2 kiện đã scan');
+      await expect(page.getByRole('region', { name: 'Receipt tiếp nhận', exact: true })).toHaveCount(0);
+      expect([scanPosts, acceptancePosts]).toEqual([previousScans + 1, previousAcceptances]);
       saveTrace('CANCELLATION_CONFIRMED');
     }
     await sender.reload();
