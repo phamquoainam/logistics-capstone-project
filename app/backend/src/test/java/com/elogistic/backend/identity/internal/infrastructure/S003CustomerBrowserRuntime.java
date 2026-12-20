@@ -765,6 +765,19 @@ final class S003CustomerBrowserRuntime {
                               JOIN orders.pilot_parcel p ON p.id=i.parcel_id AND p.shipment_id=r.shipment_id
                              WHERE r.kind='CANCEL' AND r.decision='CANCELLED' AND r.shipment_id=? AND r.audit_id IS NOT NULL
                             """,Integer.class,other));
+                        // A pre-intake cancellation has no assignment ID to release. Follow both
+                        // cancelled parcels, including immutable history, after the rejected rescan.
+                        assertEquals(2,jdbc.queryForObject("""
+                            SELECT count(*) FROM orders.pilot_parcel p
+                              JOIN dispatch.delivery_assignment_revision initial
+                                ON initial.parcel_id=p.id AND initial.shipment_id=p.shipment_id
+                               AND initial.revision=1 AND initial.observation='NONE'
+                             WHERE p.shipment_id=?
+                               AND NOT EXISTS (SELECT FROM dispatch.pilot_custody c WHERE c.parcel_id=p.id)
+                               AND NOT EXISTS (SELECT FROM dispatch.delivery_assignment_item a WHERE a.parcel_id=p.id)
+                               AND NOT EXISTS (SELECT FROM dispatch.delivery_assignment_revision r
+                                               WHERE r.parcel_id=p.id AND r.observation='ACTIVE')
+                            """,Integer.class,other),"Cancelled parcels must have no custody or delivery assignment");
                     }
                 }
             }
