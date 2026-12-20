@@ -1240,6 +1240,23 @@ kiểm tra số tiền và gửi đề nghị. Chưa nghiệm thu trên APK qua 
 
 ### 7.35. FIN-02 trên APK và lô Business
 
+20/12 · [Mobile ea4f1d6f1](https://github.com/phamquoainam/logistics-capstone-project/pull/144#issuecomment-7879874067)
+đã có đường đọc kết quả giao sau khi tải lại. Mỗi bước dưới đây chỉ quan sát
+màn hình đang mở trên host TEST còn hạn, cùng phân công và hai mã kiện.
+
+- Khi app hiện biên nhận thu, dùng `reference` với trường `collection` ở cấp
+  ngoài cùng của JSON qua stdin. Lấy `collectionId` và `collectedAt` UTC từ
+  biên nhận Finance của đúng đơn. Kiểm mã và giờ Việt Nam tới phút. Bước
+  `receipt` cũ chỉ nhận diện thông báo chung.
+- Sau khi tải lại, chọn **Xem kết quả giao kiện** cho từng nhãn. Dùng
+  `delivered1` và `delivered2` theo thứ tự `pair.parcelIds`. Mỗi màn hình
+  cần đúng một nhãn, thông báo đã giao kèm thời gian và xác nhận ảnh POD.
+  Nếu không khớp, dừng đối chiếu và kiểm tra nguồn. Không gửi lại lệnh.
+
+Các mã `UI_ONLY` chỉ chứng minh nội dung hiển thị. Vẫn cần xác minh một
+biên nhận thu và hai POD đã ghi nhận tại nguồn trên cùng đơn. Chưa có
+nghiệm thu Android cho các bước này.
+
 20/12 · Kiểm riêng bộ đọc cho lượt E, chưa chạy lại Android.
 [Bộ đọc chỉ quan sát](../../../scripts/runtime/cod_device.py) kiểm đúng dòng
 phân công ở từng bước trong app, kể cả khi đối chiếu thông báo thu hộ.

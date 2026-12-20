@@ -8,6 +8,9 @@ with the same TEST trust and Metro variables. Feed a single JSON object on stdin
   adb: [absolute SDK adb, "-P", port string, "-s", emulator serial]
   pair: assignmentId, movementId, parcelIds (two UUIDs in operator order),
         expectedVnd (integer from the owning COD obligation, never freight).
+  collection (reference step only): collectionId and collectedAt from the
+        independently verified Finance receipt for this shipment, never the UI.
+Use delivered1 and delivered2 on the individual result screens after reload.
 Do not supply credentials. Steps are independent UI observations. The host
 must recheck the assignment/version, Courier, site, shipment and both parcels,
 and read back the single committed collection and two PODs separately.
@@ -15,6 +18,7 @@ No DB/HTTP client, login, device input, image, saved hierarchy or retry.
 Each app observation must identify the expanded row. Older builds require
 the header in view. A permission window alone proves neither identity nor a grant.
 """
+from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlsplit
 import json
@@ -28,7 +32,8 @@ from pickup_device import MemorySnapshots, identifier, instant, key, nodes
 PACKAGE = "com.elogistic.shipper.dev"
 BUILD = {"sourceSha", "helperSha256", "jarSha256", "certificateDerSha256", "origin", "originalExpiry"}
 PHOTOS = ("before1", "after1", "before2", "after2")
-STEPS = ("assignment", "release", "camera", "review", "confirm", "receipt", *PHOTOS)
+RESULTS = ("delivered1", "delivered2")
+STEPS = ("assignment", "release", "camera", "review", "confirm", "receipt", "reference", *PHOTOS, *RESULTS)
 
 
 def require(ok):
@@ -77,7 +82,18 @@ def camera_state(panel):
     return "POD_PANEL_ONLY"
 
 
-def observe(tree, pair, step):
+def reference_fields(collection, pair):
+    require(type(collection) is dict and set(collection) == {"collectionId", "collectedAt"})
+    code = identifier(collection["collectionId"])
+    require(code not in (pair["assignmentId"], pair["movementId"], *pair["parcelIds"]))
+    # Mobile cashTime displays Vietnam local time to the minute. Compare only
+    # that precision; the original instant remains with the Finance operator.
+    utc = datetime.strptime(instant(collection["collectedAt"])[:19], "%Y-%m-%dT%H:%M:%S")
+    local = utc + timedelta(hours=7)
+    return code, local.strftime("%H:%M"), local.strftime("%d/%m/%Y")
+
+
+def observe(tree, pair, step, reference=None):
     labels = validate(pair)
     require(step in STEPS and tree.tag == "hierarchy" and len(tree) == 1)
     if step == "camera" and tree[0].get("package") == "com.android.permissioncontroller":
@@ -122,9 +138,29 @@ def observe(tree, pair, step):
         require(texts.count("Đã hoàn tất bàn giao tại Station.") == 1)
         require([t for t in texts if t.startswith("Mã bàn giao:")] == ["Mã bàn giao: " + pair["movementId"]])
         return "RELEASE_VISIBLE"
-    if step == "receipt":
+    if step in RESULTS:
+        index = int(step[-1]) - 1
+        require(texts.count("Kết quả giao hàng") == texts.count("Đã xác nhận ảnh POD.") == 1)
+        require([t for t in texts if t.startswith("AP-P-")] == [labels[index]])
+        facts = [t for t in texts if t.startswith("Máy chủ ")]
+        require(len(facts) == 1)
+        when = re.fullmatch(r"Máy chủ đã ghi nhận giao kiện lúc ([0-9:/]+),? ([0-9:/]+)\.", facts[0])
+        require(when)
+        clock, date = when.groups() if ":" in when[1] else (when[2], when[1])
+        datetime.strptime(clock + " " + date, "%H:%M:%S %d/%m/%Y")
+        require(not nodes(load, "courier-delivery-completion"))
+        return step.upper() + "_UI_ONLY"
+    if step in ("receipt", "reference"):
         require(texts.count("Đã khớp biên nhận thu hộ cho cả đơn. Chưa xác nhận nộp quỹ.") == 1)
-        return "MATCHED_UI_ONLY"
+        if step == "receipt":
+            return "MATCHED_UI_ONLY"
+        require(reference is not None and texts.count("Mã khoản thu") == 1)
+        code, clock, date = reference
+        require([t for t in texts if re.fullmatch(r"[0-9a-fA-F-]{36}", t)] == [code])
+        times = [t for t in texts if t.startswith("Giờ thu ")]
+        require(len(times) == 1 and re.fullmatch(
+            rf"Giờ thu (?:{clock},? {date}|{date},? {clock}) · Giờ Việt Nam", times[0]))
+        return "COLLECTION_REFERENCE_UI_ONLY"
     # The displayed amount comes from the authenticated COD detail, never from freight.
     values = [t for t in texts if t.endswith(" VND")]
     require(len(values) == 1 and re.fullmatch(r"[1-9][0-9]{0,2}(?:\.[0-9]{3})* VND", values[0]))
@@ -196,10 +232,19 @@ class Device(MemorySnapshots):
 
 def run(plan, step):
     require(step in STEPS)
+    reference = None
+    if step == "reference":
+        plan = dict(plan)
+        reference = reference_fields(plan.pop("collection", None), plan["pair"])
     device = Device(plan)
     device.installed()
     focus = device.focus() if step == "camera" else None
-    result = observe(device.dump(), plan["pair"], step)
+    check_focus = step in RESULTS or step == "reference"
+    if check_focus:
+        require(device.focus() == "MAIN_FOCUS")
+    result = observe(device.dump(), plan["pair"], step, reference)
+    if check_focus:
+        require(device.focus() == "MAIN_FOCUS")
     device.guard()
     return f"{focus} {result}" if focus else result
 

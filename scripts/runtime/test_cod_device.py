@@ -14,6 +14,7 @@ def uid(n):
 
 
 PAIR = dict(assignmentId=uid(1), movementId=uid(2), parcelIds=[uid(3), uid(4)], expectedVnd=301005)
+COLLECTION = dict(collectionId=uid(5), collectedAt="2026-12-19T17:15:59.987654321Z")
 
 
 def node(parent, name="", text=""):
@@ -40,6 +41,22 @@ def photo(index=0, accepted=False):
     return tree, panel
 
 
+def result_screen(index):
+    tree, load = screen()
+    for text in ("Kết quả giao hàng", "AP-P-" + UUID(PAIR["parcelIds"][index]).hex,
+                 "Máy chủ đã ghi nhận giao kiện lúc 00:15:59 20/12/2026.", "Đã xác nhận ảnh POD."):
+        node(load, text=text)
+    return tree, load
+
+
+def reference_screen():
+    tree, load = screen()
+    for text in ("Đã khớp biên nhận thu hộ cho cả đơn. Chưa xác nhận nộp quỹ.",
+                 "Mã khoản thu", uid(5), "Giờ thu 00:15 20/12/2026 · Giờ Việt Nam"):
+        node(load, text=text)
+    return tree, load
+
+
 class Frames(TestCase):
     def test_no_app_step_accepts_a_different_expanded_assignment(self):
         for step in cod.STEPS:
@@ -56,9 +73,54 @@ class Frames(TestCase):
                         "receipt": ["Đã khớp biên nhận thu hộ cho cả đơn. Chưa xác nhận nộp quỹ."],
                     }[step]:
                         node(load, text=text)
-                cod.observe(tree, PAIR, step)
+                reference = None
+                if step in cod.RESULTS:
+                    tree, _ = result_screen(int(step[-1])-1)
+                if step == "reference":
+                    tree, _ = reference_screen()
+                    reference = cod.reference_fields(COLLECTION, PAIR)
+                cod.observe(tree, PAIR, step, reference)
                 with self.assertRaises(ValueError):
-                    cod.observe(tree, dict(PAIR, assignmentId=uid(9)), step)
+                    cod.observe(tree, dict(PAIR, assignmentId=uid(9)), step, reference)
+
+    def test_result_requires_the_correct_single_label_and_both_delivery_and_pod(self):
+        for index, step in enumerate(cod.RESULTS):
+            tree, load = result_screen(index)
+            self.assertEqual(cod.observe(tree, PAIR, step), step.upper() + "_UI_ONLY")
+            with self.assertRaises(ValueError):
+                cod.observe(tree, PAIR, cod.RESULTS[1-index])
+            for child in load:
+                child.set("enabled", "false")
+                with self.assertRaises(ValueError):
+                    cod.observe(tree, PAIR, step)
+                child.set("enabled", "true")
+            for text in [load[1].get("text"), load[3].get("text"), "Máy chủ chưa ghi nhận giao kiện."]:
+                extra = node(load, text=text)
+                with self.assertRaises(ValueError):
+                    cod.observe(tree, PAIR, step)
+                load.remove(extra)
+            with self.assertRaises(ValueError):
+                cod.observe(photo(index, True)[0], PAIR, step)
+            load[2].set("text", "Máy chủ đã ghi nhận giao kiện lúc Invalid Date.")
+            with self.assertRaises(ValueError):
+                cod.observe(tree, PAIR, step)
+
+    def test_original_collection_reference_is_not_a_generic_success_or_a_different_minute(self):
+        tree, load = reference_screen()
+        expected = cod.reference_fields(COLLECTION, PAIR)
+        self.assertEqual(cod.observe(tree, PAIR, "reference", expected), "COLLECTION_REFERENCE_UI_ONLY")
+        with self.assertRaises(ValueError):
+            cod.observe(tree, PAIR, "reference")
+        for pos, wrong in [(2, uid(6)), (3, "Giờ thu 00:16 20/12/2026 · Giờ Việt Nam"),
+                           (3, "Giờ thu 00:15 19/12/2026 · Giờ Việt Nam")]:
+            old = load[pos].get("text")
+            load[pos].set("text", wrong)
+            with self.assertRaises(ValueError):
+                cod.observe(tree, PAIR, "reference", expected)
+            load[pos].set("text", old)
+        node(load, text=uid(6))
+        with self.assertRaises(ValueError):
+            cod.observe(tree, PAIR, "reference", expected)
 
     def test_row_must_own_the_load_even_with_another_assignment_visible(self):
         tree, panel = photo()
@@ -270,3 +332,25 @@ class Host(TestCase):
     def test_no_device_call_on_bad_step(self):
         with patch.object(subprocess, "run", side_effect=AssertionError), self.assertRaises(ValueError):
             cod.run(self.plan, "submit")
+
+    def test_reference_needs_independent_inputs_before_device_access(self):
+        for bad in (None, dict(COLLECTION, collectionId=uid(3)), dict(COLLECTION, token="unexpected")):
+            with patch.object(cod, "Device", side_effect=AssertionError), self.assertRaises(ValueError):
+                cod.run(dict(self.plan, collection=bad), "reference")
+
+    def test_result_and_reference_require_main_focus_on_both_sides_of_the_read(self):
+        for step, tree in [("reference", reference_screen()[0]), ("delivered2", result_screen(1)[0])]:
+            plan = dict(self.plan, collection=COLLECTION) if step == "reference" else self.plan
+            for before, after in [(True, True), (False, True), (True, False)]:
+                with patch.object(cod, "Device") as factory:
+                    device = factory.return_value
+                    device.focus.side_effect = ["MAIN_FOCUS" if ok else "OTHER_FOCUS" for ok in (before, after)]
+                    device.dump.return_value = tree
+                    if before and after:
+                        self.assertTrue(cod.run(plan, step).endswith("_UI_ONLY"))
+                        device.guard.assert_called_once()
+                    else:
+                        with self.assertRaises(ValueError):
+                            cod.run(plan, step)
+                    factory.assert_called_once_with(self.plan)
+                    self.assertEqual(device.dump.call_count, int(before))
