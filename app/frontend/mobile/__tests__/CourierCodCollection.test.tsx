@@ -9,7 +9,7 @@ import { CourierDeliveryAssignmentsPanel } from '../src/features/delivery/Courie
 import { CourierCodRecovery } from '../src/features/delivery/CourierCodRecovery';
 import type { CodReceiptStore } from '../src/features/delivery/courierCodReceiptStore';
 import { AppState } from 'react-native';
-import { act, fireEvent, render } from '@testing-library/react-native';
+import { act, fireEvent, render, within } from '@testing-library/react-native';
 import { CourierDeliveryCompletionPanel } from '../src/features/delivery/CourierDeliveryCompletionPanel';
 import type { CodReviewSource } from '../src/features/delivery/CourierCodReview';
 import { createCourierNativeApiClient } from '../src/platform/api/courierNativeApi';
@@ -1401,19 +1401,23 @@ describe('online collection with device-bound receipt recovery', () => {
       sites={snapshot.sites} service={service} refreshSequence={0} />);
     const button = await ui.findByRole('button', { name: 'Đối chiếu biên nhận tại Destination' });
     expect(ui.getByText('Chưa có nhiệm vụ được giao.')).toBeTruthy();
+    expect(ui.queryByTestId('courier-cod-recovered')).toBeNull();
     expect(fetchImpl).not.toHaveBeenCalled();
     expect(JSON.stringify(ui.toJSON())).not.toContain(shipmentId);
     expect(JSON.stringify(ui.toJSON())).not.toContain('125000');
     await fireEvent.press(button);
     expect(await ui.findByText('Đã khớp 1 biên nhận thu hộ. Không thu lại tiền.')).toBeTruthy();
-    expect(ui.getByText(id(30))).toBeOnTheScreen();
-    expect(ui.getByText(/Giờ thu.*19:02.*Việt Nam/)).toBeOnTheScreen();
+    const recovered = within(ui.getByTestId('courier-cod-recovered'));
+    expect(recovered.getByText('Đã khớp 1 biên nhận thu hộ. Không thu lại tiền.')).toBeOnTheScreen();
+    expect(recovered.getByText(id(30))).toBeOnTheScreen();
+    expect(recovered.getByText(/Giờ thu.*19:02.*Việt Nam/)).toBeOnTheScreen();
     expect(JSON.stringify(ui.toJSON())).not.toContain(shipmentId);
     expect(fetchImpl.mock.calls.map(([path]) => path)).toEqual([url]);
     expect(await courierCodJournal.pending(owner)).toEqual([]);
     await ui.rerender(<CourierDeliveryAssignmentsPanel accountId={id(44)} securityVersion={2}
       sites={[]} service={service} refreshSequence={0} />);
     expect(ui.queryByText(/biên nhận thu hộ/)).toBeNull();
+    expect(ui.queryByTestId('courier-cod-recovered')).toBeNull();
     expect(ui.queryByText(id(30))).toBeNull();
     expect(ui.queryByText(/Giờ thu/)).toBeNull();
   });

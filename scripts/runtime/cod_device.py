@@ -8,15 +8,18 @@ with the same TEST trust and Metro variables. Feed a single JSON object on stdin
   adb: [absolute SDK adb, "-P", port string, "-s", emulator serial]
   pair: assignmentId, movementId, parcelIds (two UUIDs in operator order),
         expectedVnd (integer from the owning COD obligation, never freight).
-  collection (reference step only): collectionId and collectedAt from the
+  collection (reference or recovered): collectionId and collectedAt from the
         independently verified Finance receipt for this shipment, never the UI.
 Use delivered1 and delivered2 on the individual result screens after reload.
 Do not supply credentials. Steps are independent UI observations. The host
 must recheck the assignment/version, Courier, site, shipment and both parcels,
 and read back the single committed collection and two PODs separately.
 No DB/HTTP client, login, device input, image, saved hierarchy or retry.
-Each app observation must identify the expanded row. Older builds require
-the header in view. A permission window alone proves neither identity nor a grant.
+Assignment steps must identify the expanded row. Older builds require the
+header in view. Only after explicit receipt recovery with no open load, use
+recovered to compare the single Station card with the host's verified collection.
+It cannot attest assignment, Release or POD. Do not infer them from this card.
+A permission window alone proves neither identity nor a grant.
 The camera step samples focus around a single frame. FOCUS_CHANGED and
 UNKNOWN_FOCUS are inconclusive. Busy media does not prove an upload.
 """
@@ -35,7 +38,8 @@ PACKAGE = "com.elogistic.shipper.dev"
 BUILD = {"sourceSha", "helperSha256", "jarSha256", "certificateDerSha256", "origin", "originalExpiry"}
 PHOTOS = ("before1", "after1", "before2", "after2")
 RESULTS = ("delivered1", "delivered2")
-STEPS = ("assignment", "release", "camera", "review", "confirm", "receipt", "reference", *PHOTOS, *RESULTS)
+REFERENCES = ("reference", "recovered")
+STEPS = ("assignment", "release", "camera", "review", "confirm", "receipt", *REFERENCES, *PHOTOS, *RESULTS)
 
 
 def require(ok):
@@ -112,6 +116,20 @@ def reference_fields(collection, pair):
     return code, local.strftime("%H:%M"), local.strftime("%d/%m/%Y")
 
 
+def visible_texts(panel):
+    return [n.get("text", "") for n in panel.iter("node")
+            if n.get("class") != "android.widget.EditText" and n.get("enabled") == "true"]
+
+
+def check_reference(texts, reference):
+    require(reference is not None and texts.count("Mã khoản thu") == 1)
+    code, clock, date = reference
+    require([t for t in texts if re.fullmatch(r"[0-9a-fA-F-]{36}", t)] == [code])
+    times = [t for t in texts if t.startswith("Giờ thu ")]
+    require(len(times) == 1 and re.fullmatch(
+        rf"Giờ thu (?:{clock},? {date}|{date},? {clock}) · Giờ Việt Nam", times[0]))
+
+
 def observe(tree, pair, step, reference=None):
     labels = validate(pair)
     require(step in STEPS and tree.tag == "hierarchy" and len(tree) == 1)
@@ -121,6 +139,14 @@ def observe(tree, pair, step, reference=None):
     require(all(n.get("package") == PACKAGE and n.get("password") != "true"
                 for n in tree.iter("node")))
     loads = nodes(tree, "delivery-full-load")
+    if step == "recovered":
+        cards = nodes(tree, "courier-cod-recovered")
+        require(not loads and len(cards) == 1)
+        texts = visible_texts(cards[0])
+        require([t for t in texts if t.startswith("Đã khớp ")] ==
+                ["Đã khớp 1 biên nhận thu hộ. Không thu lại tiền."])
+        check_reference(texts, reference)
+        return "RECOVERED_REFERENCE_UI_ONLY"
     require(len(loads) == 1)
     load = loads[0]
     # Each call is independent. An earlier screen cannot bind this frame.
@@ -153,8 +179,7 @@ def observe(tree, pair, step, reference=None):
             return state
         # A stale counter in a transitional or failed frame is not photo evidence.
         require(state == "POD_PANEL_ONLY" or step.startswith("before") and state == "POD_START_STILL_VISIBLE")
-    texts = [n.get("text", "") for n in load.iter("node")
-             if n.get("class") != "android.widget.EditText" and n.get("enabled") == "true"]
+    texts = visible_texts(load)
     if step == "release":
         require(texts.count("Đã hoàn tất bàn giao tại Station.") == 1)
         require([t for t in texts if t.startswith("Mã bàn giao:")] == ["Mã bàn giao: " + pair["movementId"]])
@@ -175,12 +200,7 @@ def observe(tree, pair, step, reference=None):
         require(texts.count("Đã khớp biên nhận thu hộ cho cả đơn. Chưa xác nhận nộp quỹ.") == 1)
         if step == "receipt":
             return "MATCHED_UI_ONLY"
-        require(reference is not None and texts.count("Mã khoản thu") == 1)
-        code, clock, date = reference
-        require([t for t in texts if re.fullmatch(r"[0-9a-fA-F-]{36}", t)] == [code])
-        times = [t for t in texts if t.startswith("Giờ thu ")]
-        require(len(times) == 1 and re.fullmatch(
-            rf"Giờ thu (?:{clock},? {date}|{date},? {clock}) · Giờ Việt Nam", times[0]))
+        check_reference(texts, reference)
         return "COLLECTION_REFERENCE_UI_ONLY"
     # The displayed amount comes from the authenticated COD detail, never from freight.
     values = [t for t in texts if t.endswith(" VND")]
@@ -254,13 +274,13 @@ class Device(MemorySnapshots):
 def run(plan, step):
     require(step in STEPS)
     reference = None
-    if step == "reference":
+    if step in REFERENCES:
         plan = dict(plan)
         reference = reference_fields(plan.pop("collection", None), plan["pair"])
     device = Device(plan)
     device.installed()
     focus = device.focus() if step == "camera" else None
-    check_focus = step in RESULTS or step == "reference"
+    check_focus = step in RESULTS or step in REFERENCES
     if check_focus:
         require(device.focus() == "MAIN_FOCUS")
     result = observe(device.dump(), plan["pair"], step, reference)

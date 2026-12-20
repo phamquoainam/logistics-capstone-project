@@ -119,7 +119,7 @@ export function CourierCodRecovery({ service, courierId, station }: {
   const action = state.kind === 'ready' ? 'Đối chiếu biên nhận'
     : state.kind === 'paused' ? `Đối chiếu ${state.pending.count} lệnh còn lại`
       : state.kind === 'error' ? 'Đọc lại lệnh còn chờ' : null;
-  return <View style={styles.section}>
+  return <View style={styles.section} testID={state.kind === 'matched' ? 'courier-cod-recovered' : undefined}>
     <Text style={styles.title} accessibilityRole="header">Thu hộ · {station.name}</Text>
     <Text style={styles.message} accessibilityLiveRegion="polite">
       {statusMessage(state)}

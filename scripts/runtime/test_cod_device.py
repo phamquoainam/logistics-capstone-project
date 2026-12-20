@@ -57,9 +57,20 @@ def reference_screen():
     return tree, load
 
 
+def recovered_screen():
+    tree = Element("hierarchy")
+    card = node(node(tree), "courier-cod-recovered")
+    node(card, text="Đã khớp 1 biên nhận thu hộ. Không thu lại tiền.")
+    for field in list(reference_screen()[1])[1:]:
+        card.append(field)
+    return tree, card
+
+
 class Frames(TestCase):
-    def test_no_app_step_accepts_a_different_expanded_assignment(self):
+    def test_no_assignment_step_accepts_a_different_expanded_assignment(self):
         for step in cod.STEPS:
+            if step == "recovered":
+                continue
             with self.subTest(step=step):
                 tree, panel = photo(int(step[-1])-1 if step in cod.PHOTOS else 0, step.startswith("after"))
                 load = tree[0][1]
@@ -121,6 +132,34 @@ class Frames(TestCase):
         node(load, text=uid(6))
         with self.assertRaises(ValueError):
             cod.observe(tree, PAIR, "reference", expected)
+
+    def test_recovered_collection_only_matches_a_single_closed_load_receipt_in_one_card(self):
+        expected = cod.reference_fields(COLLECTION, PAIR)
+        tree, card = recovered_screen()
+        self.assertEqual(cod.observe(tree, PAIR, "recovered", expected), "RECOVERED_REFERENCE_UI_ONLY")
+        with self.assertRaises(ValueError):
+            cod.observe(tree, PAIR, "reference", expected)
+        with self.assertRaises(ValueError):
+            cod.observe(reference_screen()[0], PAIR, "recovered", expected)
+        for wrong in (None, (uid(7), *expected[1:]), (uid(5), "00:16", expected[2])):
+            with self.assertRaises(ValueError):
+                cod.observe(tree, PAIR, "recovered", wrong)
+        for extra in ("courier-cod-recovered", "delivery-full-load"):
+            duplicate = node(tree[0], extra)
+            with self.assertRaises(ValueError):
+                cod.observe(tree, PAIR, "recovered", expected)
+            tree[0].remove(duplicate)
+        for index in range(len(card)):
+            tree, card = recovered_screen()
+            removed = card[index]
+            card.remove(removed)
+            tree[0].append(removed)
+            with self.assertRaises(ValueError):
+                cod.observe(tree, PAIR, "recovered", expected)
+        tree, card = recovered_screen()
+        card[0].set("text", "Đã khớp 1 biên nhận. Còn 1 lệnh chưa rõ kết quả. Không thu lại tiền.")
+        with self.assertRaises(ValueError):
+            cod.observe(tree, PAIR, "recovered", expected)
 
     def test_row_must_own_the_load_even_with_another_assignment_visible(self):
         tree, panel = photo()
@@ -380,8 +419,9 @@ class Host(TestCase):
 
     def test_reference_needs_independent_inputs_before_device_access(self):
         for bad in (None, dict(COLLECTION, collectionId=uid(3)), dict(COLLECTION, token="unexpected")):
-            with patch.object(cod, "Device", side_effect=AssertionError), self.assertRaises(ValueError):
-                cod.run(dict(self.plan, collection=bad), "reference")
+            for step in ("reference", "recovered"):
+                with patch.object(cod, "Device", side_effect=AssertionError), self.assertRaises(ValueError):
+                    cod.run(dict(self.plan, collection=bad), step)
 
     def test_camera_does_not_attribute_a_foreign_window_transition_to_the_app(self):
         for before, after, expected in [
@@ -399,8 +439,9 @@ class Host(TestCase):
                 device.dump.assert_called_once()
 
     def test_result_and_reference_require_main_focus_on_both_sides_of_the_read(self):
-        for step, tree in [("reference", reference_screen()[0]), ("delivered2", result_screen(1)[0])]:
-            plan = dict(self.plan, collection=COLLECTION) if step == "reference" else self.plan
+        for step, tree in [("reference", reference_screen()[0]), ("recovered", recovered_screen()[0]),
+                           ("delivered2", result_screen(1)[0])]:
+            plan = dict(self.plan, collection=COLLECTION) if step in ("reference", "recovered") else self.plan
             for before, after in [(True, True), (False, True), (True, False)]:
                 with patch.object(cod, "Device") as factory:
                     device = factory.return_value

@@ -1244,10 +1244,16 @@ kiểm tra số tiền và gửi đề nghị. Chưa nghiệm thu trên APK qua 
 đã có đường đọc kết quả giao sau khi tải lại. Mỗi bước dưới đây chỉ quan sát
 màn hình đang mở trên host TEST còn hạn, cùng phân công và hai mã kiện.
 
-- Khi app hiện biên nhận thu, dùng `reference` với trường `collection` ở cấp
+- Khi app hiện biên nhận thu trong phân công, dùng `reference` với trường `collection` ở cấp
   ngoài cùng của JSON qua stdin. Lấy `collectionId` và `collectedAt` UTC từ
   biên nhận Finance của đúng đơn. Kiểm mã và giờ Việt Nam tới phút. Bước
   `receipt` cũ chỉ nhận diện thông báo chung.
+- Nếu mất phản hồi, không thu lại. Đóng chi tiết phân công và chọn **Đối chiếu
+  biên nhận** tại đúng trạm để tra lệnh gốc. Sau khi khớp, dùng `recovered`
+  với cùng nguồn `collection` từ Finance. Bước này yêu cầu một thẻ kết quả
+  duy nhất có đúng mã và giờ thu, app có tiêu điểm trước và sau lần đọc, không
+  có phân công mở. Bản Mobile thiếu dấu nhận diện `courier-cod-recovered`
+  không hỗ trợ bước này. Không lấy mã trên màn hình làm dữ liệu đầu vào.
 - Sau khi tải lại, chọn **Xem kết quả giao kiện** cho từng nhãn. Dùng
   `delivered1` và `delivered2` theo thứ tự `pair.parcelIds`. Mỗi màn hình
   cần đúng một nhãn, thông báo đã giao kèm thời gian và xác nhận ảnh POD.
@@ -1259,7 +1265,8 @@ nghiệm thu Android cho các bước này.
 
 20/12 · Kiểm riêng bộ đọc cho lượt E, chưa chạy lại Android.
 [Bộ đọc chỉ quan sát](../../../scripts/runtime/cod_device.py) kiểm đúng dòng
-phân công ở từng bước trong app, kể cả khi đối chiếu thông báo thu hộ.
+phân công khi đọc trong chi tiết tải. Riêng `recovered` kiểm thẻ ở màn hình
+trạm sau khi đã đóng chi tiết tải và không xác nhận phân công.
 Khi cuộn, dòng mở giữ mã phân công. Với APK cũ cần thấy nút tiêu đề của đúng
 dòng. Nếu thiếu mã hoặc hai mã mâu thuẫn, dừng đối chiếu.
 
