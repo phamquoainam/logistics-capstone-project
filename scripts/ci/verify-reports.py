@@ -2149,6 +2149,11 @@ REQUIRED[BASE + 'workflow.internal.web.CourierCodSubmissionTests'] = [
     'receiptUsesOnlyVerifiedServerFieldsAndCannotExposeKeyOrPrivateEvidence',
     'rejectsUnderpaymentOverpaymentAndInexactVnd',
 ]
+REQUIRED[BASE + 'workflow.internal.web.NonCodCollectionModeTestHostTests'] = [
+    'defaultOffAndNoMixedCodConfiguration',
+    'onlyExactReleasedNonCodReturnsFiveFieldsAfterCommit',
+    'rejectsCodMissingReleaseWrongBindingAndLateRevocation',
+]
 REQUIRED[BASE + 'workflow.internal.web.CourierDeliveryCompletionHttpTests'] = [
     'destinationIsExplicitBoundNoStoreAndRejectsMixedOrRepeatedSelectors',
     'getUsesExactTwoQueriesCurrentNativeBindingAndClosedPublicDetail',

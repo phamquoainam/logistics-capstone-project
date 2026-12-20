@@ -140,6 +140,24 @@ Không trả số tiền, chứng từ hay thông tin người nhận.
   đều chặn luồng. Kiểm tra lại nguồn và quyền trong giao dịch đến commit.
   Không suy loại từ việc chưa có POD hay yêu cầu thu bị từ chối.
 
+#### Ngoại lệ B/C chỉ đọc NON_COD · TEST cô lập
+
+Nam duyệt ngày 20/12/2026 theo [nhu cầu Android B/C](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7879985281).
+[NonCodCollectionModeTestHost](../../app/backend/src/test/java/com/elogistic/backend/workflow/internal/web/NonCodCollectionModeTestHost.java)
+chỉ có trong mã kiểm thử. Mặc định không đăng ký. Host B/C cần profile riêng
+`bc-non-cod-test` cùng `customer`, `identity`, `postgres`, môi trường `TEST` và
+Customer `SANDBOX`. Loại trừ prod, production, migration và demo. Cả ba cờ
+COD dispatch, recovery, collection phải tắt. Không dùng profile này cho E.
+
+Chỉ dùng GET và năm trường ở trên. Đọc Booking qua `PendingCodBookings.Modes.verifyMode`.
+Từ chối nhánh COD. Nhánh còn lại phải qua `CourierDeliveryCompletionCommands.detail`
+trong giao dịch Courier gốc với nguồn V69/V71, đúng phân công, Release,
+Courier và quyền hiện hành tới commit. Chỉ trả `NON_COD` sau khi cả bốn
+khóa khớp, phiên bản hoàn tất 1, trạng thái NONE và chưa có POD được nhận.
+Giao lại dùng phân công kế tiếp đang có hiệu lực, không dùng lại mã phân công cũ.
+Thiếu nguồn, sai phạm vi, thu hồi hoặc lỗi truy vấn đều chặn. Không công bố
+chi tiết giao hàng, số tiền, POST thu COD hoặc thay đổi API thông thường.
+
 ### Ghi nghĩa vụ và đọc khoản chờ thu
 
 Với Booking COD mới, sau khi kiểm tra replay và ghi cước, gọi
