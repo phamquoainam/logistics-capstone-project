@@ -165,7 +165,10 @@ final class NetworkRegistryPostgresCases {
         genuineOpenBookingAndCustodyRejectNetworkChanges(true,false,ReceivingCase.INCIDENT);
     }
     void genuineLinehaulIncidentAssignmentCurrentness()throws Exception{genuineOpenBookingAndCustodyRejectNetworkChanges(false,false,ReceivingCase.INCIDENT_ASSIGNMENT);}
-    private enum ReceivingCase { REROUTE_APPROVAL,REROUTE_CONTEXT,INCIDENT_ASSIGNMENT,INCIDENT,NONE,CURRENT,HISTORICAL,NEGATIVE,FRESH_SOURCE,FRESH_BUSINESS_SOURCE,ASSIGNMENT,RELEASE,RELEASE_WORKFLOW,RELEASE_WORKFLOW_BUSINESS,COMPLETION,COMPLETION_BUSINESS,MANIFEST_CUSTODY }
+    void businessCodThroughIntake() throws Exception {
+        genuineOpenBookingAndCustodyRejectNetworkChanges(true,false,ReceivingCase.COD_INTAKE);
+    }
+    private enum ReceivingCase { COD_INTAKE,REROUTE_APPROVAL,REROUTE_CONTEXT,INCIDENT_ASSIGNMENT,INCIDENT,NONE,CURRENT,HISTORICAL,NEGATIVE,FRESH_SOURCE,FRESH_BUSINESS_SOURCE,ASSIGNMENT,RELEASE,RELEASE_WORKFLOW,RELEASE_WORKFLOW_BUSINESS,COMPLETION,COMPLETION_BUSINESS,MANIFEST_CUSTODY }
     void genuineLinehaulIncidentNativeHost(LinehaulIncidentReportPostgresCases.NativeConsumer consumer)throws Exception{
         genuineOpenBookingAndCustodyRejectNetworkChanges(false,false,ReceivingCase.INCIDENT_ASSIGNMENT,Objects.requireNonNull(consumer));
     }
@@ -205,7 +208,7 @@ final class NetworkRegistryPostgresCases {
         if(receivingProof!=LinehaulIncidentReportPostgresCases.ReceivingProof.NONE)assertEquals(ReceivingCase.REROUTE_APPROVAL,mode);
 
         boolean reroute=mode==ReceivingCase.REROUTE_CONTEXT||mode==ReceivingCase.REROUTE_APPROVAL;
-        boolean receiving=mode!=ReceivingCase.NONE&&mode!=ReceivingCase.INCIDENT_ASSIGNMENT&&!reroute,historicalReceiving=mode==ReceivingCase.HISTORICAL,freshRestrictions=reroute||mode==ReceivingCase.FRESH_SOURCE||mode==ReceivingCase.FRESH_BUSINESS_SOURCE||mode==ReceivingCase.ASSIGNMENT||mode==ReceivingCase.RELEASE||mode==ReceivingCase.RELEASE_WORKFLOW||mode==ReceivingCase.RELEASE_WORKFLOW_BUSINESS||mode==ReceivingCase.COMPLETION||mode==ReceivingCase.COMPLETION_BUSINESS||mode==ReceivingCase.MANIFEST_CUSTODY;
+        boolean receiving=mode!=ReceivingCase.NONE&&mode!=ReceivingCase.INCIDENT_ASSIGNMENT&&!reroute,historicalReceiving=mode==ReceivingCase.HISTORICAL,freshRestrictions=reroute||mode==ReceivingCase.COD_INTAKE||mode==ReceivingCase.FRESH_SOURCE||mode==ReceivingCase.FRESH_BUSINESS_SOURCE||mode==ReceivingCase.ASSIGNMENT||mode==ReceivingCase.RELEASE||mode==ReceivingCase.RELEASE_WORKFLOW||mode==ReceivingCase.RELEASE_WORKFLOW_BUSINESS||mode==ReceivingCase.COMPLETION||mode==ReceivingCase.COMPLETION_BUSINESS||mode==ReceivingCase.MANIFEST_CUSTODY;
         UUID realm=UUID.randomUUID();String password=PostgresTestcontainersSupport.password();
         try(var fixture=new AdminOnboardingPostgresFixture(container,realm,false)){
             var database=fixture.database();database.flyway(mode==ReceivingCase.REROUTE_APPROVAL?"79":mode==ReceivingCase.COMPLETION?"73":freshRestrictions?"latest":handover?"63":"latest",realm).migrate();fixture.staffOperator();
@@ -235,10 +238,11 @@ final class NetworkRegistryPostgresCases {
                 UUID organization=null;
                 boolean businessOnward = receivingProof == LinehaulIncidentReportPostgresCases.ReceivingProof.ONWARD_FINAL
                     && Boolean.getBoolean("test.onward.business-booking");
-                if(businessOnward||mode==ReceivingCase.FRESH_BUSINESS_SOURCE||mode==ReceivingCase.RELEASE_WORKFLOW_BUSINESS||mode==ReceivingCase.COMPLETION_BUSINESS){
+                boolean codIntake=mode==ReceivingCase.COD_INTAKE;
+                if(codIntake||businessOnward||mode==ReceivingCase.FRESH_BUSINESS_SOURCE||mode==ReceivingCase.RELEASE_WORKFLOW_BUSINESS||mode==ReceivingCase.COMPLETION_BUSINESS){
                     // Explicit isolated Organization/policy setup, not Merchant approval UAT.
                     organization=UUID.randomUUID();UUID customer=jdbc.queryForObject("SELECT account_id FROM identity.customer_identifier WHERE exact_email='customer@example.invalid' AND status='ACTIVE'",UUID.class);
-                    database.ownerExecute("BEGIN; SET LOCAL argopost.operator_environment='TEST'; SELECT merchant.configure_local_workspace('"+UUID.randomUUID()+"','PROVISION','"+organization+"','Owned Business physical composition','"+customer+"','OWNER',ARRAY['dashboard.read','shipment.draft.read','shipment.draft.write','shipment.quote','shipment.book','shipment.label.read'],'Synthetic Business physical composition'); SELECT pricing.configure_local_business_contract('"+UUID.randomUUID()+"','"+organization+"','ACTIVATE',0,'Synthetic Business physical composition'); COMMIT;");
+                    database.ownerExecute("BEGIN; SET LOCAL argopost.operator_environment='TEST'; SELECT merchant.configure_local_workspace('"+UUID.randomUUID()+"','PROVISION','"+organization+"','Owned Business physical composition','"+customer+"','OWNER',ARRAY['dashboard.read','shipment.draft.read','shipment.draft.write','shipment.quote','shipment.book','shipment.label.read'"+(codIntake?",'shipment.finance.read'":"")+"],'Synthetic Business physical composition'); SELECT pricing.configure_local_business_contract('"+UUID.randomUUID()+"','"+organization+"','ACTIVATE',0,'Synthetic Business physical composition'); COMMIT;");
                 }
                 // CSRF rechecks borrow a separate runtime connection while the Ops transaction is open.
                 // Scope this pool to the browser, keeping operator and downstream checks independent.
@@ -248,7 +252,7 @@ final class NetworkRegistryPostgresCases {
                 browserPool.setMinimumIdle(0);
                 browserPool.setPoolName("owned-s003-operations-browser");
                 try (var pool = new com.zaxxer.hikari.HikariDataSource(browserPool)) {
-                    S003CustomerBrowserRuntime.runOperations(pool,fixture.operationsTestOperator(),station.targetId(),freshRestrictions,organization);
+                    S003CustomerBrowserRuntime.runOperations(pool,fixture.operationsTestOperator(),station.targetId(),freshRestrictions,organization,codIntake);
                 }
                 if(mode==ReceivingCase.COMPLETION){
                     // Upgrade genuine populated V73 Booking/Intake/V69/V71 history,
@@ -275,6 +279,28 @@ final class NetworkRegistryPostgresCases {
                 assertEquals(4,jdbc.queryForObject("SELECT count(*) FROM orders.pilot_parcel",Integer.class));
                 assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM dispatch.pilot_custody WHERE station_code='SIM-DROP-A1'",Integer.class));
                 assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM finance.pilot_shipping_obligation WHERE state='UNPAID'",Integer.class));
+                if(codIntake){
+                    // One COD Shipment only. The existing foreign-scan control stays non-COD.
+                    var shipment=jdbc.queryForObject("""
+                        SELECT f.shipment_id FROM finance.pilot_shipping_obligation f
+                        JOIN finance.cod_obligation o ON o.shipment_id=f.shipment_id
+                            AND o.organization_id=f.organization_id AND o.quote_id=f.quote_id
+                        JOIN dispatch.pilot_intake_acceptance a ON a.shipment_id=f.shipment_id
+                        WHERE f.organization_id=? AND f.owner_type='BUSINESS' AND f.state='UNPAID'
+                          AND f.amount_vnd=53000 AND o.amount_vnd=345678
+                        """,UUID.class,organization);
+                    assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM finance.cod_obligation",Integer.class));
+                    var original=NativeCodCohortProof.readOriginal(source,shipment);
+                    assertEquals(345678L,original.amountVnd());
+                    var pair=jdbc.queryForList("SELECT id FROM orders.pilot_parcel WHERE shipment_id=?",UUID.class,shipment)
+                            .stream().map(id->new com.elogistic.backend.orders.api.StationParcelReads.Label(id,shipment,
+                            com.elogistic.backend.orders.internal.infrastructure.PilotLabelRenderer.barcode(id))).toList();
+                    NativeCodCohortProof.requireUnassigned(source,pair,original,CourierCompletionWriterPostgresCases.unrelated(fixture));
+                    assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM dispatch.pilot_custody WHERE parcel_id IN (?,?) AND station_code='SIM-DROP-A1'",
+                            Integer.class,pair.getFirst().parcelId(),pair.getLast().parcelId()));
+                    assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM finance.cod_collection",Integer.class));
+                    return;
+                }
                 if(handover&&!freshRestrictions){
                     String originalCustody=jdbc.queryForObject("SELECT md5(jsonb_agg(to_jsonb(c) ORDER BY c.parcel_id)::text) FROM dispatch.pilot_custody c",String.class);
                     var history=Arrays.stream(database.flyway("63",realm).info().applied()).map(m->m.getVersion()+":"+m.getChecksum()).toList();

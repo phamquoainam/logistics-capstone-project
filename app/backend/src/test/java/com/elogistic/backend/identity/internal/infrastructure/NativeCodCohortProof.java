@@ -152,6 +152,12 @@ final class NativeCodCohortProof {
         configureDispatch(p,original.from(),original.until(),Instant.now());
     }
 
+    static void configureBooking(Map<String,Object> p) {
+        configureDispatch(p,com.elogistic.backend.workflow.internal.BusinessCodBrowserConfiguration.START,
+                com.elogistic.backend.workflow.internal.BusinessCodBrowserConfiguration.END,Instant.now());
+        p.put("shipping.pilot.cod-booking-enabled",true);
+    }
+
     private static void configureDispatch(Map<String,Object> p, Instant from, Instant until, Instant now) {
         if (!"TEST".equals(p.get("shipping.pilot.environment")) || !"SANDBOX".equals(p.get("customer.rollout"))
                 || now.isBefore(from) || !now.isBefore(until) || from.getNano()%1000!=0 || until.getNano()%1000!=0

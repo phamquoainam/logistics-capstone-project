@@ -185,7 +185,15 @@ test('verified Operations Staff accepts both real Customer parcels at its assign
     for (const prefix of ['sender', 'recipient']) for (const [field, value] of [['name', 'Synthetic ' + prefix], ['phone', '0901234567'], ['administrativeArea', 'Synthetic area'], ['locality', 'Synthetic locality'], ['addressLine', 'Synthetic test location']]) await creator.locator('#' + prefix + '-' + field).fill(value);
     for (let i = 0; i < 2; i++) await creator.locator('#parcel-description-' + i).fill('Synthetic ordinary parcel ' + (i + 1));
     await reviewPreparation(creator, source);
-    await creator.locator('#pilot-origin').selectOption('SIM-A1'); await creator.locator('#pilot-destination').selectOption('SIM-A2'); await creator.getByLabel('Tôi xác nhận chỉ khai hàng thông thường', { exact: false }).check(); await creator.getByRole('button', { name: 'Lấy báo giá mô phỏng', exact: true }).click(); await expect(creator.locator('.pb-total')).toContainText('53.000');
+    await creator.locator('#pilot-origin').selectOption('SIM-A1'); await creator.locator('#pilot-destination').selectOption('SIM-A2');
+    const cod = process.env.S003_COD_INTAKE === '1' && source === 'PRIMARY';
+    if (cod) {
+      expect(organization).toBeTruthy();
+      await creator.getByRole('checkbox', { name: 'Thu hộ người gửi (COD)', exact: true }).check();
+      await creator.locator('#business-cod-amount').fill('345678');
+    }
+    await creator.getByLabel('Tôi xác nhận chỉ khai hàng thông thường', { exact: false }).check(); await creator.getByRole('button', { name: 'Lấy báo giá mô phỏng', exact: true }).click(); await expect(creator.locator('.pb-total')).toContainText('53.000');
+    if (cod) await expect(creator.locator('.pb-quote .pb-fee-line').filter({ hasText: 'COD' })).toContainText('345.678');
     // Preserve the original UI assertion/timeout; retain only existing private
     // protocol metadata if fresh Booking fails before the Operations/native flow.
     const bookingResponse = creator.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).origin === origin && new URL(response.url()).pathname.endsWith('/bookings'));

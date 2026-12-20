@@ -4997,6 +4997,9 @@ class IdentityGrantApplicationTests {
     }
 
     @Test void isolatedReconciliationStorage() throws Exception { CodReconciliationPostgresCases.verify(POSTGRES); }
+    @Test void businessCodBrowserBindsQuoteBookingAndIntake() throws Exception {
+        new NetworkRegistryPostgresCases(POSTGRES).businessCodThroughIntake();
+    }
     @Test void checkUpgradeOnOriginalCodBooking() throws Exception {
         try(var cases=adminDashboardCases()) {
             var review=new com.elogistic.backend.finance.internal.infrastructure.CodReviewEvidencePostgresCases(cases.codSource());
