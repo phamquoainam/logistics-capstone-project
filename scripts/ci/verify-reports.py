@@ -937,6 +937,8 @@ REQUIRED[BASE + 'workflow.internal.ReconciliationDeliveryBridgeTests'] = [
     'forwardsOnlyExactReceiptMembersAndUsesTheLaterTerminalPosting',
 ]
 REQUIRED[BASE + 'finance.internal.infrastructure.ReconciliationJournalTests'] = [
+    'newBookingPreviewRequiresOneExplicitEvidenceStore',
+    'previewUsesCommittedSourceAndSeesRevocationThroughCompletion',
     'requiresBothControlLevelsAndNeverFallsBackToAnOlderDecision',
     'controlVersionsBindDigestIncludingWhenTimeAndAmountAreUnchanged',
     'honorsSimultaneousBlocksAndTheLastClearanceAtMidnight',

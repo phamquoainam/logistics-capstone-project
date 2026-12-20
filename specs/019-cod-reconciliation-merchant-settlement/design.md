@@ -110,6 +110,13 @@ Không đăng ký bean mặc định, mở HTTP, cấp IAM, ghi hồi tố hay t
   khi đọc, kiểm lại trước commit. REVOKE chặn tái sử dụng cả cặp, giữ lịch sử và
   không sửa kỳ đã đóng. Vẫn cần quyết định cấp tổ chức, đủ POD, thu, nộp, đếm,
   cutoff và kiểm tra phân quyền riêng ở mỗi bước theo DEC-19.
+- Bản ghép E bật `shipping.pilot.cod-review-coverage-enabled=true` khi
+  đã có đúng một `JdbcCodReviewEvidence` trên DataSource của Booking trong
+  TEST, với `customer.rollout=SANDBOX`. Cấp cùng instance cho adapter
+  `FreshCoverage`, kiểm soát nghĩa vụ và `ReconciliationPreviewTestHost`.
+  Bản xem trước từ chối khởi động nếu thiếu hoặc trùng kho đối chứng.
+  Khi tắt cờ, không truyền kho và giữ luồng trước V98.7. Đọc lại sau khi
+  thu hồi phải dừng. Xem trước không cấp chứng từ hay tự đóng kỳ.
 - Dùng `CodReviewEvidencePostgresCases` trong bản ghép V91 với fixture TEST
   của Booking hai kiện. Kết quả dùng chứng từ đối chứng thử nghiệm chỉ kiểm tra
   persistence và ràng buộc. Nghiệm thu E cần nguồn độc lập và phiên Finance thật.
