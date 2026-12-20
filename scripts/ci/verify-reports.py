@@ -1974,6 +1974,7 @@ REQUIRED[BASE + 'dispatch.internal.application.StationReceiptReviewTests'] = [
 REQUIRED[BASE + 'dispatch.internal.infrastructure.ReturnPlanningTests'] = [
     'retainsParcelDesignationAndReceiptInPostgresOrder',
     'refusesMissingRepeatedForeignAndOtherDecisionRevisions',
+    'rechecksTheOriginalDropOffAtCommitAndNeverFallsBackToAnOlderActiveStation',
 ]
 REQUIRED[BASE + 'dispatch.internal.application.ReturnHandoverReviewTests'] = [
     'checksBothOriginsAndUnorderedFullSetsWithinOneObservation',

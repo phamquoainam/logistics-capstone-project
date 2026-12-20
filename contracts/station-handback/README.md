@@ -1263,3 +1263,20 @@ trip, sender handover, refund, Android acceptance or shared activation
 was performed. The isolated driver used Customer `661607db`, approval
 `996b4a37`, receipt `822a82d8` and V94 blob `65ccf859` with V94.1
 from `c74443b8`.
+
+### Drop-off origin at planning
+
+V95.18 checks the holding Station and holds the Network lock. For a
+Drop-off return, Dispatch also checks the original Shipment's MATCHED
+Intake, site ID, code and frozen site revision against the current active
+Station at planning and immediately before commit. An inactive or expired
+replacement cannot revive an older revision. Keep the separate route and
+blocking-condition checks. A Pickup request is not a Station identifier.
+
+The scoped H2 regression failed against 7565e378 when no Intake existed.
+The revised query passed all three ReturnPlanningTests, including rollback
+when the Station closes before commit. The H2 test substitutes the clock,
+Orders view and V95.18 gate. It cannot prove live PostgreSQL authorization
+or that a usable reverse link exists. The earlier PG18 receipt run predates
+this query. Verify the combined path on a fresh authorized TEST fixture
+before reporting end-to-end planning.

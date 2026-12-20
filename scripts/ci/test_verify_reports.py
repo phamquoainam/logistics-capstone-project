@@ -368,9 +368,9 @@ class ReportGuardTests(unittest.TestCase):
         # Three post-browser notice tests and two browser session diagnostics are required in both database modes.
         # Three terminal-delivery source cases cover blockers, mixed pages and unavailable facts.
         # Two page-integrity checks cover the physical source and the eligibility consumer.
-        # Both backend profiles include the two T14 planning checks.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1581, 17),
-                                      ('postgres', 2280, 5), ('foundation', 5, 0)]:
+        # Both backend profiles include the three T14 planning checks.
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1582, 17),
+                                      ('postgres', 2281, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))

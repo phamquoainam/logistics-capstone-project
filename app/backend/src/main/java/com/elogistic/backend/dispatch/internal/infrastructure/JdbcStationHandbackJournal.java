@@ -2,6 +2,7 @@ package com.elogistic.backend.dispatch.internal.infrastructure;
 
 import com.elogistic.backend.dispatch.api.LinehaulHandover.OpsAccess;
 import com.elogistic.backend.dispatch.api.StationHandbackReads;
+import com.elogistic.backend.orders.api.ReturnHandoverReads.DropOff;
 import com.elogistic.backend.orders.api.ReturnRoutingReads;
 import com.elogistic.backend.dispatch.internal.application.StationHandbackReview.Archived;
 import com.elogistic.backend.dispatch.internal.application.StationHandbackReview.Committed;
@@ -284,6 +285,7 @@ final class JdbcStationHandbackJournal {
                     requireCurrent(resource, route.selection());
                     if (!expected.equals(orderedHandbacks(selected, rows))) throw unavailable();
                     if (checked != null && !checked.equals(route)) throw unavailable();
+                    requireDropOffPoint(tx, route);
                     requireNetwork.accept(holder, route);
                     requireCurrent(resource, selected);
                     checked = route;
@@ -299,6 +301,7 @@ final class JdbcStationHandbackJournal {
                 @Override public void beforeCommit(boolean readOnly) {
                     verify(tx);
                     if (readOnly) throw unavailable();
+                    requireDropOffPoint(tx, route);
                     requireNetwork.accept(holder, route);
                     if (!verified.equals(read(request))) throw unavailable();
                 }
@@ -307,6 +310,29 @@ final class JdbcStationHandbackJournal {
             holder.setRollbackOnly();
             throw failure;
         }
+    }
+
+    // T14_PLAN holds the Network lock but validates the holding Station, not the original drop-off.
+    // Match the frozen Intake revision before trusting a separate route or link check.
+    private void requireDropOffPoint(Physical tx, ReturnRoutingReads.Route route) {
+        if (!(route.origin() instanceof DropOff origin))
+            return; // Pickup has a request revision and still requires its own Network proof.
+        verify(tx);
+        var station = origin.originalStation();
+        Boolean valid = jdbc.queryForObject("""
+                WITH t AS (SELECT clock_timestamp() AS observed)
+                SELECT EXISTS (
+                    SELECT 1 FROM t CROSS JOIN dispatch.pilot_intake_acceptance i
+                    JOIN dispatch.carrier_site s ON s.id=i.site_id AND s.code=i.station_code AND s.type='STATION'
+                    JOIN dispatch.carrier_site_version v ON v.id=i.site_version_id AND v.site_id=s.id
+                    WHERE i.shipment_id=? AND i.inspection='MATCHED' AND i.environment='TEST'
+                      AND s.id=? AND v.version=? AND v.environment='TEST'
+                      AND v.version=(SELECT max(x.version) FROM dispatch.carrier_site_version x
+                                     WHERE x.site_id=s.id AND x.effective_from<=t.observed)
+                      AND v.state='ACTIVE' AND (v.effective_to IS NULL OR v.effective_to>t.observed))
+                """, Boolean.class, route.selection().shipmentId(), station.id(), station.version());
+        verify(tx);
+        if (!Boolean.TRUE.equals(valid)) throw unavailable();
     }
 
     private static List<ReturnRoutingReads.Handback> orderedHandbacks(ReturnRoutingReads.Selection selected,

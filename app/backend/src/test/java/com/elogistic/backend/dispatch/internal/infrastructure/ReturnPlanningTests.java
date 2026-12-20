@@ -8,10 +8,20 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
+import com.elogistic.backend.dispatch.api.LinehaulHandover.OpsAccess;
+import com.elogistic.backend.orders.api.ReturnHandoverReads.DropOff;
+import com.elogistic.backend.orders.api.ReturnRoutingReads;
+import com.elogistic.backend.orders.api.ReturnRoutingReads.Route;
+import java.util.function.Function;
+import org.h2.jdbcx.JdbcDataSource;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-class ReturnPlanningTests {
+public class ReturnPlanningTests {
     private final UUID shipment = UUID.randomUUID();
     private final Revision action = new Revision(UUID.randomUUID(), 2);
     private final Handback low = handback("7fffffff-ffff-ffff-ffff-ffffffffffff");
@@ -48,5 +58,85 @@ class ReturnPlanningTests {
             assertThrows(IllegalStateException.class, () -> JdbcStationHandbackJournal.planningInput(selected, rows));
         var later = new Selection(new Revision(action.id(), 3), shipment, selected.parcels());
         assertThrows(IllegalStateException.class, () -> JdbcStationHandbackJournal.planningInput(later, List.of(low, high)));
+    }
+
+    // Exercise the actual Network query and Spring commit guard. These two H2 aliases
+    // stand in for the PG clock and the independently tested V95.18 duty gate only.
+    public static java.sql.Timestamp observed() {
+        return java.sql.Timestamp.from(java.time.Instant.now());
+    }
+
+    public static String planning(UUID actor, UUID session, long version, String env, UUID station,
+                                  String mode, String input) {
+        if (!"TEST".equals(env) || !"T14_PLAN".equals(mode)) throw new IllegalArgumentException();
+        return "true";
+    }
+
+    @Test void rechecksTheOriginalDropOffAtCommitAndNeverFallsBackToAnOlderActiveStation() throws Exception {
+        var source = new JdbcDataSource();
+        source.setURL("jdbc:h2:mem:" + UUID.randomUUID() + ";MODE=PostgreSQL");
+        try (var keepAlive = source.getConnection()) {
+            var db = new JdbcTemplate(source);
+            var tx = new TransactionTemplate(new DataSourceTransactionManager(source));
+            var journal = new JdbcStationHandbackJournal(source, () -> true);
+            db.execute("CREATE SCHEMA dispatch");
+            db.execute("CREATE ALIAS clock_timestamp FOR '" + getClass().getName() + ".observed'");
+            db.execute("CREATE ALIAS dispatch.station_handback_read FOR '" + getClass().getName() + ".planning'");
+            db.execute("CREATE TABLE dispatch.pilot_intake_acceptance(shipment_id UUID,site_id UUID,station_code VARCHAR,"
+                    + "site_version_id UUID,inspection VARCHAR,environment VARCHAR)");
+            db.execute("CREATE TABLE dispatch.carrier_site(id UUID,code VARCHAR,type VARCHAR)");
+            db.execute("CREATE TABLE dispatch.carrier_site_version(id UUID,site_id UUID,version BIGINT,environment VARCHAR,"
+                    + "state VARCHAR,effective_from TIMESTAMP WITH TIME ZONE,effective_to TIMESTAMP WITH TIME ZONE)");
+            var station = UUID.randomUUID();
+            var intakeVersion = UUID.randomUUID();
+            var holding = UUID.randomUUID();
+            var origin = new Revision(station, 1);
+            var rows = List.of(low, high);
+            var actor = new OpsAccess() {
+                final UUID account = UUID.randomUUID(), session = UUID.randomUUID(), request = UUID.randomUUID();
+                public UUID accountId() { return account; }
+                public UUID sessionId() { return session; }
+                public long securityVersion() { return 1; }
+                public UUID requestId() { return request; }
+                public void requireCurrent(Object holder) {
+                    assertSame(TransactionSynchronizationManager.getResource(source), holder);
+                }
+            };
+            var checks = new java.util.ArrayList<Route>();
+            java.util.function.BiConsumer<Revision, Runnable> plan = (point, afterCheck) ->
+                    tx.executeWithoutResult(status -> {
+                        var route = new Route(selected, new Revision(UUID.randomUUID(), 1), UUID.randomUUID(), new DropOff(point));
+                        var orders = new ReturnRoutingReads() {
+                            public <T> T withCurrent(Access access, Selection selection, Function<View, T> work) {
+                                assertEquals(selected, selection);
+                                return work.apply((resource, expected) -> {
+                                    access.requirePlanning(resource, route, rows);
+                                    return route;
+                                });
+                            }
+                        };
+                        journal.checkPlanning(actor, holding, orders, selected, rows, (holder, value) -> checks.add(value));
+                        afterCheck.run();
+                    });
+            Runnable valid = () -> plan.accept(origin, () -> {});
+            db.update("INSERT INTO dispatch.carrier_site VALUES(?,'ORIGIN','STATION')", station);
+            db.update("INSERT INTO dispatch.carrier_site_version VALUES(?,?,1,'TEST','ACTIVE',"
+                    + "CURRENT_TIMESTAMP - INTERVAL '2' DAY,NULL)", intakeVersion, station);
+            assertThrows(IllegalStateException.class, valid::run);
+            db.update("INSERT INTO dispatch.pilot_intake_acceptance VALUES(?,?,'ORIGIN',?,'MATCHED','TEST')",
+                    shipment, station, intakeVersion);
+            valid.run();
+            assertEquals(2, checks.size());
+            assertEquals(checks.getFirst(), checks.getLast());
+            assertThrows(IllegalStateException.class, () -> plan.accept(new Revision(holding, 1), () -> {}));
+            assertThrows(IllegalStateException.class, () -> plan.accept(new Revision(station, 2), () -> {}));
+            Runnable close = () -> db.update("INSERT INTO dispatch.carrier_site_version VALUES(?,?,2,'TEST','INACTIVE',"
+                    + "CURRENT_TIMESTAMP - INTERVAL '1' DAY,NULL)", UUID.randomUUID(), station);
+            assertThrows(IllegalStateException.class, () -> plan.accept(origin, close));
+            assertEquals(1, db.queryForObject("SELECT count(*) FROM dispatch.carrier_site_version", Integer.class));
+            valid.run();
+            close.run();
+            assertThrows(IllegalStateException.class, valid::run);
+        }
     }
 }
