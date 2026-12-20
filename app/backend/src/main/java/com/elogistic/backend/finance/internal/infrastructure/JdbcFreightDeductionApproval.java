@@ -34,7 +34,8 @@ final class JdbcFreightDeductionApproval {
     /** Sole Finance source for new Business COD TEST cohorts. Under the same transaction it
      * must prove eligible period membership and lock the original receipt, complete payment,
      * adjustment, deduction and dispute history, restrictions and policy through commit.
-     * It authenticates both reviewers and checks the complete roster (collection,
+     * It authenticates the same independent reviewer on two distinct receipts
+     * and checks the complete roster (collection,
      * remittance, count, close, deduction and payout) by underlying person, including
      * aliases. Unknown coverage is unavailable, including when no payments were found. */
     interface Balances {
