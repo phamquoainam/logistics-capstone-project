@@ -256,6 +256,40 @@ describe('CUR03 recovery binding', () => {
       h.service.dispose();
     },
   );
+  it('keeps a recovered confirmation final when its first live read loses the Courier acknowledgement', async () => {
+    const h = harness();
+    const input = { operation: 'CONFIRM', body: { loadChecked: true } } as const;
+    await h.store.setPending({ ...savedScan(), input });
+    const confirmed = { ...workspace(), courierConfirmed: true };
+    const replay = result(confirmed, input);
+    replay.receipt.replayed = true;
+    h.api.commandCourierDeliveryRelease.mockResolvedValueOnce(replay);
+    const ui = await render(<CourierDeliveryReleasePanel selected={selectedLoad(confirmed)} service={h.service} />);
+    await fireEvent.press(ui.getByText('Nhận tải từ Station'));
+    await fireEvent.press(await ui.findByText('Khôi phục đúng yêu cầu đã lưu'));
+    expect(await ui.findByText(/Đã có biên nhận.*không khớp với xác nhận/)).toBeOnTheScreen();
+    expect(ui.queryByTestId('delivery-release-workspace')).toBeNull();
+    expect(h.pending()).toBeNull();
+    h.set(confirmed);
+    await fireEvent.press(ui.getByText('Làm mới nhận tải'));
+    expect(await ui.findByText('Đã kiểm đủ 2 kiện')).toBeOnTheScreen();
+    expect(h.api.commandCourierDeliveryRelease).toHaveBeenCalledTimes(1);
+    h.service.dispose();
+  });
+  it('rejects a late label response after observing a completed movement for the same load', async () => {
+    const h = harness(), prior = await h.service.detail(ID);
+    let resolve!: (load: ReturnType<typeof selectedLoad>) => void;
+    h.api.getCourierDeliveryLoad.mockReturnValueOnce(new Promise(done => { resolve = done; }));
+    const late = h.service.labels(prior, selectedLoad(prior));
+    const released = workspace();
+    released.courierConfirmed = released.opsConfirmed = true;
+    released.completed = { movementId: KEY, confirmedAt: '2026-12-06T09:00:00Z' };
+    h.set(released);
+    await h.service.detail(ID);
+    resolve(selectedLoad(prior));
+    await expect(late).rejects.toMatchObject({ code: 'RELEASE_READBACK_MISMATCH' });
+    h.service.dispose();
+  });
   it('rejects a stale assignment detail before requesting labels or showing the camera', async () => {
     const h = harness();
     const stale = workspace();
@@ -504,6 +538,51 @@ describe('CUR03 native release consumer — explicit component fixtures', () => 
     expect(screen.queryByRole('checkbox')).toBeNull();
     expect(h.api.commandCourierDeliveryRelease).not.toHaveBeenCalled();
     expect(h.current().scans.parcelIds).toEqual([]);
+    h.service.dispose();
+  });
+  it.each(['missing', 'movement', 'time'] as const)('blocks inconsistent Station readback until the original movement returns (%s)', async change => {
+    const h = harness(), released = workspace();
+    released.courierConfirmed = released.opsConfirmed = true;
+    released.completed = { movementId: KEY, confirmedAt: '2026-12-06T09:00:00Z' };
+    h.set(released);
+    const ui = await render(<CourierDeliveryReleasePanel selected={selectedLoad(released)} service={h.service} />);
+    await fireEvent.press(ui.getByText('Nhận tải từ Station'));
+    await ui.findByText('Mã bàn giao: ' + KEY);
+    const changed = copy(released);
+    if (change === 'movement') changed.completed!.movementId = SHIPMENT;
+    if (change === 'time') changed.completed!.confirmedAt = '2026-12-06T09:00:01Z';
+    h.set(change === 'missing' ? workspace() : changed);
+    await fireEvent.press(ui.getByText('Làm mới nhận tải'));
+    expect(ui.queryByTestId('delivery-release-workspace')).toBeNull();
+    expect(ui.queryByText('Quét kiện bằng camera')).toBeNull();
+    expect(ui.getByText(/không khớp với xác nhận/)).toBeOnTheScreen();
+    h.set(released);
+    await fireEvent.press(ui.getByText('Làm mới nhận tải'));
+    expect(await ui.findByText('Mã bàn giao: ' + KEY)).toBeOnTheScreen();
+    expect(h.api.commandCourierDeliveryRelease).not.toHaveBeenCalled();
+    h.service.dispose();
+  });
+  it('rejects a stale scan and regressed read after Courier confirmation, allowing Station completion and a new scope', async () => {
+    const h = harness(), scanned = workspace();
+    scanned.scans.parcelIds = scanned.load.items.map(item => item.binding.parcelId);
+    scanned.canConfirm = true;
+    h.set(scanned);
+    await h.service.command(scanned, { operation: 'CONFIRM', body: { loadChecked: true } });
+    h.set(workspace());
+    await expect(h.service.detail(ID)).rejects.toMatchObject({ code: 'RELEASE_READBACK_MISMATCH' });
+    await expect(h.service.command(workspace(), savedScan().input)).rejects.toMatchObject({ code: 'RELEASE_READBACK_MISMATCH' });
+    expect(h.api.commandCourierDeliveryRelease).toHaveBeenCalledTimes(1);
+    expect(h.store.setPending).toHaveBeenCalledTimes(1);
+    const released = workspace();
+    released.courierConfirmed = released.opsConfirmed = true;
+    released.completed = { movementId: KEY, confirmedAt: '2026-12-06T09:00:00Z' };
+    h.set(released);
+    await expect(h.service.detail(ID)).resolves.toEqual(released);
+    const original = h.manager.getSnapshot();
+    h.manager.set({ ...original, sites: [] });
+    h.manager.set(original);
+    h.set(workspace());
+    await expect(h.service.detail(ID)).resolves.toEqual(workspace());
     h.service.dispose();
   });
   it('shows the outstanding label from the current load and clears it after a scan or a failed refresh', async () => {

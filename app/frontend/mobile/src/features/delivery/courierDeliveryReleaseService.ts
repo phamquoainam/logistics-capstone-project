@@ -16,16 +16,22 @@ export class CourierDeliveryReleaseService {
   private unsubscribe?: () => void;
   private writing = false;
   private readonly origin: string;
+  // Session-only lower bound for a load. Scans can change across sessions.
+  // An entry with null means Courier confirmed, awaiting Station.
+  private readonly confirmations = new Map<string, CourierReleaseWorkspace['completed']>();
   constructor(private readonly api: CourierNativeApiClient, private readonly session: Session,
     private readonly store: CourierDeliveryReleaseStore, origin: string, private readonly key = Crypto.randomUUID) {
     this.origin = courierOrigin(origin);
     this.observed = scope(session.getSnapshot());
   }
-  dispose(): void { this.generation++; this.unsubscribe?.(); this.unsubscribe = undefined; }
+  dispose(): void { this.generation++; this.confirmations.clear(); this.unsubscribe?.(); this.unsubscribe = undefined; }
   private current(): CourierAuthSnapshot {
     if (!this.unsubscribe) {
       this.observed = scope(this.session.getSnapshot());
-      this.unsubscribe = this.session.subscribe(value => { const next = scope(value); if (next !== this.observed) { this.observed = next; this.generation++; } });
+      this.unsubscribe = this.session.subscribe(value => {
+        const next = scope(value);
+        if (next !== this.observed) { this.observed = next; this.generation++; this.confirmations.clear(); }
+      });
     }
     const snapshot = this.session.getSnapshot();
     if (snapshot.status !== 'AUTHENTICATED' || !snapshot.accountId || snapshot.subject?.accountId !== snapshot.accountId) throw new CourierApiError({ status: 401, code: 'SESSION_INVALID' });
@@ -51,11 +57,27 @@ export class CourierDeliveryReleaseService {
     const snapshot = this.current();
     if (workspace.side !== 'COURIER' || workspace.load.courierId !== snapshot.accountId || !snapshot.sites.some(site => site.id === workspace.load.siteId)) throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' });
   }
+  private checkConfirmation(value: CourierReleaseWorkspace, source: 'current' | 'replay' | 'input'): void {
+    const { reference, siteId } = value.load;
+    const key = [siteId, reference.assignmentId, reference.assignmentVersion].join('|');
+    const known = this.confirmations.get(key);
+    // An archived receipt can predate Station completion. It never rolls back a live read.
+    if (source === 'replay' && known !== undefined && !value.completed) return;
+    const changedMovement = known && (value.completed?.movementId !== known.movementId
+      || value.completed.confirmedAt !== known.confirmedAt);
+    if (changedMovement || (known !== undefined && !value.courierConfirmed)) {
+      throw new CourierApiError({ status: 502, code: 'RELEASE_READBACK_MISMATCH' });
+    }
+    if (source !== 'input' && value.courierConfirmed) {
+      this.confirmations.set(key, value.completed && { ...value.completed });
+    }
+  }
   async detail(assignmentId: string): Promise<CourierReleaseWorkspace> {
     const value = await this.authorized(token => this.api.getCourierDeliveryRelease ? this.api.getCourierDeliveryRelease(token, assignmentId)
       : Promise.reject(new CourierApiError({ status: 503, code: 'RELEASE_UNAVAILABLE' })));
     this.own(value);
     if (value.load.reference.assignmentId !== assignmentId) throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' });
+    this.checkConfirmation(value, 'current');
     return value;
   }
   private requireMatchingLoad(workspace: CourierReleaseWorkspace, value: CourierDeliveryLoad): void {
@@ -75,6 +97,7 @@ export class CourierDeliveryReleaseService {
       : Promise.reject(new CourierApiError({ status: 503, code: 'ASSIGNMENT_UNAVAILABLE' })));
     this.own(workspace);
     this.requireMatchingLoad(workspace, value);
+    this.checkConfirmation(workspace, 'input');
     return value;
   }
   async pending(): Promise<PendingCourierDeliveryRelease | null> {
@@ -94,6 +117,7 @@ export class CourierDeliveryReleaseService {
       this.own(workspace);
       const captured = this.current(), generation = this.generation;
       if (await this.pending()) throw new Error('DELIVERY_RELEASE_PENDING_MUST_BE_RECOVERED');
+      this.checkConfirmation(workspace, 'input');
       if (workspace.completed || workspace.courierConfirmed || input.operation === 'CONFIRM' && !workspace.canConfirm
         || input.operation === 'SCAN' && (!workspace.load.items.some(item => item.binding.parcelId === input.body.parcelId && item.binding.shipmentId === input.body.shipmentId)
           || workspace.scans.parcelIds.includes(input.body.parcelId))) throw new CourierApiError({ status: 409, code: 'STATE_CONFLICT' });
@@ -129,6 +153,7 @@ export class CourierDeliveryReleaseService {
         || reference.assignmentVersion !== operation.reference.assignmentVersion
         || value.receipt.operationId !== operation.idempotencyKey || value.receipt.assignmentId !== operation.reference.assignmentId
         || value.receipt.assignmentVersion !== operation.reference.assignmentVersion || value.receipt.operation !== operation.input.operation) throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' });
+      this.checkConfirmation(value.workspace, value.receipt.replayed ? 'replay' : 'current');
       await this.clearOriginal(operation); return value;
     } catch (failure) {
       if (failure instanceof CourierApiError && [400, 403, 404, 409, 412, 428].includes(failure.status)) await this.clearOriginal(operation);

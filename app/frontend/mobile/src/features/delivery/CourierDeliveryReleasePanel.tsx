@@ -14,6 +14,7 @@ function message(failure: unknown): string {
   if (failure instanceof CourierApiError) {
     if (failure.status === 401) return 'Phiên đã thay đổi. Vui lòng đăng nhập lại.';
     if (failure.status === 403) return 'Bạn chưa có quyền nhận tải tại Station này.';
+    if (failure.code === 'RELEASE_READBACK_MISMATCH') return 'Dữ liệu nhận tải không khớp với xác nhận trước đó. Chọn “Làm mới nhận tải” để kiểm tra lại.';
     if (failure.status === 404 || failure.status === 409 || failure.status === 412) return 'Phân công hoặc tải đã thay đổi. Làm mới để kiểm tra trước khi tiếp tục.';
     if (failure.status === 400) return 'Kiểm tra mã kiện và toàn bộ tải trước khi xác nhận.';
   }
@@ -206,7 +207,8 @@ export function CourierDeliveryReleasePanel({ selected, service, onAssignmentFai
       if (live.current) {
         setWorkspace(undefined); setLabels(undefined);
         if (received) {
-          const reason = failure instanceof CourierApiError && [401, 403, 404, 409, 412].includes(failure.status)
+          const reason = failure instanceof CourierApiError && ([401, 403, 404, 409, 412].includes(failure.status)
+            || failure.code === 'RELEASE_READBACK_MISMATCH')
             ? message(failure) : 'Chưa tải được trạng thái hiện tại. Chọn “Làm mới nhận tải” để thử lại.';
           setError(`Đã có biên nhận cho thao tác này. ${reason}`);
           return;
