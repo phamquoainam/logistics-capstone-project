@@ -86,7 +86,7 @@ public class ReturnPlanningTests {
                     + "site_version_id UUID,inspection VARCHAR,environment VARCHAR)");
             db.execute("CREATE TABLE dispatch.carrier_site(id UUID,code VARCHAR,type VARCHAR)");
             db.execute("CREATE TABLE dispatch.carrier_site_version(id UUID,site_id UUID,version BIGINT,environment VARCHAR,"
-                    + "state VARCHAR,effective_from TIMESTAMP WITH TIME ZONE,effective_to TIMESTAMP WITH TIME ZONE)");
+                    + "state VARCHAR,effective_from TIMESTAMP WITH TIME ZONE,effective_to TIMESTAMP WITH TIME ZONE,capabilities VARCHAR ARRAY)");
             var station = UUID.randomUUID();
             var intakeVersion = UUID.randomUUID();
             var holding = UUID.randomUUID();
@@ -106,32 +106,53 @@ public class ReturnPlanningTests {
             java.util.function.BiConsumer<Revision, Runnable> plan = (point, afterCheck) ->
                     tx.executeWithoutResult(status -> {
                         var route = new Route(selected, new Revision(UUID.randomUUID(), 1), UUID.randomUUID(), new DropOff(point));
-                        var orders = new ReturnRoutingReads() {
+                        class Orders implements ReturnRoutingReads {
+                            private String bookedService;
                             public <T> T withCurrent(Access access, Selection selection, Function<View, T> work) {
                                 assertEquals(selected, selection);
+                                // Orders checks planning before it can disclose the booked service.
+                                access.requirePlanning(TransactionSynchronizationManager.getResource(source), route, rows);
+                                bookedService = "ROAD_STANDARD";
                                 return work.apply((resource, expected) -> {
                                     access.requirePlanning(resource, route, rows);
                                     return route;
                                 });
                             }
-                        };
-                        journal.checkPlanning(actor, holding, orders, selected, rows, (holder, value) -> checks.add(value));
+                        }
+                        var orders = new Orders();
+                        journal.checkPlanning(actor, holding, orders, selected, rows, (holder, value) -> {
+                            assertEquals("ROAD_STANDARD", orders.bookedService);
+                            checks.add(value);
+                        });
                         afterCheck.run();
                     });
             Runnable valid = () -> plan.accept(origin, () -> {});
             db.update("INSERT INTO dispatch.carrier_site VALUES(?,'ORIGIN','STATION')", station);
             db.update("INSERT INTO dispatch.carrier_site_version VALUES(?,?,1,'TEST','ACTIVE',"
-                    + "CURRENT_TIMESTAMP - INTERVAL '2' DAY,NULL)", intakeVersion, station);
+                    + "CURRENT_TIMESTAMP - INTERVAL '2' DAY,NULL,ARRAY['SITE_READ','STATION_INTAKE'])", intakeVersion, station);
             assertThrows(IllegalStateException.class, valid::run);
             db.update("INSERT INTO dispatch.pilot_intake_acceptance VALUES(?,?,'ORIGIN',?,'MATCHED','TEST')",
                     shipment, station, intakeVersion);
+            // A Station that accepted the original parcel may not receive linehaul returns.
+            Runnable intakeOnly = () -> db.update("UPDATE dispatch.carrier_site_version SET capabilities="
+                    + "ARRAY['SITE_READ','STATION_INTAKE'] WHERE id=?", intakeVersion);
+            assertThrows(IllegalStateException.class, valid::run);
+            assertTrue(checks.isEmpty());
+            db.update("UPDATE dispatch.carrier_site_version SET capabilities="
+                    + "ARRAY['STATION_INTAKE','LINEHAUL_RECEIVING'] WHERE id=?", intakeVersion);
+            assertThrows(IllegalStateException.class, valid::run);
+            assertTrue(checks.isEmpty());
+            db.update("UPDATE dispatch.carrier_site_version SET capabilities="
+                    + "ARRAY['SITE_READ','STATION_INTAKE','LINEHAUL_RECEIVING'] WHERE id=?", intakeVersion);
             valid.run();
             assertEquals(2, checks.size());
             assertEquals(checks.getFirst(), checks.getLast());
             assertThrows(IllegalStateException.class, () -> plan.accept(new Revision(holding, 1), () -> {}));
             assertThrows(IllegalStateException.class, () -> plan.accept(new Revision(station, 2), () -> {}));
+            assertThrows(IllegalStateException.class, () -> plan.accept(origin, intakeOnly));
+            assertEquals(3, checks.size()); // The second Network check was refused before commit.
             Runnable close = () -> db.update("INSERT INTO dispatch.carrier_site_version VALUES(?,?,2,'TEST','INACTIVE',"
-                    + "CURRENT_TIMESTAMP - INTERVAL '1' DAY,NULL)", UUID.randomUUID(), station);
+                    + "CURRENT_TIMESTAMP - INTERVAL '1' DAY,NULL,ARRAY['SITE_READ','LINEHAUL_RECEIVING'])", UUID.randomUUID(), station);
             assertThrows(IllegalStateException.class, () -> plan.accept(origin, close));
             assertEquals(1, db.queryForObject("SELECT count(*) FROM dispatch.carrier_site_version", Integer.class));
             valid.run();

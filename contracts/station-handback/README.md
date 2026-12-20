@@ -1280,3 +1280,23 @@ Orders view and V95.18 gate. It cannot prove live PostgreSQL authorization
 or that a usable reverse link exists. The earlier PG18 receipt run predates
 this query. Verify the combined path on a fresh authorized TEST fixture
 before reporting end-to-end planning.
+
+### Booked service and receiving at the original Station
+
+The TEST planning check requires both SITE_READ and LINEHAUL_RECEIVING
+at the original Drop-off Station revision. It repeats the check before
+commit under the existing Network lock. The ability to accept the original
+Booking alone cannot establish that the Station can receive a return.
+
+[Orders c72e13c0](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7881734263)
+checks the handback before disclosing the booked service. Dispatch checks
+the receipts and the original Intake on each call. The caller must bind
+the service in the Orders callback before invoking the supplied work.
+Dispatch verifies the same route through the live view and calls Network
+there and again before commit. A result that bypasses that callback fails.
+
+The isolated Java/H2 check used the Orders projection and tariff resolver,
+JDBC tariff lookup and Dispatch planning query with synthetic inputs.
+It did not exercise the live Booking query, prove a published reverse
+route or authorize a trip. The closed C fixture lacks receiving at the
+original Station revision. Keep its two parcels in Station custody.

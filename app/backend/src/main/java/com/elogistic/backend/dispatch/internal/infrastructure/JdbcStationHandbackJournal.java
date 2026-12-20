@@ -286,16 +286,28 @@ final class JdbcStationHandbackJournal {
                     if (!expected.equals(orderedHandbacks(selected, rows))) throw unavailable();
                     if (checked != null && !checked.equals(route)) throw unavailable();
                     requireDropOffPoint(tx, route);
-                    requireNetwork.accept(holder, route);
                     requireCurrent(resource, selected);
                     checked = route;
+                }
+                private ReturnRoutingReads.Route routed;
+                private ReturnRoutingReads.Route checkNetwork(ReturnRoutingReads.View view) {
+                    // Orders can call requirePlanning before resolving the original service.
+                    // Resolve the physical route only inside the service-bearing callback.
+                    var current = view.requireCurrent(holder, selected);
+                    if (current == null || !current.equals(checked) || !selected.equals(current.selection()))
+                        throw unavailable();
+                    requireCurrent(holder, selected);
+                    requireNetwork.accept(holder, current);
+                    requireCurrent(holder, selected);
+                    routed = current;
+                    return current;
                 }
             };
             // SQL checks the finite duty before looking up Orders. It locks Orders before physical custody.
             var verified = read(request);
             if (!verified.isBoolean() || !verified.asBoolean()) throw unavailable();
-            var route = orders.withCurrent(admission, selected, view -> view.requireCurrent(holder, selected));
-            if (route == null || !route.equals(admission.checked) || !selected.equals(route.selection())) throw unavailable();
+            var route = orders.withCurrent(admission, selected, admission::checkNetwork);
+            if (route == null || !route.equals(admission.routed) || !selected.equals(route.selection())) throw unavailable();
             admission.requireCurrent(holder, selected);
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override public void beforeCommit(boolean readOnly) {
@@ -327,6 +339,7 @@ final class JdbcStationHandbackJournal {
                     JOIN dispatch.carrier_site_version v ON v.id=i.site_version_id AND v.site_id=s.id
                     WHERE i.shipment_id=? AND i.inspection='MATCHED' AND i.environment='TEST'
                       AND s.id=? AND v.version=? AND v.environment='TEST'
+                      AND 'SITE_READ'=ANY(v.capabilities) AND 'LINEHAUL_RECEIVING'=ANY(v.capabilities)
                       AND v.version=(SELECT max(x.version) FROM dispatch.carrier_site_version x
                                      WHERE x.site_id=s.id AND x.effective_from<=t.observed)
                       AND v.state='ACTIVE' AND (v.effective_to IS NULL OR v.effective_to>t.observed))
