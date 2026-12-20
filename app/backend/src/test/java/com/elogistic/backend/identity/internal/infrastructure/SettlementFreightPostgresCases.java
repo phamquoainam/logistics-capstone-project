@@ -17,7 +17,8 @@ final class SettlementFreightPostgresCases {
                 .locations("classpath:db/migration","classpath:remittance-workforce",
                         "classpath:cod-remittance-migration","classpath:cod-reconciliation-migration",
                         "classpath:cod-settlement-migration","classpath:counter-migration",
-                        "classpath:settlement-freight-migration","classpath:settlement-payout-migration").load();
+                        "classpath:settlement-freight-migration","classpath:settlement-payout-migration",
+                        "classpath:merchant-statement-migration").load();
     }
 
     static void verify(PostgreSQLContainer pg, boolean upgrade) throws Exception {
@@ -88,6 +89,7 @@ final class SettlementFreightPostgresCases {
             assertEquals(prior,Arrays.stream(payout.info().applied()).limit(prior.size())
                     .map(m->m.getChecksum()).toList());
             assertEquals(0,payout.migrate().migrationsExecuted);
+            MerchantStatementScopePostgresCases.migrate(db,payout,schema(db,realm,"98.6"));
             try(var c=db.runtimeConnection(); var s=c.createStatement();
                 var rows=s.executeQuery("SELECT count(*) FROM finance.cod_simulated_payout_receipt")) {
                 assertTrue(rows.next());
@@ -147,6 +149,14 @@ final class SettlementFreightPostgresCases {
             }
         }
         assertEquals(original,booking(db));
+    }
+
+    static void verifyStatementScope(Database db, UUID realm, javax.sql.DataSource source, UUID shipment) throws Exception {
+        var payout = schema(db,realm,"98.5");
+        payout.migrate();
+        payout.validate();
+        MerchantStatementScopePostgresCases.migrate(db,payout,schema(db,realm,"98.6"));
+        MerchantStatementScopePostgresCases.verify(db,source,shipment);
     }
 
     private static List<UUID> booking(Database db) throws Exception {

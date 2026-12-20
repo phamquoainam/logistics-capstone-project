@@ -5042,6 +5042,7 @@ class IdentityGrantApplicationTests {
                     labels,original,foreign)).getMessage());
             assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM finance.cod_collection",Integer.class));
             assertEquals(original,NativeCodCohortProof.readOriginal(source,shipment));
+            SettlementFreightPostgresCases.verifyStatementScope(upgraded,SCOPE,source,shipment);
         }
     }
 
