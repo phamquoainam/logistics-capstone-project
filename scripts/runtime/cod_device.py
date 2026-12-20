@@ -22,8 +22,9 @@ It cannot attest assignment, Release or POD. Do not infer them from this card.
 A permission window alone proves neither identity nor a grant.
 Review verifies the displayed obligation on the cash form, never the typed
 amount or consent. Keep the form label and amount in view together.
-The camera step samples focus around a single frame. FOCUS_CHANGED and
-UNKNOWN_FOCUS are inconclusive. Busy media does not prove an upload.
+Evidence requires MainActivity focus before and after the frame. Only camera
+diagnostics report a focus change or unknown focus, both inconclusive.
+Busy media does not prove an upload.
 """
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -286,19 +287,18 @@ def run(plan, step):
         reference = reference_fields(plan.pop("collection", None), plan["pair"])
     device = Device(plan)
     device.installed()
-    focus = device.focus() if step == "camera" else None
-    check_focus = step in RESULTS or step in REFERENCES or step in ("review", "confirm", "receipt")
-    if check_focus:
-        require(device.focus() == "MAIN_FOCUS")
+    focus = device.focus()
+    if step != "camera":
+        require(focus == "MAIN_FOCUS")
     result = observe(device.dump(), plan["pair"], step, reference)
+    after = device.focus()
+    device.guard()
     if step == "camera":
-        after = device.focus()
         if focus != after:
             focus = "UNKNOWN_FOCUS" if "UNKNOWN_FOCUS" in (focus, after) else "FOCUS_CHANGED"
-    if check_focus:
-        require(device.focus() == "MAIN_FOCUS")
-    device.guard()
-    return f"{focus} {result}" if focus else result
+        return f"{focus} {result}"
+    require(after == "MAIN_FOCUS")
+    return result
 
 
 if __name__ == "__main__":
