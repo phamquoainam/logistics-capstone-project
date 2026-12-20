@@ -158,7 +158,7 @@ final class NativeCodCohortProof {
         p.put("shipping.pilot.cod-booking-enabled",true);
     }
 
-    private static void configureDispatch(Map<String,Object> p, Instant from, Instant until, Instant now) {
+    static void configureDispatch(Map<String,Object> p, Instant from, Instant until, Instant now) {
         if (!"TEST".equals(p.get("shipping.pilot.environment")) || !"SANDBOX".equals(p.get("customer.rollout"))
                 || now.isBefore(from) || !now.isBefore(until) || from.getNano()%1000!=0 || until.getNano()%1000!=0
                 || p.keySet().stream().anyMatch(k -> k.startsWith("shipping.pilot.cod-")))

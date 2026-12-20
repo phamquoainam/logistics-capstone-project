@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Explicit joined PG18 test only. No shared target, seed balance or simulated approval. */
 final class SettlementFreightPostgresCases {
-    private static Flyway schema(Database db, UUID realm, String version) {
+    static Flyway schema(Database db, UUID realm, String version) {
         return Flyway.configure().configuration(db.flyway(version,realm).getConfiguration())
                 .locations("classpath:db/migration","classpath:remittance-workforce",
                         "classpath:cod-remittance-migration","classpath:cod-reconciliation-migration",

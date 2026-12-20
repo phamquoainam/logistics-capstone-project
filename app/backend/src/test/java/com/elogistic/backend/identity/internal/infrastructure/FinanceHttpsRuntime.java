@@ -59,7 +59,81 @@ final class FinanceHttpsRuntime {
         return org;
     }
 
-    static void run(DataSource source,AdminOnboardingPostgresFixture fixture,String rootPassword)throws Exception{
+    @TestConfiguration(proxyBeanMethods=false)
+    @Import({Host.class,
+        com.elogistic.backend.workflow.internal.BusinessCodBrowserConfiguration.class,
+        com.elogistic.backend.orders.internal.CourierDeliveryCompletionConfiguration.class,
+        com.elogistic.backend.finance.internal.PilotFinanceConfiguration.class,
+        com.elogistic.backend.dispatch.internal.CashierJournalConfiguration.class,
+        com.elogistic.backend.workflow.internal.CashierJournalWorkflowConfiguration.class,
+        com.elogistic.backend.workflow.internal.web.CashierJournalHttp.class,
+        com.elogistic.backend.workflow.internal.web.CourierRemittanceReceiptHttp.class,
+        com.elogistic.backend.workflow.internal.web.CourierRemittanceSelectionHttp.class,
+        com.elogistic.backend.workflow.internal.web.CourierRemittanceSubmissionHttp.class})
+    static class RemittanceHost {}
+
+    private static void remittanceSettings(Map<String,Object> p) {
+        String prefix="shipping.pilot.";
+        p.put(prefix+"environment","TEST");
+        for(String flag:List.of("courier-remittance-history","courier-remittance-selection",
+                "courier-remittance-submission","cashier-journal","delivery-completed-source"))
+            p.put(prefix+flag+"-enabled",true);
+        p.put(prefix+"cashier-denomination-policy","SIMULATED_VND_1");
+        Map.of("delivery-restrictions","M3-OPS09A-LOCAL-20261204",
+                "current-delivery-facts","M4-CURRENT-DELIVERY-FACTS-20261206",
+                "courier-pod-evidence","M4-COURIER-POD-LOCAL-20261206").forEach((name,ref)->{
+            if(!name.equals("courier-pod-evidence"))p.put(prefix+name+"-enabled",true);
+            p.put(prefix+name+"-policy-reference",ref);
+            p.put(prefix+name+"-policy-version","1");
+        });
+        NativeCodCohortProof.configureDispatch(p,
+                com.elogistic.backend.workflow.internal.BusinessCodBrowserConfiguration.START,
+                com.elogistic.backend.workflow.internal.BusinessCodBrowserConfiguration.END,Instant.now());
+    }
+
+    private static void verifyDeskIsolation(org.springframework.context.ApplicationContext host,
+            WorkforceHttpsRuntime.Client finance,String bearer,JdbcTemplate jdbc) throws Exception {
+        for(Class<?> required:List.of(
+                com.elogistic.backend.identity.api.finance.CashierAdmission.Journal.class,
+                com.elogistic.backend.orders.api.OriginalCodDeliveryReads.Remittance.class,
+                com.elogistic.backend.finance.api.RemittanceDeliveryEvidence.class,
+                com.elogistic.backend.dispatch.api.RemittanceStations.class,
+                com.elogistic.backend.workflow.internal.RemittanceWorkflow.class,
+                com.elogistic.backend.finance.api.CourierRemittanceSelections.class,
+                com.elogistic.backend.finance.api.CourierRemittanceSubmissions.class,
+                com.elogistic.backend.finance.api.CourierRemittanceHistory.class,
+                com.elogistic.backend.workflow.internal.web.CashierJournalHttp.class,
+                com.elogistic.backend.workflow.internal.web.CourierRemittanceReceiptHttp.class,
+                com.elogistic.backend.workflow.internal.web.CourierRemittanceSelectionHttp.class,
+                com.elogistic.backend.workflow.internal.web.CourierRemittanceSubmissionHttp.class))
+            assertEquals(1,host.getBeanNamesForType(required).length,required.getSimpleName());
+        assertTrue(host.getBeansOfType(com.elogistic.backend.identity.api.finance.CashierAdmission.Count.class).isEmpty());
+        var station=UUID.randomUUID();
+        var path="/api/v1/finance-operations/sites/"+station+"/remittances/journal";
+        var desk=finance.call("POST",path,
+                "{"desk":null,"courier":null,"filter":"ALL","after":null,"limit":25}",
+                bearer,true,Map.of("X-CSRF-Token",csrf(finance)));
+        assertEquals(403,desk.statusCode(),"CHARGES_READER_IS_NOT_CASHIER");
+        assertEquals("no-store",desk.headers().firstValue("Cache-Control").orElseThrow());
+        var refusal=JSON.readTree(desk.body());
+        assertEquals(Set.of("code"),refusal.propertyNames());
+        assertEquals("AUTHORITY_REQUIRED",refusal.get("code").asString());
+        try(var courier=new WorkforceHttpsRuntime.Client(finance.origin,finance.http.sslContext(),false)){
+            for(var token:new String[]{null,bearer}){
+                var response=courier.call("POST","/api/v1/courier/sites/"+station+"/remittances/selection",
+                        "{"shift":null,"after":null}",token,false,Map.of());
+                assertEquals(401,response.statusCode(),"COURIER_SESSION_REQUIRED");
+                assertEquals("no-store",response.headers().firstValue("Cache-Control").orElseThrow());
+                assertFalse(response.body().contains(bearer)||response.body().contains(station.toString()));
+            }
+        }
+        assertEquals(200,finance.call("GET","/api/v1/finance-auth/me",null,bearer,false,Map.of()).statusCode());
+        for(String table:List.of("cod_collection","cod_cashier_shift_revision","cod_remittance_request",
+                "cod_remittance_item","cod_count_receipt","cod_count_item"))
+            assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM finance."+table,Integer.class),table);
+    }
+
+    static void run(DataSource source,AdminOnboardingPostgresFixture fixture,String rootPassword,boolean remittance)throws Exception{
         Path parent=Path.of(Objects.requireNonNull(System.getenv("TASK_C_PRIVATE_DIRECTORY"))).toRealPath();
         Path dir=Files.createDirectory(parent.resolve("finance-https-"+UUID.randomUUID()));
         String storePassword=PostgresTestcontainersSupport.password();var cert=AdminBrowserRuntime.certificate(dir,storePassword);
@@ -81,7 +155,11 @@ final class FinanceHttpsRuntime {
         try(var inbox=new CustomerSmtpTestInbox(1,false,false,250,null,120000)){
             properties.put("customer.smtp.mode","TEST_LOOPBACK");properties.put("customer.smtp.host","127.0.0.1");properties.put("customer.smtp.port",inbox.port());properties.put("customer.smtp.sender","finance-http-sender@example.invalid");properties.put("customer.smtp.approved-sender-domains","example.invalid");
             var env=new StandardServletEnvironment();env.getPropertySources().remove("systemEnvironment");env.getPropertySources().addFirst(new MapPropertySource("owned-finance-https",properties));env.setActiveProfiles("identity","postgres","customer");
-            try(var host=new SpringApplicationBuilder(Host.class).environment(env).logStartupInfo(false).initializers(c->c.getBeanFactory().registerSingleton("dataSource",source)).run();var browser=new WorkforceHttpsRuntime.Client(origin,tls,true);var finance=new WorkforceHttpsRuntime.Client(origin,tls,true)){
+            if(remittance){
+                remittanceSettings(properties);
+                env.addActiveProfile("test");
+            }
+            try(var host=new SpringApplicationBuilder(remittance?RemittanceHost.class:Host.class).environment(env).logStartupInfo(false).initializers(c->c.getBeanFactory().registerSingleton("dataSource",source)).run();var browser=new WorkforceHttpsRuntime.Client(origin,tls,true);var finance=new WorkforceHttpsRuntime.Client(origin,tls,true)){
                 var jdbc=new JdbcTemplate(source);assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM finance.pilot_shipping_obligation",Integer.class));
                 String username=jdbc.queryForObject("SELECT username FROM identity.user_account WHERE id=?",String.class,fixture.rootAccount());
                 var root=browser.call("POST","/api/v1/auth/login",Map.of("username",username,"password",rootPassword),null,true,Map.of("X-CSRF-Token",browser.csrf()));assertEquals(200,root.statusCode(),"FINANCE_SYSTEM_LOGIN_REQUIRED");
@@ -108,6 +186,7 @@ final class FinanceHttpsRuntime {
                 assertEquals(401,finance.call("GET","/api/v1/finance-auth/me",null,ungranted,false,Map.of()).statusCode());
                 String bearer=login(finance,email,password);var me=finance.call("GET","/api/v1/finance-auth/me",null,bearer,false,Map.of());assertEquals(200,me.statusCode());
                 var current=JSON.readTree(me.body());assertEquals(Set.of("accountId","realmId","principalType","purpose","environment","permissions","permissionVersion"),current.propertyNames());assertEquals("FINANCE",current.get("purpose").asString());assertEquals(1,current.get("permissions").size());assertEquals(Set.of("kind","id","organizationId"),current.get("permissions").get(0).get("scope").propertyNames());assertTrue(current.get("permissions").get(0).get("scope").get("organizationId").isNull());
+                if(remittance)verifyDeskIsolation(host,finance,bearer,jdbc);
                 var charges=finance.call("GET","/api/v1/finance-operations/charges",null,bearer,false,Map.of());assertEquals(200,charges.statusCode(),"FINANCE_REAL_OWNER_QUERY_REQUIRED");assertEquals(0,JSON.readTree(charges.body()).get("items").size());
                 assertEquals(401,finance.call("GET","/api/v1/finance-operations/charges",null,access,false,Map.of()).statusCode());
                 var refreshed=finance.call("POST","/api/v1/finance-auth/refresh",null,null,true,Map.of("X-CSRF-Token",csrf(finance)));assertEquals(200,refreshed.statusCode());bearer=JSON.readTree(refreshed.body()).get("accessToken").asString();

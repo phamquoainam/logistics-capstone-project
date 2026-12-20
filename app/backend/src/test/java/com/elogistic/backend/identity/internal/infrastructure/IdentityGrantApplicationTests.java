@@ -4997,6 +4997,9 @@ class IdentityGrantApplicationTests {
     }
 
     @Test void isolatedReconciliationStorage() throws Exception { CodReconciliationPostgresCases.verify(POSTGRES); }
+    @Test void courierRemittanceAndCashierJournalUseDistinctCurrentSessions() throws Exception {
+        new FinanceChargesPostgresCases(POSTGRES).genuineHttpsSessionAndSystemScopes(true);
+    }
     @Test void businessCodThroughFinalAssignmentWithOriginalReceipt() throws Exception {
         new NetworkRegistryPostgresCases(POSTGRES).businessCodThroughAssignment();
     }

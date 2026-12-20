@@ -24,13 +24,23 @@ final class FinanceChargesPostgresCases {
     FinanceChargesPostgresCases(PostgreSQLContainer container) { this.container = container; }
 
     void genuineHttpsSessionAndSystemScopes() throws Exception {
+        genuineHttpsSessionAndSystemScopes(false);
+    }
+    void genuineHttpsSessionAndSystemScopes(boolean remittance) throws Exception {
         UUID realm=UUID.randomUUID();String password=PostgresTestcontainersSupport.password();
         try(var fixture=new AdminOnboardingPostgresFixture(container,realm,false)){
             var db=fixture.database();db.flyway("latest",realm).migrate();fixture.staffOperator();
             DataSource source=new DriverManagerDataSource(db.url(),db.runtime(),db.runtimePassword());
             try(var pending=fixture.pendingToken(fixture.rootAccount())){byte[] raw=pending.token();try{new LocalAdminInvitationActivation(source,fixture.protection(),Clock.systemUTC(),"TEST",true).accept(pending.proof(),raw,password,UUID.randomUUID(),UUID.randomUUID());}finally{Arrays.fill(raw,(byte)0);}}
             fixture.roots().activate(new LocalRealmBootstrapProvisioner.OfflineRealmCommand(UUID.randomUUID(),realm,"Owned Finance HTTPS Root activation"));
-            FinanceHttpsRuntime.run(source,fixture,password);
+            if(remittance){
+                var schema=SettlementFreightPostgresCases.schema(db,realm,"96.2");
+                schema.migrate();
+                schema.validate();
+                assertEquals("96.2",schema.info().current().getVersion().toString());
+                assertEquals(0,schema.migrate().migrationsExecuted);
+            }
+            FinanceHttpsRuntime.run(source,fixture,password,remittance);
         }
     }
 
