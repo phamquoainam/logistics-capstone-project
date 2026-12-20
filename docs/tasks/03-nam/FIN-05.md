@@ -372,8 +372,15 @@ Không đăng ký HTTP, cấp quyền hay tự gọi `post`. Vẫn cần phiên 
 
 Với ca E một vận đơn có cước phải trừ, đăng ký tường minh
 [`ReviewedFreightCharges`](../../../app/backend/src/test/java/com/elogistic/backend/finance/internal/infrastructure/ReviewedFreightCharges.java)
-cùng `SettlementTestConfiguration` và đúng một nguồn Finance `Balances` giữ khóa
-trên cùng giao dịch. Không truyền thêm danh sách khoản trừ. Dùng chung nguồn
+cùng `SettlementTestConfiguration`, đúng một nguồn Finance `Balances` giữ khóa
+trên cùng giao dịch và đúng một `ReviewedFreightCharges.PayoutReview`.
+Theo [quy tắc đối chứng E](../../../specs/019-cod-reconciliation-merchant-settlement/spec.md#independent-review-e),
+giữ riêng hai mã chứng từ và phiên bản. Bản ghép này yêu cầu cùng tài khoản
+đối chứng. Identity kiểm tra danh tính gốc với từng người tham gia đến commit.
+Trước lệnh chi, dùng phân công đã khóa với `Optional.empty()`. Khi yêu cầu chi
+và trước khi ghi biên nhận, truyền `Optional.of(issued)` từ cùng nguồn cấp
+phân công, đúng khóa lệnh gốc. Giữ kiểm tra `requireDistinct` với người duyệt
+quyết toán. Không truyền thêm danh sách khoản trừ. Dùng chung nguồn
 khi duyệt cước và đọc lại biên nhận đã commit theo đúng vận đơn, kỳ và Quote.
 Đối chiếu lại số dư tới commit khi lập, duyệt, yêu cầu chi và ghi kết quả mô phỏng.
 Thiếu chứng từ hoặc nguồn chưa chứng minh đủ lịch sử thì chặn. Phần ghép này
