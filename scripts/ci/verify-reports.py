@@ -944,6 +944,7 @@ REQUIRED[BASE + 'finance.internal.infrastructure.SettlementPeriodTests'] = [
     'settlementReceiptRequiresOriginalActorDigestAndCurrentReadAfterResponseLoss',
     'settlementReceiptKeepsOriginalIntentPendingUntilIndependentResultIsVerified',
     'freightApprovalRecoversOnlyCommittedOriginalForAuthorizedActorAndContent',
+    'freightReviewRequiresSeparateCurrentEvidenceFromOneIndependentReviewer',
     'freightApprovalRejectsMissingOrStaleBalanceAndRollsBackOnLateChange',
     'nextFreightRevisionRequiresExactCommittedSettlementAllocation',
     'zeroNetEarlierDeductionRequiresApprovalButNoPayout',
