@@ -169,6 +169,16 @@ export function CourierCollectionFlow({ assignments, releases, service, load, bi
     return () => { turn.current = null; subscription.remove(); blur.remove(); focus.remove(); };
   }, [assignments, releases, service, load, binding, onOpenParcel, revision]);
 
+  function close() {
+    if (stage.kind === 'confirm') {
+      const scope = turn.current;
+      if (!scope || scope.id !== stage.turn || scope.sending) return;
+      // Retire the financial action before the parent unmounts this parcel.
+      turn.current = null;
+    }
+    onClose();
+  }
+
   async function send() {
     const scope = turn.current;
     if (!scope || scope.interrupted || scope.sending || stage.kind !== 'confirm' || stage.turn !== scope.id) return;
@@ -204,7 +214,7 @@ export function CourierCollectionFlow({ assignments, releases, service, load, bi
   }
   if (stage.kind === 'review') return <CourierDeliveryCompletionPanel cod={stage.source} onClose={onClose} />;
   return <View style={styles.section}>
-    {stage.kind !== 'posting' && <Pressable accessibilityRole="button" style={styles.button} onPress={onClose}>
+    {stage.kind !== 'posting' && <Pressable accessibilityRole="button" style={styles.button} onPress={close}>
       <Text style={styles.action}>Quay lại danh sách kiện</Text>
     </Pressable>}
     {stage.kind === 'loading' || stage.kind === 'posting' ? <>

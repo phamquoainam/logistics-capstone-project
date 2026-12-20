@@ -54,7 +54,7 @@ export function CourierCodReview({ source, onClose }: { source?: CodReviewSource
 
 function snapshot(source: Current, parsed: ReturnType<typeof read>) {
   return { source, parsed, commandKey: source.commandKey, parcel: source.selected?.parcelId,
-    entered: '', delivered: false, received: false };
+    entered: '', amountRevision: 0, delivered: false, received: false };
 }
 
 function matches(draft: ReturnType<typeof snapshot>, current: ReturnType<typeof read>) {
@@ -91,6 +91,17 @@ function Review({ source, parsedRead }: { source: Current; parsedRead: ReturnTyp
   const expected = String(terms.expected.minorUnits);
   const exact = entered === expected;
   const enabled = exact && delivered && received;
+  // Android can deliver an edit and a review press before React renders the edit.
+  function edit(change: { entered: string } | 'delivered' | 'received') {
+    const current = latest.current;
+    if (!active.current || current.source !== draft.source) return;
+    if (typeof change === 'string' && (!exact || current.amountRevision !== draft.amountRevision)) return;
+    const next = typeof change === 'string'
+      ? { ...current, [change]: !current[change] }
+      : { ...current, entered: change.entered, amountRevision: current.amountRevision + 1, delivered: false, received: false };
+    latest.current = next;
+    setDraft(next);
+  }
   function review() {
     if (!active.current || latest.current !== draft || !enabled || parsed.state !== 'POD_BOUND') return;
     active.current = false;
@@ -116,15 +127,15 @@ function Review({ source, parsedRead }: { source: Current; parsedRead: ReturnTyp
         <Text style={styles.label}>Số tiền đã nhận (VND)</Text>
         <TextInput accessibilityLabel="Số tiền đã nhận (VND)" value={entered} style={styles.input}
           keyboardType="number-pad" autoComplete="off" autoCorrect={false} placeholder="Chỉ nhập chữ số"
-          onChangeText={value => setDraft({ ...draft, entered: value, delivered: false, received: false })} />
+          onChangeText={value => edit({ entered: value })} />
         {!!entered && !exact && <Text accessibilityLiveRegion="polite" style={styles.label}>
           Số tiền chưa khớp. Kiểm tra lại số tiền đã nhận và chỉ nhập chữ số.
         </Text>}
         {(['delivered', 'received'] as const).map(field => {
           const label = field === 'delivered' ? 'Tôi đã giao đủ kiện trong đơn' : 'Tôi đã nhận đủ tiền mặt mô phỏng';
-          return <Pressable key={field} accessibilityRole="checkbox" accessibilityLabel={label}
+          return <Pressable key={field + draft.amountRevision} accessibilityRole="checkbox" accessibilityLabel={label}
             accessibilityState={{ checked: draft[field], disabled: !exact }} disabled={!exact}
-            style={styles.control} onPress={() => setDraft(current => ({ ...current, [field]: !current[field] }))}>
+            style={styles.control} onPress={() => edit(field)}>
             <Text style={styles.label}>{draft[field] ? '☑' : '☐'} {label}</Text>
           </Pressable>;
         })}

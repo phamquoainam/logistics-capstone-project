@@ -400,6 +400,50 @@ it('keeps exact VND, clears both consents on edits and hands off the original re
   expect(ui.queryByLabelText(field)).toBeNull();
 });
 
+it.each(['amount', 'delivered', 'received'])('retires a queued COD review as soon as the Courier revises %s', async edit => {
+  const current = reviewSource();
+  const ui = await render(panel(current));
+  await fill(ui);
+  const review = ui.getByRole('button', { name: button }).props.onClick;
+  const amount = ui.getByLabelText(field).props.onChangeText;
+  const checks = ui.getAllByRole('checkbox');
+  const index = edit === 'delivered' ? 0 : 1;
+  const uncheck = checks[index].props.onClick;
+  await act(() => {
+    if (edit === 'amount') amount('125001');
+    else uncheck();
+    review();
+  });
+  expect(current.onReview).not.toHaveBeenCalled();
+  expect(ui.getByRole('button', { name: button })).toBeDisabled();
+  if (edit === 'amount') {
+    expect(ui.getByDisplayValue('125001')).toBeOnTheScreen();
+    for (const box of ui.getAllByRole('checkbox')) expect(box).not.toBeChecked();
+    await fill(ui);
+  } else {
+    expect(ui.getAllByRole('checkbox')[index]).not.toBeChecked();
+    await fireEvent.press(ui.getAllByRole('checkbox')[index]);
+  }
+  await fireEvent.press(ui.getByRole('button', { name: button }));
+  expect(current.onReview).toHaveBeenCalledTimes(1);
+  expect(current.onReview).toHaveBeenCalledWith(wire().submit());
+});
+
+it('requires fresh COD consent after correcting the amount even when it returns to the same value', async () => {
+  const current = reviewSource();
+  const ui = await render(panel(current));
+  await fireEvent.changeText(ui.getByLabelText(field), '125000');
+  const previous = ui.getAllByRole('checkbox').map(box => box.props.onClick);
+  await fireEvent.changeText(ui.getByLabelText(field), '125001');
+  await fireEvent.changeText(ui.getByLabelText(field), '125000');
+  await act(() => { previous[0](); previous[1](); });
+  for (const box of ui.getAllByRole('checkbox')) expect(box).not.toBeChecked();
+  const fresh = ui.getAllByRole('checkbox').map(box => box.props.onClick);
+  await act(() => { fresh[0](); fresh[1](); });
+  await fireEvent.press(ui.getByRole('button', { name: button }));
+  expect(current.onReview).toHaveBeenCalledTimes(1);
+});
+
 it('hides money and blocks review on a foreign parcel, stale selection, changed site, missing POD or invalid command', async () => {
   const data = reviewSource();
   const ui = await render(panel(data));
@@ -1135,6 +1179,29 @@ describe('released shipment collection mode', () => {
     const event = (type: 'blur' | 'focus' | 'change') => listeners.mock.calls.find(([name]) => name === type)![1];
     return { ...fixture, ui, press, event };
   }
+
+  it('retires a queued COD submit immediately on return to the parcel list', async () => {
+    const { ui, press, fetchImpl, status, amount, origin, panel } = await readyToConfirm();
+    fetchImpl.mockResolvedValueOnce(status()).mockResolvedValueOnce(amount());
+    const back = ui.getByRole('button', { name: 'Quay lại danh sách kiện' }).props.onClick;
+    await act(async () => { back(); press(); });
+    expect(panel.props.onClose).toHaveBeenCalledTimes(1);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(await courierCodJournal.pending({ origin, courierId, siteId })).toEqual([]);
+  });
+
+  it('keeps one receipt visible when a return press arrives after the COD submit', async () => {
+    const { ui, press, fetchImpl, status, amount, response, collect, panel } = await readyToConfirm();
+    fetchImpl.mockResolvedValueOnce(status()).mockResolvedValueOnce(amount())
+      .mockResolvedValueOnce({ ...response(), url: collect } as Response);
+    const back = ui.getByRole('button', { name: 'Quay lại danh sách kiện' }).props.onClick;
+    await act(async () => { press(); back(); });
+    expect(panel.props.onClose).not.toHaveBeenCalled();
+    expect(await ui.findByText(/Đã khớp biên nhận thu hộ cho cả đơn/)).toBeOnTheScreen();
+    expect(fetchImpl.mock.calls.filter(([url]) => url === collect)).toHaveLength(1);
+    await fireEvent.press(ui.getByText('Quay lại danh sách kiện'));
+    expect(panel.props.onClose).toHaveBeenCalledTimes(1);
+  });
 
   it('retires the final cash action on blur even when Android remains active', async () => {
     const { ui, press, event, fetchImpl } = await readyToConfirm();
