@@ -356,6 +356,10 @@ chính quyết toán đang kiểm tra. Thiếu chứng minh lịch sử đầy �
 Trong lô E, nguồn Finance phải chứng minh đủ người thu, nộp, đếm, chốt,
 duyệt trừ và chi trước khi gộp các tài khoản trùng để kiểm độc lập.
 Đối chiếu người chốt với kỳ và người duyệt trừ với chứng từ gốc.
+Khi duyệt hoặc sử dụng khoản khấu trừ, đối chiếu cả `actor_id` của bản
+ghi kiểm soát FIN-04 hiện hành với tài khoản đối chứng đã xác minh cho
+nghĩa vụ đó. Trùng mã và phiên bản chứng từ nhưng sai người vẫn phải
+chặn. Kiểm lại đến lúc commit để thay đổi muộn làm giao dịch rollback.
 Tham số `payer` của `Charges.current` chỉ có giá trị tại bước yêu cầu chi
 và ghi biên nhận mô phỏng. Đối chiếu tài khoản, mã và phiên bản phân công,
 tổ chức và thao tác với nguồn đã khóa. Web chỉ tạo khóa khi gửi lệnh.
