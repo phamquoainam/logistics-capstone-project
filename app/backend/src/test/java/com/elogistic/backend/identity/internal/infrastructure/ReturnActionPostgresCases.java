@@ -44,7 +44,14 @@ final class ReturnActionPostgresCases {
         var locations=new ArrayList<>(List.of("classpath:db/migration","classpath:failed-delivery-migration",
                 "classpath:return-action-migration","classpath:return-decision-migration"));
         if (includeCancellation) locations.add("classpath:cancellation-migration");
-        var flyway=Flyway.configure().configuration(db.flyway("latest").getConfiguration())
+        var baseline=db.flyway("latest");
+        // The joined Admin driver may already have installed V94 and V94.1 after V93.
+        // Resolve that history for validation without opting standalone fixtures into reattempts.
+        if (!includeCancellation && java.util.Arrays.stream(baseline.info().applied())
+                .anyMatch(m -> "94.1".equals(String.valueOf(m.getVersion())))) {
+            locations.add("classpath:reattempt-migration");
+        }
+        var flyway=Flyway.configure().configuration(baseline.getConfiguration())
                 .locations(locations.toArray(String[]::new)).load();
         flyway.migrate();
         assertEquals(includeCancellation ? "95.21" : "95.19",flyway.info().current().getVersion().getVersion());
