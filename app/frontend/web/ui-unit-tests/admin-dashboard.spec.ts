@@ -310,14 +310,15 @@ test('Dashboard v2 keeps date fields aligned with the active range after browser
   await expect(to).toHaveValue(todayVietnam());
 });
 
-test('Dashboard v2 denies the technical tab before requesting aggregates or platform status', async ({ page, context }) => {
+for (const denied of ['platform', 'finance']) test(`Dashboard v2 denies the ${denied} tab before requesting aggregates or platform status`, async ({ page, context }) => {
   const calls = await fixture(context, true);
   await context.route(origin + '/api/v1/admin/merchant-governance/context', route => route.fulfill({
     json: { accountId: adminUser.id, realmId: '20000000-0000-4000-8000-000000000001', authorityVersion: 'a'.repeat(64), assignments: [] },
   }));
-  await page.goto(origin + '/admin?tab=platform');
+  await page.goto(origin + '/admin?tab=' + denied);
   await expect(page.locator('.ap-v2')).toBeVisible();
   await expect(page.getByRole('alert').filter({ hasText: 'Không thể mở mục này.' })).toBeVisible();
+  await expect(page.locator('.ap-v2-filters')).toHaveCount(0);
   await page.waitForLoadState('networkidle');
   const dashboard = (path: string) => path.split('?')[0] === '/api/v1/admin/dashboard';
   expect(calls.filter(path => dashboard(path) || path.endsWith('/platform'))).toEqual([]);
@@ -472,8 +473,15 @@ test('direct unauthorized tab and module deny without fetching protected sources
   const calls = await fixture(context, true); await page.goto(origin + '/admin?tab=finance');
   await expect(page.locator('[data-state="FORBIDDEN"]')).toBeVisible();
   await expect(page.getByRole('tab', { name: 'Finance Exposure' })).toHaveCount(0);
+  await expect(page.getByText('Đang tải dữ liệu điều hành…', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('form', { name: 'Bộ lọc điều hành' })).toHaveCount(0);
+  expect(calls.filter(path => path.split('?')[0] === '/api/v1/admin/dashboard')).toEqual([]);
   await expect(page.locator('.ap-kpi')).toHaveCount(0);
   expect(calls.some(v => v.includes('/platform'))).toBe(false);
+  await page.getByRole('tab', { name: 'Tổng quan', exact: true }).click();
+  await expect(page.getByRole('form', { name: 'Bộ lọc điều hành' })).toBeVisible();
+  await expect(page.locator('.ap-kpi').first()).toBeVisible();
+  expect(calls.filter(path => path.split('?')[0] === '/api/v1/admin/dashboard')).toHaveLength(1);
   await page.goto(origin + '/admin/security/staff');
   await expect(page.locator('[data-state="FORBIDDEN"]')).toBeVisible();
   await expect(page.getByRole('button', { name: /approve|grant|publish/i })).toHaveCount(0);
