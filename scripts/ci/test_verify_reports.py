@@ -351,8 +351,9 @@ class ReportGuardTests(unittest.TestCase):
         # Sixteen Courier handback and three BC-077 assignment checks in both modes.
         # Six CUR-07 assignment guard and six failure command checks in both modes.
         # BC-077 adds six pending-page and thirteen HTTP cases to both database modes.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1904, 17),
-                                      ('postgres', 2614, 5), ('foundation', 5, 0)]:
+        # CUR-07 adds two configuration and six Dispatcher reattempt HTTP cases in both modes.
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1912, 17),
+                                      ('postgres', 2622, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
@@ -2871,7 +2872,7 @@ class DeliveryAssignmentLabelInventoryTests(unittest.TestCase):
 
 class DeliveryAssignmentInventoryTests(unittest.TestCase):
     def test_every_assignment_case_is_frozen_and_mandatory_in_both_modes(self):
-        self.assertEqual(32, sum(map(len, reports.DELIVERY_ASSIGNMENT_UNIT_REQUIRED.values())))
+        self.assertEqual(40, sum(map(len, reports.DELIVERY_ASSIGNMENT_UNIT_REQUIRED.values())))
         root = Path(__file__).resolve().parents[2] / 'app/backend/src/test/java'
         for name, methods in reports.DELIVERY_ASSIGNMENT_UNIT_REQUIRED.items():
             source = (root / (name.replace('.', '/') + '.java')).read_text(encoding='utf-8')

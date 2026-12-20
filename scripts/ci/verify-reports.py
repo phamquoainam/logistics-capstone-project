@@ -1885,6 +1885,8 @@ DELIVERY_ASSIGNMENT_UNIT_REQUIRED = {
         'escapedViewAndChangedSourceOrConnectionFailThroughCommit',
     ],
     BASE + 'dispatch.internal.DeliveryAssignmentConfigurationTests': [
+        'originalLookupAndReattemptRequireTheirOwnCurrentSwitch',
+        'cannotStartReattemptWithFailureOffOrForbiddenProfile',
         'courierFailureIsOffWithoutExplicitOptInAndPostgres',
         'courierReportingRequiresBothLivePoliciesWithoutPublishingDispatcherWrites',
         'liveCourierSwitchLossBlocksAllReportingPathsInABoundTransaction',
@@ -1906,6 +1908,14 @@ DELIVERY_ASSIGNMENT_UNIT_REQUIRED[BASE + 'workflow.internal.web.DeliveryAssignme
     'missingKeysAndStaleVersionLocatorsUseClosedHttpPreconditions',
     'versionedReassignmentAndRevocationNeverAcceptActorOrParcelReplacement',
     'admissionAndFiniteErrorsStayDistinctFromUnavailableSources',
+]
+DELIVERY_ASSIGNMENT_UNIT_REQUIRED[BASE + 'workflow.internal.web.DispatcherReattemptHttpTests'] = [
+    'webRoutesKeepTheOriginalKeyAndSeparateReceiptFromWrite',
+    'submitReturnsOnlyCommittedProjection',
+    'receiptNeverFallsBackToSubmission',
+    'closedInputRejectsAuthorityHintsAndDuplicateHeaders',
+    'noResponseFromNestedOrFailedCommit',
+    'revokedStaleAndConflictAreDistinct',
 ]
 DELIVERY_ASSIGNMENT_UNIT_REQUIRED[BASE + 'workflow.internal.web.DeliveryAssignmentCandidatesHttpTests'] = [
     'candidateReadUsesOnlyOriginalOpsIdentityAndExactSitePaging',
