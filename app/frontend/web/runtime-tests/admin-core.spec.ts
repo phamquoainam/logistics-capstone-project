@@ -277,6 +277,17 @@ test('Customer submission through independent review activates real Organization
     }
     await expect.poll(async () => { const r = await page.request.get(fixture.inboxOrigin + '/contact', { headers: { 'X-Test-Nonce': fixture.inboxNonce } });return r.status() === 200 ? (await r.json() as { count: number }).count : 0; }).toBe(2);
     await decider.setViewportSize({ width: 390, height: 844 });expect(await decider.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);await decider.screenshot({ path: resolve(directory!, 'admin-core-real-mobile.png'), fullPage: true, animations: 'disabled' });
+    const sourceLink = auditRow.getByRole('link', { name: 'Mở nguồn sự kiện ' + event.id, exact: true });
+    const sourcePath = '/admin/merchants/applications?applicationId=' + application;
+    await expect(sourceLink).toHaveAttribute('href', sourcePath);
+    const sourceRead = (suffix: string) => decider.waitForResponse(r => r.request().method() === 'GET'
+      && new URL(r.url()).pathname === '/api/v1/admin/merchant-applications/' + application + suffix);
+    const [sourceDetail, revisions] = await Promise.all([sourceRead(''), sourceRead('/revisions'), sourceLink.click()]);
+    expect(sourceDetail.status()).toBe(200);
+    expect(revisions.status()).toBe(200);
+    const sourceRecord = await sourceDetail.json();
+    expect(sourceRecord.id === application && sourceRecord.state === 'APPROVED' && sourceRecord.activation.decisionEventId === event.id).toBe(true);
+    expect(decider.url().endsWith(sourcePath)).toBe(true);
     }
     expect(await decider.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);await decider.getByRole('button', { name: 'Đăng xuất', exact: true }).click();await expect(decider).toHaveURL(new RegExp('/admin/login$'));
     await page.reload();await page.goto('/personal/applications/' + application);await expect(page.getByText('Hồ sơ đã được ghi nhận. Thông tin đã nộp được lưu theo từng lần xét duyệt.', { exact: true })).toBeVisible();
