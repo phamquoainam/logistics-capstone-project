@@ -399,6 +399,8 @@ class Host(TestCase):
     def check(self, fail_at=0, changed=""):
         count = 0
         path = "/data/app/~~X/argopost-1/base.apk"
+        focus = ("mCurrentFocus=Window{abc u0 " + cod.PACKAGE + "/.MainActivity}").encode()
+        window = ("shell", "dumpsys", "window")
         replies = {("reverse", "--list"): b"UsbFfs tcp:21443 tcp:21443",
                    ("shell", "pm", "path", cod.PACKAGE): ("package:" + path).encode(),
                    ("shell", "sha256sum", path): ("e"*64 + "  " + path).encode(),
@@ -411,6 +413,8 @@ class Host(TestCase):
                 count += 1
                 return SimpleNamespace(returncode=int(count == fail_at), stdout=b"COD_READY")
             self.assertEqual(args[:5], self.plan["adb"])
+            if tuple(args[5:]) == window:
+                return SimpleNamespace(returncode=0, stdout=focus)
             value = replies.pop(tuple(args[5:]))
             return SimpleNamespace(returncode=0, stdout=b"changed" if changed in args and changed else value)
 
@@ -423,7 +427,7 @@ class Host(TestCase):
         self.assertEqual(self.check(), "BEFORE1_VND_MATCH")
 
     def test_expiry_even_after_snapshot(self):
-        for failure in range(1, 7):
+        for failure in range(1, 9):
             with self.assertRaises(ValueError):
                 self.check(fail_at=failure)
 
@@ -457,23 +461,34 @@ class Host(TestCase):
                 device.guard.assert_called_once()
                 device.dump.assert_called_once()
 
-    def test_cash_result_and_reference_require_main_focus_on_both_sides_of_the_read(self):
-        for step, tree in [("review", cash_screen(REVIEW)[0]), ("confirm", cash_screen(CONFIRM)[0]),
-                           ("receipt", reference_screen()[0]),
-                           ("reference", reference_screen()[0]), ("recovered", recovered_screen()[0]),
-                           ("delivered2", result_screen(1)[0])]:
-            plan = dict(self.plan, collection=COLLECTION) if step in ("reference", "recovered") else self.plan
-            for before, after in [(True, True), (False, True), (True, False)]:
-                with patch.object(cod, "Device") as factory:
+    def test_evidence_requires_main_focus_on_both_sides_of_the_read(self):
+        frames = {
+            "assignment": screen()[0],
+            "release": cash_screen(("Đã hoàn tất bàn giao tại Station.", "Mã bàn giao: " + uid(2)))[0],
+            "review": cash_screen(REVIEW)[0], "confirm": cash_screen(CONFIRM)[0],
+            "receipt": reference_screen()[0], "reference": reference_screen()[0],
+            "recovered": recovered_screen()[0],
+            "delivered1": result_screen(0)[0], "delivered2": result_screen(1)[0],
+        }
+        for step in cod.PHOTOS:
+            frames[step] = photo(int(step[-1]) - 1, step.startswith("after"))[0]
+        self.assertEqual(set(frames), set(cod.STEPS) - {"camera"})
+        for step, tree in frames.items():
+            plan = dict(self.plan, collection=COLLECTION) if step in cod.REFERENCES else self.plan
+            for before, after in [("MAIN_FOCUS", "MAIN_FOCUS"), ("OTHER_FOCUS", "MAIN_FOCUS"),
+                                  ("MAIN_FOCUS", "OTHER_FOCUS"), ("UNKNOWN_FOCUS", "MAIN_FOCUS"),
+                                  ("MAIN_FOCUS", "UNKNOWN_FOCUS")]:
+                with self.subTest(step=step, before=before, after=after), patch.object(cod, "Device") as factory:
                     device = factory.return_value
-                    device.focus.side_effect = ["MAIN_FOCUS" if ok else "OTHER_FOCUS" for ok in (before, after)]
+                    device.focus.side_effect = [before, after]
                     device.dump.return_value = tree
-                    if before and after:
-                        suffix = "_VND_MATCH" if step in ("review", "confirm") else "_UI_ONLY"
+                    if before == after == "MAIN_FOCUS":
+                        suffix = "_VISIBLE" if step in ("assignment", "release") else (
+                            "_VND_MATCH" if step in ("review", "confirm", *cod.PHOTOS) else "_UI_ONLY")
                         self.assertTrue(cod.run(plan, step).endswith(suffix))
                         device.guard.assert_called_once()
                     else:
                         with self.assertRaises(ValueError):
                             cod.run(plan, step)
                     factory.assert_called_once_with(self.plan)
-                    self.assertEqual(device.dump.call_count, int(before))
+                    self.assertEqual(device.dump.call_count, int(before == "MAIN_FOCUS"))
