@@ -146,12 +146,39 @@ test('unknown Station outcome rejects a receipt for a different Shipment', async
   await page.getByRole('button', { name: 'Kiểm tra kết quả đã lưu', exact: true }).click();await expect(page.getByRole('heading', { name: 'Kết quả chưa xác định', exact: true })).toBeVisible();await expect(page.getByRole('region', { name: 'Receipt tiếp nhận', exact: true })).toHaveCount(0);await expect(page.locator('#intake-barcode')).toBeDisabled();expect(f.writes()).toBe(1);
 });
 
-test('Station conflict keeps custody unaccepted until an explicit persisted read-back', async ({ page, context }) => {
+test('Station blocks a second scan after a refusal and lets staff leave the stale shipment', async ({ page, context }) => {
+  const f = await fixture(context);
+  let attempts = 0;
+  await context.route('**/scans', route => {
+    attempts++;
+    return route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ code: 'STATE_CONFLICT' }) });
+  });
+  await page.goto('/operations/station');
+  const input = page.getByLabel('Scan hoặc nhập mã kiện', { exact: true });
+  await input.fill(f.barcode);
+  await page.getByRole('button', { name: 'Scan & đối chiếu kiện', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('Đọc lại dữ liệu đã lưu');
+  await expect(input).toBeDisabled();
+  await expect(page.getByRole('checkbox')).toBeDisabled();
+  await page.getByRole('button', { name: 'Tra cứu vận đơn khác', exact: true }).click();
+  await expect(input).toBeEnabled();
+  await expect(input).toHaveValue('');
+  await expect(page.locator('.so-intake')).toHaveCount(0);
+  expect(attempts).toBe(1);
+  expect(f.writes()).toBe(0);
+});
+
+for (const status of [409, 412]) test('Station conflict ' + status + ' requires a fresh read and a new physical check', async ({ page, context }) => {
   const f = await fixture(context);let writes = 0;
-  await context.route('**/acceptance', route => { writes++;return route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ code: 'STATE_CONFLICT' }) }); });
+  await context.route('**/acceptance', route => { writes++;return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify({ code: status === 409 ? 'STATE_CONFLICT' : 'PRECONDITION_STALE' }) }); });
   await page.goto('/operations/station');await page.getByLabel('Scan hoặc nhập mã kiện', { exact: true }).fill(f.barcode);await page.getByRole('button', { name: 'Scan & đối chiếu kiện', exact: true }).click();await page.getByRole('checkbox').check();await page.getByRole('button', { name: 'Xác nhận tiếp nhận đủ kiện', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('Đọc lại dữ liệu đã lưu');await expect(page.locator('.so-intake .so-heading')).toContainText('Chưa tiếp nhận');await expect(page.getByRole('region', { name: 'Receipt tiếp nhận', exact: true })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Đọc lại dữ liệu đã lưu', exact: true }).click();await expect(page.getByRole('status')).toContainText('Đã đọc lại');await expect(page.getByRole('checkbox')).not.toBeChecked();await expect(page.locator('.so-intake')).toContainText('UNPAID');expect(writes).toBe(1);
+  await expect(page.getByRole('checkbox')).not.toBeChecked();
+  await expect(page.getByRole('checkbox')).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Xác nhận tiếp nhận đủ kiện', exact: true })).toBeDisabled();
+  await expect(page.locator('#intake-barcode')).toBeDisabled();
+  await page.getByRole('button', { name: 'Đọc lại dữ liệu đã lưu', exact: true }).click();await expect(page.getByRole('status')).toContainText('Đã đọc lại');await expect(page.getByRole('checkbox')).not.toBeChecked();await expect(page.getByRole('checkbox')).toBeEnabled();
+  await expect(page.locator('.so-intake')).toContainText('UNPAID');expect(writes).toBe(1);
 });
 
 test('pending Station acceptance blocks duplicate commands and never announces optimistic success', async ({ page, context }) => {
