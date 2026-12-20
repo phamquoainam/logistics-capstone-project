@@ -111,7 +111,7 @@ final class FinanceHttpsRuntime {
         var station=UUID.randomUUID();
         var path="/api/v1/finance-operations/sites/"+station+"/remittances/journal";
         var desk=finance.call("POST",path,
-                "{"desk":null,"courier":null,"filter":"ALL","after":null,"limit":25}",
+                JSON.createObjectNode().putNull("desk").putNull("courier").put("filter","ALL").putNull("after").put("limit",25),
                 bearer,true,Map.of("X-CSRF-Token",csrf(finance)));
         assertEquals(403,desk.statusCode(),"CHARGES_READER_IS_NOT_CASHIER");
         assertEquals("no-store",desk.headers().firstValue("Cache-Control").orElseThrow());
@@ -121,7 +121,7 @@ final class FinanceHttpsRuntime {
         try(var courier=new WorkforceHttpsRuntime.Client(finance.origin,finance.http.sslContext(),false)){
             for(var token:new String[]{null,bearer}){
                 var response=courier.call("POST","/api/v1/courier/sites/"+station+"/remittances/selection",
-                        "{"shift":null,"after":null}",token,false,Map.of());
+                        JSON.createObjectNode().putNull("shift").putNull("after"),token,false,Map.of());
                 assertEquals(401,response.statusCode(),"COURIER_SESSION_REQUIRED");
                 assertEquals("no-store",response.headers().firstValue("Cache-Control").orElseThrow());
                 assertFalse(response.body().contains(bearer)||response.body().contains(station.toString()));
