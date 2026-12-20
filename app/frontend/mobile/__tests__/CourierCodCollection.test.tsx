@@ -842,6 +842,42 @@ describe('released shipment collection mode', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
 
+  it('requires a fresh non-COD decision for the same parcel on a successor assignment', async () => {
+    const { assignments, fetchImpl, status, origin, response, service, reads } = setup(true);
+    const initial = { ...selected, mode: 'NON_COD' };
+    fetchImpl.mockResolvedValueOnce(status(initial))
+      .mockResolvedValueOnce({ ...response(200, 'no-store', reported), url: origin + failurePath } as Response);
+    await assignments.submitFailure(load, selected, { ...report, observation: {
+      reason: 'RECIPIENT_RESCHEDULED', outcome: 'RECIPIENT_REQUESTED_RESCHEDULE', site: 'NOT_VERIFIED',
+    } }, () => true);
+
+    const next = { ...binding, assignmentId: id(123), assignmentVersion: 1 };
+    const successor = { assignment: { ...load.assignment, id: next.assignmentId, version: next.assignmentVersion,
+      items: [{ binding, custodyVersion: items[0].custodyVersion + 1 }] }, labels: [load.labels[0]] };
+    const url = origin + '/api/v1/courier/delivery-assignments/' + next.assignmentId + '/shipments/' + shipmentId
+      + '/collection-mode?assignmentVersion=1&parcelId=' + binding.parcelId;
+    const decision = (body: unknown, code = 200) => ({ ...response(code, 'no-store', body), url } as Response);
+    expect(assignments.failureStatus(load, selected)).toEqual(reported);
+    expect(assignments.failureStatus(successor, next)).toBeNull();
+    await expect(assignments.submitFailure(successor, next, 'receipt', () => true))
+      .rejects.toMatchObject({ status: 409, code: 'FAILURE_RECEIPT_REQUIRED' });
+    fetchImpl.mockResolvedValueOnce(decision(initial));
+    await expect(assignments.collectionMode(successor, next)).rejects.toMatchObject({ status: 502, code: 'INVALID_RESPONSE' });
+
+    reads.mockResolvedValue({ ...details[0], ...next, acceptedPodId: null });
+    fetchImpl.mockResolvedValueOnce(decision({ ...next, mode: 'NON_COD' }));
+    const ui = await render(<CourierCollectionFlow assignments={assignments} service={service}
+      load={successor} binding={binding} onClose={jest.fn()} />);
+    expect(await ui.findByText('Không giao được kiện')).toBeOnTheScreen();
+    expect(ui.queryByText('Mã lần giao ' + reported.attemptId)).toBeNull();
+    fetchImpl.mockResolvedValueOnce(decision({}, 404));
+    await expect(assignments.submitFailure(successor, next, { ...report, key: id(124) }, () => true))
+      .rejects.toMatchObject({ status: 404 });
+    expect(assignments.failureStatus(successor, next)).toBeNull();
+    expect(fetchImpl.mock.calls.slice(2).map(([path, init]) => [path, init.method]))
+      .toEqual([[url, 'GET'], [url, 'GET'], [url, 'GET']]);
+  });
+
   it('hides the operation by default and whenever the selected parcel already has a POD', async () => {
     for (const enabled of [false, true]) {
       const f = setup(enabled);
