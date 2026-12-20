@@ -1365,3 +1365,22 @@ No operational receipts were created. Log SHA-256
 The positive command chain, concurrent changes, recovery on a committed
 return and Mobile acceptance still require a new authorized fixture. No
 trip, handover, change of custody or final return is evidenced by this check.
+
+### Return receipt route comparison (V95.25, isolated TEST)
+
+Apply V95.25 after V95.24 without changing the earlier checksum. The
+deferred check and original-key lookup must compare the manifest route
+with the route saved on the receipt. An unqualified PL/pgSQL variable in
+V95.24 caused SQLSTATE 42702 on the first manifest commit. The failed
+transaction must not be counted as a manifest or a trip.
+
+On PG18, `ReturnBindingPostgresCases.verifyEmpty` now exercises both
+`MANIFEST_CREATE` and `MANIFEST_SEAL` through the receipt function. With
+no allocation and incomplete evidence both reach `RETURN_PLAN_REQUIRED`
+(42501). The upgrade preserved the function identity, owner, execution
+privileges and settings. Validation and a second migration applied no
+further changes. No operational receipts were created. Log SHA-256
+`82125A211027E75B65B17C8C3CBE4A7777DCCFD83DB192AC81C5342BF02F281F`.
+A fresh authorized business case is still required for a successful
+manifest, assignment and recovery. This upgrade grants no transport or
+handover authority.

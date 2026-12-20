@@ -6,7 +6,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** V95.24 on an empty, isolated database. The harness owns both transactions. */
+/** V95.25 on an empty, isolated database. The harness owns both transactions. */
 public final class ReturnBindingPostgresCases {
     private ReturnBindingPostgresCases() {}
 
@@ -57,6 +57,13 @@ public final class ReturnBindingPostgresCases {
         denied(owner, receipt + "null)", "23514", "IDEMPOTENCY_CONFLICT");
         denied(owner, receipt + "'{\"revision\":1}')", "23514", "IDEMPOTENCY_CONFLICT");
         denied(owner, receipt + "'{\"revision\":2}')", "23514", "RETURN_SORT_REQUIRED");
+
+        // V95.25. Both manifest paths must reach the plan guard even when no
+        // allocation exists. PostgreSQL resolves the route comparison lazily.
+        for (String operation : List.of("MANIFEST_CREATE", "MANIFEST_SEAL")) {
+            denied(owner, receipt.replace("SORT_CONFIRM", operation) + "'{\"revision\":2}')",
+                    "42501", "RETURN_PLAN_REQUIRED");
+        }
 
         String base = "gen_random_uuid(),gen_random_uuid(),1,'TEST',gen_random_uuid(),";
         String guard = "SELECT dispatch.require_return_plan(" + base;
