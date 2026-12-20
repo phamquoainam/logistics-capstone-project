@@ -6,6 +6,7 @@ import com.elogistic.backend.orders.api.*;
 import com.elogistic.backend.orders.api.FailedDeliveryCommands.*;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.*;
 import com.elogistic.backend.orders.internal.infrastructure.JdbcFailedDelivery;
+import com.elogistic.backend.orders.internal.infrastructure.FailedDeliveryCompletionProbe;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.*;
@@ -494,6 +495,9 @@ final class FailedDeliveryPostgresCases implements ReleasedCompletionCohortConsu
         var one=new Expected(first,receipt.attempt(),receipt.history());
         assertThrows(IllegalStateException.class,()->tx.execute(s->store.approveReattempt(actor,UUID.randomUUID(),one)));
         var second=releases.getLast();
+        var podGate=new FailedDeliveryCompletionProbe(store,data);
+        tx.executeWithoutResult(s->podGate.checkOriginalOrClosed(first,false));
+        tx.executeWithoutResult(s->podGate.checkOriginalOrClosed(second,true));
         var other=new FailureInput(UUID.randomUUID(),second,history(second),1,Reason.RECIPIENT_ABSENT,
                 ContactOutcome.NO_ANSWER,SiteVerification.VERIFIED_ON_SITE_NO_ELIGIBLE_RECIPIENT,true);
         List<Receipt> duplicate=concurrent(()->tx.execute(s->store.confirm(authority(second),other)),
@@ -593,10 +597,22 @@ final class FailedDeliveryPostgresCases implements ReleasedCompletionCohortConsu
             }
             public void requireReceipt(Object resource,Release effective,UUID key) {requireCurrent(resource,effective);}
         };
+        tx.executeWithoutResult(s->podGate.checkOriginalOrClosed(second,false));
+        tx.executeWithoutResult(s->podGate.checkOriginalOrClosed(new Release(successor.binding(),
+                new Revision(successor.assignment().id(),2),successor.courierId(),successor.movementId(),
+                successor.custodyVersion()),false));
+        tx.executeWithoutResult(s->podGate.verifyApproval(second,successor,afterApproval,approval));
+        try {
+            assertThrows(IllegalStateException.class,()->tx.executeWithoutResult(s->{
+                podGate.verifyApproval(second,successor,afterApproval,approval);
+                enabled.set(false);
+            }));
+        } finally { enabled.set(true); }
         var retryInput=refusal(successor,afterApproval);
         assertThrows(SecurityException.class,()->tx.execute(s->store.confirm(authority(successor),retryInput)));
         var retried=tx.execute(s->store.confirm(successorProof,retryInput));
         assertEquals(4,retried.history().version());
+        tx.executeWithoutResult(s->podGate.checkOriginalOrClosed(successor,false));
         assertEquals(3,count("failed_delivery_attempt"));
         var two=new Expected(successor,retried.attempt(),retried.history());
         assertThrows(IllegalStateException.class,()->tx.execute(s->store.approveReattempt(

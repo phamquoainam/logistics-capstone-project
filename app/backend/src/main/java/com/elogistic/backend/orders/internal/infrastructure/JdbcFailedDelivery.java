@@ -581,11 +581,19 @@ public final class JdbcFailedDelivery implements FailedDeliveryCommands, FailedD
 
     /** Called under the terminal lock by the successful POD path. The original Assignment
      * cannot be reused after failure. A successor requires its own issued lineage proof. */
-    boolean completionOpen(Object resource,Binding binding,UUID assignment,long version,
-                           UUID courier,UUID movement,long custody) {
+    boolean completionOpen(Object resource,Release release,CourierDeliveryCompletions.ReleasedProof proof) {
         var tx=new Scope();
         if (tx.resource!=resource) throw invalid();
-        var release=new Release(binding,new Revision(assignment,version),courier,movement,custody);
-        return ledger.canComplete(release);
+        var current=ledger.completion(release);
+        if (current.isEmpty()) return false;
+        var observed=current.get();
+        if (observed.decision()!=null) {
+            tx.requireCommitted(Entry.APPROVAL,observed.attempt());
+            proof.requireRecordedSuccessor(resource,observed.original(),release,observed.history(),observed.decision());
+        }
+        tx.retain(()->{
+            if (!current.equals(ledger.completion(release))) throw invalid();
+        });
+        return true;
     }
 }

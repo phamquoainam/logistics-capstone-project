@@ -274,17 +274,40 @@ final class FailedDeliveryLedger {
                 input.contact().name(),input.site().name(),input.courierConfirmed());
     }
 
-    boolean canComplete(Release release) {
-        // An accepted POD is expected at the final successful transition. The existing V74
-        // writer separately verifies that exact POD and terminal revision under the same lock.
-        return Boolean.TRUE.equals(jdbc.queryForObject("""
-                SELECT EXISTS (SELECT FROM orders.failed_delivery_source s
-                   WHERE s.environment=? AND s.parcel_id=? AND s.shipment_id=? AND s.assignment_id=?
-                     AND s.assignment_version=? AND s.courier_id=? AND s.movement_id=? AND s.custody_version=?
-                     AND s.policy_reference=? AND s.policy_version=?
-                     AND NOT EXISTS (SELECT FROM orders.failed_delivery_attempt a WHERE a.source_id=s.id))
-                """,Boolean.class,environment,release.binding().parcelId(),release.binding().shipmentId(),
-                release.assignment().id(),release.assignment().version(),release.courierId(),release.movementId(),
-                release.custodyVersion(),POLICY.reference(),POLICY.version()));
+    // V74 writes its own POD and terminal rows. Only compare the immutable V93 history here,
+    // including during beforeCommit after the successful delivery has staged those rows.
+    record Completion(Release original, Revision history, UUID attempt, Revision decision) {}
+
+    Optional<Completion> completion(Release release) {
+        var rows=jdbc.query("""
+                SELECT s.id,s.assignment_id,s.assignment_version,a.id AS attempt,d.id AS decision
+                  FROM orders.failed_delivery_source s
+                  LEFT JOIN orders.failed_delivery_attempt a ON a.source_id=s.id AND a.attempt_number=1
+                  LEFT JOIN orders.failed_delivery_disposition d ON d.source_id=s.id AND d.attempt_id=a.id
+                 WHERE s.environment=? AND s.parcel_id=? AND s.shipment_id=?
+                   AND s.courier_id=? AND s.movement_id=? AND s.custody_version=?
+                   AND s.policy_reference=? AND s.policy_version=?
+                   AND NOT EXISTS (SELECT FROM orders.handback_request_item i WHERE i.source_id=s.id)
+                   AND NOT EXISTS (SELECT FROM orders.failed_delivery_attempt later
+                                    WHERE later.source_id=s.id AND later.attempt_number<>1)
+                   AND (a.id IS NULL OR (a.history_version=2 AND a.courier_confirmed
+                        AND a.assignment_id=s.assignment_id AND a.assignment_version=s.assignment_version
+                        AND a.reason IN ('RECIPIENT_ABSENT','RECIPIENT_RESCHEDULED')
+                        AND d.kind='REATTEMPT_APPROVED' AND d.revision=3 AND d.attempt_history=2
+                        AND d.decided_at>=a.failed_at AND d.decided_at<a.failed_at+interval '24 hours'))
+                """,(r,n)->{
+            var original=new Release(release.binding(),new Revision(id(r,"assignment_id"),r.getLong("assignment_version")),
+                    release.courierId(),release.movementId(),release.custodyVersion());
+            UUID attempt=id(r,"attempt");
+            return new Completion(original,new Revision(id(r,"id"),attempt==null ? 1 : 3),
+                    attempt,attempt==null ? null : new Revision(id(r,"decision"),3));
+        },environment,release.binding().parcelId(),release.binding().shipmentId(),release.courierId(),
+                release.movementId(),release.custodyVersion(),POLICY.reference(),POLICY.version());
+        if (rows.size()!=1) return Optional.empty();
+        var result=rows.getFirst();
+        if (result.decision()==null ? !result.original().equals(release)
+                : release.assignment().version()!=1 || result.original().assignment().id().equals(release.assignment().id()))
+            return Optional.empty();
+        return Optional.of(result);
     }
 }

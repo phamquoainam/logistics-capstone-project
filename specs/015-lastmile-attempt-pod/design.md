@@ -300,6 +300,23 @@ workflow cấp.
   `failed_delivery_disposition` khóa duy nhất một quyết định cho mỗi lần thất bại.
   Giao lại cần phân công mới, cùng Courier và movement, đủ điều kiện trước
   24 giờ. Không dùng phân công đã thất bại cho POD thành công.
+- **POD lần hai trong TEST cô lập.** Sau khi Dispatcher duyệt, Orders giữ
+  một nguồn V93 của kiện, lần thất bại đầu tiên ở phiên bản 2 và quyết định
+  `REATTEMPT_APPROVED` đã commit ở phiên bản 3. Phân công mới chỉ có một
+  kiện, phiên bản 1. Cùng Courier giữ nguyên movement và phiên bản custody.
+  Không tạo Release mới. Nếu đã thất bại lần hai hoặc có yêu cầu trả trạm,
+  chặn ghi POD và hoàn tất giao.
+- Khi ghép TEST, truyền cùng `JdbcFailedDelivery` vào bộ ghi V74 và nối
+  [CourierDeliveryCompletionCommands](../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/CourierDeliveryCompletionCommands.java)
+  với `reattempts::requireRecordedSuccessor` của Dispatch. Hàm khởi tạo hai
+  tham số giữ nguyên đường cũ và từ chối xác minh giao lại. Mỗi lần đặt chỗ,
+  xin phép tải lên, chấp nhận POD sạch hoặc ghi giao thành công phải có
+  chứng minh RELEASED hiện hành cho đúng phân công mới và đối chiếu V94
+  với nguồn, phân công gốc và quyết định V93. Dispatch giữ kiểm tra riêng
+  đến commit. Orders kiểm lại lịch sử trên cùng giao dịch dưới khóa terminal,
+  không gọi lại callback đã hết hạn và không đọc bảng riêng của Dispatch.
+  Thiếu nguồn hoặc quyền thì chặn. Ca kiểm riêng lịch sử không chứng minh
+  đã nghiệm thu camera, quét tệp hay chuyển DELIVERED.
 - Đối với trả trạm, Workflow gọi `HandbackStations.with` trước khóa holder.
   Trong callback, `request` nhận danh sách `Expected` gồm Release, attempt và
   lịch sử trước lệnh. Đọc trạm từ phân công và xác minh Network đúng một lần.
