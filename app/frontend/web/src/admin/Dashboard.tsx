@@ -81,7 +81,22 @@ export default function AdminDashboard({ subject, logout, busy }: { subject: { i
   const valid = date(from) && date(to) && from <= to && to <= today && (Date.parse(to) - Date.parse(from)) / 86400000 < 366 && ['DAY', 'WEEK', 'MONTH'].includes(rawGrain) && (status === null || ['BOOKED', 'AT_STATION'].includes(status)) && [...params.keys()].every(k => ['from', 'to', 'grain', 'shipmentStatus', 'metric', 'page', 'tab'].includes(k)) && ['from', 'to', 'grain', 'shipmentStatus', 'metric', 'page', 'tab'].every(k => params.getAll(k).length <= 1);
   const [context, setContext] = useState<AdminContext | null>(null), [contextError, setContextError] = useState('');
   const [contextAttempt, setContextAttempt] = useState(0);
-  const [{ domainCapabilities, assignments }, setDomain] = useState<{ domainCapabilities: string[]; assignments: Assignment[] }>({ domainCapabilities: [], assignments: [] });
+  const [{ domainCapabilities: granted, assignments }, setDomain] = useState<{ domainCapabilities: string[]; assignments: Assignment[] }>({ domainCapabilities: [], assignments: [] });
+  const [clock, setClock] = useState(Date.now);
+  const activeAudit = assignments.filter(a => a.permissions.includes('audit.read') && Date.parse(a.expiresAt) > clock);
+  const domainCapabilities = useMemo(() => activeAudit.length ? granted : granted.filter(permission => permission !== 'audit.read'), [activeAudit.length, granted]);
+  // Audit rows do not carry a policy ID. On expiry discard the whole page and let the server rescope it.
+  const nextExpiry = Math.min(...assignments.filter(a => a.permissions.some(p =>
+    p === 'audit.read' || p === 'application.read' || p === 'org.read')).map(a => Date.parse(a.expiresAt)).filter(at => at > clock));
+  useEffect(() => {
+    function tick() { setClock(Date.now()); }
+    const timer = window.setTimeout(tick, Math.max(0, Math.min(30000, nextExpiry - Date.now())));
+    document.addEventListener('visibilitychange', tick);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', tick);
+    };
+  }, [clock, nextExpiry]);
   const [notificationScope, setNotificationScope] = useState('');
   const [sourceMode, setSourceMode] = useState<'v1' | 'v2' | null>(null);
   const advanced = activeModule?.id === 'ADM-01' && sourceMode === 'v2';
@@ -94,6 +109,7 @@ export default function AdminDashboard({ subject, logout, busy }: { subject: { i
       const work = value.assignments.filter(a => a.scopeType === 'POLICY' && a.permissions.includes('task.read') && a.permissions.includes('application.read'));
       const capabilities = new Set(value.assignments.flatMap(a => a.permissions));
       if (!work.length) capabilities.delete('task.read');
+      setClock(Date.now());
       setDomain({ domainCapabilities: [...capabilities], assignments: value.assignments });
       setNotificationScope(work.some(a => a.permissions.includes('application.review')) ? value.authorityVersion : '');
       setSourceMode('v2');
@@ -105,8 +121,6 @@ export default function AdminDashboard({ subject, logout, busy }: { subject: { i
   const health = activeModule?.id === 'ADM-01' && tab === 'platform';
   const independent = network || health;
   const tabs = context ? adminTabs(context.permissions) : [], tabAllowed = tabs.some(t => t.id === tab);
-  const [clock, setClock] = useState(Date.now);
-  useEffect(() => { const timer = window.setInterval(() => setClock(Date.now()), 30000); return () => window.clearInterval(timer); }, []);
   const [report, setReport] = useState<Report | null>(null), [error, setError] = useState(''), [refresh, setRefresh] = useState(0);
   const [rows, setRows] = useState<ShipmentPage | null>(null), [rowError, setRowError] = useState('');
   const [selectedShipment, setSelectedShipment] = useState<Shipment | null>(null);
@@ -159,7 +173,7 @@ export default function AdminDashboard({ subject, logout, busy }: { subject: { i
         {context && moduleAllowed && activeModule?.id === 'ADM-02' && <MerchantApplications accountId={subject.id} />}
         {context && moduleAllowed && activeModule?.id === 'ADM-05' && <CarrierSites />}
         {context && moduleAllowed && activeModule?.id === 'ADM-03' && <MerchantOrganizations />}
-        {context && moduleAllowed && activeModule?.id === 'ADM-16' && <MerchantAudit canReadSource={(domain, target) => context.permissions.includes('ADMIN_MERCHANT_READ') && canLinkAuditSource(assignments, domain, target, clock)} />}
+        {context && moduleAllowed && activeModule?.id === 'ADM-16' && <MerchantAudit key={activeAudit.length} canReadSource={(domain, target) => context.permissions.includes('ADMIN_MERCHANT_READ') && canLinkAuditSource(assignments, domain, target, clock)} />}
         {context && moduleAllowed && activeModule?.id === 'ADM-18' && <AuthorityView accountId={subject.id} />}
         {context && moduleAllowed && activeModule?.id === 'ADM-14' && (params.size === 0 ? <ServiceHealth /> : <SourceState state="FORBIDDEN" title="Bộ lọc tình trạng dịch vụ không hợp lệ">Màn hình này kiểm tra nguồn API quản trị hiện hành, không nhận bộ lọc vận đơn hoặc tài khoản khác.</SourceState>)}
         {context && moduleAllowed && !supportedSurface && activeModule?.id !== 'ADM-05' && activeModule?.id !== 'ADM-13' && activeModule?.id !== 'ADM-14' && activeModule?.id !== 'ADM-17' && activeModule?.id !== 'ADM-02' && activeModule?.id !== 'ADM-03' && activeModule?.id !== 'ADM-16' && activeModule?.id !== 'ADM-18' && <ModuleDependency id={activeModule?.id} allowed />}

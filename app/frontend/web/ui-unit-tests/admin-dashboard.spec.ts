@@ -969,3 +969,34 @@ test('Dashboard v2 rejects an unknown metric without rendering a property or req
   await expect(panel.getByRole('alert')).toHaveCount(0);
   expect(shipments).toBe(0);
 });
+
+for (const retained of [false, true]) test('audit clears expired policy rows ' + (retained ? 'and reloads under remaining access' : 'when the last grant ends'), async ({ page, context }) => {
+  await fixture(context);
+  const start = Date.now(), eventId = '40000000-0000-4000-8000-000000000001';
+  await page.clock.install({ time: new Date(start) });
+  const grant = (n: number, seconds: number) => ({
+    id: '50000000-0000-4000-8000-00000000000' + n, scopeType: 'POLICY',
+    policyId: '30000000-0000-4000-8000-00000000000' + n, organizationId: null,
+    permissions: ['audit.read'], version: 1, expiresAt: new Date(start + seconds * 1000).toISOString(),
+  });
+  const realm = '20000000-0000-4000-8000-000000000001';
+  const grants = [grant(1, 60), ...(retained ? [grant(2, 3600)] : [])];
+  const event = { id: eventId, actorId: adminUser.id, operation: 'ASSIGN_REVIEWER', targetType: 'APPLICATION',
+    targetId: '60000000-0000-4000-8000-000000000001', priorVersion: 2, newVersion: 3, revision: 1,
+    policyVersion: '7', reasonCode: 'ASSIGNMENT', occurredAt: new Date(start).toISOString(), requestId: realm };
+  let reads = 0;
+  await context.route(origin + '/api/v1/admin/merchant-governance/context', route => route.fulfill({
+    json: { accountId: adminUser.id, realmId: realm, authorityVersion: 'a'.repeat(64), assignments: grants },
+  }));
+  await context.route(origin + '/api/v1/admin/audit?**', route => route.fulfill({
+    json: { items: ++reads === 1 ? [event] : [], page: 0, size: 20, hasNext: false },
+  }));
+  await page.goto(origin + '/admin/audit');
+  const row = page.getByRole('cell', { name: 'ASSIGNMENT', exact: true });
+  await expect(row).toBeVisible();
+  await page.clock.fastForward(61000);
+  await expect(row).toHaveCount(0);
+  if (retained) await expect(page.getByText('Không có sự kiện trong bộ lọc này.', { exact: true })).toBeVisible();
+  else await expect(page.getByRole('region', { name: 'Sự kiện kiểm toán Merchant' })).toHaveCount(0);
+  expect(reads).toBe(retained ? 2 : 1);
+});
