@@ -50,6 +50,12 @@ test('sensitive lost response keeps consumed proof and old ETag without repeatin
   await page.getByRole('button', { name: 'Xác nhận thay đổi', exact: true }).click(); await page.getByRole('button', { name: 'Kiểm tra lại đúng yêu cầu', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Mở lại Membership', exact: true })).toBeVisible(); expect(reauth).toBe(1); expect(writes).toHaveLength(2); expect(writes[1]).toEqual(writes[0]); expect(writes[0].etag).toBe('"v1"');
   expect(JSON.stringify(writes)).not.toContain('Synthetic-test-only-password-2026');
+  const openingRow = page.getByRole('row').filter({ hasText: 'Synthetic Operator' });
+  await expect(openingRow).toContainText('Tạm khóa');
+  const detail = page.getByRole('region', { name: 'Quyền thành viên', exact: true });
+  await detail.getByRole('button', { name: 'Đóng chi tiết', exact: true }).click();
+  await expect(detail).toHaveCount(0);
+  await expect(openingRow.getByRole('button', { name: 'Xem quyền của Synthetic Operator', exact: true })).toBeFocused();
 });
 test('audit-only grant displays current history without granting directory or administration', async ({ page, context }) => {
   await fixture(context, ['dashboard.read', 'team.audit.read']); let denied = false;
