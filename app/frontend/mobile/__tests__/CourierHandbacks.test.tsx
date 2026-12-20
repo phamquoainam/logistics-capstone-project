@@ -168,7 +168,7 @@ test('never interprets echoed key, Station receipt or cacheable response as conf
 });
 
 test('shows both parcels before confirmation and distinguishes Courier confirmation from Station receipt', async () => {
-  const { service, fetchImpl } = setup();
+  const { service, fetchImpl, change } = setup();
   fetchImpl.mockResolvedValueOnce(response(list)).mockResolvedValueOnce(response(proof));
   const view = await render(<CourierHandbackPanel sites={[station]} service={service} />);
   await fireEvent.press(view.getByText('Trạm · A'));
@@ -177,8 +177,12 @@ test('shows both parcels before confirmation and distinguishes Courier confirmat
   expect(fetchImpl).toHaveBeenCalledTimes(1);
   await fireEvent.press(view.getByText('Xác nhận đã bàn giao 2 kiện'));
   expect(view.getByText('Mã xác nhận ' + proof.confirmationId)).toBeTruthy();
+  expect(view.getByText('Yêu cầu ' + item.requestId)).toBeOnTheScreen();
   expect(view.getByText(/Trạm ghi nhận riêng/)).toBeTruthy();
   expect(fetchImpl.mock.calls[1][0]).toBe(confirm);
+  await act(() => change({ sites: [] }));
+  expect(view.queryByText(new RegExp(item.requestId))).toBeNull();
+  expect(view.queryByText(new RegExp(proof.confirmationId))).toBeNull();
 });
 
 test('unknown remains receipt-only across a reload, including an empty server list', async () => {
@@ -236,7 +240,11 @@ test('an unavailable inbox never chooses between two unresolved requests', async
   await fireEvent.press(view.getByText('Tải lại danh sách'));
   await fireEvent.press(view.getByText('Tra biên nhận · ' + other.requestId));
   await fireEvent.press(view.getByText('Tải lại danh sách'));
+  expect(view.queryByText(new RegExp(other.requestId))).toBeNull();
   await fireEvent.press(view.getByText('Tra biên nhận'));
+  expect(view.getByText('Mã xác nhận ' + proof.confirmationId)).toBeOnTheScreen();
+  expect(view.getByText('Yêu cầu ' + other.requestId)).toBeOnTheScreen();
+  expect(view.queryByText(new RegExp(item.requestId))).toBeNull();
   const lookups = fetchImpl.mock.calls.filter(([url]) => url.endsWith('/receipt'));
   expect(lookups).toHaveLength(2);
   for (const [url, init] of lookups) {

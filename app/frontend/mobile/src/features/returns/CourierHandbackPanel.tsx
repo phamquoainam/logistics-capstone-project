@@ -15,7 +15,7 @@ type State =
   | { kind: 'list'; inbox: Inbox }
   | { kind: 'review'; inbox: Inbox; selection: HandbackSelection }
   | { kind: 'unknown'; station: CourierSite; selection: HandbackSelection; listUnavailable?: boolean }
-  | { kind: 'confirmed'; station: CourierSite; result: HandbackConfirmation };
+  | { kind: 'confirmed'; station: CourierSite; requestId: string; result: HandbackConfirmation };
 
 function Action({ label, press, primary }: { label: string; press: () => void; primary?: boolean }) {
   return <Pressable accessibilityRole="button" onPress={press}
@@ -85,7 +85,7 @@ export function CourierHandbackPanel({ service, sites }: { service: CourierDeliv
     try {
       const result = await service.confirmHandback(selection,
         receipt ? 'receipt' : { confirmed: true, key: randomUUID().toLowerCase() }, active);
-      if (active()) set({ kind: 'confirmed', station, result });
+      if (active()) set({ kind: 'confirmed', station, requestId: selection.requestId, result });
     } catch (error) {
       if (!active()) return;
       if (error instanceof CourierApiError && (error.status === 401 || error.status === 403)) failed(station, error);
@@ -147,6 +147,7 @@ export function CourierHandbackPanel({ service, sites }: { service: CourierDeliv
       <Text accessibilityLiveRegion="polite" style={styles.heading}>Đã ghi nhận xác nhận của bạn</Text>
       <Text style={styles.text}>{state.station.name} · {new Date(state.result.confirmedAt).toLocaleString('vi-VN',
         { timeZone: 'Asia/Ho_Chi_Minh' })}</Text>
+      <Text style={styles.text}>Yêu cầu {state.requestId}</Text>
       <Text selectable style={styles.text}>Mã xác nhận {state.result.confirmationId}</Text>
       <Text style={styles.text}>Mã này chỉ xác nhận phần việc của bạn. Trạm ghi nhận riêng khi nhận kiện.</Text>
       <Action label="Tải lại danh sách" press={() => void load(state.station)} />
