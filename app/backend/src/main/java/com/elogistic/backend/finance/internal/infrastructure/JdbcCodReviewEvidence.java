@@ -227,6 +227,38 @@ final class JdbcCodReviewEvidence implements JdbcControlRevisions.Evidence {
                 p.controlPrior(),p.until(),c.disputed(),c.held(),c.restricted(),java.util.Set.copyOf(p.roster().actors()));
     }
 
+    /** Re-read the committed control at close. Historical closed snapshots keep their original proof. */
+    void requireControl(Object resource, Scope scope, LocalDate day, UUID control) {
+        var holder=transactions.current();
+        var connection=holder.getConnection();
+        var owner=Thread.currentThread();
+        if (resource!=holder) throw new Unavailable();
+        lock("org/"+scope.organization());
+        lock("obligation/"+scope.obligation());
+        Runnable check=()->{
+            if (Thread.currentThread()!=owner || holder!=transactions.current() || connection!=holder.getConnection()
+                    || !Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (SELECT FROM finance.cod_control_revision c
+                    JOIN finance.cod_review_evidence e ON e.source_id=c.evidence_id
+                      AND e.source_version=c.evidence_version AND e.actor_id=c.actor_id
+                      AND e.organization_id=c.organization_id AND e.obligation_id=c.obligation_id
+                      AND e.kind='CONTROL' AND e.valid_until=c.valid_until
+                      AND (e.disputed,e.held,e.restricted)=(c.disputed,c.held,c.restricted)
+                    WHERE c.id=? AND c.organization_id=? AND c.obligation_id=? AND e.shipment_id=?
+                      AND e.business_date=? AND e.valid_until>clock_timestamp()
+                      AND e.xmin IS DISTINCT FROM CAST(pg_current_xact_id_if_assigned() AS xid)
+                      AND c.xmin IS DISTINCT FROM CAST(pg_current_xact_id_if_assigned() AS xid)
+                      AND NOT EXISTS (SELECT FROM finance.cod_review_evidence r WHERE r.kind='REVOKE'
+                          AND r.obligation_id=e.obligation_id AND r.revision>e.revision))
+                """,Boolean.class,control,scope.organization(),scope.obligation(),scope.shipment(),day)))
+                throw new Unavailable();
+        };
+        check.run();
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override public void beforeCommit(boolean readOnly) { check.run(); }
+        });
+    }
+
     private void lock(String suffix) {
         jdbc.query("SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(?,0))",
                 (rs,n)->0,"finance.reconciliation/v1/"+suffix);

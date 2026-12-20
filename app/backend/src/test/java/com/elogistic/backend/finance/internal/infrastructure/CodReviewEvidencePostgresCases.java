@@ -127,12 +127,53 @@ public final class CodReviewEvidencePostgresCases {
         return tx.execute(t->store().record(access(actor),command(p,op,key)));
     }
 
+    private void checkClose(LocalDate date, UUID id) {
+        tx.executeWithoutResult(t->store().requireControl(
+                org.springframework.transaction.support.TransactionSynchronizationManager.getResource(ds),
+                scope,date,id));
+    }
+
+    private void revokeAndRace(UUID control) {
+        var revoke=review(Kind.REVOKE,3,"6",reviewer);
+        active=revoke;
+        var command=command(revoke,Operation.CONFIRM,id());
+        var attempted=new java.util.concurrent.CountDownLatch(1);
+        try (var executor=java.util.concurrent.Executors.newSingleThreadExecutor()) {
+            var denied=tx.execute(t->{
+                assertEquals(4,store().record(access(reviewer),command).revision());
+                var result=executor.submit(()->{
+                    attempted.countDown();
+                    assertThrows(Unavailable.class,()->checkClose(day,control));
+                });
+                try {
+                    assertTrue(attempted.await(5,java.util.concurrent.TimeUnit.SECONDS));
+                    assertThrows(java.util.concurrent.TimeoutException.class,
+                            ()->result.get(150,java.util.concurrent.TimeUnit.MILLISECONDS));
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new AssertionError(e);
+                }
+                return result;
+            });
+            denied.get(10,java.util.concurrent.TimeUnit.SECONDS);
+        } catch (Exception e) { throw new AssertionError(e); }
+        assertThrows(Unavailable.class,()->checkClose(day,control));
+    }
+
     public void verify(UUID shipment) {
         assertEquals(shipment,scope.shipment());
         assertEquals(1,count());
         assertThrows(Unavailable.class,()->new JdbcCodReviewEvidence(ds,"LOCAL",proof));
         var control=review(Kind.CONTROL,1,"2",reviewer);
         var key=id();
+        var swapped=new Review(new Scope(id(),shipment,scope.obligation()),origin,doc("7"),day,
+            reviewer,1,0,Kind.CONTROL,control.until(),control.controls(),null,roster);
+        assertThrows(Unavailable.class,()->record(swapped,reviewer,id(),Operation.CONFIRM));
+        var expired=new Review(scope,origin,doc("8"),day,reviewer,1,0,Kind.CONTROL,
+                Instant.EPOCH,control.controls(),null,roster);
+        assertThrows(DataAccessException.class,()->record(expired,reviewer,id(),Operation.CONFIRM));
+        var participant=review(Kind.CONTROL,1,"9",roster.payer());
+        assertThrows(SecurityException.class,()->record(participant,roster.payer(),id(),Operation.CONFIRM));
         assertThrows(SecurityException.class,()->record(control,id(),key,Operation.CONFIRM));
         assertThrows(Unavailable.class,()->record(control,reviewer,key,Operation.RECEIPT));
         assertThrows(DataAccessException.class,()->record(review(Kind.BALANCE,1,"3",reviewer),reviewer,id(),Operation.CONFIRM));
@@ -158,7 +199,10 @@ public final class CodReviewEvidencePostgresCases {
         var receipt=tx.execute(t->new JdbcControlRevisions(ds,"TEST",store()).record(access(reviewer),command));
         assertNotNull(receipt);
         assertFalse(receipt.blocked());
-        assertEquals(4,record(review(Kind.REVOKE,3,"6",reviewer),reviewer,id(),Operation.CONFIRM).revision());
+        checkClose(day,receipt.id());
+        assertThrows(Unavailable.class,()->checkClose(day.plusDays(1),receipt.id()));
+        assertThrows(Unavailable.class,()->checkClose(day,id()));
+        revokeAndRace(receipt.id());
         assertThrows(Unavailable.class,()->record(control,reviewer,key,Operation.RECEIPT));
         assertThrows(Unavailable.class,()->record(balance,reviewer,balanceKey,Operation.RECEIPT));
         assertEquals(4,count());

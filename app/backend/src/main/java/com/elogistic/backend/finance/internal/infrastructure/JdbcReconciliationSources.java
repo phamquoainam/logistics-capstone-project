@@ -34,11 +34,19 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 final class JdbcReconciliationSources implements JdbcReconciliationJournal.Sources {
     private final DataSource source;
     private final JdbcTemplate jdbc;
+    private final Optional<JdbcCodReviewEvidence> evidence;
     private final ReconciliationDeliveryEvidence deliveries;
     private final ReconciliationDeliveryEvidence.PendingReads pendingReads;
 
     JdbcReconciliationSources(DataSource source, ReconciliationDeliveryEvidence deliveries,
                               ReconciliationDeliveryEvidence.PendingReads pendingReads) {
+        this(source,deliveries,pendingReads,Optional.empty());
+    }
+
+    JdbcReconciliationSources(DataSource source, ReconciliationDeliveryEvidence deliveries,
+                              ReconciliationDeliveryEvidence.PendingReads pendingReads,
+                              Optional<JdbcCodReviewEvidence> evidence) {
+        this.evidence=Objects.requireNonNull(evidence);
         this.source = Objects.requireNonNull(source);
         this.jdbc = new JdbcTemplate(source);
         jdbc.setQueryTimeout(5);
@@ -64,6 +72,9 @@ final class JdbcReconciliationSources implements JdbcReconciliationJournal.Sourc
             var item = pending.remove(due.id());
             if (item == null || !scope.assignment().organizationId().equals(due.organization())) throw new Unavailable();
             var controls = new Controls(decisions.get(Optional.empty()), decisions.get(Optional.of(due.id())));
+            evidence.ifPresent(store -> store.requireControl(holder,
+                    new JdbcCodReviewEvidence.Scope(organization,due.shipment(),due.id()),
+                    day.date(),controls.obligation().review().id()));
             if (item.isEmpty()) {
                 result.add(pending(scope,due,controls));
             } else {
