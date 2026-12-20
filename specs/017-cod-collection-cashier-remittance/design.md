@@ -153,7 +153,12 @@ Chỉ dùng GET và năm trường ở trên. Đọc Booking qua `PendingCodBook
 Từ chối nhánh COD. Nhánh còn lại phải qua `CourierDeliveryCompletionCommands.detail`
 trong giao dịch Courier gốc với nguồn V69/V71, đúng phân công, Release,
 Courier và quyền hiện hành tới commit. Chỉ trả `NON_COD` sau khi cả bốn
-khóa khớp, phiên bản hoàn tất 1, trạng thái NONE và chưa có POD được nhận.
+khóa khớp, phiên bản hoàn tất 1, trạng thái NONE và chưa xác nhận giao.
+Khi [mở lại sau khi nhận POD](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7880224155),
+đối chiếu thêm liên kết V74 của POD đã nhận với chính Courier, phân công
+và phiên bản, vận đơn, kiện và phiên bản hoàn tất trong cùng giao dịch.
+Thiếu hoặc lệch liên kết thì chặn. Phản hồi vẫn đúng năm trường, không
+trả POD. GET này không cấp quyền chụp lại, báo thất bại hay xác nhận giao.
 Giao lại dùng phân công kế tiếp đang có hiệu lực, không dùng lại mã phân công cũ.
 Thiếu nguồn, sai phạm vi, thu hồi hoặc lỗi truy vấn đều chặn. Không công bố
 chi tiết giao hàng, số tiền, POST thu COD hoặc thay đổi API thông thường.

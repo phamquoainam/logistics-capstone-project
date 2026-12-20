@@ -91,8 +91,18 @@ final class NonCodCollectionModeTestHost {
                         || ref.assignmentVersion() != detail.assignmentVersion()
                         || !anchor.shipmentId().equals(detail.shipmentId()) || !anchor.parcelId().equals(detail.parcelId())
                         || detail.completionVersion() != 1 || detail.state() != TerminalDeliveryFacts.State.NONE
-                        || detail.deliveredAt() != null || detail.acceptedPodId() != null)
+                        || detail.deliveredAt() != null)
                     throw problem(412, "PRECONDITION_STALE");
+                // The accepted id alone belongs to a parcel. Verify its V74 reservation
+                // under the same actor and transaction, after the locked Release read.
+                if (detail.acceptedPodId() != null) {
+                    var pod = commands.reservationBinding(actor, ref.assignmentId(),
+                            anchor.parcelId(), detail.acceptedPodId());
+                    if (pod == null || !ref.equals(pod.reference()) || !anchor.equals(pod.binding())
+                            || !detail.acceptedPodId().equals(pod.podId())
+                            || pod.originalCompletionVersion() != detail.completionVersion())
+                        throw problem(412, "PRECONDITION_STALE");
+                }
                 released[0] = true;
             });
             if (!released[0] || result != Mode.NON_COD) throw problem(503, "SOURCE_UNAVAILABLE");

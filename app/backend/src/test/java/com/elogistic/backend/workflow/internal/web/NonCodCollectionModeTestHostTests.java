@@ -4,6 +4,7 @@ import com.elogistic.backend.identity.api.staff.CourierAdmission;
 import com.elogistic.backend.identity.api.staff.StaffRequestContext;
 import com.elogistic.backend.orders.api.CourierDeliveryCompletions.NativeDetail;
 import com.elogistic.backend.orders.api.CourierDeliveryCompletions.Reference;
+import com.elogistic.backend.orders.api.CourierDeliveryCompletions.ReservationBinding;
 import com.elogistic.backend.orders.api.PendingCodBookings.Mode;
 import com.elogistic.backend.orders.api.PendingCodBookings.Modes;
 import com.elogistic.backend.orders.api.StationParcelReads.Binding;
@@ -123,7 +124,19 @@ class NonCodCollectionModeTestHostTests {
         assertEquals(400, mvc.perform(get(path + query + "&x=1")).andReturn().getResponse().getStatus());
         assertEquals(400, mvc.perform(get(path + query).content("{}")).andReturn().getResponse().getStatus());
         assertEquals(404, mvc.perform(post(path.replace("collection-mode", "cod"))).andReturn().getResponse().getStatus());
-        verify(commands).detail(any(), eq(ref), eq(anchor));
+        // Reopen after the current courier uploaded the POD but has not confirmed delivery yet.
+        var pod = UUID.randomUUID();
+        when(commands.detail(any(), eq(ref), eq(anchor)))
+                .thenReturn(new NativeDetail(assignment, 1, parcel, shipment, 1, State.NONE, pod, null));
+        when(commands.reservationBinding(any(), eq(assignment), eq(parcel), eq(pod)))
+                .thenReturn(new ReservationBinding(ref, anchor, pod, 1));
+        var reopened = mvc.perform(get(path + query)).andReturn().getResponse();
+        assertEquals(200, reopened.getStatus());
+        assertEquals("no-store", reopened.getHeader("Cache-Control"));
+        assertEquals(json.readTree(response.getContentAsString()), json.readTree(reopened.getContentAsString()));
+        verify(connection, times(2)).commit();
+        verify(commands, times(2)).detail(any(), eq(ref), eq(anchor));
+        verify(commands).reservationBinding(any(), eq(assignment), eq(parcel), eq(pod));
         verifyNoMoreInteractions(commands);
     }
 
@@ -141,6 +154,19 @@ class NonCodCollectionModeTestHostTests {
                 new NativeDetail(assignment, 1, parcel, shipment, 2, State.DELIVERED, null, null),
                 new NativeDetail(assignment, 1, parcel, shipment, 1, State.NONE, null, null));
         for (int i=0; i<5; i++) deny(mvc, 412);
+        var pod = UUID.randomUUID();
+        when(commands.detail(any(), eq(ref), eq(anchor)))
+                .thenReturn(new NativeDetail(assignment, 1, parcel, shipment, 1, State.NONE, pod, null));
+        when(commands.reservationBinding(any(), eq(assignment), eq(parcel), eq(pod)))
+                .thenReturn(null,
+                        new ReservationBinding(new Reference(UUID.randomUUID(), 1), anchor, pod, 1),
+                        new ReservationBinding(new Reference(assignment, 2), anchor, pod, 1),
+                        new ReservationBinding(ref, new Binding(UUID.randomUUID(), shipment), pod, 1),
+                        new ReservationBinding(ref, new Binding(parcel, UUID.randomUUID()), pod, 1),
+                        new ReservationBinding(ref, anchor, UUID.randomUUID(), 1),
+                        new ReservationBinding(ref, anchor, pod, 2),
+                        new ReservationBinding(ref, anchor, pod, 1));
+        for (int i=0; i<7; i++) deny(mvc, 412);
         revoked = true;
         deny(mvc, 403);
         verify(connection, never()).commit();
