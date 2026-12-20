@@ -1,0 +1,322 @@
+package com.elogistic.backend.identity.internal.web;
+
+import com.elogistic.backend.dispatch.internal.infrastructure.JdbcStationReceivingScope;
+import com.elogistic.backend.finance.api.CashierShiftAccess;
+import com.elogistic.backend.finance.api.CashierShiftAccess.Action;
+import com.elogistic.backend.workflow.internal.CashierShiftWorkflow;
+import com.elogistic.backend.workflow.internal.StationCashierAssignmentWorkflow;
+import java.util.function.BiFunction;
+import java.util.function.Function;
+import com.elogistic.backend.finance.api.CodReconciliationAccess;
+import com.elogistic.backend.finance.api.RemittanceAccess;
+import com.elogistic.backend.finance.api.FreightAdjustmentAccess;
+import com.elogistic.backend.finance.api.CodSettlementAccess;
+import com.elogistic.backend.identity.api.finance.CashierAdmission;
+import com.elogistic.backend.identity.api.IdentitySessionCommands.AccessGrant;
+import com.elogistic.backend.identity.internal.application.port.CustomerAccessVerifier;
+import com.elogistic.backend.identity.internal.application.port.IdentityRateLimiter;
+import com.elogistic.backend.identity.internal.infrastructure.*;
+import com.elogistic.backend.workflow.internal.RemittanceWorkflow;
+import jakarta.servlet.http.Cookie;
+import java.security.KeyPairGenerator;
+import java.security.interfaces.RSAPrivateKey;
+import java.security.interfaces.RSAPublicKey;
+import java.time.Clock;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import javax.sql.DataSource;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+/** TEST transport only. The owning fixture has already logged in and revokes all six grants on exit. */
+public final class RemittanceIssuerFixture {
+    private RemittanceIssuerFixture() {}
+    private static final String ORIGIN = "https://127.0.0.1";
+
+    /** Isolated PG only. Uses the existing Finance login and no additional grant. */
+    public static <T> void signedPreview(DataSource source, AccessGrant reader, UUID organization,
+            Function<CodReconciliationAccess,T> preview, T expected) throws Exception {
+        var clock=Clock.systemUTC();
+        var tokens=tokens("FINANCE");
+        var token=tokens.issue(reader);
+        var browser=new JdbcIdentityBrowserState(source,IdentitySessionStorage.FINANCE);
+        var staff=ProductionStaffRequestAdmission.finance(browser,ORIGIN);
+        var challenge=browser.rebind(null,reader.sessionId());
+        var finance=JdbcFinanceChargesAdmission.cashier(source,verifier(tokens),staff::authorizeCashier,clock);
+        var realm=new org.springframework.jdbc.core.JdbcTemplate(source).queryForObject(
+                "SELECT identity.workforce_realm('TEST')",UUID.class);
+        var issuer=new IsolatedReconciliationIssuer(source,Map.of(reader.accountId(),UUID.randomUUID()));
+        var start=clock.instant().minusSeconds(1);
+        var id=UUID.randomUUID();
+        var permissions=java.util.Set.of(IsolatedReconciliationIssuer.Permission.COD_RECONCILIATION_READ);
+        issuer.append(new IsolatedReconciliationIssuer.Duty(id,1,realm,organization,reader.accountId(),
+                start,start.plusSeconds(90),permissions,false));
+        class Signed {
+            T read(UUID requestedOrg, boolean revoke) throws Exception {
+                var request=UUID.randomUUID();
+                var http=new MockHttpServletRequest("POST","");
+                http.setSecure(true);
+                http.addHeader("Authorization","Bearer "+token);
+                http.addHeader("Origin",ORIGIN);
+                http.setCookies(new Cookie("__Host-argopost.finance.csrf",challenge.cookie()));
+                http.addHeader("X-CSRF-Token",challenge.token());
+                try(var ignored=staff.enter(request,token,reader.sessionId(),http)){
+                    return finance.execute(token,request,session->issuer.issue(session,
+                            CodReconciliationAccess.Action.READ,requestedOrg,access->{
+                        var result=preview.apply(access);
+                        org.junit.jupiter.api.Assertions.assertEquals(expected,result);
+                        if(revoke)issuer.append(new IsolatedReconciliationIssuer.Duty(id,2,realm,organization,
+                                reader.accountId(),start,start.plusSeconds(90),permissions,true));
+                        return result;
+                    }));
+                }
+            }
+        }
+        var test=new Signed();
+        org.junit.jupiter.api.Assertions.assertEquals(expected,test.read(organization,false));
+        org.junit.jupiter.api.Assertions.assertThrows(SecurityException.class,()->test.read(UUID.randomUUID(),false));
+        org.junit.jupiter.api.Assertions.assertEquals(expected,test.read(organization,false));
+        org.junit.jupiter.api.Assertions.assertThrows(SecurityException.class,()->test.read(organization,true));
+        org.junit.jupiter.api.Assertions.assertThrows(SecurityException.class,()->test.read(organization,false));
+    }
+
+    public interface Session {
+        DataSource source();
+        UUID courier();
+        UUID cashier();
+        UUID station();
+        <T> T reconcile(IsolatedReconciliationIssuer issuer, CodReconciliationAccess.Action action,
+                        UUID organization, Function<CodReconciliationAccess,T> work) throws Exception;
+        <T> T freight(IsolatedReconciliationIssuer issuer, FreightAdjustmentAccess.Binding operation,
+                      Function<FreightAdjustmentAccess,T> work) throws Exception;
+        <T> T settle(IsolatedReconciliationIssuer issuer, CodSettlementAccess.Operation operation,
+                     Function<CodSettlementAccess,T> work) throws Exception;
+        <T> T execute(RemittanceAccess.Action operation, RemittanceWorkflow.Work<T> work) throws Exception;
+    }
+
+    @FunctionalInterface
+    public interface Scenario {
+        void run(Session session) throws Exception;
+    }
+
+    public static void verify(DataSource source, AccessGrant courier, AccessGrant cashier,
+                              UUID station, Scenario scenario) throws Exception {
+        var clock = Clock.systemUTC();
+        var nativeTokens = tokens("COURIER");
+        var financeTokens = tokens("FINANCE");
+        var nativeToken = nativeTokens.issue(courier);
+        var financeToken = financeTokens.issue(cashier);
+        var browser = new JdbcIdentityBrowserState(source, IdentitySessionStorage.FINANCE);
+        var staff = ProductionStaffRequestAdmission.finance(browser, ORIGIN);
+        var challenge = browser.rebind(null, cashier.sessionId());
+        var mobile = new ProductionCourierRequestAdmission(new IdentityRateLimiter() {
+            public Reservation reserve(List<Subject> subjects) { throw new AssertionError("No refresh in fixture"); }
+            public int cleanup() { throw new AssertionError("No cleanup via request admission"); }
+        });
+        var finance = JdbcFinanceChargesAdmission.cashier(source, verifier(financeTokens), staff::authorizeCashier, clock);
+        var workflow = new RemittanceWorkflow(
+                new JdbcCourierAdmission(source, verifier(nativeTokens), mobile, clock),
+                finance,
+                JdbcStationReceivingScope.remittanceStations(source, () -> true));
+        var owner = Thread.currentThread();
+        class Bound implements Session {
+            boolean active = true;
+            public DataSource source() { return source; }
+            public UUID courier() { return courier.accountId(); }
+            public UUID cashier() { return cashier.accountId(); }
+            public UUID station() { return station; }
+            public <T> T reconcile(IsolatedReconciliationIssuer issuer, CodReconciliationAccess.Action action,
+                                   UUID organization, Function<CodReconciliationAccess,T> work) throws Exception {
+                return signed(session -> issuer.issue(session, action, organization, work));
+            }
+            public <T> T settle(IsolatedReconciliationIssuer issuer, CodSettlementAccess.Operation operation,
+                                Function<CodSettlementAccess,T> work) throws Exception {
+                return signed(session -> issuer.issueSettlement(session, operation, work));
+            }
+            public <T> T freight(IsolatedReconciliationIssuer issuer, FreightAdjustmentAccess.Binding operation,
+                                 Function<FreightAdjustmentAccess,T> work) throws Exception {
+                if (operation.action() == FreightAdjustmentAccess.Action.PREVIEW) {
+                    var charges = new JdbcFinanceChargesAdmission(source, verifier(financeTokens),
+                            staff::authorizeCashier, clock, "TEST");
+                    return withRequest(request -> charges.execute(financeToken, request,
+                            context -> issuer.previewFreight(charges, context, operation, work)));
+                }
+                return signed(session -> issuer.issueFreight(session, operation, work));
+            }
+            private <T> T signed(Function<CashierAdmission.Session,T> work) throws Exception {
+                return withRequest(request -> finance.execute(financeToken, request, work));
+            }
+            private <T> T withRequest(Function<UUID,T> run) throws Exception {
+                if (Thread.currentThread() != owner || !active || TransactionSynchronizationManager.isActualTransactionActive())
+                    throw new IllegalStateException("REMITTANCE_FIXTURE_SCOPE");
+                var request = UUID.randomUUID();
+                var http = new MockHttpServletRequest("POST", "");
+                http.setSecure(true);
+                http.addHeader("Authorization", "Bearer " + financeToken);
+                http.addHeader("Origin", ORIGIN);
+                http.setCookies(new Cookie("__Host-argopost.finance.csrf", challenge.cookie()));
+                http.addHeader("X-CSRF-Token", challenge.token());
+                try (var ignored = staff.enter(request, financeToken, cashier.sessionId(), http)) {
+                    return run.apply(request);
+                }
+            }
+            public <T> T execute(RemittanceAccess.Action action, RemittanceWorkflow.Work<T> work) throws Exception {
+                if (Thread.currentThread() != owner || !active || TransactionSynchronizationManager.isActualTransactionActive())
+                    throw new IllegalStateException("REMITTANCE_FIXTURE_SCOPE");
+                var request = UUID.randomUUID();
+                var http = new MockHttpServletRequest();
+                http.setSecure(true);
+                http.setMethod(switch (action) {
+                    case CASHIER_HISTORY, COURIER_HISTORY -> "GET";
+                    case SUBMIT, COUNT, CLOSE -> "POST";
+                });
+                RemittanceWorkflow.Work<T> checked = (actor, proof) -> {
+                    action.requireScope(TransactionSynchronizationManager.getResource(source), proof, actor, station);
+                    return work.apply(actor, proof);
+                };
+                if (action == RemittanceAccess.Action.COURIER_HISTORY || action == RemittanceAccess.Action.SUBMIT) {
+                    http.addHeader("Authorization", "Bearer " + nativeToken);
+                    try (var ignored = mobile.enter(request, http, nativeToken, courier.sessionId())) {
+                        return workflow.courier(nativeToken, request, station, action, checked);
+                    }
+                }
+                http.addHeader("Authorization", "Bearer " + financeToken);
+                http.addHeader("Origin", ORIGIN);
+                http.setCookies(new Cookie("__Host-argopost.finance.csrf", challenge.cookie()));
+                http.addHeader("X-CSRF-Token", challenge.token());
+                try (var ignored = staff.enter(request, financeToken, cashier.sessionId(), http)) {
+                    return workflow.cashier(financeToken, request, station, action, checked);
+                }
+            }
+        }
+        var bound = new Bound();
+        try { scenario.run(bound); }
+        finally { bound.active = false; }
+    }
+
+    public interface ShiftSession {
+        <T> T directory(UUID station, java.util.function.Function<java.util.function.BiConsumer<Object, UUID>, T> work) throws Exception;
+        java.util.List<com.elogistic.backend.identity.api.finance.CashierShiftPeople.Candidate> candidates(UUID site) throws Exception;
+        UUID manager();
+        UUID cashier();
+        UUID station();
+        <T> T execute(Action action, BiFunction<UUID, CashierShiftAccess, T> work) throws Exception;
+        <T> T count(CashierShiftWorkflow.CountWork<T> work) throws Exception;
+    }
+
+    @FunctionalInterface
+    public interface ShiftScenario {
+        void run(ShiftSession session, IsolatedCashierShiftPeople people) throws Exception;
+    }
+
+    public static void verifyShift(DataSource source, AccessGrant manager, AccessGrant cashier,
+                                   UUID station, ShiftScenario scenario) throws Exception {
+        var clock = Clock.systemUTC();
+        var users = new IsolatedCashierShiftPeople(source);
+        var ops = new StaffTransport(source, manager, true);
+        var finance = new StaffTransport(source, cashier, false);
+        var cashiers = JdbcFinanceChargesAdmission.cashier(source, verifier(finance.keys),
+                finance.requests::authorizeCashier, clock);
+        var remit = new RemittanceWorkflow(new JdbcCourierAdmission(source, verifier(tokens("COURIER")),
+                (request, session) -> { throw new SecurityException(); }, clock), cashiers,
+                JdbcStationReceivingScope.remittanceStations(source, () -> true));
+        var shifts = new CashierShiftWorkflow(
+                new JdbcOperationalStaffAdmission(source, verifier(ops.keys), ops.requests, clock),
+                cashiers, JdbcStationReceivingScope.cashierShiftStations(source, () -> true), users, remit);
+        var assignments = new StationCashierAssignmentWorkflow(shifts);
+        var thread = Thread.currentThread();
+        class Bound implements ShiftSession {
+            boolean active = true;
+            public java.util.List<com.elogistic.backend.identity.api.finance.CashierShiftPeople.Candidate> candidates(UUID site) throws Exception {
+                current();
+                UUID request = UUID.randomUUID();
+                try (var ignored = ops.enter(request)) {
+                    return assignments.candidates(ops.token, request, site).stream()
+                            .map(row -> new com.elogistic.backend.identity.api.finance.CashierShiftPeople.Candidate(
+                                    row.accountId(), row.displayName())).toList();
+                }
+            }
+            public <T> T directory(UUID site, java.util.function.Function<java.util.function.BiConsumer<Object, UUID>, T> work) throws Exception {
+                current();
+                UUID request = UUID.randomUUID();
+                try (var ignored = ops.enter(request)) {
+                    var path = "/api/v1/ops/sites/" + site + "/cashier-shifts/history";
+                    ops.http.setRequestURI(path);
+                    ops.http.setContentType("application/json");
+                    ops.requests.bindCashierAssignment(path, () -> true);
+                    return assignments.withDirectory(ops.token, request, site, proof -> work.apply(proof::requireManager));
+                }
+            }
+            public UUID manager() { return manager.accountId(); }
+            public UUID cashier() { return cashier.accountId(); }
+            public UUID station() { return station; }
+            private void current() {
+                if (!active || Thread.currentThread() != thread || TransactionSynchronizationManager.isActualTransactionActive())
+                    throw new IllegalStateException("SHIFT_FIXTURE_SCOPE");
+            }
+            public <T> T execute(Action action, BiFunction<UUID, CashierShiftAccess, T> work) throws Exception {
+                current();
+                var transport = action == Action.OPEN ? finance : ops;
+                UUID request = UUID.randomUUID();
+                try (var ignored = transport.enter(request)) {
+                    return action == Action.OPEN
+                            ? shifts.withCashier(transport.token, request, station, action, work)
+                            : assignments.withAssignment(transport.token, request, station, cashier(), action, work);
+                }
+            }
+            public <T> T count(CashierShiftWorkflow.CountWork<T> work) throws Exception {
+                current();
+                UUID request = UUID.randomUUID();
+                try (var ignored = finance.enter(request)) {
+                    return shifts.withCount(finance.token, request, station, work);
+                }
+            }
+        }
+        var bound = new Bound();
+        try { scenario.run(bound, users); }
+        finally { bound.active = false; }
+    }
+
+    private static final class StaffTransport {
+        private final ProductionAccessTokens keys;
+        private final String token;
+        private final UUID session;
+        private final ProductionStaffRequestAdmission requests;
+        private final MockHttpServletRequest http = new MockHttpServletRequest();
+
+        StaffTransport(DataSource source, AccessGrant grant, boolean ops) throws Exception {
+            keys = tokens(ops ? "OPS" : "FINANCE");
+            token = keys.issue(grant);
+            session = grant.sessionId();
+            var storage = ops ? IdentitySessionStorage.OPS : IdentitySessionStorage.FINANCE;
+            var browser = new JdbcIdentityBrowserState(source, storage);
+            requests = ops ? new ProductionStaffRequestAdmission(browser, ORIGIN, true)
+                    : ProductionStaffRequestAdmission.finance(browser, ORIGIN);
+            var challenge = browser.rebind(null, session);
+            http.setSecure(true);
+            http.setMethod("POST");
+            http.addHeader("Authorization", "Bearer " + token);
+            http.addHeader("Origin", ORIGIN);
+            http.setCookies(new Cookie(ops ? "__Host-argopost.ops.csrf" : "__Host-argopost.finance.csrf",
+                    challenge.cookie()));
+            http.addHeader("X-CSRF-Token", challenge.token());
+        }
+        AutoCloseable enter(UUID request) { return requests.enter(request, token, session, http); }
+    }
+
+    private static CustomerAccessVerifier verifier(ProductionAccessTokens tokens) {
+        return encoded -> {
+            var c = tokens.verify(encoded);
+            return new CustomerAccessVerifier.Claim(c.sessionId(), c.accountId(), c.authVersion(), c.issuedAt(), c.expiresAt());
+        };
+    }
+
+    static ProductionAccessTokens tokens(String audience) throws Exception {
+        var generator = KeyPairGenerator.getInstance("RSA");
+        generator.initialize(3072);
+        var pair = generator.generateKeyPair();
+        return new ProductionAccessTokens("isolated-fixture", audience, "test", (RSAPrivateKey) pair.getPrivate(),
+                Map.of("test", (RSAPublicKey) pair.getPublic()), Clock.systemUTC());
+    }
+}

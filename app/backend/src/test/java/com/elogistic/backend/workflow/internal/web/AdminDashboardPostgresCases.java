@@ -1303,6 +1303,18 @@ assertEquals(applicant,jdbc.queryForObject("SELECT account_id FROM merchant.memb
         var list=read(browser,listPath(query(),selector(report),"BOOKINGS"));assertEquals(200,list.getStatus());var items=JSON.readTree(list.getContentAsString()).get("items");assertEquals(2,items.size());assertTrue(items.valueStream().anyMatch(row->row.get("id").asString().equals(business.toString())&&row.get("ownerKind").asString().equals("BUSINESS")));
         assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM merchant.membership WHERE account_id=?",Integer.class,admin));assertEquals(401,loginResult(customer).getStatus(),"MERCHANT_OWNER_IS_NOT_CARRIER_ADMIN");
     }
+    /** Borrow the Finance SMTP test database. The invitation fixture owns its lifetime. */
+    private AdminDashboardPostgresCases(AdminOnboardingPostgresFixture existing,DataSource runtime)throws Exception {
+        keys(); REALM=existing.realm(); onboarding=existing; db=existing.database();
+        source=runtime; jdbc=new JdbcTemplate(source);
+    }
+    public static void signedPreview(AdminOnboardingPostgresFixture existing,DataSource runtime,
+            com.elogistic.backend.identity.api.IdentitySessionCommands.AccessGrant reader) throws Exception {
+        var booking=new AdminDashboardPostgresCases(existing,runtime);
+        var reviews=new com.elogistic.backend.finance.internal.infrastructure.CodReviewEvidencePostgresCases(runtime);
+        var order=booking.verifyCodOriginalBooking(reviews);
+        reviews.withReader(reader).verify(order);
+    }
     public UUID verifyCodOriginalBooking()throws Exception{ return verifyCodOriginalBooking(null); }
     public UUID verifyCodOriginalBooking(com.elogistic.backend.finance.internal.infrastructure.CodReviewEvidencePostgresCases proof)throws Exception{
         db.flyway("91",REALM).migrate();

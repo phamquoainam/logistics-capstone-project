@@ -190,6 +190,13 @@ public final class CodReviewEvidencePostgresCases {
 
     // Scoped PG probe: the reviewer and Identity are TEST doubles. Booking, V71,
     // original receipts, controls and Orders readers run on the same database.
+    private com.elogistic.backend.identity.api.IdentitySessionCommands.AccessGrant readerGrant;
+    public CodReviewEvidencePostgresCases withReader(
+            com.elogistic.backend.identity.api.IdentitySessionCommands.AccessGrant reader) {
+        readerGrant=java.util.Objects.requireNonNull(reader);
+        return this;
+    }
+
     private void previewOriginal(boolean revoked) {
         try (var host=new org.springframework.context.annotation.AnnotationConfigApplicationContext()) {
             var env=new org.springframework.mock.env.MockEnvironment()
@@ -240,6 +247,11 @@ public final class CodReviewEvidencePostgresCases {
             assertEquals(0,result.matchedCount());
             assertEquals(0,result.matchedVnd());
             assertEquals(result,read.get());
+            if(readerGrant!=null) {
+                assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());
+                assertDoesNotThrow(()->com.elogistic.backend.identity.internal.web.RemittanceIssuerFixture.signedPreview(
+                        ds,readerGrant,scope.organization(),access->preview.preview(access,scope.organization(),day),result));
+            }
             assertEquals(before,count());
             assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM finance.cod_collection",Integer.class));
             assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM finance.cod_reconciliation_period",Integer.class));

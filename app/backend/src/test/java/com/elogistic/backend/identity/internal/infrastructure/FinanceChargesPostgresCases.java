@@ -182,8 +182,12 @@ final class FinanceChargesPostgresCases {
                 assertEquals(7, commands.state(request, UUID.randomUUID(), new WorkforceCommands.StateChange(invited.targetId(), 6, "DISABLED", "Owned Finance suspension")).committedVersion());
                 assertThrows(IdentityCommandFailure.class, () -> sessions.loginIdentity(new IdentitySessionCommands.Login(input.email(), password, UUID.randomUUID())));
                 assertEquals(8, commands.state(request, UUID.randomUUID(), new WorkforceCommands.StateChange(invited.targetId(), 7, "ACTIVE", "Owned Finance reactivation")).committedVersion());
-                try (var finance = sessions.loginIdentity(new IdentitySessionCommands.Login(input.email(), password, UUID.randomUUID()))) { assertEquals(8, finance.access().authVersion()); }
-                assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM finance.pilot_shipping_obligation", Integer.class));
+                try (var finance = sessions.loginIdentity(new IdentitySessionCommands.Login(input.email(), password, UUID.randomUUID()))) {
+                    assertEquals(8, finance.access().authVersion());
+                    assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM finance.pilot_shipping_obligation", Integer.class));
+                    com.elogistic.backend.workflow.internal.web.AdminDashboardPostgresCases.signedPreview(
+                            fixture,source,finance.access());
+                }
             }
         }
     }
