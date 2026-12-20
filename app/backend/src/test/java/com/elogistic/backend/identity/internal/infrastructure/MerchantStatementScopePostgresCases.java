@@ -139,7 +139,33 @@ final class MerchantStatementScopePostgresCases {
     }
 
     static void verify(Database db, DataSource source, UUID shipment) throws Exception {
-        Subject member=existingMember(db,shipment);
+        verify(db, source, existingMember(db, shipment), () -> {});
+    }
+
+    static void verifyWorkspace(Database db, DataSource source, UUID realm, UUID org, UUID account,
+                                org.junit.jupiter.api.function.Executable granted) throws Exception {
+        var next = Flyway.configure().configuration(db.flyway("98.6", realm).getConfiguration())
+                .locations("classpath:db/migration", "classpath:merchant-statement-migration").load();
+        String before = inventory(db);
+        assertEquals(1, next.migrate().migrationsExecuted);
+        next.validate();
+        assertEquals(before, inventory(db));
+        UUID membership;
+        try (var c=db.runtimeConnection(); var p=c.prepareStatement("""
+                SELECT initial_owner_membership_id FROM merchant.organization
+                WHERE id=? AND state='ACTIVE' AND environment='TEST'
+                """)) {
+            p.setObject(1, org);
+            try (var result=p.executeQuery()) {
+                assertTrue(result.next());
+                membership=result.getObject(1,UUID.class);
+            }
+        }
+        verify(db, source, new Subject(org, membership, account), granted);
+    }
+
+    private static void verify(Database db, DataSource source, Subject member,
+                               org.junit.jupiter.api.function.Executable granted) throws Exception {
         long initial=read(source,member,member.org(),false);
         change(db,member,true,true);
         assertEquals(initial,read(source,member,member.org(),false));
@@ -165,6 +191,7 @@ final class MerchantStatementScopePostgresCases {
         change(db,member,true,false);
         try {
             assertEquals(initial+1,read(source,member,member.org(),true));
+            assertDoesNotThrow(granted);
             assertThrows(BusinessWorkspaces.Failure.class,()->read(source,member,UUID.randomUUID(),true));
             change(db,member,false,true);
             assertEquals(initial+1,read(source,member,member.org(),true));
