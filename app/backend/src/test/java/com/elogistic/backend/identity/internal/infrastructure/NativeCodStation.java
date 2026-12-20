@@ -1,6 +1,8 @@
 package com.elogistic.backend.identity.internal.infrastructure;
 
+import com.elogistic.backend.dispatch.api.DeliveryAssignments;
 import com.elogistic.backend.dispatch.api.DestinationDeliveryFacts;
+import com.elogistic.backend.orders.api.StationParcelReads.Binding;
 import com.elogistic.backend.dispatch.api.StationDeliveryRelease.*;
 import com.elogistic.backend.dispatch.api.LinehaulReceiving.ReceivingReceipt;
 import com.elogistic.backend.orders.api.StationParcelReads.Label;
@@ -134,6 +136,32 @@ final class NativeCodStation {
     }
 
     Instant bound(Instant until) { return NativeCodCohortProof.deadline(until,original); }
+
+    // Rebuild only from the original receiving receipt. Never create when recovery misses.
+    static DeliveryAssignments.Create originalCreate(ReceivingReceipt receipt,List<Label> labels,UUID courier) {
+        NativeCodCohortProof.requirePair(labels,receipt.items().stream().map(i->i.parcelId()).toList());
+        var shipment=NativeCodCohortProof.shipment(labels);
+        return new DeliveryAssignments.Create(courier,receipt.items().stream().map(i->{
+            require(shipment.equals(i.shipmentId()) && i.previousCustodyVersion()>0
+                    && i.currentCustodyVersion()-1==i.previousCustodyVersion());
+            return new DeliveryAssignments.Item(new Binding(i.parcelId(),shipment),i.currentCustodyVersion());
+        }).toList());
+    }
+
+    static DeliveryAssignments.Assignment recoverAssignment(DeliveryAssignments.Pending pending,
+            LinehaulOnwardFinalPostgresCases.BrowserReceipt web,UUID site,DeliveryAssignments.Create expected) {
+        var result=pending.replay().orElseThrow(()->new IllegalStateException("E_ORIGINAL_ASSIGNMENT_REQUIRED"));
+        var proof=result.receipt();
+        var assignment=result.assignment();
+        require(web.movementId()==null && web.assignmentId().equals(proof.assignmentId())
+                && web.operationKey().equals(proof.operationKey()) && proof.replayed()
+                && proof.operation()==DeliveryAssignments.Operation.CREATE && proof.committedVersion()==1
+                && web.assignmentId().equals(assignment.id()) && assignment.version()==1
+                && assignment.state()==DeliveryAssignments.State.ASSIGNED && site.equals(assignment.siteId())
+                && expected.courierId().equals(assignment.courierId())
+                && Set.copyOf(expected.items()).equals(Set.copyOf(assignment.items())));
+        return assignment;
+    }
 
     void requirePending(Workspace ops,Workspace driver,Reference ref,UUID station,UUID courier,
                         CourierNativeHttpsHost.LoadReceipts keys, StationReleaseWorkflowPostgresCases.Recover recover) {

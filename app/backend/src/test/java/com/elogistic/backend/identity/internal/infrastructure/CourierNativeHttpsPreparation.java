@@ -106,6 +106,19 @@ public final class CourierNativeHttpsPreparation implements AutoCloseable {
         for(var entry:metadata.entrySet())assertEquals(JSON.valueToTree(entry.getValue()),json.get(entry.getKey()),"Prepared public binding cannot change");
         return new CourierNativeHttpsPreparation(directory,origin,leaf,handle.getProperty("password"),jar,metadata);
     }
+    // Revalidate the original, consumed handle before the Dispatcher can create an assignment.
+    synchronized void requirePreparedJar(Path configured, Instant until) throws Exception {
+        assertEquals("PREPARED",phase);
+        assertNotNull(jar);
+        assertEquals(jar,configured.toRealPath());
+        assertTrue(Files.isRegularFile(directory.resolve("cohort-consumed.marker"),LinkOption.NOFOLLOW_LINKS));
+        var current=load(directory);
+        assertEquals(metadata,current.metadata);
+        assertEquals(jar,current.jar);
+        assertEquals(origin,current.origin);
+        assertTrue(Instant.now().isBefore(until),"ORIGINAL_COHORT_AUTHORITY_EXPIRED");
+    }
+
     synchronized void ready(Instant actualAuthorityUntil)throws Exception{
         assertEquals("PREPARED",phase);Objects.requireNonNull(actualAuthorityUntil);Instant until=actualAuthorityUntil.isBefore(certificate.getNotAfter().toInstant())?actualAuthorityUntil:certificate.getNotAfter().toInstant();
         assertTrue(Instant.now().isBefore(until),"Original cohort authority already expired; never issue a new lease");deadline=until;write("READY",until);phase="READY";

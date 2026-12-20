@@ -27,6 +27,23 @@ class NativeHttpsPreparationTests {
     @Test void readyKeepsOriginalDeadlineAndCannotRenewOrSurviveClose()throws Exception{
         var p=prepare();Instant original=Instant.now().plusSeconds(30);p.ready(original);assertEquals(original.toString(),json.readTree(Files.readString(p.descriptor)).get("authorityExpiresAt").asString());p.requireCurrent();assertThrows(AssertionError.class,()->p.ready(original.plusSeconds(900)));p.close();assertEquals("CLOSED",json.readTree(Files.readString(p.descriptor)).get("phase").asString());assertFalse(Files.exists(p.directory.resolve("server.p12")));assertFalse(Files.exists(p.directory.resolve("handle-private.properties")));assertThrows(IllegalStateException.class,p::requireCurrent);p.close();
     }
+    @Test void dispatchRequiresOriginalConsumedPreparedArtifactAndLiveDeadline()throws Exception{
+        var jar=Files.writeString(root.resolve("test.jar"),"original");
+        var other=Files.writeString(root.resolve("other.jar"),"original");
+        var end=Instant.now().plusSeconds(60);
+        try(var p=CourierNativeHttpsPreparation.prepare(root.resolve("jar-host"),jar)){
+            assertThrows(AssertionError.class,()->p.requirePreparedJar(jar,end));
+            Files.createFile(p.directory.resolve("cohort-consumed.marker"));
+            p.requirePreparedJar(jar,end);
+            assertThrows(AssertionError.class,()->p.requirePreparedJar(other,end));
+            assertThrows(AssertionError.class,()->p.requirePreparedJar(jar,Instant.EPOCH));
+            Files.writeString(jar,"changed");
+            assertThrows(AssertionError.class,()->p.requirePreparedJar(jar,end));
+            Files.writeString(jar,"original");
+            p.ready(end);
+            assertThrows(AssertionError.class,()->p.requirePreparedJar(jar,end));
+        }
+    }
     @Test void expiredOriginalScopeCannotBecomeReady()throws Exception{
         try(var p=prepare()){assertThrows(AssertionError.class,()->p.ready(Instant.now().minusSeconds(1)));assertEquals("PREPARED",json.readTree(Files.readString(p.descriptor)).get("phase").asString());assertThrows(IllegalStateException.class,p::requireCurrent);}
     }

@@ -77,7 +77,7 @@ final class CourierCompletionCustomerNativeHttpsRuntime {
             withHost(fixture,source,issuer,released,reference,labels,login,password,until,prepared,consumer,null);
     }
     /** Device consumers reuse the original genuine fixture and this one synchronous Host. */
-    static void withHost(AdminOnboardingPostgresFixture fixture,DataSource source,JdbcCourierAdmission originalIssuer,
+    static NativeCodCohortProof.Receipt withHost(AdminOnboardingPostgresFixture fixture,DataSource source,JdbcCourierAdmission originalIssuer,
                          JdbcStationDeliveryRelease released,StationDeliveryRelease.Reference reference,
                          List<StationParcelReads.Label> labels,String login,String password,
                          Instant originalAuthorityUntil,CourierNativeHttpsPreparation prepared,
@@ -216,12 +216,13 @@ final class CourierCompletionCustomerNativeHttpsRuntime {
             assertEquals(baseline,CourierCompletionWriterPostgresCases.unrelated(fixture));
             if (consumer instanceof CourierNativeHttpsHost.RevocationConsumer) {
                 assertInstanceOf(NativeDeliveryRevocation.class, releaseStep);
-                return;
+                return null;
             }
             var jdbc=new JdbcTemplate(source);assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM orders.delivery_attempt",Integer.class));assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM orders.delivery_pod_evidence WHERE retain_until=accepted_at+INTERVAL '7 days'",Integer.class));
             verifyDeliveredOutsideStation(fixture,reference,labels);
             verifyCustomer(source,labels);
             assertEquals(baseline,CourierCompletionWriterPostgresCases.unrelated(fixture));
+            return observed.get();
         }
     }
     // Read only the original request's outcome. A non-200 response must never trigger a replay.

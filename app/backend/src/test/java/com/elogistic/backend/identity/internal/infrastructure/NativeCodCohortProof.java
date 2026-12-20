@@ -97,14 +97,43 @@ final class NativeCodCohortProof {
         @Override public String toString() { return "Original[redacted]"; }
     }
 
-    static Original configure(DataSource source, List<Label> labels, Map<String,Object> p,
-                          Map<String,String> before) {
+    // Check the original Booking before opening the Dispatcher page. A later NONE (revoke)
+    // is not an unused cohort. The application still authorizes and locks its own command.
+    static void requireUnassigned(DataSource source, List<Label> labels, Original expected,
+                                  Map<String,String> before) {
+        if (!expected.equals(fresh(source,labels,before)))
+            throw new IllegalStateException("E_ORIGINAL_OBLIGATION_REQUIRED");
+        var ids=new JdbcTemplate(source).queryForList("""
+            SELECT p.id
+              FROM orders.pilot_parcel p
+              JOIN orders.pilot_shipment s ON s.id=p.shipment_id
+              JOIN dispatch.delivery_assignment_revision r ON r.parcel_id=p.id AND r.shipment_id=s.id
+              JOIN dispatch.delivery_assignment_source a ON a.reference=r.source_reference
+              JOIN orders.organization_booking_receipt b ON b.target_id=s.id AND b.quote_id=s.quote_id
+                   AND b.organization_id=s.organization_id AND b.actor_account_id=s.creator_account_id
+                   AND b.operation_key=r.booking_operation_key
+             WHERE s.id=? AND a.environment='TEST' AND a.revision=1 AND r.revision=1 AND r.observation='NONE'
+               AND NOT EXISTS (SELECT FROM dispatch.delivery_assignment_revision x
+                               WHERE x.parcel_id=p.id AND x.revision<>1)
+               AND NOT EXISTS (SELECT FROM dispatch.delivery_assignment_item i WHERE i.parcel_id=p.id)
+               AND (SELECT count(*) FROM orders.pilot_parcel z WHERE z.shipment_id=s.id)=2
+            """,UUID.class,expected.shipment());
+        requirePair(labels,ids);
+    }
+
+    private static Original fresh(DataSource source,List<Label> labels, Map<String,String> before) {
         if (!WRITES.stream().allMatch(k -> "EMPTY".equals(before.get(k))))
             throw new IllegalStateException("COD_FRESH_GROUP_REQUIRED");
         if (TransactionSynchronizationManager.isActualTransactionActive())
             throw new IllegalStateException("COD_COMMITTED_BOOKING_REQUIRED");
         var policy = readOriginal(source,shipment(labels));
         NativeCodPreflight.requireQuote(policy.from(),policy.until());
+        return policy;
+    }
+
+    static Original configure(DataSource source, List<Label> labels, Map<String,Object> p,
+                              Map<String,String> before) {
+        var policy=fresh(source,labels,before);
         configurePolicy(p,policy.from(),policy.until(),Instant.now());
         return policy;
     }

@@ -5034,6 +5034,12 @@ class IdentityGrantApplicationTests {
             var settings = new java.util.HashMap<String,Object>();
             settings.put("shipping.pilot.environment","TEST");
             settings.put("customer.rollout","SANDBOX");
+            NativeCodCohortProof.requireUnassigned(source,labels,original,before);
+            var foreignId=java.util.UUID.randomUUID();
+            var mismatched=List.of(labels.getFirst(),new StationParcelReads.Label(foreignId,shipment,
+                    com.elogistic.backend.orders.internal.infrastructure.PilotLabelRenderer.barcode(foreignId)));
+            assertEquals("COD_RECEIPT_PAIR_REQUIRED",assertThrows(IllegalStateException.class,()->
+                    NativeCodCohortProof.requireUnassigned(source,mismatched,original,before)).getMessage());
             assertEquals(original, NativeCodCohortProof.configure(source,labels,settings,before));
             assertEquals(original.until().toString(), settings.get("shipping.pilot.cod-policy-until"));
             var station = new java.util.HashMap<String,Object>();

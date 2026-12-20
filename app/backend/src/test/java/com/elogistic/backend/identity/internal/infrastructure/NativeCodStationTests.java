@@ -7,6 +7,7 @@ import com.elogistic.backend.dispatch.api.LinehaulReceiving.DiscrepancyKind;
 import com.elogistic.backend.dispatch.api.LinehaulReceiving.ReceivingReceipt;
 import com.elogistic.backend.dispatch.api.StationNetworkRoutes.Route;
 import com.elogistic.backend.dispatch.api.StationDeliveryRelease.*;
+import com.elogistic.backend.dispatch.api.DeliveryAssignments;
 import com.elogistic.backend.dispatch.api.DeliveryAssignments.Item;
 import com.elogistic.backend.orders.api.StationParcelReads.Binding;
 import com.elogistic.backend.orders.api.StationParcelReads.Label;
@@ -29,6 +30,45 @@ class NativeCodStationTests {
     private final List<Label> labels=List.of(label(second),label(first));
     private final Held left=held(first,7,movement,receiving,List.of()), right=held(second,9,movement,receiving,List.of());
     private final ReceivingReceipt receipt=received(a,b);
+
+    @Test void readOnlyRecoveryNeverCommitsEvenWhenTheReceiptIsMissing() {
+        var key=id();
+        var assignment=id();
+        var web=new LinehaulOnwardFinalPostgresCases.BrowserReceipt(assignment,key,null);
+        var command=NativeCodStation.originalCreate(receipt,labels,id());
+        var pending=org.mockito.Mockito.mock(com.elogistic.backend.dispatch.api.DeliveryAssignments.Pending.class);
+        assertThrows(IllegalStateException.class,()->NativeCodStation.recoverAssignment(pending,web,site,command));
+        org.mockito.Mockito.verify(pending).replay();
+        org.mockito.Mockito.verifyNoMoreInteractions(pending);
+    }
+
+    @Test void recoveryRequiresOriginalCreateAndBothReceivedVersionsBeforeDeviceAccess() {
+        var key=id();
+        var assignment=id();
+        var courier=id();
+        var web=new LinehaulOnwardFinalPostgresCases.BrowserReceipt(assignment,key,null);
+        var expected=NativeCodStation.originalCreate(receipt,labels,courier);
+        assertThrows(IllegalStateException.class,()->NativeCodStation.originalCreate(received(a,a),labels,courier));
+        assertThrows(IllegalStateException.class,()->NativeCodStation.originalCreate(
+            received(a,new AcceptedItem(second,id(),id(),8,9)),labels,courier));
+        assertThrows(IllegalStateException.class,()->NativeCodStation.originalCreate(
+            received(a,new AcceptedItem(second,shipment,id(),8,10)),labels,courier));
+        for(int variant=0;variant<=10;variant++) {
+            var proof=new DeliveryAssignments.Receipt(id(),variant==1?id():assignment,variant==2?id():key,
+                    variant==3?DeliveryAssignments.Operation.REASSIGN:DeliveryAssignments.Operation.CREATE,
+                    variant==4?2:1,at,variant!=5);
+            var active=new DeliveryAssignments.Assignment(assignment,variant==6?id():site,variant==7?id():courier,
+                    variant==8?2:1,variant==9?DeliveryAssignments.State.REVOKED:DeliveryAssignments.State.ASSIGNED,
+                    variant==10?List.of(expected.items().getFirst(),new Item(new Binding(second,shipment),11))
+                            :expected.items().reversed(),at,at);
+            var pending=org.mockito.Mockito.mock(DeliveryAssignments.Pending.class);
+            org.mockito.Mockito.when(pending.replay()).thenReturn(Optional.of(new DeliveryAssignments.Result(active,proof)));
+            if (variant==0) assertSame(active,NativeCodStation.recoverAssignment(pending,web,site,expected));
+            else assertThrows(IllegalStateException.class,()->NativeCodStation.recoverAssignment(pending,web,site,expected));
+            org.mockito.Mockito.verify(pending).replay();
+            org.mockito.Mockito.verifyNoMoreInteractions(pending);
+        }
+    }
 
     @Test void releaseRequiresCurrentCourierAndOriginalReceivingVersions() {
         var ref=new Reference(id(),1);
