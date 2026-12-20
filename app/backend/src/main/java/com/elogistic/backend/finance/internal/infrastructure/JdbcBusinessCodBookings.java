@@ -15,8 +15,22 @@ public final class JdbcBusinessCodBookings implements CodBookings {
     private final DataSource source;
     private final JdbcTemplate jdbc;
     private final String environment;
+    private final java.util.Optional<FreshCoverage> coverage;
+
+    /** TEST composition only. The issuing source keeps its own guards through commit.
+     * No request flag, authority or evidence is accepted from a Customer. */
+    @FunctionalInterface
+    public interface FreshCoverage {
+        void bind(Object resource, UUID organization, UUID shipment, UUID obligation);
+    }
 
     public JdbcBusinessCodBookings(DataSource source, String environment) {
+        this(source,environment,java.util.Optional.empty());
+    }
+
+    public JdbcBusinessCodBookings(DataSource source, String environment, java.util.Optional<FreshCoverage> coverage) {
+        this.coverage=Objects.requireNonNull(coverage);
+        if (coverage.isPresent() && !"TEST".equals(environment)) throw unavailable();
         this.source = Objects.requireNonNull(source);
         this.jdbc = new JdbcTemplate(source);
         this.environment = environment;
@@ -40,9 +54,28 @@ public final class JdbcBusinessCodBookings implements CodBookings {
             """, reference.id(), reference.version(), terms.shipmentId(), captured.quoteId(),
             captured.organizationId(), captured.operationKey(), environment, terms.policyVersion(),
             terms.expected().minorUnits(), terms.expected().currency());
-        if (count != 1 || !captured.equals(proof.requireCurrent(tx.requireCurrent(), reference))) throw unavailable();
-        tx.requireCurrent();
-        return terms;
+        var holder=tx.requireCurrent();
+        try {
+            if (count!=1) throw unavailable();
+            coverage.ifPresent(issuer -> {
+                issuer.bind(holder,captured.organizationId(),terms.shipmentId(),reference.id());
+                tx.requireCurrent();
+                // A returned callback alone cannot attest that a document was persisted.
+                if (!Boolean.TRUE.equals(jdbc.queryForObject("""
+                    SELECT EXISTS (SELECT FROM finance.cod_review_evidence
+                        WHERE organization_id=? AND shipment_id=? AND obligation_id=?
+                          AND kind='COVERAGE' AND revision=1 AND environment='TEST'
+                          AND policy_version='DEC-19' AND xmin=pg_current_xact_id()::xid)
+                    """,Boolean.class,captured.organizationId(),terms.shipmentId(),reference.id())))
+                    throw unavailable();
+            });
+            if (!captured.equals(proof.requireCurrent(tx.requireCurrent(), reference))) throw unavailable();
+            tx.requireCurrent();
+            return terms;
+        } catch (RuntimeException | Error failure) {
+            holder.setRollbackOnly();
+            throw failure;
+        }
     }
 
     private static IllegalStateException unavailable() {

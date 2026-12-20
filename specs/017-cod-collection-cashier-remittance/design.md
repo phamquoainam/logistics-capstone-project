@@ -32,6 +32,23 @@ Không sao chép ảnh, địa chỉ hay PII. Không mở rộng quyền xem đ�
 Tracking hoặc Notice. Không cấp grant thật, cài đặt trên 19443/5743,
 mở phiên, thu tiền thật, nộp quỹ, quyết toán hoặc triển khai Production.
 
+### Lô E TEST · Gắn nguồn đối chứng khi đặt đơn
+
+Trong bản ghép [FIN-E-EVIDENCE-TEST-1](https://github.com/phamquoainam/logistics-capstone-project/pull/230#issuecomment-7889502913)
+đã có V98.7, host thử nghiệm dùng `shipping.pilot.cod-review-coverage-enabled=true`
+với đúng một `JdbcBusinessCodBookings.FreshCoverage` do Finance cấp.
+Host kiểm tra phạm vi nguồn riêng của lô E trước khi nhận đơn. Bên cấp nhận
+resource gốc, tổ chức, vận đơn và nghĩa vụ COD mới trong cùng giao dịch,
+ghi bằng chứng qua `JdbcCodReviewEvidence.bindFresh` và giữ điều kiện đến commit.
+Nếu không có nguồn đã xác minh thì không mở lô E. Không lấy dữ liệu từ request
+để chọn nguồn hoặc tự tạo chứng từ khi bảng rỗng.
+
+Writer kiểm lại bản ghi COVERAGE đúng giao dịch và kiểm quyền Booking lần cuối.
+Thiếu bằng chứng, sai nghĩa vụ, sai giao dịch hoặc mất quyền làm rollback cả đơn.
+Tra cứu lại Booking cũ không gọi bên cấp. Mặc định cờ tắt và không có provider,
+giữ cách ghi V91 trước đây. Không đăng ký provider mặc định, thay migration V91
+hay dùng việc tạo nguồn để ghi nhận đã thu tiền hoặc không có tranh chấp.
+
 ### FIN-02 · ghép SQL sau V90
 
 Nam phụ trách V91 cho SOURCE/TEST LOCAL/TEST. Ghép theo thứ tự

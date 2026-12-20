@@ -3,6 +3,7 @@ package com.elogistic.backend.workflow.internal;
 import com.elogistic.backend.dispatch.api.*;
 import com.elogistic.backend.finance.api.BusinessObligations;
 import com.elogistic.backend.finance.internal.PilotFinanceConfiguration;
+import com.elogistic.backend.finance.internal.infrastructure.JdbcBusinessCodBookings;
 import com.elogistic.backend.orders.api.*;
 import com.elogistic.backend.orders.internal.DeliveryRestrictionConfiguration;
 import com.elogistic.backend.pricing.api.BusinessQuotes.CodSelection;
@@ -115,6 +116,35 @@ class CodDispatchConfigurationTests {
     }
 
     @Test void rejectsWrongEnvironmentDisabledSourceAndInvalidPolicy() {
+        try (var ctx=setup()) {
+            enable();
+            env.addActiveProfile("postgres");
+            env.setProperty(PREFIX + "cod-booking-enabled","true");
+            env.setProperty(PREFIX + "cod-review-coverage-enabled","true");
+            ctx.register(PilotFinanceConfiguration.class);
+            var denied=assertThrows(BeansException.class,ctx::refresh,"E needs a unique coverage issuer");
+            assertEquals("COD_REVIEW_COVERAGE_REQUIRED",denied.getMostSpecificCause().getMessage());
+        }
+        for (int count: new int[]{1,2}) {
+            try (var ctx=setup()) {
+                env.addActiveProfile("postgres");
+                ctx.register(PilotFinanceConfiguration.class);
+                for (int index=0;index<count;index++)
+                    ctx.registerBean("issuer"+index,JdbcBusinessCodBookings.FreshCoverage.class,
+                            ()->mock(JdbcBusinessCodBookings.FreshCoverage.class));
+                if (count==1) {
+                    ctx.refresh();
+                    assertEquals(1,ctx.getBeansOfType(BusinessObligations.CodBookings.class).size());
+                    assertEquals(Optional.of(ctx.getBean(JdbcBusinessCodBookings.FreshCoverage.class)),
+                            getField(ctx.getBean(BusinessObligations.CodBookings.class),"coverage"));
+                } else {
+                    var denied=assertThrows(BeansException.class,ctx::refresh);
+                    assertEquals("COD_REVIEW_COVERAGE_REQUIRED",denied.getMostSpecificCause().getMessage());
+                }
+            }
+        }
+        env.setProperty(PREFIX + "cod-review-coverage-enabled","false");
+        env.setProperty(PREFIX + "cod-booking-enabled","false");
         for (String key : new String[]{"environment", "current-delivery-facts-enabled", "delivery-restrictions-enabled",
                 "cod-policy-reference", "cod-policy-from", "cod-policy-until", "rollout", "prod"}) {
             try (var ctx = setup()) {
