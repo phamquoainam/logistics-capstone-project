@@ -146,7 +146,8 @@ function AssignmentPanel({ accountId, service, releaseService, completionService
       <Pressable accessibilityRole="button" style={styles.button} disabled={busy} onPress={() => startRead()}><Text style={styles.buttonText}>Thử lại</Text></Pressable>
     </View> : null}
     {!busy && !error && rows.length === 0 ? <Text testID="home-tasks-empty" style={styles.caption}>Chưa có nhiệm vụ được giao.</Text> : null}
-    {!error ? rows.map(row => <View key={row.id} style={styles.row}>
+    {!error ? rows.map(row => <View key={row.id} style={styles.row}
+      testID={expanded === row.id && detail ? `delivery-expanded-${detail.assignment.id}` : undefined}>
       <Pressable accessibilityRole="button" accessibilityState={{ expanded: expanded === row.id }}
         accessibilityLabel={`${expanded === row.id ? 'Thu gọn' : 'Xem'} ${row.parcelCount} kiện tại ${sites.find(site => site.id === row.siteId)?.name ?? 'điểm giao nhận'} · Mã phân công ${row.id.slice(-8)}`}
         disabled={busy} onPress={() => void toggle(row)} testID={`delivery-assignment-${row.id}`} style={styles.assignment}>

@@ -12,6 +12,8 @@ Do not supply credentials. Steps are independent UI observations. The host
 must recheck the assignment/version, Courier, site, shipment and both parcels,
 and read back the single committed collection and two PODs separately.
 No DB/HTTP client, login, device input, image, saved hierarchy or retry.
+Each app observation must identify the expanded row. Older builds require
+the header in view. A permission window alone proves neither identity nor a grant.
 """
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -20,7 +22,7 @@ import re
 import subprocess
 import sys
 
-from pickup_device import MemorySnapshots, identifier, instant, nodes
+from pickup_device import MemorySnapshots, identifier, instant, key, nodes
 
 
 PACKAGE = "com.elogistic.shipper.dev"
@@ -44,6 +46,35 @@ def validate(pair):
     return ["AP-P-" + value.replace("-", "") for value in parcels]
 
 
+def camera_state(panel):
+    if nodes(panel, "delivery-completion-loading"):
+        return "POD_REFRESH_VISIBLE"
+    visible = [n for n in panel.iter("node") if n.get("class") != "android.widget.EditText"]
+    messages = {n.get("text") for n in visible if n.get("enabled") == "true"}
+    # Android leaves the start button visible under either of these errors.
+    if "Cần quyền camera để chụp ảnh giao hàng." in messages:
+        return "POD_CAMERA_DENIED"
+    if "Không mở được camera. Hãy thử lại." in messages:
+        return "POD_CAMERA_MOUNT_ERROR"
+    if "Phiên đã thay đổi. Vui lòng đăng nhập lại." in messages:
+        return "POD_SESSION_CHANGED"
+    if "Bạn chưa có quyền xác nhận giao kiện này." in messages:
+        return "POD_SCOPE_DENIED"
+    if "Phân công hoặc trạng thái kiện đã thay đổi. Kiểm tra lại trên máy chủ trước khi tiếp tục." in messages:
+        return "POD_PARCEL_CHANGED"
+    if nodes(panel, "delivery-pod-preview"):
+        return "POD_PREVIEW_VISIBLE"
+    if nodes(panel, "delivery-pod-camera"):
+        shutters = [n for n in visible if n.get("class") == "android.widget.Button"
+                    and "Chụp ảnh POD" in (n.get("text"), n.get("content-desc"))]
+        if len(shutters) == 1 and shutters[0].get("enabled") in ("true", "false"):
+            return "POD_SHUTTER_ENABLED" if shutters[0].get("enabled") == "true" else "POD_SHUTTER_DISABLED"
+        return "POD_CAMERA_VISIBLE"
+    if "Mở camera chụp ảnh POD" in messages:
+        return "POD_START_STILL_VISIBLE"
+    return "POD_PANEL_ONLY"
+
+
 def observe(tree, pair, step):
     labels = validate(pair)
     require(step in STEPS and tree.tag == "hierarchy" and len(tree) == 1)
@@ -55,25 +86,33 @@ def observe(tree, pair, step):
     loads = nodes(tree, "delivery-full-load")
     require(len(loads) == 1)
     load = loads[0]
+    # Each call is independent. An earlier screen cannot bind this frame.
+    rows = [n for n in tree.iter("node") if load in list(n)]
+    require(len(rows) == 1)
+    row = rows[0]
+    headers = [key(n) for n in row if key(n).startswith("delivery-assignment-")]
+    # Android can omit a scrolled-off button. Trust the enclosing row in
+    # that case, and reject conflicting IDs whenever both are visible.
+    if key(row).startswith("delivery-expanded-"):
+        require(key(row) == "delivery-expanded-" + pair["assignmentId"])
+    else:
+        require(headers)
+    if headers:
+        require(headers == ["delivery-assignment-" + pair["assignmentId"]])
     if step == "assignment":
-        # This row must own the expanded load, not just be present elsewhere on screen.
-        rows = [n for n in tree.iter("node") if load in list(n)]
-        require(len(rows) == 1 and len(nodes(rows[0], "delivery-assignment-" + pair["assignmentId"])) == 1)
         return "ASSIGNMENT_VISIBLE"
     if step == "camera" or step in PHOTOS:
         panels = nodes(load, "courier-delivery-completion")
+        if step == "camera" and not panels:
+            # A background transition can retire the panel before a camera mounts.
+            alerts = [n.get("text") for n in load.iter("node")
+                      if n.get("enabled") == "true" and n.get("class") != "android.widget.EditText"]
+            require(alerts.count("Kiểm tra lại đơn sau khi trở về ứng dụng.") == 1)
+            return "POD_RECHECK_REQUIRED"
         require(len(panels) == 1)
         load = panels[0]
         if step == "camera":
-            if nodes(load, "delivery-completion-loading"):
-                return "POD_REFRESH_VISIBLE"
-            if nodes(load, "delivery-pod-preview"):
-                return "POD_PREVIEW_VISIBLE"
-            if nodes(load, "delivery-pod-camera"):
-                return "POD_CAMERA_VISIBLE"
-            if any(n.get("text") == "Mở camera chụp ảnh POD" for n in load.iter("node")):
-                return "POD_START_STILL_VISIBLE"
-            return "POD_PANEL_ONLY"
+            return camera_state(load)
         require(not nodes(load, "delivery-completion-loading"))
     texts = [n.get("text", "") for n in load.iter("node")
              if n.get("class") != "android.widget.EditText" and n.get("enabled") == "true"]

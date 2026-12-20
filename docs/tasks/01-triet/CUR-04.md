@@ -1187,6 +1187,23 @@ kiểm tra số tiền và gửi đề nghị. Chưa nghiệm thu trên APK qua 
 
 ### 7.35. FIN-02 trên APK và lô Business
 
+20/12 · Kiểm riêng bộ đọc cho lượt E, chưa chạy lại Android.
+[Bộ đọc chỉ quan sát](../../../scripts/runtime/cod_device.py) kiểm đúng dòng
+phân công ở từng bước trong app, kể cả khi đối chiếu thông báo thu hộ.
+Khi cuộn, dòng mở giữ mã phân công. Với APK cũ cần thấy nút tiêu đề của đúng
+dòng. Nếu thiếu mã hoặc hai mã mâu thuẫn, dừng đối chiếu.
+
+Ở bước `camera`, lưu mã trạng thái và thời gian của bộ điều phối. Phân biệt
+đọc lại dữ liệu, chuyển nền cần kiểm lại đơn, mất quyền, mở camera lỗi, nút
+chụp chưa sẵn sàng và xem trước. Hộp thoại hệ thống không chứng minh đã cấp
+quyền. Chỉ đối chiếu bước `after1` hoặc `after2` khi thấy đúng nhãn, số tiền,
+tiến độ và trạng thái máy chủ. `MATCHED_UI_ONLY` vẫn cần đọc lại một biên nhận
+thu và hai POD theo mã gốc. Không tự gửi lại.
+
+[Ca kiểm cô lập](../../../scripts/runtime/test_cod_device.py) đạt 17/17,
+56/56 ca Pickup và 3/3 ca cấu hình. Mobile đạt 756/756 Jest. Chưa xác định
+nguyên nhân lần 167 từ dữ liệu mô phỏng.
+
 19/12 · [Lượt 167](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7866787246)
 · TEST `e1823692076b11241f71d148f20053024eb539a6`. APK đã cài có SHA-256
 `3f6e6ebf30d6e4daf3f588a770bb9b9ceb20ed2215923bb002187eae40372618`.

@@ -41,6 +41,89 @@ def photo(index=0, accepted=False):
 
 
 class Frames(TestCase):
+    def test_no_app_step_accepts_a_different_expanded_assignment(self):
+        for step in cod.STEPS:
+            with self.subTest(step=step):
+                tree, panel = photo(int(step[-1])-1 if step in cod.PHOTOS else 0, step.startswith("after"))
+                load = tree[0][1]
+                if step in ("review", "confirm", "receipt", "release"):
+                    load.remove(panel)
+                    for text in {
+                        "release": ["Đã hoàn tất bàn giao tại Station.", "Mã bàn giao: " + uid(2)],
+                        "review": ["Số tiền phải thu · 2 kiện", "301.005 VND", "Tiền mặt mô phỏng"],
+                        "confirm": ["Xác nhận giao đủ 2 kiện", "301.005 VND",
+                                    "Tiền mặt mô phỏng cho cả đơn. Chỉ xác nhận nếu đã nhận đủ tiền."],
+                        "receipt": ["Đã khớp biên nhận thu hộ cho cả đơn. Chưa xác nhận nộp quỹ."],
+                    }[step]:
+                        node(load, text=text)
+                cod.observe(tree, PAIR, step)
+                with self.assertRaises(ValueError):
+                    cod.observe(tree, dict(PAIR, assignmentId=uid(9)), step)
+
+    def test_row_must_own_the_load_even_with_another_assignment_visible(self):
+        tree, panel = photo()
+        row = tree[0]
+        node(row, "delivery-assignment-" + uid(9))
+        with self.assertRaises(ValueError):
+            cod.observe(tree, PAIR, "before1")
+        row.remove(row[0])
+        node(panel, "delivery-assignment-" + uid(1))
+        with self.assertRaises(ValueError):
+            cod.observe(tree, PAIR, "assignment")
+
+    def test_scrolled_camera_requires_a_bound_row_and_consistent_header(self):
+        tree, panel = photo()
+        row = tree[0]
+        node(panel, "delivery-pod-camera")
+        row.set("resource-id", "delivery-expanded-" + uid(9))
+        with self.assertRaises(ValueError):
+            cod.observe(tree, PAIR, "camera")
+        row.remove(row[0])
+        with self.assertRaises(ValueError):
+            cod.observe(tree, PAIR, "camera")
+        row.set("resource-id", "delivery-expanded-" + PAIR["assignmentId"])
+        self.assertEqual(cod.observe(tree, PAIR, "camera"), "POD_CAMERA_VISIBLE")
+        row.set("resource-id", "")
+        with self.assertRaises(ValueError):
+            cod.observe(tree, PAIR, "camera")
+
+    def test_camera_errors_override_the_retry_button(self):
+        for message, expected in [
+            ("Cần quyền camera để chụp ảnh giao hàng.", "POD_CAMERA_DENIED"),
+            ("Không mở được camera. Hãy thử lại.", "POD_CAMERA_MOUNT_ERROR"),
+            ("Phiên đã thay đổi. Vui lòng đăng nhập lại.", "POD_SESSION_CHANGED"),
+            ("Bạn chưa có quyền xác nhận giao kiện này.", "POD_SCOPE_DENIED"),
+            ("Phân công hoặc trạng thái kiện đã thay đổi. Kiểm tra lại trên máy chủ trước khi tiếp tục.",
+             "POD_PARCEL_CHANGED"),
+        ]:
+            tree, panel = photo()
+            node(panel, text="Mở camera chụp ảnh POD")
+            status = node(panel, text=message)
+            self.assertEqual(cod.observe(tree, PAIR, "camera"), expected)
+            status.set("class", "android.widget.EditText")
+            self.assertEqual(cod.observe(tree, PAIR, "camera"), "POD_START_STILL_VISIBLE")
+
+    def test_interruption_without_a_panel_never_counts_as_a_photo(self):
+        tree, load = screen()
+        with self.assertRaises(ValueError):
+            cod.observe(tree, PAIR, "camera")
+        node(load, text="Kiểm tra lại đơn sau khi trở về ứng dụng.")
+        self.assertEqual(cod.observe(tree, PAIR, "camera"), "POD_RECHECK_REQUIRED")
+        for step in cod.PHOTOS:
+            with self.assertRaises(ValueError):
+                cod.observe(tree, PAIR, step)
+
+    def test_camera_mount_does_not_imply_shutter_ready(self):
+        tree, panel = photo()
+        node(panel, "delivery-pod-camera")
+        shutter = node(panel, text="Chụp ảnh POD")
+        shutter.set("class", "android.widget.Button")
+        for enabled, expected in [("false", "POD_SHUTTER_DISABLED"), ("true", "POD_SHUTTER_ENABLED")]:
+            shutter.set("enabled", enabled)
+            self.assertEqual(cod.observe(tree, PAIR, "camera"), expected)
+        shutter.set("class", "android.widget.TextView")
+        self.assertEqual(cod.observe(tree, PAIR, "camera"), "POD_CAMERA_VISIBLE")
+
     def test_assignment_and_release(self):
         tree, load = screen()
         node(load, text="Đã hoàn tất bàn giao tại Station.")

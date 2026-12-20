@@ -111,7 +111,10 @@ describe('own Courier assignment source', () => {
     expect(target).toHaveProp('testID', `delivery-assignment-${secondId}`);
     await fireEvent.press(target);
     expect(await screen.findByText('2 kiện trong phân công')).toBeOnTheScreen();
+    expect(screen.getByTestId(`delivery-expanded-${secondId}`)).toContainElement(screen.getByTestId('delivery-full-load'));
+    expect(screen.queryByTestId(`delivery-expanded-${ID}`)).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: /Thu gọn .*a1b2c3d4/, expanded: true }));
+    expect(screen.queryByTestId(`delivery-expanded-${secondId}`)).toBeNull();
     expect(screen.queryByText('2 kiện trong phân công')).toBeNull();
     expect(api.getCourierDeliveryLoad).toHaveBeenCalledTimes(1);
     expect(api.getCourierDeliveryLoad).toHaveBeenCalledWith('native-access', secondId);
