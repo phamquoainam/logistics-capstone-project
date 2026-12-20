@@ -240,7 +240,7 @@ final class JdbcFreightDeductionApproval {
                   JOIN finance.cod_control_revision c ON c.organization_id=p.organization_id
                        AND c.obligation_id=l.obligation_id
                  WHERE p.organization_id=? AND p.id=? AND l.shipment_id=? AND l.obligation_id=?
-                   AND l.outcome='MATCHED' AND c.evidence_id=? AND c.evidence_version=?
+                   AND l.outcome='MATCHED' AND c.evidence_id=? AND c.evidence_version=? AND c.actor_id=?
                    AND c.environment='TEST' AND c.policy_version='DEC-19'
                    AND NOT c.disputed AND NOT c.held AND NOT c.restricted
                    AND c.recorded_at<=clock_timestamp() AND c.valid_until>clock_timestamp()
@@ -249,7 +249,7 @@ final class JdbcFreightDeductionApproval {
                        WHERE newer.organization_id=c.organization_id AND newer.obligation_id=c.obligation_id
                          AND newer.revision>c.revision)
                 """,(rs,n)->rs.getObject(1,UUID.class),balance.organization(),balance.period(),balance.shipment(),
-                codObligation,controls.sourceReceipt(),controls.revision());
+                codObligation,controls.sourceReceipt(),controls.revision(),balance.checks().controlReviewer());
         if (closers.size()!=1 || !valid(closers.getFirst())) throw unavailable();
         if (!roster.closer().equals(closers.getFirst())) throw new SecurityException();
     }

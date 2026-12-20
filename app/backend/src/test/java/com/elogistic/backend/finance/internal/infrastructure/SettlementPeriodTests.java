@@ -98,7 +98,7 @@ public class SettlementPeriodTests {
             create table finance.cod_control_revision(id uuid,organization_id uuid,obligation_id uuid,revision bigint,
                 disputed boolean,held boolean,restricted boolean,recorded_at timestamp with time zone,
                 valid_until timestamp with time zone,xmin bigint,environment text,policy_version text,
-                evidence_id uuid,evidence_version bigint);
+                evidence_id uuid,evidence_version bigint,actor_id uuid not null);
             """);
         db.update("insert into finance.cod_reconciliation_period values(?,?,?,?,1,'DEC-19',?,?,?,?,3,150,1,?)",
                 period,org,date,zone.getId(),date.atStartOfDay(zone).toInstant(),end,end,new byte[32],closer);
@@ -198,8 +198,8 @@ public class SettlementPeriodTests {
     }
 
     private void control(UUID item,long revision,boolean held) {
-        db.update("insert into finance.cod_control_revision values(?,?,?,?,false,?,false,?,?,1,'TEST','DEC-19',?,?)",
-                randomUUID(),org,item,revision,held,end,end.plusSeconds(86400),first.equals(item)?controlsReceipt:randomUUID(),revision);
+        db.update("insert into finance.cod_control_revision values(?,?,?,?,false,?,false,?,?,1,'TEST','DEC-19',?,?,?)",
+                randomUUID(),org,item,revision,held,end,end.plusSeconds(86400),first.equals(item)?controlsReceipt:randomUUID(),revision,reviewer);
     }
 
     private Preview preview() { return tx.execute(s -> reader.preview(proof,org,date)); }
@@ -1023,7 +1023,7 @@ public class SettlementPeriodTests {
         var substitute=randomUUID();
         assertThrows(SecurityException.class,()->tx.execute(s->service.approve(
                 (r,b)->new Assignment(substitute,assignment.assignmentId(),1,b),approveFreight,evidence)));
-        for (var change:List.of("evidence_id=random_uuid()","evidence_version=2","valid_until=recorded_at")) {
+        for (var change:List.of("actor_id=random_uuid()","evidence_id=random_uuid()","evidence_version=2","valid_until=recorded_at")) {
             assertThrows(IllegalStateException.class,()->tx.executeWithoutResult(s->{
                 service.approve(assigned,approveFreight,evidence);
                 assertEquals(1,freightCount());
