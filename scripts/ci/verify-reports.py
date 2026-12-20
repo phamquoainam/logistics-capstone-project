@@ -2281,6 +2281,8 @@ REQUIRED[BASE + 'finance.internal.infrastructure.ReconciliationJournalTests'] = 
     'rejectsSameAmountReceiptSubstitutionAndRollsBackEvenWhenCaught',
     'rejectsSelfCountAndIncompleteCountEvidence',
     'rejectsUnscopedStaleAndClosedPeriodReads',
+    'newBookingPreviewRequiresOneExplicitEvidenceStore',
+    'previewUsesCommittedSourceAndSeesRevocationThroughCompletion',
     'requiresBothControlLevelsAndNeverFallsBackToAnOlderDecision',
     'requiresOrdersProofBeforeReportingAnUncollectedShipment',
     'resolverNeedsBothCommittedStepsAndAnIndependentCurrentReviewer',

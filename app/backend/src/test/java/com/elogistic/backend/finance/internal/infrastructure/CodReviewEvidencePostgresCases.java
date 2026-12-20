@@ -1,5 +1,7 @@
 package com.elogistic.backend.finance.internal.infrastructure;
 
+import com.elogistic.backend.finance.api.CodReconciliationAccess;
+import com.elogistic.backend.finance.api.CodReconciliationPreview;
 import com.elogistic.backend.finance.api.CodCaseAccess;
 import com.elogistic.backend.finance.api.CodCaseAccess.*;
 import com.elogistic.backend.finance.api.CodControlRevisions.Command;
@@ -44,8 +46,10 @@ public final class CodReviewEvidencePostgresCases {
         this.ds=ds;
         jdbc=new JdbcTemplate(ds);
         tx=new TransactionTemplate(new JdbcTransactionManager(ds));
+        store=new JdbcCodReviewEvidence(ds,"TEST",proof);
     }
-    private JdbcCodReviewEvidence store() { return new JdbcCodReviewEvidence(ds,"TEST",proof); }
+    private final JdbcCodReviewEvidence store;
+    private JdbcCodReviewEvidence store() { return store; }
     private static UUID id() { return UUID.randomUUID(); }
     private static Document doc(String digit) { return new Document(id(),1,digit.repeat(64)); }
 
@@ -184,6 +188,64 @@ public final class CodReviewEvidencePostgresCases {
         assertThrows(Unavailable.class,()->checkClose(day,control));
     }
 
+    // Scoped PG probe: the reviewer and Identity are TEST doubles. Booking, V71,
+    // original receipts, controls and Orders readers run on the same database.
+    private void previewOriginal(boolean revoked) {
+        try (var host=new org.springframework.context.annotation.AnnotationConfigApplicationContext()) {
+            var env=new org.springframework.mock.env.MockEnvironment()
+                    .withProperty("shipping.pilot.environment","TEST")
+                    .withProperty("customer.rollout","SANDBOX")
+                    .withProperty("shipping.pilot.delivery-completed-source-enabled","true")
+                    .withProperty("shipping.pilot.courier-pod-evidence-policy-reference","M4-COURIER-POD-LOCAL-20261206")
+                    .withProperty("shipping.pilot.courier-pod-evidence-policy-version","1")
+                    .withProperty("shipping.pilot.cod-review-coverage-enabled","true")
+                    .withProperty("identity.finance-charges.environment","TEST")
+                    .withProperty("identity.finance-charges.enabled","true")
+                    .withProperty("finance.reconciliation.preview.enabled","true");
+            env.setActiveProfiles("customer","identity","postgres");
+            host.setEnvironment(env);
+            host.registerBean(DataSource.class,()->ds);
+            host.registerBean(JdbcCodReviewEvidence.class,this::store);
+            host.register(com.elogistic.backend.testsupport.ReconciliationPreviewTestHost.class);
+            host.refresh();
+            var preview=host.getBean(CodReconciliationPreview.class);
+            assertEquals(1,host.getBeansOfType(com.elogistic.backend.finance.api.ReconciliationDeliveryEvidence.class).size());
+
+            var reader=new CodReconciliationAccess() {
+                private final Assignment issued=new Assignment(id(),id(),1,scope.organization(),Action.READ);
+                public Assignment requireCurrent(Object resource, UUID organization) {
+                    assertSame(org.springframework.transaction.support.TransactionSynchronizationManager.getResource(ds),resource);
+                    assertEquals(scope.organization(),organization);
+                    return issued;
+                }
+                public void requireDistinct(Object r, UUID organization,List<UUID> ids) { fail("no close"); }
+            };
+            java.util.function.Supplier<CodReconciliationPreview.Summary> read=()->
+                    tx.execute(t->preview.preview(reader,scope.organization(),day));
+            assertThrows(Unavailable.class,read::get);
+            if (revoked) return;
+            var b=new Binding(Action.COD_CONTROL_RECORD,Operation.CONFIRM,scope.organization(),id(),1,id());
+            var cmd=new Command(b,id(),1);
+            var organizationEvidence=new JdbcControlRevisions.Decision(scope.organization(),b.caseId(),1,reviewer,
+                    cmd.evidence(),1,java.util.Optional.empty(),0,Instant.now().truncatedTo(ChronoUnit.MICROS).plusSeconds(300),
+                    false,false,false,java.util.Set.copyOf(roster.actors()));
+            var controls=new JdbcControlRevisions(ds,"TEST",(resource,request)->{
+                assertEquals(cmd,request);
+                return organizationEvidence;
+            });
+            assertNotNull(tx.execute(t->controls.record(access(reviewer),cmd)));
+            var before=count();
+            var result=read.get();
+            assertEquals(1,result.lineCount());
+            assertEquals(0,result.matchedCount());
+            assertEquals(0,result.matchedVnd());
+            assertEquals(result,read.get());
+            assertEquals(before,count());
+            assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM finance.cod_collection",Integer.class));
+            assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM finance.cod_reconciliation_period",Integer.class));
+        }
+    }
+
     public void verify(UUID shipment) {
         assertEquals(shipment,scope.shipment());
         assertEquals(1,count());
@@ -250,7 +312,9 @@ public final class CodReviewEvidencePostgresCases {
         assertThrows(IllegalStateException.class,()->verifyPair(balanceFor(control,first.id(),0)));
         assertThrows(IllegalStateException.class,()->verifyPair(balanceFor(control,second.id(),1)));
         assertThrows(IllegalStateException.class,()->verifyPair(balanceFor(balance,second.id(),0)));
+        previewOriginal(false);
         revokeAndRace(receipt.id(),current);
+        previewOriginal(true);
         assertThrows(IllegalStateException.class,()->verifyPair(current));
         assertThrows(Unavailable.class,()->record(control,reviewer,key,Operation.RECEIPT));
         assertThrows(Unavailable.class,()->record(balance,reviewer,balanceKey,Operation.RECEIPT));

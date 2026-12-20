@@ -13,10 +13,20 @@ import org.springframework.core.env.Environment;
 public class ReconciliationPreviewTestConfiguration {
     @Bean JdbcReconciliationJournal.Sources reconciliationSources(DataSource db,
             List<ReconciliationDeliveryEvidence> collected,
-            List<ReconciliationDeliveryEvidence.PendingReads> pending) {
+            List<ReconciliationDeliveryEvidence.PendingReads> pending,
+            List<JdbcCodReviewEvidence> stores, Environment env) {
         if (collected.size() != 1 || pending.size() != 1)
             throw new IllegalStateException("DELIVERY_EVIDENCE_AMBIGUOUS");
-        return new JdbcReconciliationSources(db, collected.getFirst(), pending.getFirst());
+        String coverage=env.getProperty("shipping.pilot.cod-review-coverage-enabled","false");
+        if ("false".equals(coverage) && stores.isEmpty())
+            return new JdbcReconciliationSources(db, collected.getFirst(), pending.getFirst());
+        if (!"true".equals(coverage) || stores.size()!=1
+                || !"TEST".equals(env.getProperty("shipping.pilot.environment"))
+                || !"SANDBOX".equals(env.getProperty("customer.rollout")))
+            throw new IllegalStateException("COD_REVIEW_COVERAGE_REQUIRED");
+        // Share the Booking host's store. Preview must never create a missing review.
+        return new JdbcReconciliationSources(db, collected.getFirst(), pending.getFirst(),
+                java.util.Optional.of(stores.getFirst()));
     }
 
     @Bean CodReconciliationPreview reconciliationPreview(DataSource db, Environment env,

@@ -840,6 +840,85 @@ public class ReconciliationJournalTests {
         }, noPending);
     }
 
+    private org.springframework.context.annotation.AnnotationConfigApplicationContext previewHost(
+            String coverage, int issuers) {
+        var host=new org.springframework.context.annotation.AnnotationConfigApplicationContext();
+        var env=new org.springframework.mock.env.MockEnvironment()
+                .withProperty("customer.rollout","SANDBOX")
+                .withProperty("shipping.pilot.environment","TEST")
+                .withProperty("identity.finance-charges.environment","TEST")
+                .withProperty("identity.finance-charges.enabled","true")
+                .withProperty("finance.reconciliation.preview.enabled","true")
+                .withProperty("shipping.pilot.cod-review-coverage-enabled",coverage);
+        env.setActiveProfiles("customer","identity","postgres");
+        host.setEnvironment(env);
+        host.registerBean(javax.sql.DataSource.class,()->source);
+        host.registerBean(ReconciliationDeliveryEvidence.class,()->access->{
+            access.requireCurrent(TransactionSynchronizationManager.getResource(source));
+            return List.of(timing(left),timing(right));
+        });
+        host.registerBean(ReconciliationDeliveryEvidence.PendingReads.class,()->noPending);
+        for (int i=0;i<issuers;i++) host.registerBean("evidence"+i,JdbcCodReviewEvidence.class,
+                ()->new JdbcCodReviewEvidence(source,"TEST",new JdbcCodReviewEvidence.Source() {
+                    public JdbcCodReviewEvidence.Document booking(Object resource,JdbcCodReviewEvidence.Scope scope) {
+                        return fail("Preview cannot issue coverage");
+                    }
+                    public JdbcCodReviewEvidence.Review verified(Object resource,Binding b,UUID document,long version) {
+                        return fail("Preview cannot issue a review");
+                    }
+                }));
+        host.register(ReconciliationPreviewTestConfiguration.class);
+        return host;
+    }
+
+    @Test void newBookingPreviewRequiresOneExplicitEvidenceStore() {
+        for (int issuers:List.of(0,2)) try (var host=previewHost("true",issuers)) {
+            var error=assertThrows(org.springframework.beans.BeansException.class,host::refresh);
+            assertEquals("COD_REVIEW_COVERAGE_REQUIRED",error.getMostSpecificCause().getMessage());
+        }
+        for (String mode:List.of("false","invalid")) try (var host=previewHost(mode,1)) {
+            assertThrows(org.springframework.beans.BeansException.class,host::refresh);
+        }
+    }
+
+    @Test void previewUsesCommittedSourceAndSeesRevocationThroughCompletion() {
+        collectedPair();
+        String owner=ReconciliationJournalTests.class.getName();
+        db.execute("CREATE ALIAS pg_catalog.hashtextextended FOR \""+owner+".fixtureHash\"");
+        db.execute("CREATE ALIAS pg_catalog.pg_advisory_xact_lock FOR \""+owner+".fixtureLock\"");
+        db.execute("""
+                ALTER TABLE finance.cod_control_revision ADD (evidence_id uuid DEFAULT random_uuid(),
+                    evidence_version bigint DEFAULT 1);
+                CREATE TABLE finance.cod_review_evidence (
+                    source_id uuid,source_version bigint,actor_id uuid,organization_id uuid,obligation_id uuid,
+                    kind text,valid_until timestamp with time zone,disputed boolean,held boolean,restricted boolean,
+                    shipment_id uuid,business_date date,xmin bigint,revision bigint)
+                """);
+        try (var host=previewHost("true",1)) {
+            host.refresh();
+            var preview=host.getBean(com.elogistic.backend.finance.api.CodReconciliationPreview.class);
+            Runnable read=()->tx.execute(s->preview.preview(new Reader(),org,day.date()));
+            assertThrows(Unavailable.class,read::run);
+            db.update("""
+                    INSERT INTO finance.cod_review_evidence
+                    SELECT c.evidence_id,c.evidence_version,c.actor_id,c.organization_id,c.obligation_id,
+                           'CONTROL',c.valid_until,c.disputed,c.held,c.restricted,o.shipment_id,?,1,2
+                    FROM finance.cod_control_revision c JOIN finance.cod_obligation o ON o.id=c.obligation_id
+                    """,day.date());
+            read.run();
+            String revoke="insert into finance.cod_review_evidence(obligation_id,kind,revision) values(?,'REVOKE',3)";
+            tx.setReadOnly(false);
+            assertThrows(Unavailable.class,()->tx.executeWithoutResult(s->{
+                preview.preview(new Reader(),org,day.date());
+                db.update(revoke,due);
+            }));
+            assertEquals(1,db.queryForObject("select count(*) from finance.cod_review_evidence",Integer.class));
+            read.run();
+            db.update(revoke,due);
+            assertThrows(Unavailable.class,read::run);
+        }
+    }
+
     @Test void requiresBothControlLevelsAndNeverFallsBackToAnOlderDecision() {
         collectedPair();
         var preview = journal.previews(day.zone(),withEvidence());
