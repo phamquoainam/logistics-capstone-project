@@ -1,5 +1,7 @@
 package com.elogistic.backend.orders.internal.infrastructure;
 
+import com.elogistic.backend.orders.api.FailedDeliveryReads.Revision;
+import com.elogistic.backend.orders.api.ReturnHandoverReads;
 import java.util.UUID;
 import java.util.concurrent.*;
 import javax.sql.DataSource;
@@ -22,6 +24,7 @@ public final class ReturnClaimPostgresCases {
             Callable<Boolean> restore,Callable<Integer> claim,Callable<Integer> closeClaim) throws Exception {
         var tx=new TransactionTemplate(new DataSourceTransactionManager(source));
         tx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        missingApproval(source,guard,tx);
         Runnable verify=()->guard.guard((ConnectionHolder)TransactionSynchronizationManager.getResource(source),
                 shipment,requester);
         tx.executeWithoutResult(s->verify.run());
@@ -46,6 +49,37 @@ public final class ReturnClaimPostgresCases {
         assertThrows(IllegalStateException.class,()->tx.executeWithoutResult(s->verify.run()));
         assertEquals(200,closeClaim.call());
         assertThrows(IllegalStateException.class,()->tx.executeWithoutResult(s->verify.run()));
+    }
+
+    private static void missingApproval(DataSource source,JdbcBusinessReturnEligibility guard,TransactionTemplate tx) {
+        var enabled=new java.util.concurrent.atomic.AtomicBoolean(true);
+        JdbcBusinessReturnHandoverReads.VerifiedRecipient recipient=(resource,ref)->fail("No recipient before approval");
+        var ref=new Revision(UUID.randomUUID(),2);
+        var access=new ReturnHandoverReads.Access() {
+            public void requireCurrent(Object resource,Revision requested) {
+                assertSame(TransactionSynchronizationManager.getResource(source),resource);
+                assertEquals(ref,requested);
+            }
+            public void requireHandover(Object resource,ReturnHandoverReads.Current current) {
+                fail("No mandate lookup without a decision");
+            }
+        };
+        assertThrows(IllegalStateException.class,()->new JdbcBusinessReturnHandoverReads(source,"LOCAL",enabled::get,guard,recipient));
+        var reader=new JdbcBusinessReturnHandoverReads(source,"TEST",enabled::get,guard,recipient);
+        Runnable read=()->reader.read(access,ref,view->fail("No Current from an empty result"));
+        assertThrows(IllegalStateException.class,read::run);
+        for (long version:java.util.List.of(1L,3L))
+            assertThrows(IllegalStateException.class,()->tx.executeWithoutResult(s->
+                    reader.read(access,new Revision(ref.id(),version),v->fail())));
+        for (boolean active:java.util.List.of(false,true)) {
+            enabled.set(active);
+            assertThrows(org.springframework.transaction.UnexpectedRollbackException.class,()->
+                    tx.executeWithoutResult(s->{
+                        var failure=assertThrows(IllegalStateException.class,read::run);
+                        assertEquals("RETURN_HANDOVER_UNAVAILABLE",failure.getMessage());
+                        assertTrue(s.isRollbackOnly());
+                    }));
+        }
     }
 
     private static <T> T contend(DataSource source,TransactionTemplate tx,Runnable verify,Callable<T> writer)

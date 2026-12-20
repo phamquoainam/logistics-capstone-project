@@ -234,6 +234,17 @@ replay và khôi phục chứng từ với nguồn thật.
 
 #### C-T14-RECIPIENT-TEST-1
 
+Trong ca C Business Drop-off hai kiện, truyền
+[JdbcBusinessReturnHandoverReads](../../app/backend/src/test/java/com/elogistic/backend/orders/internal/infrastructure/JdbcBusinessReturnHandoverReads.java)
+vào `ReturnHandoverReview.verify` trên cùng giao dịch TEST. Giữ nguyên
+`JdbcBusinessReturnEligibility` đã ràng buộc với lô mới trước Booking để kiểm
+nguồn tranh chấp V38 và quyền người yêu cầu tại kho. `VerifiedRecipient.requireAccount`
+lấy tài khoản người thực nhận do Identity xác minh trên resource và quyết định
+đang xét. Identity giữ kiểm tra riêng đến commit. Orders kiểm quyết định
+APPROVED v2 đã commit, nguồn Booking, điểm gửi và hai kiện trước khi chiếu
+qua `ReturnHandoverView`. Thiếu nguồn hoặc sai phiên bản làm giao dịch rollback.
+Kết quả đọc chỉ dùng đối chiếu với chứng từ vật lý của Operations.
+
 [Migration V95.22](../../app/backend/src/test/resources/return-recipient-migration/V95_22__return_recipient_mandate.sql)
 chỉ dùng qua `classpath:return-recipient-migration` trong TEST cô lập.
 Bản ghép OPS dùng V95.20 → V95.22. V95.21 riêng của Task C không áp dụng
