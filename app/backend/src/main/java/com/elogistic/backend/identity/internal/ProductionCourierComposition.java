@@ -22,10 +22,15 @@ public final class ProductionCourierComposition {
     static Services create(DataSource source, ProductionAccessTokens tokens, InvitationProtection protection,
             IdentityRateLimiter limiter, SmtpCustomerDelivery transport, Clock clock, BooleanSupplier available,
             Duration lifetime) {
+        return create(source, tokens, protection, limiter, transport, clock, available, lifetime, () -> false);
+    }
+    static Services create(DataSource source, ProductionAccessTokens tokens, InvitationProtection protection,
+            IdentityRateLimiter limiter, SmtpCustomerDelivery transport, Clock clock, BooleanSupplier available,
+            Duration lifetime, BooleanSupplier teamRead) {
         var requests=new ProductionCourierRequestAdmission(limiter);
         var sessions=IdentitySessions.staff(new JdbcIdentitySessionStore(source,IdentitySessionStorage.COURIER),new ProtectedSessionCredentials(),requests,clock,lifetime);
         CustomerAccessVerifier verifier=encoded->{var claim=tokens.verify(encoded);return new CustomerAccessVerifier.Claim(claim.sessionId(),claim.accountId(),claim.authVersion(),claim.issuedAt(),claim.expiresAt());};
-        var admission=new JdbcCourierAdmission(source,verifier,requests,clock);
+        var admission=new JdbcCourierAdmission(source,verifier,requests,clock,teamRead);
         var authentication=new ProductionCourierAuthenticationHttp(sessions,JdbcStaffInvitationActivation.courier(source,protection,clock),new JdbcCourierRecovery(source,protection,clock),limiter,tokens,clock);
         var outbox=JdbcInvitationOutbox.courier(source,protection,new JdbcInvitationOutbox.Policy(3,Duration.ofSeconds(30),Duration.ofSeconds(30)),clock);
         var recoveryOutbox=JdbcInvitationOutbox.courierRecovery(source,protection,new JdbcInvitationOutbox.Policy(3,Duration.ofSeconds(30),Duration.ofSeconds(30)),clock);

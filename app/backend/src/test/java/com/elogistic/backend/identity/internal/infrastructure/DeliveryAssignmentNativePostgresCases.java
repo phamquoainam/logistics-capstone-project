@@ -1,6 +1,7 @@
 package com.elogistic.backend.identity.internal.infrastructure;
 
 import com.elogistic.backend.dispatch.api.*;
+import com.elogistic.backend.dispatch.internal.application.StationReceivingScope;
 import com.elogistic.backend.dispatch.internal.infrastructure.*;
 import com.elogistic.backend.identity.api.*;
 import com.elogistic.backend.identity.api.staff.*;
@@ -258,6 +259,18 @@ final class DeliveryAssignmentNativePostgresCases {
             var otherLogin=courierSessions.loginIdentity(new IdentitySessionCommands.Login(otherName,password,UUID.randomUUID()))){
             var issuer=StationSortingCommandPostgresCases.admission(source,login.access());
             var first=admission(source,firstLogin.access());var second=admission(source,otherLogin.access());
+            if (!release) {
+                // A genuinely admitted Dispatcher at this destination still lacks the new receiving grants.
+                var inbound = new JdbcStationReceivingScope(source, "TEST", () -> true);
+                var beforeInbound = custody(fixture);
+                for (var action : List.of(StationReceivingScope.Operation.PICKUP_READ, StationReceivingScope.Operation.PICKUP_CONFIRM,
+                        StationReceivingScope.Operation.HANDBACK_READ, StationReceivingScope.Operation.HANDBACK_CONFIRM)) {
+                    assertThrows(CourierSites.ScopeChanged.class, () -> issuer.execute("scoped-issued-ops",
+                            UUID.randomUUID(), c -> inbound.operations(ops(issuer, c), site, action,
+                                    (tx, actor, version) -> fail("Delivery scope cannot admit receiving"))));
+                }
+                assertEquals(beforeInbound, custody(fixture));
+            }
             var candidateReader=new JdbcDeliveryAssignmentCandidates(source,"TEST",()->true);
             var escapedOps=new java.util.concurrent.atomic.AtomicReference<DeliveryAssignments.OpsAccess>();
             var candidates=issuer.execute("scoped-issued-ops",UUID.randomUUID(),c->{

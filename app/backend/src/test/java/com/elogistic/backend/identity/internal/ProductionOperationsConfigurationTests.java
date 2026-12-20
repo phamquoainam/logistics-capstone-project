@@ -15,5 +15,80 @@ class ProductionOperationsConfigurationTests {
         assertThrows(IllegalStateException.class,()->ProductionOperationsConfiguration.enabled(valid().withProperty("server.forward-headers-strategy","NATIVE")));
         assertTrue(ProductionOperationsConfiguration.enabled(valid()));
     }
+    @Test void stationPickupNeedsBothSwitchesAndMatchingSandboxPolicy() {
+        assertFalse(ProductionOperationsConfiguration.pickupReceiving(valid()));
+        var e = valid().withProperty("shipping.pilot.pickup-receiving-enabled", "true");
+        assertThrows(IllegalStateException.class, () -> ProductionOperationsConfiguration.pickupReceiving(e));
+        e.setProperty("shipping.pilot.pickup-enabled", "true");
+        e.setProperty("shipping.pilot.environment", "TEST");
+        assertThrows(IllegalStateException.class, () -> ProductionOperationsConfiguration.pickupReceiving(e));
+        e.setProperty("shipping.pilot.pickup-policy-version", "test-version");
+        assertTrue(ProductionOperationsConfiguration.pickupReceiving(e));
+        e.setProperty("shipping.pilot.environment", "LOCAL");
+        assertThrows(IllegalStateException.class, () -> ProductionOperationsConfiguration.pickupReceiving(e));
+        e.setProperty("shipping.pilot.environment", "TEST");
+        e.setActiveProfiles("customer", "identity", "postgres", "prod");
+        assertThrows(IllegalStateException.class, () -> ProductionOperationsConfiguration.pickupReceiving(e));
+    }
+    @Test void pickupAssignmentNeedsCurrentBookingPolicyAndOperationsIndependentlyOfReceiving() {
+        String flag = "shipping.pilot.pickup-assignment-enabled";
+        String version = "shipping.pilot.pickup-policy-version";
+        var e = valid().withProperty("identity.admin-dashboard.environment", "TEST")
+                .withProperty("shipping.pilot.environment", "TEST").withProperty(version, "policy-1");
+        var disabled = ProductionOperationsConfiguration.pickupAssignment(e);
+        assertFalse(disabled.getAsBoolean());
+        e.setProperty(flag, "true");
+        assertThrows(IllegalStateException.class, () -> ProductionOperationsConfiguration.pickupAssignment(e));
+        e.setProperty("shipping.pilot.pickup-enabled", "true");
+        var active = ProductionOperationsConfiguration.pickupAssignment(e);
+        assertTrue(active.getAsBoolean());
+        assertFalse(disabled.getAsBoolean());
+        assertFalse(ProductionOperationsConfiguration.pickupReceiving(e));
+        e.setProperty(version, "policy-2");
+        assertFalse(active.getAsBoolean());
+        for (var policy : new String[]{"", " test", "x".repeat(65)}) {
+            e.setProperty(version, policy);
+            assertThrows(IllegalStateException.class, () -> ProductionOperationsConfiguration.pickupAssignment(e));
+        }
+        e.setProperty(version, "policy-1");
+        for (var key : new String[]{"identity.admin-dashboard.environment","shipping.pilot.environment","identity.operations.environment"}) {
+            e.setProperty(key, "LOCAL");
+            assertFalse(active.getAsBoolean());
+            assertThrows(IllegalStateException.class, () -> ProductionOperationsConfiguration.pickupAssignment(e));
+            e.setProperty(key, "TEST");
+        }
+        e.setProperty(flag, "TRUE");
+        assertThrows(IllegalStateException.class, () -> ProductionOperationsConfiguration.pickupAssignment(e));
+        e.setProperty(flag, "true");
+        e.setActiveProfiles("customer","identity","postgres","prod");
+        assertThrows(IllegalStateException.class, () -> ProductionOperationsConfiguration.pickupAssignment(e));
+    }
+    @Test void reassignmentRequiresOptInAndCurrentAssignmentPolicy() {
+        String flag = "shipping.pilot.pickup-reassignment-enabled";
+        var env = valid().withProperty("identity.admin-dashboard.environment", "TEST")
+                .withProperty("shipping.pilot.environment", "TEST")
+                .withProperty("shipping.pilot.pickup-policy-version", "policy-1")
+                .withProperty("shipping.pilot.pickup-enabled", "true");
+        var off = ProductionOperationsConfiguration.pickupAssignment(env);
+        var disabled = ProductionOperationsConfiguration.pickupReassignment(env, off);
+        env.setProperty(flag, "true");
+        assertThrows(IllegalStateException.class, () -> ProductionOperationsConfiguration.pickupReassignment(env, off));
+        env.setProperty("shipping.pilot.pickup-assignment-enabled", "true");
+        var assignment = ProductionOperationsConfiguration.pickupAssignment(env);
+        var enabled = ProductionOperationsConfiguration.pickupReassignment(env, assignment);
+        assertTrue(enabled.getAsBoolean());
+        assertFalse(disabled.getAsBoolean());
+        env.setProperty(flag, "TRUE");
+        assertFalse(enabled.getAsBoolean());
+        assertThrows(IllegalStateException.class, () -> ProductionOperationsConfiguration.pickupReassignment(env, assignment));
+        env.setProperty(flag, "false");
+        var initialOnly = ProductionOperationsConfiguration.pickupReassignment(env, assignment);
+        assertFalse(enabled.getAsBoolean());
+        assertTrue(assignment.getAsBoolean());
+        env.setProperty(flag, "true");
+        assertFalse(initialOnly.getAsBoolean());
+        env.setProperty("shipping.pilot.pickup-policy-version", "policy-2");
+        assertFalse(enabled.getAsBoolean());
+    }
     private MockEnvironment valid(){var e=new MockEnvironment().withProperty("identity.operations.enabled","true").withProperty("identity.operations.environment","TEST").withProperty("customer.rollout","SANDBOX");e.setActiveProfiles("customer","identity","postgres");return e;}
 }

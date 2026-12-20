@@ -13,6 +13,10 @@ import java.util.function.Function;
 public interface DeliveryAssignments {
     interface OpsAccess extends DestinationDeliveryFacts.Access {}
     interface CourierAccess extends LinehaulPlanning.CourierAccess {}
+    interface PickupLeader extends CourierAccess {
+        /** Only after roster, leader and member Station checks on the same transaction. */
+        Optional<String> pickupMemberName(Object resource, UUID member);
+    }
 
     enum State { ASSIGNED, REVOKED }
     enum Operation { CREATE, REASSIGN, REVOKE }

@@ -832,7 +832,10 @@ for _anchor, _methods in BASELINE_PG_INSERTIONS:
 REQUIRED[IDENTITY_MIGRATION][0:0] = ['nwsForwardUpgradePreservesV43RowsChecksumsAndPrivateGuardBoundary']
 BASELINE_UNIT_REQUIRED = {
     BASE + 'identity.internal.ProductionOperationsConfigurationTests': [
-        'dedicatedOpsDefaultsOffAndCannotEnableInProductionOrCustomerRollout'],
+        'dedicatedOpsDefaultsOffAndCannotEnableInProductionOrCustomerRollout',
+        'stationPickupNeedsBothSwitchesAndMatchingSandboxPolicy',
+        'pickupAssignmentNeedsCurrentBookingPolicyAndOperationsIndependentlyOfReceiving',
+        'reassignmentRequiresOptInAndCurrentAssignmentPolicy'],
     BASE + 'merchant.internal.infrastructure.MerchantViewCursorTests': [
         'cursorBindsCurrentActorRealmAuthorityQuerySourceSizeAndDeadline'],
     BASE + 'merchant.internal.infrastructure.OrganizationCasePolicyTests': [
@@ -881,7 +884,10 @@ REQUIRED[BASE + 'identity.internal.ProductionCourierConfigurationTests'] = ['nat
 COURIER_NATIVE_PG_REQUIRED = ['courierNativeFreshUpgradeAndPurposeAcl', 'courierNativeRecoveryGenericPurposeAndRollback', 'courierNativeRecoveryExpiryAndProofIsolation', 'courierNativeRealHttpsSessionLifecycle', 'courierNativeSmtpActivationJsonSessionsAndReplay', 'courierNativeContextLifetimeActivityRollbackAndExpiry']
 REQUIRED[IDENTITY_GRANTS][len(TARIFF_PUBLISHER_PG_REQUIRED):len(TARIFF_PUBLISHER_PG_REQUIRED)] = COURIER_NATIVE_PG_REQUIRED
 
-REQUIRED[BASE + 'identity.internal.ProductionWorkforceConfigurationTests'] = ['workforceIsDefaultOffAndRequiresEveryExistingPurposeInSameLocalTestBinding']
+REQUIRED[BASE + 'identity.internal.ProductionWorkforceConfigurationTests'] = [
+    'workforceIsDefaultOffAndRequiresEveryExistingPurposeInSameLocalTestBinding',
+    'stationGrantManagementRequiresSeparateOptInAndValidReceiving',
+]
 WORKFORCE_PG_REQUIRED = ['workforceSystemIamContextIsCurrentAndCommitBound', 'workforceRuntimeInvitationAtomicReplayAndDelivery', 'workforceGenuineHttpsInvitationAndNativeConsumer', 'workforceSiteGrantRevokeAndNativeReadAreAtomic', 'workforceGenuineBrowserLifecycle', 'workforceV52UpgradePreservesCourierEvidenceAndNarrowAcl', 'workforceDeliveryAssignmentCandidatesAreScopedAndCommitBound', 'stationReleasePrivateEvidenceFragmentPreservesExistingAuthorityAndHistory', 'workforceStationReleasePermissionsRemainNativeScopedAndPreserveAcl', 'workforceAssignmentCatalogPurposeAndExistingIdentityTruth']
 REQUIRED[IDENTITY_GRANTS][len(TARIFF_PUBLISHER_PG_REQUIRED):len(TARIFF_PUBLISHER_PG_REQUIRED)] = WORKFORCE_PG_REQUIRED
 REQUIRED[BASE + 'identity.internal.ProductionNetworkRequirementsTests'] = ['networkWritesAreDefaultOffAndRequireTheAcceptedLocalTestBindings']
@@ -952,6 +958,19 @@ REQUIRED[BASE + 'workflow.internal.CustomerLinehaulTrackingTests'] = [
     'invalidForeignDuplicateAndUnavailablePagesFailClosedWithoutInventingWholeShipmentState',
     'requiresSameActualReadCommittedTransactionAndNeverActivatesByConstructor',
 ]
+REQUIRED[BASE + 'identity.internal.infrastructure.PickupWorkforceGrantTests'] = [
+    'pickupTargetCannotBeReadWithAConstructedOpsContext',
+    'pickupGrantIsOffByDefaultAndIndependentFromFinance',
+    'dispatchRejectsDisabledCourierForeignEnvironmentAndUnboundedPickupGrant',
+    'pickupReplayMustStillBelongToAnOperationsProfile',
+    'collectionGrantsSeparateOperationsFromCourierAndRemainOffByDefault',
+    'collectionReplayRequiresTheOriginalPurposeOnAllFourPermissions',
+    'codGrantsAreIndependentOfFinanceAndPickupAndNeedCourierOnReplay',
+    'dispatchDeniesUnboundedCodAndWrongPurposeBeforeGrantOrReplayReads',
+    'codReplayRechecksTheStationAtCommitWithoutReusingTheClosedAdmission',
+    'springGrantAdapterRequiresAnEnabledStationProviderAndAnExplicitWorkforceSwitch',
+    'localTestOptInStillRequiresBothOwnerChecksOnTheOriginalConnection',
+]
 REQUIRED[BASE + 'identity.internal.infrastructure.OnwardPoolVerificationTests'] = [
     'committedDeliveryAllowsOnePoolReadAndPreservesTheOriginalFailure',
     'missingProofOrFailedCheckDoesNotStartAnIndependentPoolRead',
@@ -969,6 +988,8 @@ REQUIRED[BASE + 'identity.internal.infrastructure.DeliveryNoticeReadProbeTests']
     'browserFailureSurvivesMissingDiagnosticDirectoryAndDisarmsObservation',
 ]
 REQUIRED[BASE + 'identity.internal.infrastructure.NativeHttpsPreparationTests'] = [
+    'pickupStartupRequiresExplicitTestRosterRateAndOriginalPolicyWindow',
+    'pickupDeviceHandoffStopsBeforeStationOnChangedCohortOrExpiryAndChecksReceipt',
     'preparedMaterialHasPublicBindingsButNoAuthorityOrBusinessCredentials',
     'readyKeepsOriginalDeadlineAndCannotRenewOrSurviveClose',
     'expiredOriginalScopeCannotBecomeReady',
@@ -1121,6 +1142,16 @@ ORDERS_RESTRICTION_PG_REQUIRED = [
     'currentDeliveryReadSourcesInitializeFreshBookingsAndRejectHistoricalBackfill',
     'ordersDeliveryRestrictionV69FreshUpgradePreservesAclAndHistoricalSources',
 ]
+REQUIRED[BASE + 'orders.api.PickupRequestReadsContractTests'] = [
+    'immutableLoadMatchesReceiptInEitherOrder',
+    'truncatedOrSubstitutedShipmentCannotProveCompleteness',
+    'receiptMustMatchPreparationVersionQuoteAndShipment',
+    'invalidOrForeignBindingsAreRejectedBeforeProjection',
+    'currentSelectionIncludesEveryDecisionVersion',
+    'slotRequiresZoneAndStrictlyIncreasingInstants',
+    'versionedReferencesCannotBeAbsentOrZero',
+    'missingSourceCannotMasqueradeAsCancellationOrCurrentRequest',
+]
 REQUIRED[BASE + 'orders.api.TerminalDeliveryFactsContractTests'] = [
     'emptyRequestStillRequiresExplicitCurrentSourceAttestation',
     'exactBindingOrderAndImmutableInputArePreserved',
@@ -1203,6 +1234,9 @@ REQUIRED[BASE + 'workflow.internal.LinehaulPlanningWorkflowTests'] = ['missingCo
 REQUIRED[BASE + 'identity.internal.web.ProductionOperationalGuardTests'] = [
     'acceptedPlanningRoutesUseNativeAdmissionAndClearRequestAndSecurityContext',
     'unapprovedTransportOtherPortalAndUnsupportedVerbsCannotReachController',
+    'stationPickupOnlyAdmitsTheSixScopedRoutesWithStaffCsrf',
+    'pickupAssignmentOnlyAdmitsPoolFirstAssignmentAndCommandLookup',
+    'pickupReplacementAndLookupRequireBothFlagsCurrentStaffCsrfAndExactPost',
     'disabledMissingBearerAndRevokedNativeSessionRemainDenied',
 ]
 REQUIRED[BASE + 'workflow.internal.web.LinehaulPlanningHttpTests'] = [
@@ -1944,6 +1978,148 @@ STATION_RELEASE_CONTRACT_REQUIRED[BASE + 'dispatch.api.ReleasedDeliveryAssignmen
     'issuedProofRejectsAnotherThreadAndEscapedCallbackBeforeAnyNewQuery',
 ]
 REQUIRED.update(STATION_RELEASE_CONTRACT_REQUIRED)
+REQUIRED[BASE + 'dispatch.internal.domain.PickupAssignmentPolicyTests'] = [
+    'assignmentRequiresTheOriginalBookingAndCurrentStationHours',
+    'onlyExactBookedParcelsAreEligibleRegardlessOfOrder',
+    'cancellationRescheduleAndAnyExistingAssignmentRemoveTheOldChoice',
+    'neitherAnAmbiguousStationNorAChangedCoverageVersionCanAssign',
+    'courierAndSlotMustStillMatchAtServerTime',
+    'onlyVerifiedLocalOrTestPickupCanEnterThePool',
+]
+REQUIRED[BASE + 'dispatch.internal.PickupReceivingConfigurationTests'] = [
+    'stationBeanDefaultsOffAndNeedsTheOrdersSource',
+    'policyOrEnvironmentDriftDisablesTheOriginalScope',
+]
+REQUIRED[BASE + 'workflow.internal.web.PickupReceivingHttpTests'] = [
+    'scanAndConfirmUseExactVersionsAndOriginalKeyWhileRecoveryOnlyReads',
+    'malformedOrForgedScansNeverReachWorkflow',
+    'confirmationRequiresOneKeyAndANonemptyDistinctSet',
+    'listingIsBoundedAndReadsRejectBodiesAndQueryAuthority',
+    'admissionPrecedesParsingAndUnknownSourcesAreNeverEmptyOrSuccessful',
+    'selectionConflictsReturnSafeReasonsWithoutRecordingActivity',
+    'mvcRoutesReturnNoStoreAndUseTheSharedProblemEnvelope',
+]
+REQUIRED[BASE + 'dispatch.internal.domain.PickupAssignmentReadsTests'] = [
+    'distinguishDeterminateScanErrorsFromUnavailableEvidenceBeforeWriting',
+    'ordersReceivesTheLockedRequestStationAndExactReceiptOnce',
+    'ordersWriterDeniesChangedActorRequestStationAndRevocationDuringAppend',
+    'onlyFreshConfirmationAppendsOneExactTrackingSetOnTheOriginalTransaction',
+    'noTrackingAppendBeforeValidatedReceiptAndNoFallbackOnWriterFailure',
+    'reloadChecksStoredDigestsForEveryParcelBeforeSubmittingTheReceipt',
+    'substitutedOrMalformedStoredLabelCannotConfirmEvenWithTheOriginalScanIds',
+    'unavailableRecordedLabelProviderCannotFallBackToRawScanAdmission',
+    'singleScanBindsOnlyTheObservedParcelAndReplayDoesNotMoveCustody',
+    'differentLabelOrUnbookedParcelCannotBeAcceptedAsASingleScan',
+    'freshObservationRequiresTheOriginalCommittedAttemptAndCurrentCourier',
+    'unexpectedResultCannotStandInForTheServerIssuedObservation',
+    'replayReadsTheOriginalSelectionWithoutRequiringCourierPossessionOrWritingAgain',
+    'unknownCommandHistoryAndReplacedInputsCannotFallThroughToNewReceipt',
+    'partialChangedAndRevokedObservationsStopBeforeAnyWrite',
+    'receiptMustMatchIndividualScansAndVerifiedHolderVersions',
+    'receivingNeedsACommittedProofAndEveryActualStationScan',
+    'newlyObservedProofOrAssignmentCannotReuseTheOpenScanSet',
+    'changedRequestBookingCoverageOrStationCannotReuseAProof',
+    'receiptHistoryCannotReplaceCurrentFirstCourierPossession',
+    'cancelledUnavailableOrRevokedOrdersCannotOpenAnInboundReceipt',
+    'wrongActorStationOrTransactionCannotReadAndRevocationStopsProjection',
+]
+REQUIRED[BASE + 'dispatch.internal.application.StationReceivingScopeTests'] = [
+    'teamLeaderAndEachMemberRequireSeparateCurrentReadGrants',
+    'teamReadCannotBorrowDispatcherOrTaskAuthority',
+    'codReadAndConfirmRequireTheExactCumulativeCourierGrants',
+    'codProviderWithoutAnAdmittedPhysicalTransactionCannotEnterOrReadGrants',
+    'pickupAssigneeNeedsDispatcherWriteAndAllTargetGrantsAtTheSameStationVersion',
+    'pickupTargetRevocationIsRecheckedAfterDispatcherCallbackCloses',
+    'pickupAssignmentFailsClosedWhenTargetIsMissingOrIdentityDenies',
+    'detailHintsRequireCurrentConfirmationGrantsWithoutUpgradingReadAuthority',
+    'viewingPickupDoesNotAuthorizeScanConfirmationOrCommandRecovery',
+    'pickupAssignmentAndCollectionGrantsCannotSubstituteForReceivingOrEachOther',
+    'pickupCollectionHasIndependentOptInAndRechecksItAtCommit',
+    'courierCollectionRechecksTheTaskGrantAfterTheIdentityCallbackCloses',
+    'checksExactActorStationEnvironmentAndNativeTransaction',
+    'deniesExpiryReplacementRevocationAndChangedStationBeforeCommit',
+    'ambiguousDuplicateOrUnboundedGrantsCannotProvideAuthority',
+    'handbackNeedsItsOwnPermissionsOnBothSidesAndTheAssignedCourier',
+    'caughtRevocationAfterStationWorkStillForcesRollback',
+    'readOnlyClerkUsesTheStationQueueWithoutReceivingCommandData',
+    'missingPickupSourceAbortsInsteadOfReturningAnEmptyPage',
+    'pickupLocksIdentityBeforeNetworkAndRechecksSessionAfterWaiting',
+    'alreadyAbortedTransactionCannotEnterStationWork',
+    'replacementSessionForSameClerkCannotFinishOriginalCommand',
+    'successfulStationWorkRetainsPrivateCommitCheckOnly',
+    'disabledProductionAndMissingPhysicalTransactionDenyBeforeAnyDatabaseOrWork',
+]
+REQUIRED[BASE + 'workflow.internal.PickupReceivingWorkflowTests'] = [
+    'confirmationPinsOpsAndResolvesStationFromTheNetworkOnlyUnderChange',
+    'scanRejectsForeignResourcesWrongPurposeRevisionSiteAndLostLocks',
+    'staleStationOrLateSessionRevocationCannotAuthorizeTracking',
+    'recoveryOnlyUsesTheClerksOriginalKeyWithoutNewWriteAuthority',
+    'readOperationsDoNotIssueConfirmationOrSurviveTheCallback',
+]
+REQUIRED[BASE + 'dispatch.internal.infrastructure.JdbcPickupStationReceivingTests'] = [
+    'stationResultsExposeOnlyTheSelectedBatchItemsAndReceiptSummary',
+    'scanBindsTheAdmittedActorAndNeverPassesTrackingToTheScanPath',
+    'confirmAndRecoveryReturnTheSameReceiptWithoutReissuingTracking',
+]
+REQUIRED[BASE + 'dispatch.internal.infrastructure.JdbcPickupReceivingSourceTests'] = [
+    'collectedLoadUsesTheCommittedProofAndTheOriginalClerksScanBindings',
+    'aCollectedParcelNeverSynthesizesAnAbsentStationScan',
+    'rejectsChangedHolderLaterLegAndMissingOrCrossShipmentRows',
+    'requestAndStationMustMatchTheLockedRevisionBeforeProofDisclosure',
+    'reassignedProofBindsBothAssignmentFieldsAndTheNewCourierBeforeReceiving',
+    'onlyTheOriginalCommittedScanIdsCanBeUsedAndLateRevocationStopsReuse',
+    'foreignTransactionOrLostChangeLockCannotReachProofOrCommand',
+]
+REQUIRED[BASE + 'dispatch.internal.infrastructure.PickupReceivingRowsTests'] = [
+    'readInputsAreBoundedAndContainOnlyTheRequestedLocator',
+    'pageUsesPostgresUuidOrderingAndTheLastVisibleProof',
+    'malformedOrOverdisclosedResultsCannotBecomeAnEmptyQueue',
+    'detailBindsTheAdmittedClerkIndependentRevisionsAndObservedParcelSet',
+    'detailRejectsMissingDuplicateAndChronologicallyImpossibleScans',
+    'receiptIsHistoricalAndCannotExposeTheOriginalCommandOrCurrentHolder',
+]
+REQUIRED[BASE + 'dispatch.internal.infrastructure.PickupReceivingHistoryTests'] = [
+    'writeDispositionIsRequiredAndNeverStoredInsideHistory',
+    'onlyConfirmationCarriesTheOriginalEventIdentity',
+    'trackingMustBindTheSameShipmentActorAndConfirmationInstant',
+    'exactLabelDigestBindsScanReplayAndNeverEscapesThePrivateLookup',
+    'scanPayloadCarriesNoClientTimeLocationIdentityOrRawLabel',
+    'onlyExplicitAbsenceForTheOriginalKeyCanStartConfirmation',
+    'confirmationRequiresEveryOriginalScanDigestEvenWhenTheReceiptLooksComplete',
+    'historicalLookupRejectsAnotherSelectionBeforeReturningARecordedConfirmation',
+    'confirmationPayloadOmitsActorLocationAndRawLabelsAndNormalizesOrder',
+    'recoversOnlyTheOriginalScanOrTheFullCommittedReceipt',
+    'actorSiteCommandAndOriginalTargetAreAllIndependentBindings',
+    'neverTurnsAPartialScanOrADifferentOperationIntoAReceipt',
+    'scanTimingAndCourierVersionMustMatchTheOriginalProof',
+    'missingMalformedOrOverdisclosedResponsesAreNeverEvidenceOfSuccess',
+]
+REQUIRED[BASE + 'dispatch.internal.application.PickupReceivingReviewTests'] = [
+    'verifiesRawCodesInTheReceivingViewForBothPartialAndCompleteScans',
+    'verifiesStoredDigestsInTheReceivingViewForBothPartialAndCompleteScans',
+    'neitherSwappedNorMissingNorNormalizedLabelsCanConfirm',
+    'oldProviderAndRevocationDuringScanFailClosedWithoutDisclosingForeignCodes',
+    'readsCommittedPickupInsideTheReceivingCallbackAfterSlotEnd',
+    'blocksMissingCancelledStaleAndForeignSourcesBeforeReadingDispatch',
+    'comparesEntireBookingAndVersionedSelectionEvenWithTheSameShipment',
+    'cannotUseAnotherRequestEvenWhenAssignmentAndProofAgree',
+    'rechecksBothTheLiveViewAndAdmissionAfterInspectingScans',
+]
+REQUIRED[BASE + 'dispatch.api.PickupStationHoursTests'] = [
+    'usesStationLocalWeekdayAndExactEffectiveBounds',
+    'distinguishesContinuousHoursFromALunchBreakEvenWhenEndpointsAreOpen',
+    'rejectsInactiveWrongTypeOrMissingAndInvalidScheduleFacts',
+]
+REQUIRED[BASE + 'dispatch.internal.domain.PickupInboundReconciliationTests'] = [
+    'acceptsOnlyCompletePickupRegardlessOfScanAndHolderOrder',
+    'aBookingOrPartialProofCannotSubstituteForCollectedParcels',
+    'rejectsOtherStationAndSupersededRequestOrAssignment',
+    'detectsMissingDuplicateOrChangedHolderEvenWithCompleteScans',
+    'rejectsMixedProofStationOrClerkEvenWhenBothBarcodesMatch',
+    'requiresDistinctPersistedScansAndCurrentFirstLegCustody',
+    'checksHistoricalReceiptAgainstOriginalFactsWithoutClaimingPresentCustody',
+    'rejectsPartialDuplicateSwappedOrInvalidReceiptMovements',
+]
 STATION_RELEASE_ADAPTER_REQUIRED = {
     'com.elogistic.backend.dispatch.internal.StationDeliveryReleaseConfigurationTests': ['defaultOffDeniesReadWriteAndRecoveryBeforeAnyConnectionOrNativeAccess', 'requestedOnRequiresEveryAcceptedPolicyAndNeverProduction', 'livePolicyOrEnvironmentLossCannotReachTheDatabase'],
     'com.elogistic.backend.workflow.internal.web.StationDeliveryReleaseHttpTests': ['opsScanDelegatesExactBindingWithinOriginalNativeContextAndExpiresAccess', 'courierConfirmationUsesOwnAudienceAndCannotRepresentCompletedCustody', 'malformedForgedDuplicateTrailingAndOversizedBodiesNeverReachCommands', 'originalKeyAndStrongNumericIfMatchAreRequiredAndUnambiguous', 'readPathsUseSeparateOriginalAudiencesAndRejectBodiesOrQueryAuthority', 'deniedAdmissionPrecedesParsingAndUnavailableNeverBecomesSuccessfulEmpty']
