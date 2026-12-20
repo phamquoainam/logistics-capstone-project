@@ -886,24 +886,30 @@ test('audit source links never borrow read access from another organization', as
   expect(await rows.filter({ hasText: a }).getByRole('link').count()).toBe(0);
 });
 
-test('Dashboard v2 keeps the selected shipment metric through detail verification', async ({ page, context }) => {
+async function dashboardV2Rows(context: BrowserContext, deny?: () => Promise<boolean>) {
   const calls = await fixture(context);
   await networkV2(context);
   const report = adminV2Report();
   const { schemaVersion, resourceScopeVersion, query } = report;
   const legacy = adminReport(query);
   const contentType = 'application/vnd.argopost.admin-dashboard.v2+json';
-  await context.route(origin + '/api/v1/admin/dashboard**', route => {
+  await context.route(origin + '/api/v1/admin/dashboard**', async route => {
     if (route.request().headers().accept !== contentType) return route.fallback();
     const url = new URL(route.request().url());
     let data: unknown = report;
     if (url.pathname.endsWith('/context')) data = { ...adminContext(), schemaVersion, resourceScopeVersion, resourceScopes: [] };
     if (url.pathname.endsWith('/shipments')) {
+      if (deny && await deny()) return route.fulfill({ status: 403, json: { code: 'ACCESS_DENIED', message: 'Request rejected.' } });
       const metric = url.searchParams.get('metric') as MetricKey;
       data = { ...adminRows(legacy, metric), schemaVersion, resourceScopeVersion, metricMetadata: report.metricMetadata.filter(m => m.metricKey === metric) };
     }
     return route.fulfill({ contentType, body: JSON.stringify(data) });
   });
+  return { calls, query };
+}
+
+test('Dashboard v2 keeps the selected shipment metric through detail verification', async ({ page, context }) => {
+  const { calls, query } = await dashboardV2Rows(context);
   for (const metric of ['WAITING_HANDOVER', 'ACCEPTED'] as const) {
     await page.goto(origin + '/admin?from=' + query.from + '&to=' + query.to + '&metric=' + metric);
     const panel = page.getByRole('region', { name: 'Dashboard v2' });
@@ -918,4 +924,48 @@ test('Dashboard v2 keeps the selected shipment metric through detail verificatio
     await expect(panel.getByText('Số kiện', { exact: true })).toBeVisible();
   }
   expect(calls.filter(path => path.startsWith('/api/v1/admin/shipments/'))).toHaveLength(2);
+});
+
+test('Dashboard v2 removes prior shipments while checking access again on reopening the same KPI', async ({ page, context }) => {
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  let loads = 0;
+  const { query } = await dashboardV2Rows(context, async () => {
+    if (++loads !== 2) return false;
+    await gate;
+    return true;
+  });
+  await page.goto(origin + '/admin?from=' + query.from + '&to=' + query.to + '&metric=WAITING_HANDOVER');
+  const panel = page.getByRole('region', { name: 'Dashboard v2' });
+  const details = panel.getByRole('button', { name: 'Chi tiết', exact: true });
+  await expect(details).toHaveCount(2);
+  await expect(panel.getByText(/^AP-SIM-/)).toHaveCount(2);
+  await panel.getByRole('button', { name: 'Đóng danh sách' }).click();
+  await expect(details).toHaveCount(0);
+  try {
+    await panel.locator('.ap-v2-kpi').filter({ hasText: 'Chờ bàn giao' }).click();
+    await expect.poll(() => loads).toBe(2);
+    await expect(panel.getByText('Đang đối chiếu snapshot…')).toBeVisible();
+    expect(await details.count()).toBe(0);
+    await expect(panel.getByText(/^AP-SIM-/)).toHaveCount(0);
+  } finally { release(); }
+  await expect(panel.getByRole('alert')).toContainText('Quyền hiện tại');
+  await expect(panel.getByText(/^AP-SIM-/)).toHaveCount(0);
+  await expect(details).toHaveCount(0);
+  await panel.getByRole('button', { name: 'Đóng danh sách' }).click();
+  await panel.locator('.ap-v2-kpi').filter({ hasText: 'Chờ bàn giao' }).click();
+  await expect(details).toHaveCount(2);
+  await expect(panel.getByText(/^AP-SIM-/)).toHaveCount(2);
+  expect(loads).toBe(3);
+});
+
+test('Dashboard v2 rejects an unknown metric without rendering a property or requesting shipments', async ({ page, context }) => {
+  let shipments = 0;
+  const { query } = await dashboardV2Rows(context, async () => { shipments++; return false; });
+  await page.goto(origin + '/admin?from=' + query.from + '&to=' + query.to + '&metric=__proto__');
+  const panel = page.getByRole('region', { name: 'Dashboard v2' });
+  await expect(panel.getByRole('alert')).toContainText('Chỉ số hoặc trang không hợp lệ');
+  await panel.getByRole('button', { name: 'Đóng danh sách' }).click();
+  await expect(panel.getByRole('alert')).toHaveCount(0);
+  expect(shipments).toBe(0);
 });
