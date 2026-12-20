@@ -95,6 +95,9 @@ public class SettlementPeriodTests {
                 collection_id uuid,request_id uuid,count_receipt_id uuid,xmin bigint);
             create table finance.cod_obligation(id uuid,shipment_id uuid,organization_id uuid,amount_vnd bigint,
                 currency text,environment text,policy_version text);
+            create table finance.cod_collection(id uuid primary key,obligation_id uuid,environment text,courier_id uuid);
+            create table finance.cod_remittance_request(id uuid primary key,environment text,courier_id uuid);
+            create table finance.cod_count_receipt(id uuid primary key,request_id uuid,environment text,cashier_id uuid);
             create table finance.cod_control_revision(id uuid,organization_id uuid,obligation_id uuid,revision bigint,
                 disputed boolean,held boolean,restricted boolean,recorded_at timestamp with time zone,
                 valid_until timestamp with time zone,xmin bigint,environment text,policy_version text,
@@ -192,9 +195,15 @@ public class SettlementPeriodTests {
         var shipment = id.equals(first) ? freight.shipment() : randomUUID();
         db.update("insert into finance.cod_obligation values(?,?,?,?,'VND','TEST','BUSINESS_COD_CASH_V1')",
                 id,shipment,org,amount);
+        var cash=randomUUID();
+        var request=randomUUID();
+        var count=randomUUID();
+        db.update("insert into finance.cod_collection values(?,?,'TEST',?)",cash,id,courier);
+        db.update("insert into finance.cod_remittance_request values(?,'TEST',?)",request,courier);
+        db.update("insert into finance.cod_count_receipt values(?,?,'TEST',?)",count,request,cashier);
         db.update("insert into finance.cod_reconciliation_line values(?,?,?,?,?,?,?,?,?,?,?,1)",
                 period,id,shipment,amount,matched?"MATCHED":"EXCLUDED",matched?null:"DISCREPANCY",
-                amount,matched?amount:10L,randomUUID(),randomUUID(),randomUUID());
+                amount,matched?amount:10L,cash,request,count);
     }
 
     private void control(UUID item,long revision,boolean held) {
@@ -1077,6 +1086,12 @@ public class SettlementPeriodTests {
                 "update finance.cod_reconciliation_period set business_date=business_date+1",
                 "update finance.cod_reconciliation_period set xmin=2",
                 "update finance.cod_reconciliation_line set collected_vnd=1 where expected_vnd=100",
+                "update finance.cod_collection set courier_id=random_uuid()",
+                "update finance.cod_remittance_request set courier_id=random_uuid()",
+                "update finance.cod_count_receipt set cashier_id=random_uuid()",
+                "update finance.cod_count_receipt set request_id=random_uuid()",
+                "update finance.cod_collection set obligation_id=random_uuid()",
+                "delete from finance.cod_count_receipt",
                 "update finance.cod_control_revision set held=true where obligation_id is null",
                 "update finance.cod_control_revision set disputed=true where obligation_id is not null",
                 "delete from finance.cod_control_revision where obligation_id is not null",

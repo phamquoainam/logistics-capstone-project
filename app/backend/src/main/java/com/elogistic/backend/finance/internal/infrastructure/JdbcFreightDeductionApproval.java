@@ -237,10 +237,17 @@ final class JdbcFreightDeductionApproval {
                 SELECT p.actor_id
                   FROM finance.cod_reconciliation_period p
                   JOIN finance.cod_reconciliation_line l ON l.period_id=p.id
+                  JOIN finance.cod_collection cash ON cash.id=l.collection_id
+                       AND cash.obligation_id=l.obligation_id AND cash.environment='TEST'
+                  JOIN finance.cod_remittance_request remit ON remit.id=l.request_id
+                       AND remit.courier_id=cash.courier_id AND remit.environment=cash.environment
+                  JOIN finance.cod_count_receipt tally ON tally.id=l.count_receipt_id
+                       AND tally.request_id=remit.id AND tally.environment=cash.environment
                   JOIN finance.cod_control_revision c ON c.organization_id=p.organization_id
                        AND c.obligation_id=l.obligation_id
                  WHERE p.organization_id=? AND p.id=? AND l.shipment_id=? AND l.obligation_id=?
                    AND l.outcome='MATCHED' AND c.evidence_id=? AND c.evidence_version=? AND c.actor_id=?
+                   AND cash.courier_id=? AND remit.courier_id=? AND tally.cashier_id=?
                    AND c.environment='TEST' AND c.policy_version='DEC-19'
                    AND NOT c.disputed AND NOT c.held AND NOT c.restricted
                    AND c.recorded_at<=clock_timestamp() AND c.valid_until>clock_timestamp()
@@ -249,7 +256,8 @@ final class JdbcFreightDeductionApproval {
                        WHERE newer.organization_id=c.organization_id AND newer.obligation_id=c.obligation_id
                          AND newer.revision>c.revision)
                 """,(rs,n)->rs.getObject(1,UUID.class),balance.organization(),balance.period(),balance.shipment(),
-                codObligation,controls.sourceReceipt(),controls.revision(),balance.checks().controlReviewer());
+                codObligation,controls.sourceReceipt(),controls.revision(),balance.checks().controlReviewer(),
+                roster.collector(),roster.submitter(),roster.cashier());
         if (closers.size()!=1 || !valid(closers.getFirst())) throw unavailable();
         if (!roster.closer().equals(closers.getFirst())) throw new SecurityException();
     }
