@@ -133,7 +133,30 @@ public final class CodReviewEvidencePostgresCases {
                 scope,date,id));
     }
 
-    private void revokeAndRace(UUID control) {
+    private JdbcFreightDeductionApproval.Balance balanceFor(Review control, UUID balanceReceipt, long paid) {
+        var duty=new JdbcFreightDeductionApproval.Roster(roster.collector(),roster.submitter(),roster.cashier(),
+                roster.closer(),roster.approver(),roster.payer(),id(),1);
+        var controls=new JdbcFreightDeductionApproval.Review(control.document().id(),control.document().version());
+        var checks=new JdbcFreightDeductionApproval.Checks(controls,reviewer,reviewer,duty);
+        return jdbc.queryForObject("""
+                SELECT id,quote_id,amount_vnd FROM finance.pilot_shipping_obligation
+                WHERE shipment_id=? AND organization_id=?
+                """,(r,n)->new JdbcFreightDeductionApproval.Balance(scope.organization(),scope.shipment(),
+                r.getObject(1,UUID.class),r.getObject(2,UUID.class),
+                new JdbcFreightDeductionApproval.Review(balanceReceipt,1),id(),day,ZoneId.of("Asia/Ho_Chi_Minh"),
+                r.getLong(3),paid,0,r.getLong(3)-paid,"OUTSTANDING_FREIGHT",
+                com.elogistic.backend.finance.internal.domain.SettlementCalculation.Control.CLEAR,checks),
+                scope.shipment(),scope.organization());
+    }
+
+    private void verifyPair(JdbcFreightDeductionApproval.Balance value) {
+        tx.executeWithoutResult(t->{
+            JdbcSettlementPeriod.lockOrganization(jdbc,value.organization(),false);
+            ReviewedFreightCharges.requireReviewPair(jdbc,value);
+        });
+    }
+
+    private void revokeAndRace(UUID control, JdbcFreightDeductionApproval.Balance value) {
         var revoke=review(Kind.REVOKE,3,"6",reviewer);
         active=revoke;
         var command=command(revoke,Operation.CONFIRM,id());
@@ -143,6 +166,7 @@ public final class CodReviewEvidencePostgresCases {
                 assertEquals(4,store().record(access(reviewer),command).revision());
                 var result=executor.submit(()->{
                     attempted.countDown();
+                    assertThrows(IllegalStateException.class,()->verifyPair(value));
                     assertThrows(Unavailable.class,()->checkClose(day,control));
                 });
                 try {
@@ -221,7 +245,13 @@ public final class CodReviewEvidencePostgresCases {
         checkClose(day,receipt.id());
         assertThrows(Unavailable.class,()->checkClose(day.plusDays(1),receipt.id()));
         assertThrows(Unavailable.class,()->checkClose(day,id()));
-        revokeAndRace(receipt.id());
+        var current=balanceFor(control,second.id(),0);
+        verifyPair(current);
+        assertThrows(IllegalStateException.class,()->verifyPair(balanceFor(control,first.id(),0)));
+        assertThrows(IllegalStateException.class,()->verifyPair(balanceFor(control,second.id(),1)));
+        assertThrows(IllegalStateException.class,()->verifyPair(balanceFor(balance,second.id(),0)));
+        revokeAndRace(receipt.id(),current);
+        assertThrows(IllegalStateException.class,()->verifyPair(current));
         assertThrows(Unavailable.class,()->record(control,reviewer,key,Operation.RECEIPT));
         assertThrows(Unavailable.class,()->record(balance,reviewer,balanceKey,Operation.RECEIPT));
         assertEquals(4,count());

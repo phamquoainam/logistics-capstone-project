@@ -61,9 +61,56 @@ public final class ReviewedFreightCharges implements JdbcSettlementApproval.Char
         if (!SettlementTestConfiguration.enabled(env) || candidates.size()!=1 || reviewers.size()!=1) throw unavailable();
         independent=bind(reviewers.getFirst());
         this.source=Objects.requireNonNull(source);
-        balances=Objects.requireNonNull(candidates.getFirst());
+        var owner=Objects.requireNonNull(candidates.getFirst());
         jdbc=new JdbcTemplate(source);
         jdbc.setQueryTimeout(5);
+        // Both approval and consumption already hold the organization lock and re-read
+        // balances before commit. Never substitute these receipts for the live owner.
+        balances=(resource,document,review) -> {
+            if (!(resource instanceof ConnectionHolder holder)) throw unavailable();
+            var connection=holder.getConnection();
+            var thread=Thread.currentThread();
+            JdbcSettlementPeriod.requireBound(source,holder,connection,thread);
+            var value=owner.locked(resource,document,review);
+            JdbcSettlementPeriod.requireBound(source,holder,connection,thread);
+            if (value==null) throw unavailable();
+            requireReviewPair(jdbc,value);
+            return value;
+        };
+    }
+
+    /** V98.7 uses the COD obligation. Tie it to the separate freight obligation by
+     * organization, shipment and original quote. The BALANCE row id is immutable,
+     * independent of the successive freight approval numbers. */
+    static void requireReviewPair(JdbcTemplate jdbc,JdbcFreightDeductionApproval.Balance value) {
+        var checks=value.checks();
+        var control=checks.controls();
+        if (!Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (
+                    SELECT 1 FROM finance.cod_obligation o
+                    JOIN finance.pilot_shipping_obligation f ON f.organization_id=o.organization_id
+                         AND f.shipment_id=o.shipment_id AND f.quote_id=o.quote_id
+                    JOIN finance.cod_review_evidence b ON b.obligation_id=o.id AND b.kind='BALANCE'
+                         AND b.shipment_id=o.shipment_id AND b.organization_id=o.organization_id
+                    JOIN finance.cod_review_evidence c ON c.obligation_id=o.id AND c.kind='CONTROL'
+                         AND c.shipment_id=b.shipment_id AND c.organization_id=b.organization_id
+                         AND c.revision=b.revision-1 AND c.business_date=b.business_date AND c.actor_id=b.actor_id
+                    JOIN finance.cod_review_evidence h ON h.obligation_id=o.id AND h.kind='COVERAGE'
+                         AND h.revision=1 AND h.shipment_id=b.shipment_id AND h.organization_id=b.organization_id
+                    WHERE o.organization_id=? AND o.shipment_id=? AND o.quote_id=? AND f.id=?
+                      AND o.environment='TEST' AND o.policy_version='BUSINESS_COD_CASH_V1'
+                      AND b.id=? AND b.business_date=? AND b.actor_id=? AND c.source_id=? AND c.source_version=?
+                      AND b.charge_vnd=f.amount_vnd AND b.charge_vnd=? AND b.paid_vnd=? AND b.deducted_vnd=?
+                      AND NOT c.disputed AND NOT c.held AND NOT c.restricted
+                      AND c.valid_until>clock_timestamp() AND b.valid_until>clock_timestamp()
+                      AND h.xmin IS DISTINCT FROM CAST(pg_current_xact_id_if_assigned() AS xid)
+                      AND c.xmin IS DISTINCT FROM CAST(pg_current_xact_id_if_assigned() AS xid)
+                      AND b.xmin IS DISTINCT FROM CAST(pg_current_xact_id_if_assigned() AS xid)
+                      AND NOT EXISTS (SELECT 1 FROM finance.cod_review_evidence later
+                                      WHERE later.obligation_id=o.id AND later.revision>b.revision))
+                """,Boolean.class,value.organization(),value.shipment(),value.quote(),value.obligation(),
+                value.review().sourceReceipt(),value.businessDate(),checks.balanceReviewer(),control.sourceReceipt(),
+                control.revision(),value.chargeVnd(),value.paidVnd(),value.deductedVnd()))) throw unavailable();
     }
 
     @Bean JdbcFreightDeductionApproval freightApproval(JdbcSimulatedPayoutReceipts receipts) {
