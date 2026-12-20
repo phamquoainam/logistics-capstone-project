@@ -13,6 +13,7 @@ test('verified Operations Staff accepts both real Customer parcels at its assign
   const origin = new URL(process.env.S003_BROWSER_ORIGIN ?? '').origin;
   const directory = process.env.S003_BROWSER_PRIVATE_DIRECTORY!;
   const organization = process.env.S003_OPERATIONS_BUSINESS_ORGANIZATION;
+  const cancellationTest = process.env.S003_PRE_INTAKE_TEST === 'true';
   if (organization && !/^[a-f0-9-]{36}$/.test(organization)) throw new Error('OWNED_BUSINESS_CONTEXT_REQUIRED');
   const protocol: { method: string; path: string; status: number; etag: string | null; key: string | null }[] = [];
   const trace = { phase: 'STARTED', actorId: '', siteId: '', shipmentId: '', otherShipmentId: '', otherParcelIds: [] as string[], parcelIds: [] as string[], scanIds: [] as string[], acceptanceId: '', eventIds: [] as string[], labelSha256: '', protocol };
@@ -126,6 +127,15 @@ test('verified Operations Staff accepts both real Customer parcels at its assign
     async function createBooking(creator: Page, source: 'PRIMARY' | 'SHADOW') {
     await openBookingForm(creator, source);
     if (organization) {
+      if (cancellationTest) {
+        await creator.getByRole('button', { name: 'Chọn kho / địa điểm', exact: true }).click();
+        creator.once('dialog', async dialog => {
+          if (!dialog.message().startsWith('Đổi địa điểm')) { await dialog.dismiss(); return; }
+          await dialog.accept();
+        });
+        await creator.getByRole('button', { name: /Synthetic site/ }).click();
+        await expect(creator.getByRole('button', { name: 'Gỡ liên kết địa điểm' })).toBeVisible();
+      }
       await creator.getByRole('button', { name: '+ Thêm kiện (tối đa 5)', exact: true }).click();
       for (let i = 0; i < 2; i++) {
         await creator.locator('#weightGrams' + i).fill(i === 0 ? '501' : '500');
@@ -205,6 +215,33 @@ test('verified Operations Staff accepts both real Customer parcels at its assign
     await page.screenshot({ path: process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/operations-real-desktop.png', fullPage: true, animations: 'disabled' });
     await page.setViewportSize({ width: 390, height: 844 }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/operations-real-mobile.png', fullPage: true, animations: 'disabled' });
+    if (cancellationTest) {
+      // Keep the accepted order's genuine pre-intake view open until the server has committed Intake.
+      const late = sender.waitForResponse(r => new URL(r.url()).pathname.endsWith('/' + trace.shipmentId + '/cancellation'));
+      await sender.getByRole('button', { name: 'Hủy vận đơn', exact: true }).click();
+      await sender.getByRole('button', { name: 'Xác nhận hủy vận đơn', exact: true }).click();
+      expect((await late).status()).toBe(409);
+      await expect(sender.getByRole('alert')).toContainText('không đủ điều kiện hủy');
+      saveTrace('LATE_CANCELLATION_DENIED');
+      const pending = await customer.newPage();
+      await pending.setViewportSize({ width: 390, height: 844 });
+      await pending.goto((organization ? '/merchant/' + organization : '/personal') + '/shipments/' + other.id);
+      await pending.getByRole('button', { name: 'Hủy vận đơn', exact: true }).click();
+      await pending.getByRole('button', { name: 'Giữ vận đơn', exact: true }).click();
+      await pending.getByRole('button', { name: 'Hủy vận đơn', exact: true }).click();
+      const cancelled = pending.waitForResponse(r => new URL(r.url()).pathname.endsWith('/' + other.id + '/cancellation'));
+      await pending.getByRole('button', { name: 'Xác nhận hủy vận đơn', exact: true }).click();
+      const cancellation = await cancelled;
+      expect(cancellation.status()).toBe(200);
+      expect(cancellation.headers()['cache-control']).toBe('no-store');
+      const saved = await cancellation.json();
+      expect(Object.keys(saved).sort()).toEqual(['id', 'recordedAt']);
+      await expect(pending.getByRole('heading', { name: /Đã hủy vận đơn/ })).toBeVisible();
+      await expect(pending.locator('.sd-detail')).toContainText(saved.id);
+      expect(await pending.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await pending.close();
+      saveTrace('CANCELLATION_CONFIRMED');
+    }
     await sender.reload();
     await expect(sender.locator('.pb-shipment-heading')).toContainText('UNPAID');
     const panel = await openStationTracking(sender, trace.shipmentId, organization);

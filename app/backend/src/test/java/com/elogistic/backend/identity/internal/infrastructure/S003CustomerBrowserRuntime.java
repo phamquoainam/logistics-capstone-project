@@ -153,6 +153,30 @@ final class S003CustomerBrowserRuntime {
     private static ConfigurableApplicationContext host(DataSource source,Map<String,Object> settings){return host(source,settings,Host.class);}
     private static ConfigurableApplicationContext host(DataSource source,Map<String,Object> settings,Class<?> type){
         var environment=new StandardServletEnvironment();environment.getPropertySources().remove("systemEnvironment");environment.getPropertySources().addFirst(new MapPropertySource("owned-spec003-runtime",settings));environment.setActiveProfiles("identity","postgres","customer");
+        if(Boolean.TRUE.equals(settings.get("test.pre-intake-cancellation"))){
+            if (!Boolean.TRUE.equals(settings.get("identity.operations.enabled"))
+                    || !Boolean.TRUE.equals(settings.get("shipping.pilot.delivery-restrictions-enabled"))
+                    || !"TEST".equals(settings.get("shipping.pilot.environment"))
+                    || !"SANDBOX".equals(settings.get("customer.rollout"))) throw new IllegalStateException("D_TEST_SCOPE");
+            environment.addActiveProfile("pre-intake-test");
+            return new SpringApplicationBuilder(type,com.elogistic.backend.workflow.internal.web.CustomerCancellationHttp.class)
+                    .environment(environment).logStartupInfo(false).initializers(context->{
+                        var orders=new com.elogistic.backend.orders.internal.infrastructure.JdbcPreIntakeCancellations(
+                                source,"TEST",()->context.getEnvironment().matchesProfiles("pre-intake-test"));
+                        context.getBeanFactory().registerSingleton("dataSource",source);
+                        context.getBeanFactory().registerSingleton("customerCancellations",orders);
+                        context.addBeanFactoryPostProcessor(factory->{
+                            var intake=(org.springframework.beans.factory.support.AbstractBeanDefinition)factory.getBeanDefinition("stationIntake");
+                            intake.setInstanceSupplier(()->new com.elogistic.backend.dispatch.internal.infrastructure.JdbcStationIntake(
+                                    source,factory.getBean("identityHttpClock",java.time.Clock.class),true,"TEST",
+                                    factory.getBean(com.elogistic.backend.identity.api.staff.OperationalStaffAdmission.class),
+                                    factory.getBean(com.elogistic.backend.orders.api.PilotHandling.class),
+                                    environment.getProperty("shipping.pilot.business-intake-enabled",Boolean.class,false),
+                                    (shipment,parcels)->orders.requireNotCancelled(
+                                        org.springframework.transaction.support.TransactionSynchronizationManager.getResource(source),shipment,parcels)));
+                        });
+                    }).run();
+        }
         return new SpringApplicationBuilder(type).environment(environment).logStartupInfo(false).initializers(context->context.getBeanFactory().registerSingleton("dataSource",source)).run();
     }
 
@@ -547,12 +571,18 @@ final class S003CustomerBrowserRuntime {
         node(web,directory,origin,inbox,pin,config,organization,null,Set.of());
     }
     private static void node(Path web,Path directory,String origin,InboxControl inbox,String pin,String config,UUID organization,UUID shipment,Set<UUID> parcels)throws Exception{
+        node(web,directory,origin,inbox,pin,config,organization,shipment,parcels,false);
+    }
+    private static void node(Path web,Path directory,String origin,InboxControl inbox,String pin,String config,
+                             UUID organization,UUID shipment,Set<UUID> parcels,boolean cancellation)throws Exception{
         if(System.getenv("NODE_OPTIONS")!=null && !System.getenv("NODE_OPTIONS").isBlank())throw new IllegalStateException("UNTRUSTED_NODE_OPTIONS");
         Process check=new ProcessBuilder("node","--version").redirectErrorStream(true).start();try{String version=new String(check.getInputStream().readNBytes(128),StandardCharsets.UTF_8).strip();assertTrue(check.waitFor(10,TimeUnit.SECONDS));assertEquals("v24.13.0",version,"PINNED_BROWSER_NODE_REQUIRED");}finally{finishOwned(check);}
         var command=new ProcessBuilder("node",web.resolve("node_modules/@playwright/test/cli.js").toString(),"test","--config",web.resolve(config).toString()).directory(web.toFile()).redirectErrorStream(true).redirectOutput(directory.resolve("browser-private.log").toFile());
         var env=command.environment();env.keySet().removeIf(k->k.startsWith("PG_") || k.startsWith("IDENTITY_") || k.startsWith("CUSTOMER_") || Set.of("GITHUB_TOKEN","ACTIONS_RUNTIME_TOKEN","ACTIONS_ID_TOKEN_REQUEST_TOKEN").contains(k));
         env.put("S003_BROWSER_ORIGIN",origin);env.put("S003_BROWSER_INBOX",inbox.origin());env.put("S003_BROWSER_INBOX_NONCE",inbox.nonce);env.put("S003_BROWSER_CERT",directory.resolve("server-cert.pem").toString());env.put("S003_BROWSER_SPKI",pin);env.put("S003_BROWSER_PRIVATE_DIRECTORY",directory.toString());env.put("NODE_EXTRA_CA_CERTS",directory.resolve("server-cert.pem").toString());env.put("C04_SAFE_REPORT",directory.resolve("safe-browser-results.json").toString());
         env.remove("S003_OPERATIONS_BUSINESS_ORGANIZATION");
+        env.remove("S003_PRE_INTAKE_TEST");
+        if(cancellation)env.put("S003_PRE_INTAKE_TEST","true");
         if(organization!=null)env.put("S003_OPERATIONS_BUSINESS_ORGANIZATION",organization.toString());
         env.remove("S003_DELIVERY_SHIPMENT");env.remove("S003_DELIVERY_PARCELS");
         if(shipment!=null){
@@ -693,6 +723,11 @@ final class S003CustomerBrowserRuntime {
         runOperations(source,operator,site,freshRestrictions,null);
     }
     static void runOperations(DataSource source,DataSource operator,UUID site,boolean freshRestrictions,UUID organization)throws Exception{
+        runOperations(source,operator,site,freshRestrictions,organization,false);
+    }
+    static void runOperations(DataSource source,DataSource operator,UUID site,boolean freshRestrictions,
+                              UUID organization,boolean cancellation)throws Exception{
+        if(cancellation)assertEquals(organization==null?"PERSONAL":"BUSINESS",System.getProperty("test.customer.cancellation"));
         if(organization!=null&&!freshRestrictions)throw new IllegalArgumentException("FRESH_BUSINESS_RESTRICTION_REQUIRED");
         Path root=Path.of("").toAbsolutePath().normalize().getParent().getParent(),web=root.resolve("app/frontend/web");
         Path directory=Files.createTempDirectory(Path.of(Objects.requireNonNull(System.getenv("TASK_C_PRIVATE_DIRECTORY"))),"operations-browser-");
@@ -714,13 +749,23 @@ final class S003CustomerBrowserRuntime {
                             var now=java.time.Instant.now();q.setObject(1,UUID.randomUUID());q.setObject(2,actor);q.setObject(3,site);q.setString(4,permission);q.setString(5,"GRANT");q.setTimestamp(6,java.sql.Timestamp.from(now));q.setTimestamp(7,java.sql.Timestamp.from(now.plusSeconds(3600)));q.setLong(8,0);q.setString(9,"NWS synthetic browser site assignment");try(var rows=q.executeQuery()){if(!rows.next())throw new IllegalStateException("OPS_BROWSER_ASSIGNMENT_REQUIRED");}}
                     }catch(Exception failed){throw new IllegalStateException("OPS_BROWSER_ASSIGNMENT_FAILED",failed);}
                 });
+                if(cancellation)settings.put("test.pre-intake-cancellation",true);
                 phase="BOOT";try(var context=host(source,settings)){
                     if(freshRestrictions)assertNotNull(context.getBean(com.elogistic.backend.workflow.internal.FreshDeliveryBaselineWorkflow.class));
-                    phase="BROWSER";node(web,directory,origin,control,pin,"playwright-operations-runtime.config.ts",organization);granted.get(5,TimeUnit.SECONDS);
+                    phase="BROWSER";node(web,directory,origin,control,pin,"playwright-operations-runtime.config.ts",organization,null,Set.of(),cancellation);granted.get(5,TimeUnit.SECONDS);
                     var result=JSON.readTree(Files.readAllBytes(directory.resolve("safe-browser-results.json")));assertEquals("passed",result.get("status").asString());assertEquals(1,result.get("passed").asInt());assertEquals(0,result.get("failed").asInt());
                     var jdbc=new org.springframework.jdbc.core.JdbcTemplate(source);assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM dispatch.pilot_intake_acceptance WHERE actor_id=?",Integer.class,actor));assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM dispatch.pilot_custody",Integer.class));assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM finance.pilot_shipping_obligation WHERE state='UNPAID'",Integer.class));
                     if(freshRestrictions)for(String table:List.of("dispatch.delivery_assignment_revision","orders.terminal_delivery_revision"))assertEquals(4,jdbc.queryForObject("SELECT count(*) FROM "+table+" WHERE observation='NONE' AND revision=1",Integer.class));
                     var trace=JSON.readTree(Files.readAllBytes(directory.resolve("personal-operations-trace.json")));UUID other=UUID.fromString(trace.get("otherShipmentId").asString());assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM dispatch.pilot_intake_scan WHERE shipment_id=?",Integer.class,other));assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM dispatch.pilot_intake_acceptance WHERE shipment_id=?",Integer.class,other));assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM orders.pilot_tracking_event WHERE shipment_id=?",Integer.class,other));assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM orders.pilot_parcel WHERE shipment_id=?",Integer.class,other));
+                    if(cancellation){
+                        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM orders.shipment_action_revision WHERE kind='CANCEL'",Integer.class));
+                        assertEquals(2,jdbc.queryForObject("""
+                            SELECT count(DISTINCT i.parcel_id) FROM orders.shipment_action_revision r
+                              JOIN orders.shipment_action_item i ON i.revision_id=r.revision_id AND i.shipment_id=r.shipment_id
+                              JOIN orders.pilot_parcel p ON p.id=i.parcel_id AND p.shipment_id=r.shipment_id
+                             WHERE r.kind='CANCEL' AND r.decision='CANCELLED' AND r.shipment_id=? AND r.audit_id IS NOT NULL
+                            """,Integer.class,other));
+                    }
                 }
             }
         }catch(Throwable failure){try(var writer=new PrintWriter(Files.newBufferedWriter(directory.resolve("host-private.log")))){failure.printStackTrace(writer);}throw new AssertionError("OPERATIONS_BROWSER_RUNTIME_FAILED_PHASE_"+phase);}

@@ -308,8 +308,20 @@ POST thêm `/receipt` sau cùng đường dẫn, giữ khóa và nội dung gố
 Tra cứu 204 chưa thấy biên nhận, không tự gửi lại lệnh. Kiểm lại quyền cho cả
 hai thao tác. Trả 404 như nhau khi không tìm thấy đơn hoặc đơn ngoài phạm vi
 Booking. Sau 409 cần đọc lại trước khi xử lý, không suy ra hủy thành công.
-Khi nguồn chưa sẵn sàng hoặc mất phản hồi, giữ khóa để tra lại. Còn nghiệm thu
-Customer Web và Station trên cùng đơn qua HTTPS.
+Khi nguồn chưa sẵn sàng hoặc mất phản hồi, giữ khóa để tra lại. Web giữ lệnh
+gốc trong bộ nhớ của phiên hiện tại và xóa khi đăng xuất. Không ghi khóa vào
+URL, log hay bộ nhớ bền của trình duyệt. Sau khi đóng hoặc tải lại toàn bộ trang,
+không suy trạng thái hủy từ nhãn, số tiền hoặc trạng thái bàn giao.
+
+Để kiểm tra trên PostgreSQL TEST dùng một lần, build riêng Customer với
+`VITE_PRE_INTAKE_TEST=true` cho HTTPS loopback. Chạy
+`IdentityGrantApplicationTests#nwsRealHttpsBrowserAndPostgres` theo quy trình
+TEST hiện hành với `-Dtest.customer.cancellation=PERSONAL` hoặc
+`-Dtest.customer.cancellation=BUSINESS`. Khi không chọn biến thể, giữ luồng
+Station mặc định. Trong mỗi biến thể, trạm nhận đủ hai kiện của đơn thứ nhất.
+Màn hình đã mở trước lúc nhận phải bị từ chối hủy. Đơn thứ hai chưa được nhận
+phải có đúng một quyết định hủy và đủ hai kiện gốc. Cả hai giữ cước UNPAID.
+Business chọn kho trên Web và kiểm lại quyền tại đúng kho khi ghi nhận.
 
 ## Quy tắc chung và evidence
 

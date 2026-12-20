@@ -1,6 +1,7 @@
 import { quoteMatchesDraft } from './business-shipping-tools';
 import { parcelServiceIssues, quotedFeeBreakdown, quoteMatchesParcels } from './shipping-entry';
 import { ShipmentManagement } from './ShipmentManagement';
+import { ShipmentCancellation } from './ShipmentCancellation';
 import { ShipmentTrackingBoundary } from './PrivateShipmentTimeline';
 import { HandlingBadge, HandlingDetail, useShipmentHandling } from './ShipmentHandling';
 import { useEffect, useRef, useState } from 'react';
@@ -144,7 +145,8 @@ function ShipmentDetail({ id }: { id: string }) {
   }
   const tabs = ['Tổng quan', 'Kiện hàng', 'Hành trình', 'Lấy hàng & Giao hàng', 'Cước & COD', 'Chứng từ', 'Yêu cầu & Hỗ trợ', 'Lịch sử'];
   return <section className="sd-page"><div className="pw-page-heading"><div><span className="pw-eyebrow">VẬN ĐƠN</span><h1 tabIndex={-1}>Chi tiết vận đơn</h1></div><Link className="pw-secondary" to={analyticsReturn ?? listReturn ?? '/personal/shipments'} state={location.state}>{analyticsReturn ? /^\/personal\/overview(?:\?|$)/.test(analyticsReturn) ? 'Về Tổng quan' : 'Quay lại danh sách' : listReturn?.startsWith('/personal/labels') ? 'Danh sách nhãn' : listReturn?.startsWith('/personal/lookup') ? 'Về tra cứu' : 'Danh sách vận đơn'}</Link></div>
-    {error ? <div className="cp-notice cp-error"><p role="alert">{error}</p><button onClick={() => setRevision(v => v + 1)}>Tải lại chi tiết vận đơn</button></div> : !data ? <p role="status">Đang tải vận đơn…</p> : <>
+    {error ? <div className="cp-notice cp-error"><p role="alert">{error}</p><button onClick={() => setRevision(v => v + 1)}>Tải lại chi tiết vận đơn</button></div> : !data ? <p role="status">Đang tải vận đơn…</p> :
+      <ShipmentCancellation key={id} shipment={data.shipment} handling={source.value}>
       <div className="pb-shipment-heading"><h2 className="pb-code">{data.shipment.code}</h2><HandlingBadge source={source} /><span className="pb-unpaid">UNPAID</span><button type="button" className="sd-link" onClick={source.reload}>Làm mới trạng thái</button></div>
       <div className="sd-tabs" role="tablist" aria-label="Chi tiết vận đơn">{tabs.map((name, i) => <button role="tab" tabIndex={tab === i ? 0 : -1} aria-selected={tab === i} aria-controls="pilot-detail-panel" id={'pilot-detail-tab-' + i} key={name} onClick={() => selectTab(i)} onKeyDown={event => { const next = event.key === 'ArrowRight' ? (i + 1) % tabs.length : event.key === 'ArrowLeft' ? (i + tabs.length - 1) % tabs.length : event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : undefined; if (next !== undefined) { event.preventDefault(); focusTab(next); } }}>{name}</button>)}</div>
       <section className="pw-panel sd-detail" id="pilot-detail-panel" role="tabpanel" aria-labelledby={'pilot-detail-tab-' + tab}>
@@ -154,8 +156,8 @@ function ShipmentDetail({ id }: { id: string }) {
           {data.shipment.input.instructions && <p className="se-review-note"><strong>Ghi chú:</strong> {data.shipment.input.instructions}</p>}<p className="pw-small">Thông tin được chụp tại Booking; thay đổi sổ địa chỉ không sửa vận đơn này. Customer không thể trực tiếp sửa Tracking hoặc hủy Shipment sau tiếp nhận.</p>
         </> : tab === 4 ? <>
           <h2>Cước xác nhận & nghĩa vụ UNPAID</h2>{data.shipment.quote.feeLines.map(line => <div className="pb-fee-line" key={line.parcelNumber}><span>Kiện {line.parcelNumber}<small>Thực {line.actualGrams / 1000} kg · Tính cước {line.chargeableGrams / 1000} kg</small></span><strong>{pilotMoney(line.feeVnd)}</strong></div>)}<div className="pb-total"><span>Nghĩa vụ người gửi</span><strong>{pilotMoney(data.obligation.amountVnd)}</strong></div><p className="pb-unpaid">UNPAID · Chưa thu tiền</p><p>Người gửi trả cước. Tiền mặt khi bàn giao theo pilot; chức năng thu tiền vẫn bị khóa. COD, Payment Success và hóa đơn thuế chưa được hỗ trợ.</p><small>{data.shipment.quote.tariffVersion} · {data.obligation.policyVersion}</small>
-        </> : <><h2>Yêu cầu & Hỗ trợ</h2><p>Trao đổi với bộ phận hỗ trợ về vận đơn này. Yêu cầu hỗ trợ không tự thay đổi snapshot, hành trình hoặc cước.</p><Link className="pw-primary" to={'/personal/support?new=1&shipment=' + data.shipment.id}>Tạo yêu cầu cho vận đơn</Link><p>Yêu cầu đổi thông tin, hủy, giao lại và Claim/bồi thường chưa được mở.</p><Link className="pw-secondary" to="/personal/support?view=help">Hướng dẫn & các quy trình hỗ trợ</Link></>}
+        </> : <><h2>Yêu cầu & Hỗ trợ</h2><p>Trao đổi với bộ phận hỗ trợ về vận đơn này. Yêu cầu hỗ trợ không tự thay đổi snapshot, hành trình hoặc cước.</p><Link className="pw-primary" to={'/personal/support?new=1&shipment=' + data.shipment.id}>Tạo yêu cầu cho vận đơn</Link><p>Yêu cầu đổi thông tin, {customerClient.preIntakeEnabled ? '' : 'hủy, '}giao lại và Claim/bồi thường chưa được mở.</p><Link className="pw-secondary" to="/personal/support?view=help">Hướng dẫn & các quy trình hỗ trợ</Link></>}
       </section>
-    </>}
+    </ShipmentCancellation>}
   </section>;
 }
