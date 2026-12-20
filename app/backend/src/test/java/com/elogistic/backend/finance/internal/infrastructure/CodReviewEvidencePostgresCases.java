@@ -137,10 +137,33 @@ public final class CodReviewEvidencePostgresCases {
     private Receipt signedRecord(Review review,UUID key,Operation operation,boolean revoke) throws Exception {
         active=review;
         var command=command(review,operation,key);
-        var duty=new CodCaseAccess.Assignment(reviewer,assignment,1,command.binding());
+        return signedCase(command,assignment,revoke,authority->store().record(authority,command));
+    }
+
+    private <T> T signedCase(Command command,UUID dutyId,boolean revoke,
+            java.util.function.Function<CodCaseAccess,T> operation) throws Exception {
+        var duty=new CodCaseAccess.Assignment(reviewer,dutyId,1,command.binding());
         var issuer=new com.elogistic.backend.identity.internal.infrastructure.IsolatedReconciliationIssuer(ds,people);
         return com.elogistic.backend.identity.internal.web.RemittanceIssuerFixture.signedControl(
-                signedReviewer,issuer,duty,roster.actors(),authority->store().record(authority,command),revoke);
+                signedReviewer,issuer,duty,roster.actors(),operation,revoke);
+    }
+
+    private com.elogistic.backend.finance.api.CodControlRevisions.Receipt commitAndRecover(
+            JdbcControlRevisions controls, Command original) {
+        var b=original.binding();
+        var lookup=new Command(new Binding(b.action(),Operation.RECEIPT,b.scopeId(),b.caseId(),
+                b.revision(),b.originalKey()),original.evidence(),original.evidenceVersion());
+        if (signedReviewer==null) return tx.execute(t->controls.record(access(reviewer),original));
+        var dutyId=id();
+        var before=jdbc.queryForObject("SELECT count(*) FROM finance.cod_control_revision",Integer.class);
+        assertThrows(SecurityException.class,()->signedCase(original,dutyId,true,a->controls.record(a,original)));
+        assertEquals(before,jdbc.queryForObject("SELECT count(*) FROM finance.cod_control_revision",Integer.class));
+        assertThrows(Unavailable.class,()->signedCase(lookup,dutyId,false,a->controls.receipt(a,lookup)));
+        var saved=assertDoesNotThrow(()->signedCase(original,dutyId,false,a->controls.record(a,original)));
+        var recovered=assertDoesNotThrow(()->signedCase(lookup,dutyId,false,a->controls.receipt(a,lookup)));
+        assertEquals(saved,recovered);
+        assertEquals(before+1,jdbc.queryForObject("SELECT count(*) FROM finance.cod_control_revision",Integer.class));
+        return recovered;
     }
 
     private void checkClose(LocalDate date, UUID id) {
@@ -256,10 +279,18 @@ public final class CodReviewEvidencePostgresCases {
                     cmd.evidence(),1,java.util.Optional.empty(),0,Instant.now().truncatedTo(ChronoUnit.MICROS).plusSeconds(300),
                     false,false,false,java.util.Set.copyOf(roster.actors()));
             var controls=new JdbcControlRevisions(ds,"TEST",(resource,request)->{
-                assertEquals(cmd,request);
+                var bound=request.binding();
+                assertEquals(b.scopeId(),bound.scopeId());
+                assertEquals(b.action(),bound.action());
+                assertEquals(b.caseId(),bound.caseId());
+                assertEquals(b.revision(),bound.revision());
+                assertEquals(b.originalKey(),bound.originalKey());
+                assertEquals(cmd.evidence(),request.evidence());
+                assertEquals(cmd.evidenceVersion(),request.evidenceVersion());
+                assertTrue(bound.operation()==Operation.CONFIRM || bound.operation()==Operation.RECEIPT);
                 return organizationEvidence;
             });
-            assertNotNull(tx.execute(t->controls.record(access(reviewer),cmd)));
+            assertNotNull(commitAndRecover(controls,cmd));
             var before=count();
             var result=read.get();
             assertEquals(1,result.lineCount());
@@ -347,7 +378,7 @@ public final class CodReviewEvidencePostgresCases {
         assertEquals(3,count());
         active=control;
         var command=command(control,Operation.CONFIRM,id());
-        var receipt=tx.execute(t->new JdbcControlRevisions(ds,"TEST",store()).record(access(reviewer),command));
+        var receipt=commitAndRecover(new JdbcControlRevisions(ds,"TEST",store()),command);
         assertNotNull(receipt);
         assertFalse(receipt.blocked());
         checkClose(day,receipt.id());
