@@ -464,6 +464,26 @@ public class SettlementPeriodTests {
             assertThrows(SecurityException.class,()->periods.summarize(proof,org,date));
             s.setRollbackOnly();
         });
+        for (var change:List.of("actor_id=random_uuid()","organization_id=random_uuid()","shipment_id=random_uuid()",
+                "obligation_id=random_uuid()","id=random_uuid()","valid_until=clock_timestamp()","business_date=null",
+                "charge_vnd=53001","paid_vnd=1","deducted_vnd=1","xmin=2","revision=5")) {
+            tx.executeWithoutResult(s -> {
+                db.update("update finance.cod_review_evidence set "+change+" where kind='BALANCE'");
+                assertThrows(IllegalStateException.class,()->periods.summarize(proof,org,date),change);
+                s.setRollbackOnly();
+            });
+        }
+        for (var change:List.of("delete from finance.cod_review_evidence where kind='COVERAGE'",
+                "update finance.cod_review_evidence set held=true where kind='CONTROL'",
+                "update finance.cod_review_evidence set source_version=2 where kind='CONTROL'",
+                "update finance.cod_review_evidence set valid_until=clock_timestamp() where kind='CONTROL'",
+                "insert into finance.cod_review_evidence(obligation_id,kind,revision) select obligation_id,'REVOKE',4 from finance.cod_review_evidence where kind='BALANCE'")) {
+            tx.executeWithoutResult(s -> {
+                db.update(change);
+                assertThrows(IllegalStateException.class,()->periods.summarize(proof,org,date),change);
+                s.setRollbackOnly();
+            });
+        }
         var verified=tx.execute(s -> periods.preview(proof,org,date));
         assertEquals(receipt.id(),verified.deductions().getFirst().evidence());
         assertEquals(97000,verified.netVnd());
@@ -568,6 +588,14 @@ public class SettlementPeriodTests {
                 assertThrows(SecurityException.class,()->tx.execute(s -> posting.post(signer,original,intent.reference())));
                 assertEquals(0,db.queryForObject("select count(*) from finance.cod_simulated_payout_receipt",Integer.class));
                 denyReview.set(false);
+                // The live balance may be unchanged when its supporting proof is revoked.
+                assertThrows(IllegalStateException.class,()->tx.executeWithoutResult(s -> {
+                    posting.post(signer,original,intent.reference());
+                    db.update("insert into finance.cod_review_evidence(obligation_id,kind,revision) values(?,'REVOKE',4)",first);
+                }));
+                assertEquals(0,db.queryForObject("select count(*) from finance.cod_simulated_payout_receipt",Integer.class));
+                assertEquals(0,db.queryForObject("select count(*) from finance.cod_review_evidence where kind='REVOKE'",Integer.class));
+                assertEquals(List.of(signer.issued,signer.issued),issued);
                 var before=active.get();
                 assertThrows(IllegalStateException.class,()->tx.executeWithoutResult(s -> {
                     posting.post(signer, original, intent.reference());
@@ -578,7 +606,8 @@ public class SettlementPeriodTests {
                 active.set(before);
             }
             var result = tx.execute(s -> posting.post(signer, original, intent.reference()));
-            if (reviewedFreight) assertEquals(List.of(signer.issued,signer.issued,signer.issued),issued);
+            // Request, revoked proof, changed balance and final posting all check the same payer.
+            if (reviewedFreight) assertEquals(List.of(signer.issued,signer.issued,signer.issued,signer.issued),issued);
             // A posting without a reconciled result event cannot discharge the reserved freight.
             assertEquals(reserved, SettlementFreight.history(tx.execute(s ->
                     histories.onDate(new Proof(executor, read), org, date)).orElseThrow()));
@@ -598,6 +627,23 @@ public class SettlementPeriodTests {
 
     // H2 query fixture only. One eligible shipment and no allocation of excluded lines.
     private void singleMatchedShipment() {
+        db.execute("""
+                create table finance.cod_review_evidence(
+                    id uuid, organization_id uuid, shipment_id uuid, obligation_id uuid,
+                    revision bigint, kind varchar, source_id uuid, source_version bigint, actor_id uuid,
+                    business_date date, valid_until timestamp with time zone, disputed boolean, held boolean,
+                    restricted boolean, charge_vnd bigint, paid_vnd bigint, deducted_vnd bigint,
+                    xmin bigint default 1, environment varchar default 'TEST', policy_version varchar default 'DEC-19')
+                """);
+        db.update("""
+                insert into finance.cod_review_evidence
+                    (id,organization_id,shipment_id,obligation_id,revision,kind,source_id,source_version,actor_id,
+                     business_date,valid_until,disputed,held,restricted,charge_vnd,paid_vnd,deducted_vnd)
+                values (random_uuid(),?,?,?,1,'COVERAGE',random_uuid(),1,null,null,null,null,null,null,null,null,null),
+                       (random_uuid(),?,?,?,2,'CONTROL',?,1,?,?,?,false,false,false,null,null,null),
+                       (?,?,?,?,3,'BALANCE',random_uuid(),1,?,?,?,null,null,null,53000,0,0)
+                """,org,freight.shipment(),first,org,freight.shipment(),first,controlsReceipt,reviewer,date,
+                end.plusSeconds(86400),evidence.sourceReceipt(),org,freight.shipment(),first,reviewer,date,end.plusSeconds(86400));
         db.update("update finance.cod_reconciliation_period set matched_vnd=150000 where id=?",period);
         db.update("update finance.cod_obligation set amount_vnd=150000 where id=?",first);
         db.update("update finance.cod_reconciliation_line set expected_vnd=150000,collected_vnd=150000,accepted_vnd=150000 where obligation_id=?",first);

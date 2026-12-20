@@ -385,6 +385,15 @@ khi duyệt cước và đọc lại biên nhận đã commit theo đúng vận 
 Đối chiếu lại số dư tới commit khi lập, duyệt, yêu cầu chi và ghi kết quả mô phỏng.
 Thiếu chứng từ hoặc nguồn chưa chứng minh đủ lịch sử thì chặn. Phần ghép này
 chỉ thuộc TEST cô lập, không tự công nhận `UNPAID` là số dư hiện tại.
+Trong bản ghép TEST, cần [V98.7 của FIN-04](https://github.com/phamquoainam/logistics-capstone-project/pull/230#issuecomment-7889502913)
+trước khi dùng nguồn này. `source_receipt_ref` của khoản duyệt trừ cước
+trỏ tới ID bất biến của biên nhận BALANCE. Phiên bản phê duyệt cước độc
+lập với số thứ tự của bản ghi đối chứng. Đối chiếu CONTROL liền trước
+bằng mã và phiên bản chứng từ nguồn của FIN-04. Nối nghĩa vụ COD với
+nghĩa vụ cước riêng qua tổ chức, vận đơn và Quote gốc. Cả hai kết quả
+phải còn hiệu lực, cùng người, cùng kỳ, khớp số tiền và có COVERAGE từ
+Booking. Thu hồi trước commit phải hủy giao dịch, kể cả khi số dư chưa
+đổi. Vẫn cần nguồn Finance chứng minh đầy đủ lịch sử theo quy tắc trên.
 Kiểm thử H2 dùng đầu vào tổng hợp, chưa có chứng từ thật của lô E.
 
 Các ca H2 kiểm logic khôi phục, rollback, từ chối và chống chi trùng.
