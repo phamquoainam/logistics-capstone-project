@@ -481,6 +481,62 @@
         }
       }
     },
+    "/api/v1/ops/sites/{siteId}/delivery-assignments/{assignmentId}/reattempt": {
+      "post": {
+        "tags": ["Delivery assignments"],
+        "operationId": "submitDeliveryReattempt",
+        "summary": "Assign one eligible non-COD parcel to its current Courier for a second attempt",
+        "description": "LOCAL/TEST only, off by default. Requires native OPS admission and current SITE_READ, DELIVERY_ASSIGNMENT_READ and DELIVERY_ASSIGNMENT_WRITE at the original Station. Resolve the release and evidence on the server. Only before 24 hours after a qualifying first failure. Preserve custody and the original release.",
+        "security": [{"operationsBearer": []}],
+        "parameters": [
+          {"$ref": "#/components/parameters/ReattemptSite"},
+          {"$ref": "#/components/parameters/OriginalAssignment"},
+          {"$ref": "#/components/parameters/ReattemptKey"},
+          {"$ref": "#/components/parameters/OriginalVersion"},
+          {"$ref": "#/components/parameters/OpsCsrf"}
+        ],
+        "requestBody": {"$ref": "#/components/requestBodies/ReattemptBinding"},
+        "responses": {
+          "200": {"$ref": "#/components/responses/ReattemptRecorded"},
+          "400": {"description": "Malformed request."},
+          "401": {"description": "Current Ops session required."},
+          "403": {"description": "Site access denied."},
+          "404": {"description": "Assignment or matching receipt unavailable."},
+          "409": {"description": "Conflicting key or ineligible state."},
+          "412": {"description": "Original assignment revision does not match."},
+          "428": {"description": "Missing If-Match."},
+          "503": {"description": "Source or transaction unavailable. Resolve uncertainty only via the original receipt."}
+        }
+      }
+    },
+    "/api/v1/ops/sites/{siteId}/delivery-assignments/{assignmentId}/reattempt/receipt": {
+      "post": {
+        "tags": ["Delivery assignments"],
+        "operationId": "recoverDeliveryReattempt",
+        "summary": "Look up the original reattempt receipt without writing",
+        "description": "LOCAL/TEST only, off by default. Requires native OPS admission and current SITE_READ, DELIVERY_ASSIGNMENT_READ and DELIVERY_ASSIGNMENT_WRITE at the original Station. Use the original binding, version and key. Missing receipt never authorizes a new command.",
+        "security": [{"operationsBearer": []}],
+        "parameters": [
+          {"$ref": "#/components/parameters/ReattemptSite"},
+          {"$ref": "#/components/parameters/OriginalAssignment"},
+          {"$ref": "#/components/parameters/ReattemptKey"},
+          {"$ref": "#/components/parameters/OriginalVersion"},
+          {"$ref": "#/components/parameters/OpsCsrf"}
+        ],
+        "requestBody": {"$ref": "#/components/requestBodies/ReattemptBinding"},
+        "responses": {
+          "200": {"$ref": "#/components/responses/ReattemptRecorded"},
+          "400": {"description": "Malformed request."},
+          "401": {"description": "Current Ops session required."},
+          "403": {"description": "Site access denied."},
+          "404": {"description": "Assignment or matching receipt unavailable."},
+          "409": {"description": "Conflicting key or ineligible state."},
+          "412": {"description": "Original assignment revision does not match."},
+          "428": {"description": "Missing If-Match."},
+          "503": {"description": "Source or transaction unavailable. Resolve uncertainty only via the original receipt."}
+        }
+      }
+    },
     "/api/v1/courier/delivery-assignments": {
       "get": {
         "tags": [
@@ -699,6 +755,43 @@
     }
   },
   "components": {
+    "parameters": {
+      "ReattemptSite": {"name": "siteId", "in": "path", "required": true, "schema": {"$ref": "#/components/schemas/Uuid"}},
+      "OriginalAssignment": {"name": "assignmentId", "in": "path", "required": true, "schema": {"$ref": "#/components/schemas/Uuid"}},
+      "ReattemptKey": {"name": "Idempotency-Key", "in": "header", "required": true, "schema": {"$ref": "#/components/schemas/Uuid"}},
+      "OriginalVersion": {"name": "If-Match", "in": "header", "required": true, "description": "Quoted version from 1 to 9007199254740991.", "schema": {"type": "string", "pattern": "^\"[1-9][0-9]{0,15}\"$"}},
+      "OpsCsrf": {"name": "X-CSRF-Token", "in": "header", "required": true, "schema": {"type": "string", "minLength": 1}}
+    },
+    "requestBodies": {
+      "ReattemptBinding": {
+        "required": true,
+        "content": {"application/json": {"schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["parcelId", "shipmentId"],
+          "properties": {
+            "parcelId": {"$ref": "#/components/schemas/Uuid"},
+            "shipmentId": {"$ref": "#/components/schemas/Uuid"}
+          }
+        }}}
+      }
+    },
+    "responses": {
+      "ReattemptRecorded": {
+        "description": "Committed receipt for the new assignment. No custody change.",
+        "headers": {"Cache-Control": {"required": true, "schema": {"type": "string", "const": "no-store"}}},
+        "content": {"application/json": {"schema": {
+          "type": "object", "additionalProperties": false,
+          "required": ["assignmentId", "assignmentVersion", "receiptId", "committedAt"],
+          "properties": {
+            "assignmentId": {"$ref": "#/components/schemas/Uuid"},
+            "assignmentVersion": {"type": "integer", "const": 1},
+            "receiptId": {"$ref": "#/components/schemas/Uuid"},
+            "committedAt": {"type": "string", "format": "date-time"}
+          }
+        }}}
+      }
+    },
     "securitySchemes": {
       "operationsBearer": {
         "type": "http",

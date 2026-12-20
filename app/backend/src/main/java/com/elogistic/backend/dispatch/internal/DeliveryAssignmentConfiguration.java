@@ -3,6 +3,7 @@ package com.elogistic.backend.dispatch.internal;
 import com.elogistic.backend.dispatch.internal.infrastructure.JdbcDeliveryAssignments;
 import com.elogistic.backend.dispatch.internal.infrastructure.JdbcDeliveryAssignmentCandidates;
 import com.elogistic.backend.dispatch.api.DeliveryFailureAccess;
+import com.elogistic.backend.dispatch.api.DeliveryReattempts;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -18,6 +19,30 @@ import org.springframework.core.env.Profiles;
 @Profile("customer & identity")
 public class DeliveryAssignmentConfiguration {
     private static final String FAILURE_ENABLED = "shipping.pilot.courier-failure-enabled";
+    private static final String REATTEMPT = "shipping.pilot.dispatcher-reattempt-enabled";
+
+    private static BooleanSupplier reattemptEnabled(Environment env) {
+        String environment = env.getRequiredProperty("shipping.pilot.environment");
+        BooleanSupplier available = () -> "true".equals(env.getProperty(REATTEMPT))
+                && "true".equals(env.getProperty(FAILURE_ENABLED)) && enabled(env, environment)
+                && !env.acceptsProfiles(Profiles.of("migration", "demo"));
+        if (!available.getAsBoolean()) throw new IllegalStateException("REATTEMPT_SOURCE_UNAVAILABLE");
+        return available;
+    }
+
+    @Bean
+    @Profile("postgres")
+    @ConditionalOnProperty(name = REATTEMPT, havingValue = "true")
+    DeliveryReattempts dispatcherReattempts(JdbcDeliveryAssignments store, Environment env) {
+        return store.reattempts(reattemptEnabled(env));
+    }
+
+    @Bean
+    @Profile("postgres")
+    @ConditionalOnProperty(name = REATTEMPT, havingValue = "true")
+    DeliveryReattempts.Originals reattemptOriginals(JdbcDeliveryAssignments store, Environment env) {
+        return store.reattemptOriginals(reattemptEnabled(env));
+    }
 
     /** Use the existing assignment issuer and retain both switches on the originating transaction. */
     @Bean

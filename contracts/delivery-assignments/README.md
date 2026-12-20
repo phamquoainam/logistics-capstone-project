@@ -152,8 +152,8 @@ HTTP writer, assert Courier authorization or exercise Mobile.
 
 Compose `JdbcDeliveryAssignments.reattempts(enabled)` explicitly in LOCAL/TEST
 only. Both the main assignment switch and this separate switch must hold
-through commit. The factory has no automatic Spring registration or HTTP
-route. Use an existing writable READ COMMITTED transaction on the same
+through commit. The optional Dispatcher adapter below registers the factory
+only on explicit opt-in. Use a writable READ COMMITTED transaction on the same
 physical connection as the native staff admission and Orders.
 
 Resolve the original release, release operation, first attempt (v1) and
@@ -253,6 +253,29 @@ operation key. The client cannot supply a Release or failure evidence.
 - In the two-parcel TEST workflow use the overload of `verifyCommand` taking
   the binding, assignment revision and both Orders ports. Call `verifyRecorded`
   after the history reaches v5 with the returned replay result for comparison.
+
+### Dispatcher Web and HTTP for the second delivery
+
+LOCAL/TEST only, default off. The adapter needs the existing assignment
+and current-facts policies, `shipping.pilot.courier-failure-enabled=true`,
+`shipping.pilot.dispatcher-reattempt-enabled=true` and the same Orders
+provider for both ports. The Web build switch is `VITE_DISPATCHER_REATTEMPT=1`.
+Identity must admit both exact POST paths as Operations requests. Keep
+the existing Station checks for SITE_READ and DELIVERY_ASSIGNMENT_READ/WRITE.
+
+Use [the assignment contract](../openapi/delivery-assignments.yaml) with
+`POST /api/v1/ops/sites/{siteId}/delivery-assignments/{assignmentId}/reattempt`
+for a single non-COD parcel still held by the same Courier. Use the original
+assignment ID, its quoted version in `If-Match`, one UUID `Idempotency-Key`
+and only `parcelId` and `shipmentId` in JSON. Orders must approve before 24 hours.
+Release and custody are unchanged. After commit the no-store response contains
+only `assignmentId`, `assignmentVersion`, `receiptId` and `committedAt`.
+
+After an uncertain response append `/receipt` and POST the same inputs.
+An unknown receipt never authorizes resubmission. The Web client retains the
+command in memory across view changes within the same tab and actor session.
+Reloading the document or ending the session clears it. If the key is lost,
+reconcile with the Station before any further action.
 
 ### Recover a Courier handback receipt in a new session
 

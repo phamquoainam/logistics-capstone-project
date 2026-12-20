@@ -6,7 +6,8 @@ import type { ReleaseCommand } from './station-delivery-release';
 import type { AssignmentLoad } from './delivery-assignments';
 import { parseEligibilityPage, parseEligibilityDetail } from './destination-delivery-eligibility';
 import { assignmentUuid, parseAssignmentPage, parseAssignmentLoad, parseAssignmentCandidates, parseAssignmentResult, validAssignmentCommand } from './delivery-assignments';
-import type { AssignmentCommand } from './delivery-assignments';
+import type { AssignmentCommand, ReattemptInput } from './delivery-assignments';
+import { parseReattemptReceipt } from './delivery-assignments';
 import { parseTrip, parseLifecycleTripPage, parseTripEligible, parseTripDrivers, parseTripResult } from './linehaul-planning';
 import type { TripCommand, TripOperation, TripFilters } from './linehaul-planning';
 import { parseRoutedHandoverPage, parseRoutedHandoverWorkspace, parseRoutedHandoverResult, validRoutedHandoverCommand } from './linehaul-handover';
@@ -143,6 +144,15 @@ export const operationsClient = {
     if (!sites.has(code) || after !== undefined && !assignmentUuid(after) || !Number.isSafeInteger(limit) || limit < 1 || limit > 50) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
     const query = new URLSearchParams({ limit: String(limit) }); if (after) query.set('after', after);
     return session.deliveryAssignmentRequest(path(code, '/delivery-assignment-candidates?' + query), value => parseAssignmentCandidates(value, limit, after));
+  },
+  deliveryReattempt: (code: string, original: ReattemptInput, operation: 'submit' | 'receipt') => {
+    const { siteId, assignmentId, version, parcelId, shipmentId, key } = original;
+    if (sites.get(code) !== siteId || ![siteId, assignmentId, parcelId, shipmentId, key].every(assignmentUuid)
+        || !Number.isSafeInteger(version) || version < 1 || !['submit', 'receipt'].includes(operation))
+      return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    const suffix = '/delivery-assignments/' + assignmentId + '/reattempt' + (operation === 'receipt' ? '/receipt' : '');
+    return session.deliveryAssignmentRequest(path(code, suffix), v => parseReattemptReceipt(v, original),
+      'POST', { parcelId, shipmentId }, key, version);
   },
   writeDeliveryAssignment: (code: string, command: AssignmentCommand, key: string) => {
     const site = sites.get(code); if (!site || !assignmentUuid(key) || !validAssignmentCommand(command)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));

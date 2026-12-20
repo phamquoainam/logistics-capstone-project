@@ -1291,6 +1291,18 @@ Nguồn khóa dữ kiện và kiểm tra quyền dùng fixture. Ở mốc này c
 adapter giao dịch thật, biên nhận vật lý và nghiệm thu Mobile cùng Station.
 Chưa thay đổi quyền, schema hoặc custody.
 
+### B · Giao lần hai trên Web Dispatcher (20/12/2026, SOURCE/TEST)
+
+Từ phân công gốc, Dispatcher chọn một kiện và xác nhận giao lại cho đúng
+Courier đang giữ kiện. Máy chủ kiểm tra điều kiện trước mốc 24 giờ. Giữ nguyên
+Release và custody. Hai POST và Web [mặc định tắt](../../../contracts/delivery-assignments/README.md#dispatcher-web-and-http-for-the-second-delivery).
+Nếu chưa rõ kết quả, chỉ tra bằng lệnh và khóa gốc trong cùng tab.
+
+Đã kiểm hai đường dẫn bằng MockMvc và thao tác trên Edge với API giả lập ở
+390 và 1280 px, gồm mất phản hồi, tra chưa thấy, thu hồi quyền và chống bấm
+lặp. Còn chờ Identity nhận hai đường dẫn, đối chiếu giao dịch PostgreSQL qua
+HTTPS và xác nhận POD lần hai trên Android cùng kiện. Chưa đạt Full DoD.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.

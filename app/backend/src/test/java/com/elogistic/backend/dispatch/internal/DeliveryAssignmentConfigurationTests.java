@@ -21,6 +21,40 @@ class DeliveryAssignmentConfigurationTests {
         .withProperty("shipping.pilot.current-delivery-facts-policy-reference","M4-CURRENT-DELIVERY-FACTS-20261206")
         .withProperty("shipping.pilot.current-delivery-facts-policy-version","1");}
     private static final String FLAG = "shipping.pilot.courier-failure-enabled";
+    private static final String REATTEMPT = "shipping.pilot.dispatcher-reattempt-enabled";
+
+    @Test void originalLookupAndReattemptRequireTheirOwnCurrentSwitch() {
+        var source = mock(DataSource.class);
+        var env = policy().withProperty(FLAG, "true").withProperty(REATTEMPT, "true");
+        env.setActiveProfiles("customer", "identity", "postgres");
+        try (var app = host(env, source)) {
+            app.refresh();
+            assertNotNull(app.getBean(DeliveryReattempts.class));
+            var lookup = app.getBean(DeliveryReattempts.Originals.class);
+            for (String flag : java.util.List.of(FLAG, REATTEMPT, "shipping.pilot.delivery-assignments-enabled")) {
+                env.setProperty(flag, "false");
+                var failure = assertThrows(DeliveryAssignments.Failure.class, () -> lookup.withOriginal(
+                        mock(DeliveryAssignments.OpsAccess.class), java.util.UUID.randomUUID(),
+                        java.util.UUID.randomUUID(), null, null, (view, mode) -> fail()));
+                assertEquals(DeliveryAssignments.Code.ASSIGNMENT_UNAVAILABLE, failure.code());
+                env.setProperty(flag, "true");
+            }
+        }
+        verifyNoInteractions(source);
+    }
+
+    @Test void cannotStartReattemptWithFailureOffOrForbiddenProfile() {
+        var source = mock(DataSource.class);
+        for (String profile : java.util.List.of("test", "prod", "production", "migration", "demo")) {
+            var env = policy().withProperty(REATTEMPT, "true");
+            if (!profile.equals("test")) env.setProperty(FLAG, "true");
+            env.setActiveProfiles("customer", "identity", "postgres", profile);
+            try (var app = host(env, source)) {
+                assertThrows(org.springframework.beans.BeansException.class, app::refresh);
+            }
+        }
+        verifyNoInteractions(source);
+    }
 
     private AnnotationConfigApplicationContext host(MockEnvironment env, DataSource source) {
         var host = new AnnotationConfigApplicationContext();

@@ -5,6 +5,8 @@ export type DeliveryAssignment = { id: string; siteId: string; courierId: string
 export type AssignmentSummary = Omit<DeliveryAssignment, 'items' | 'createdAt'> & { parcelCount: number };
 export type AssignmentPage = { items: AssignmentSummary[]; nextAfter: string | null };
 export type AssignmentLoad = { assignment: DeliveryAssignment; labels: { parcelId: string; shipmentId: string; barcode: string }[] };
+export type ReattemptInput = Readonly<{ siteId: string; assignmentId: string; version: number; shipmentId: string; parcelId: string; key: string }>;
+export type ReattemptReceipt = { assignmentId: string; assignmentVersion: 1; receiptId: string; committedAt: string };
 export type AssignmentCandidates = { items: { id: string; displayName: string }[]; nextAfter: string | null };
 export type AssignmentCommand = { operation: 'CREATE'; courierId: string; items: AssignmentItem[] }
   | { operation: 'REASSIGN'; assignmentId: string; expectedVersion: number; courierId: string }
@@ -18,6 +20,13 @@ function exact(value: unknown, names: string[]): Record<string, unknown> {
 }
 const positive = (value: unknown): value is number => Number.isSafeInteger(value) && Number(value) > 0;
 const timestamp = (value: unknown): value is string => typeof value === 'string' && Number.isFinite(Date.parse(value));
+export function parseReattemptReceipt(value: unknown, original: ReattemptInput): ReattemptReceipt {
+  const row = exact(value, ['assignmentId', 'assignmentVersion', 'receiptId', 'committedAt']);
+  if (!assignmentUuid(row.assignmentId) || row.assignmentId === original.assignmentId || row.assignmentVersion !== 1
+    || !assignmentUuid(row.receiptId) || row.receiptId === original.key || !timestamp(row.committedAt)
+    || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?Z$/.test(row.committedAt)) return invalid();
+  return row as ReattemptReceipt;
+}
 function head(value: Record<string, unknown>, site: string) {
   if (!assignmentUuid(value.id) || value.siteId !== site || !assignmentUuid(value.courierId) || !positive(value.version)
     || !['ASSIGNED', 'REVOKED'].includes(String(value.state)) || !timestamp(value.updatedAt)) invalid();

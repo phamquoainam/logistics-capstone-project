@@ -4,9 +4,9 @@ import { assignmentFixture, assignmentId as id, assignmentSite as site, assignme
 import type { DeliveryAssignment } from '../src/customer/delivery-assignments';
 
 // Intercepted presentation fixtures, never genuine producer/runtime acceptance.
-async function fixture(page: Page) {
+async function fixture(page: Page, assigned = false) {
   const initial = assignmentFixture();
-  const state = { assignment: undefined as DeliveryAssignment | undefined, count: 2, candidateStatus: 200, writeStatus: 200, listStatus: 200,
+  const state = { assignment: (assigned ? initial.assignment : undefined) as DeliveryAssignment | undefined, count: 2, candidateStatus: 200, writeStatus: 200, listStatus: 200,
     writes: [] as { path: string; body: Record<string, unknown>; headers: Record<string,string> }[], poolRequests: 0 };
   await page.route('**/api/v1/**', async route => {
     const request = route.request(), path = new URL(request.url()).pathname;
@@ -46,6 +46,110 @@ async function fixture(page: Page) {
   await expect(page.getByRole('button', { name: 'Phân công mới', exact: true })).toBeEnabled();
   return state;
 }
+const reattemptEnabled = process.env.VITE_DISPATCHER_REATTEMPT === '1';
+const startAgain = 'Giao lại một kiện';
+const checkAgain = 'Tra biên nhận giao lại';
+const confirmAgain = 'Xác nhận giao lần hai';
+const nextAssignment = '99999999-9999-4999-8999-999999999999';
+const saved = { assignmentId: nextAssignment, assignmentVersion: 1, receiptId: shipment, committedAt: time };
+
+async function openOriginal(page: Page) {
+  await fixture(page, true);
+  await page.getByRole('button', { name: 'Xem ' + id.slice(-8), exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Toàn bộ 2 kiện · phiên bản 1' })).toBeVisible();
+}
+async function chooseParcel(page: Page) {
+  await openOriginal(page);
+  await page.getByRole('button', { name: startAgain }).click();
+  await expect(page.getByRole('button', { name: confirmAgain })).toBeDisabled();
+  await page.getByLabel('Kiện cần giao lại').selectOption(assignmentFixture().labels[1].parcelId);
+  await page.getByRole('checkbox', { name: /Giao lại kiện/ }).check();
+}
+if (!reattemptEnabled) {
+  test('reattempt action is absent by default', async ({ page }) => {
+    await openOriginal(page);
+    await expect(page.getByRole('button', { name: startAgain })).toHaveCount(0);
+  });
+} else {
+  for (const width of [390, 1280]) test('lost reattempt response only recovers the original command at ' + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await chooseParcel(page);
+    const calls: { path: string; key: string; body: unknown }[] = [];
+    const path = '/api/v1/ops/sites/' + site + '/delivery-assignments/' + id + '/reattempt';
+    await page.route('**/reattempt**', async route => {
+      const req = route.request(), headers = req.headers();
+      expect(req.method()).toBe('POST');
+      expect(headers['if-match']).toBe('"1"');
+      expect(headers['x-csrf-token']).toBe('synthetic-assignment-csrf-token');
+      calls.push({ path: new URL(req.url()).pathname, key: headers['idempotency-key'], body: req.postDataJSON() });
+      if (calls.length === 1) return route.abort();
+      const status = calls.length === 2 ? 404 : 200;
+      return route.fulfill({ status, headers: { 'Cache-Control': 'private, no-store' },
+        json: status === 404 ? { code: 'RESOURCE_NOT_FOUND' } : saved });
+    });
+    await page.getByRole('button', { name: confirmAgain }).click();
+    await expect(page.getByLabel('Kiện cần giao lại')).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Trở về phân công' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Tải lại', exact: true })).toBeDisabled();
+    if (width === 1280) {
+      await page.getByRole('link', { name: 'Tồn kho tại điểm', exact: true }).click();
+      await page.getByRole('link', { name: 'Phân công giao hàng', exact: true }).click();
+      await page.getByRole('button', { name: 'Xem ' + id.slice(-8), exact: true }).click();
+      await page.getByRole('button', { name: startAgain }).click();
+      await expect(page.getByRole('button', { name: confirmAgain })).toHaveCount(0);
+      await expect(page.getByLabel('Kiện cần giao lại')).toHaveValue(assignmentFixture().labels[1].parcelId);
+    }
+    await page.getByRole('button', { name: checkAgain }).click();
+    await expect(page.getByRole('alert')).toContainText('Chưa xác minh');
+    await page.getByRole('button', { name: checkAgain }).click();
+    await expect(page.getByText(nextAssignment, { exact: true })).toBeVisible();
+    await expect(page.getByText(saved.receiptId, { exact: true })).toBeVisible();
+    expect(calls[0].key).toMatch(/^[a-f0-9-]{36}$/);
+    expect(calls).toEqual([path, path + '/receipt', path + '/receipt'].map(url => ({
+      path: url, key: calls[0].key, body: assignmentFixture().assignment.items[1].binding,
+    })));
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
+  test('a successful reattempt uses one key and the new assignment opens on request only', async ({ page }) => {
+    await chooseParcel(page);
+    let submissions = 0;
+    await page.route('**/reattempt', route => {
+      submissions++;
+      return route.fulfill({ headers: { 'Cache-Control': 'no-store' }, json: saved });
+    });
+    const full = assignmentFixture();
+    await page.route('**/delivery-assignments/' + nextAssignment, route => route.fulfill({ json: {
+      assignment: { ...full.assignment, id: nextAssignment, items: [full.assignment.items[1]] },
+      labels: [full.labels[1]],
+    } }));
+    await page.getByRole('button', { name: confirmAgain }).dblclick();
+    await expect(page.getByText(nextAssignment, { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Xem phân công mới' }).click();
+    await expect(page.getByRole('heading', { name: 'Toàn bộ 1 kiện · phiên bản 1' })).toBeVisible();
+    await expect(page.getByText(full.labels[1].barcode, { exact: true })).toBeVisible();
+    expect(submissions).toBe(1);
+  });
+  test('missing no-store and forged receipt do not report success, revocation clears the view', async ({ page }) => {
+    await chooseParcel(page);
+    let count = 0;
+    await page.route('**/reattempt**', route => {
+      count++;
+      if (count === 1) return route.fulfill({ headers: { 'Cache-Control': 'private' }, json: saved });
+      if (count === 2) return route.fulfill({ headers: { 'Cache-Control': 'no-store' }, json: { ...saved, assignmentId: id } });
+      return route.fulfill({ status: 403, json: { code: 'AUTHORITY_REQUIRED' } });
+    });
+    await page.getByRole('button', { name: confirmAgain }).click();
+    for (let i = 0; i < 2; i++) {
+      await expect(page.getByRole('alert')).toContainText('Chưa xác minh');
+      await page.getByRole('button', { name: checkAgain }).click();
+    }
+    await expect(page.getByRole('alert')).toContainText('chưa có đủ quyền');
+    await expect(page.getByText(assignmentFixture().labels[1].barcode, { exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: checkAgain })).toHaveCount(0);
+    expect(count).toBe(3);
+  });
+}
+
 async function selectTwo(page: Page) {
   await page.getByRole('button', { name: 'Phân công mới', exact: true }).click();
   for (const label of assignmentFixture().labels) await page.getByLabel('Chọn ' + label.barcode, { exact: true }).check();

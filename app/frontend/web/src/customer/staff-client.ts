@@ -46,6 +46,10 @@ export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING'
       throw new CustomerApiError(method === 'GET' ? 'RESPONSE_INVALID' : 'OUTCOME_UNKNOWN');
     }
     if (!response.ok) { if (response.status === 401) forget('SESSION_INVALID'); const code = object(value) && typeof value.code === 'string' && /^[A-Z_]{1,64}$/.test(value.code) ? value.code : 'REQUEST_REJECTED'; throw new CustomerApiError(code, response.status); }
+    if (purpose === 'OPERATIONS' && method === 'POST' && /\/reattempt(?:\/receipt)?$/.test(path)
+        && (response.status !== 200 || !response.headers.get('Cache-Control')?.split(',').some(v => v.trim().toLowerCase() === 'no-store'))) {
+      throw new CustomerApiError('OUTCOME_UNKNOWN');
+    }
     return value;
   }
   async function csrf() { const value = await request(prefix + '/csrf'); if (!object(value) || Object.keys(value).length !== 1 || typeof value.csrfToken !== 'string' || value.csrfToken.length < 16 || value.csrfToken.length > 512) throw invalid(); return value.csrfToken; }
@@ -178,7 +182,9 @@ export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING'
       return authorized(base + '/commands/' + operationKey + '?' + query, parse, method, undefined, undefined, requestVersion, false, 'pickup', operator);
     }),
     deliveryAssignmentRequest: <T>(path: string, parse: (v: unknown) => T, method = 'GET', body?: unknown, key?: string, version?: number) => operationsLock(operator => {
-      const match = /^ops\/sites\/([a-f0-9-]{36})\/(delivery-assignments|delivery-assignment-candidates)(?:\/([a-f0-9-]{36})(?:\/(reassign|revoke))?)?(?:\?([A-Za-z0-9_.:%=&-]+))?$/.exec(path);
+      const match = /^ops\/sites\/([a-f0-9-]{36})\/(delivery-assignments|delivery-assignment-candidates)(?:\/([a-f0-9-]{36})(?:\/(reassign|revoke|reattempt(?:\/receipt)?))?)?(?:\?([A-Za-z0-9_.:%=&-]+))?$/.exec(path);
+      if (match?.[4]?.startsWith('reattempt') && import.meta.env.VITE_DISPATCHER_REATTEMPT !== '1')
+        throw new CustomerApiError('AUTHORITY_REQUIRED');
       if (purpose !== 'OPERATIONS' || !match || !id(match[1]) || match[3] !== undefined && !id(match[3])
         || !['GET', 'POST'].includes(method) || match[2] === 'delivery-assignment-candidates' && (method !== 'GET' || match[3] !== undefined)
         || method === 'GET' && match[4] !== undefined || method === 'POST' && (match[5] !== undefined || (match[3] !== undefined) !== (match[4] !== undefined))) throw new CustomerApiError('AUTHORITY_REQUIRED');
