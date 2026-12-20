@@ -154,7 +154,7 @@ class IdentityGrantApplicationTests {
             historicalQuote=pilotQuoteId(pilotQuote(mvc,owner,historicalDraft,UUID.randomUUID(),"SIM-A1","SIM-A2"));historical=pilotShipmentId(pilotBook(mvc,owner,historicalDraft,historicalQuote,historicalKey));
             assertEquals(0,scalar("SELECT count(*) FROM orders.delivery_restriction_revision"));
         }
-        try(var inbox=new CustomerSmtpTestInbox(0,false,false,250,null);var context=customerHttpContext(PILOT_NOW,smtp(inbox,PILOT_NOW),true,"TEST",false,false,true)){
+        try(var inbox=new CustomerSmtpTestInbox(0,false,false,250,null);var context=customerHttpContext(PILOT_NOW,smtp(inbox,PILOT_NOW),true,"TEST",false,false,true,true)){
             var mvc=httpMvc(context);var owner=profileBrowser(mvc);
             assertEquals(historical,pilotShipmentId(pilotBook(mvc,owner,historicalDraft,historicalQuote,historicalKey)));
             assertEquals(0,scalar("SELECT count(*) FROM orders.delivery_restriction_revision WHERE shipment_id='"+historical+"'"));
@@ -239,6 +239,14 @@ class IdentityGrantApplicationTests {
         var clerk=addressOtherBrowser(mvc);
         intakeAssignment(mvc,clerk,"SIM-DROP-A1");
         var scans=intakeScans(mvc,clerk,intakeBarcodes(mvc,owner,late));
+        String racing=intakeBooked(mvc,owner);
+        var codes=intakeBarcodes(mvc,owner,racing);
+        var firstScanKey=UUID.randomUUID();
+        var originalScan=onboardingWrite(mvc,clerk,"POST",STATION_PATH+"SIM-DROP-A1/scans",
+                firstScanKey,null,Map.of("barcode",codes.getFirst()));
+        assertEquals(200,originalScan.getStatus(),this::safeOnboardingFailure);
+        var racingScans=List.of(intakeJson(originalScan).get("id").asString(),
+                intakeScans(mvc,clerk,List.of(codes.getLast())).getFirst());
         var source=outboxDataSource();
         Map<String,String> before;
         try (var login=customerSessions(Instant.now()).loginIdentity(
@@ -249,6 +257,12 @@ class IdentityGrantApplicationTests {
                     ()->intakeAccept(mvc,clerk,late,scans,UUID.randomUUID(),"\"i0\"").getStatus());
             before=restrictionBusinessDigest();
             CancellationPostgresCases.verify(source,admission,historical,candidate,UUID.fromString(late));
+            CancellationPostgresCases.verifyCancellationWins(source,admission,UUID.fromString(racing),
+                    ()->intakeAccept(mvc,clerk,racing,racingScans,UUID.randomUUID(),"\"i0\""),
+                    ()->onboardingWrite(mvc,clerk,"POST",STATION_PATH+"SIM-DROP-A1/scans",
+                            UUID.randomUUID(),null,Map.of("barcode",codes.getFirst())),
+                    ()->onboardingWrite(mvc,clerk,"POST",STATION_PATH+"SIM-DROP-A1/scans",
+                            firstScanKey,null,Map.of("barcode",codes.getFirst())),originalScan.getContentAsString());
             CancellationPostgresCases.verifyBusiness(source,admission,org,site,other,business,()->{
                 businessCommand(UUID.randomUUID(),"REVOKE",org,A,"OWNER","'shipment.actions.manage'");
                 return true;
@@ -2630,6 +2644,9 @@ class IdentityGrantApplicationTests {
         return customerHttpContext(time,transport,profile,pilotMode,teamEnabled,organizationSupportEnabled,false);
     }
     private org.springframework.web.context.support.AnnotationConfigWebApplicationContext customerHttpContext(Instant time,com.elogistic.backend.identity.internal.application.port.CustomerDeliveryTransport transport,boolean profile,String pilotMode,boolean teamEnabled,boolean organizationSupportEnabled,boolean restrictionSourceEnabled)throws Exception{
+        return customerHttpContext(time,transport,profile,pilotMode,teamEnabled,organizationSupportEnabled,restrictionSourceEnabled,false);
+    }
+    private org.springframework.web.context.support.AnnotationConfigWebApplicationContext customerHttpContext(Instant time,com.elogistic.backend.identity.internal.application.port.CustomerDeliveryTransport transport,boolean profile,String pilotMode,boolean teamEnabled,boolean organizationSupportEnabled,boolean restrictionSourceEnabled,boolean cancellationEnabled)throws Exception{
         Clock fixtureClock=liveStaffClock?Clock.systemUTC():Clock.fixed(time,ZoneOffset.UTC);
         boolean productionProfile=pilotMode.equals("TEST_WITH_PRODUCTION_PROFILE");String configuredMode=productionProfile?"TEST":pilotMode;
         HttpFixtureConfiguration.source=outboxDataSource();var source=HttpFixtureConfiguration.source;
@@ -2657,6 +2674,13 @@ class IdentityGrantApplicationTests {
         }
 
         context.addBeanFactoryPostProcessor(factory->{factory.registerSingleton("identityHttpClock",fixtureClock);factory.registerSingleton("customerServices",services);});
+        if(cancellationEnabled){
+            assertTrue(profile && restrictionSourceEnabled && "TEST".equals(pilotMode) && !biaHttpEnabled && !nwsHttpEnabled);
+            context.addBeanFactoryPostProcessor(factory->{
+                var intake=(org.springframework.beans.factory.support.AbstractBeanDefinition)factory.getBeanDefinition("stationIntake");
+                intake.setInstanceSupplier(()->CancellationPostgresCases.station(source,fixtureClock));
+            });
+        }
         context.register(com.elogistic.backend.orders.internal.TerminalDeliveryConfiguration.class,
             com.elogistic.backend.dispatch.internal.CurrentDeliveryConfiguration.class,
             com.elogistic.backend.dispatch.internal.DestinationDeliveryConfiguration.class,

@@ -154,7 +154,61 @@ final class CancellationPostgresCases {
         assertEquals(0,check.jdbc.queryForObject("SELECT count(*) FROM orders.shipment_action_revision WHERE shipment_id=?",Integer.class,shipment));
     }
 
-    private static void awaitBlockedWriter(java.sql.Statement monitor,boolean cancellation) throws Exception {
+    static com.elogistic.backend.dispatch.api.StationIntake station(DataSource source, java.time.Clock clock) {
+        var orders=new JdbcPreIntakeCancellations(source,"TEST",()->true);
+        return new com.elogistic.backend.dispatch.internal.infrastructure.JdbcStationIntake(
+                source,clock,true,"TEST",null,null,false,(shipment,parcels)->
+                    orders.requireNotCancelled(TransactionSynchronizationManager.getResource(source),shipment,parcels));
+    }
+
+    private static void denied(org.springframework.mock.web.MockHttpServletResponse response) throws Exception {
+        assertEquals(409,response.getStatus());
+        assertEquals("INTAKE_POLICY_BLOCKED",new tools.jackson.databind.ObjectMapper()
+                .readTree(response.getContentAsString()).get("code").asString());
+        assertEquals("no-store",response.getHeader("Cache-Control"));
+    }
+
+    static void verifyCancellationWins(DataSource source, CustomerAdmission admission, UUID shipment,
+              Callable<org.springframework.mock.web.MockHttpServletResponse> accept,
+              Callable<org.springframework.mock.web.MockHttpServletResponse> scan,
+              Callable<org.springframework.mock.web.MockHttpServletResponse> replay, String original) throws Exception {
+        var check=new CancellationPostgresCases(source,admission);
+        var request=check.command(shipment);
+        var jdbc=check.jdbc;
+        var scans=jdbc.queryForList("SELECT id FROM dispatch.pilot_intake_scan WHERE shipment_id=? ORDER BY id",UUID.class,shipment);
+        assertEquals(2,scans.size());
+        Receipt receipt;
+        try (var pool=Executors.newFixedThreadPool(2); var gate=source.getConnection();
+             var statement=gate.createStatement()) {
+            gate.setAutoCommit(false);
+            Future<Receipt> cancellation;
+            Future<org.springframework.mock.web.MockHttpServletResponse> intake;
+            try {
+                statement.execute("SELECT pg_advisory_xact_lock(730021,1)");
+                cancellation=pool.submit(()->check.cancel(request,()->{}));
+                awaitBlockedWriter(statement,false);
+                intake=pool.submit(accept);
+                awaitBlockedWriter(statement,true);
+            } finally {
+                gate.rollback();
+            }
+            receipt=cancellation.get(10,TimeUnit.SECONDS);
+            denied(intake.get(10,TimeUnit.SECONDS));
+        }
+        denied(scan.call());
+        var recovered=replay.call();
+        assertEquals(200,recovered.getStatus());
+        assertEquals(original,recovered.getContentAsString());
+        assertEquals(receipt,check.cancel(request,()->{}));
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM orders.shipment_action_revision WHERE shipment_id=? AND decision='CANCELLED'",Integer.class,shipment));
+        assertEquals(request.parcels(),jdbc.queryForList("SELECT parcel_id FROM orders.shipment_action_item WHERE shipment_id=? AND revision_id=? ORDER BY parcel_id",UUID.class,shipment,receipt.id()));
+        assertEquals(scans,jdbc.queryForList("SELECT id FROM dispatch.pilot_intake_scan WHERE shipment_id=? ORDER BY id",UUID.class,shipment));
+        assertEquals(scans,jdbc.queryForList("SELECT target_id FROM dispatch.pilot_intake_receipt WHERE shipment_id=? ORDER BY target_id",UUID.class,shipment));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM dispatch.pilot_intake_acceptance WHERE shipment_id=?",Integer.class,shipment));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM dispatch.pilot_custody WHERE shipment_id=?",Integer.class,shipment));
+    }
+
+    private static void awaitBlockedWriter(java.sql.Statement monitor,boolean secondWriter) throws Exception {
         long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(2);
         while (System.nanoTime()<deadline) {
             try (var rows=monitor.executeQuery("""
@@ -170,12 +224,12 @@ final class CancellationPostgresCases {
                                 AND customer.database=intake.database AND customer.objsubid=1
                                 AND customer.classid=x'4944454e'::int AND customer.objid=x'54495459'::int
                                 AND intake.pid=ANY(pg_blocking_pids(customer.pid)))))
-                    """.formatted(cancellation))) {
+                    """.formatted(secondWriter))) {
                 if(rows.next() && rows.getBoolean(1)) return;
             }
             Thread.sleep(10);
         }
-        fail(cancellation ? "Cancellation was not waiting for Station identity" : "Station did not reach Intake lock");
+        fail(secondWriter ? "Second writer did not queue at Identity" : "First writer did not reach Intake lock");
     }
 
     private void exercise(UUID historical, UUID fresh, UUID late) throws Exception {
