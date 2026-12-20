@@ -4,6 +4,7 @@ import com.elogistic.backend.finance.api.CodSettlementAccess.*;
 import com.elogistic.backend.identity.internal.infrastructure.IsolatedReconciliationIssuer.SettlementDuty;
 import com.elogistic.backend.identity.internal.infrastructure.IsolatedReconciliationIssuer.SettlementPermission;
 import com.elogistic.backend.identity.internal.web.RemittanceIssuerFixture.Session;
+import com.elogistic.backend.identity.internal.infrastructure.IsolatedReconciliationIssuer.PayoutRoster;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
@@ -26,6 +27,7 @@ public final class SettlementProofChecks {
         var other = randomUUID();
         var start = Instant.now().minusSeconds(3);
         var people = Map.of(actor, randomUUID(), approver, randomUUID(), other, randomUUID());
+        verifyPlannedPayout(session, realm, start);
         for (var action : Action.values()) {
             var op = new Operation(org, action, action == Action.READ ? null : randomUUID());
             var grants = EnumSet.of(SettlementPermission.COD_SETTLEMENT_READ);
@@ -101,6 +103,81 @@ public final class SettlementProofChecks {
                 if (mode.endsWith("revoke") || mode.endsWith("withdraw"))
                     assertEquals(TransactionSynchronization.STATUS_ROLLED_BACK, status.get());
             }
+        }
+    }
+
+    private static void verifyPlannedPayout(Session session, UUID realm, Instant start) throws Exception {
+        var org = randomUUID();
+        var reviewer = randomUUID();
+        var alias = randomUUID();
+        var approver = session.courier();
+        var actor = session.cashier();
+        var rights = Set.of(SettlementPermission.COD_SETTLEMENT_READ, SettlementPermission.COD_PAYOUT_EXECUTE);
+        var r = new PayoutRoster(org, reviewer, alias, randomUUID(), randomUUID(), randomUUID(),
+                randomUUID(), randomUUID(), actor, randomUUID(), 3);
+        var people = new HashMap<UUID, UUID>();
+        var roles = List.of(r.collector(), r.submitter(), r.cashier(), r.closer(), r.deductionApprover(), r.payer());
+        roles.forEach(id -> people.put(id, randomUUID()));
+        people.put(reviewer, randomUUID());
+        people.put(alias, people.get(reviewer));
+        people.put(approver, randomUUID());
+        var tx = new org.springframework.transaction.support.TransactionTemplate(
+                new org.springframework.jdbc.datasource.DataSourceTransactionManager(session.source()));
+        var issuer = new IsolatedReconciliationIssuer(session.source(), people);
+        for (var only : rights) assertThrows(SecurityException.class, () ->
+                issuer.planPayout(realm, r, start, start.plusSeconds(150), Set.of(only)));
+        issuer.planPayout(realm, r, start, start.plusSeconds(150), rights);
+        assertThrows(SecurityException.class, () -> issuer.requirePayoutReview(new Object(), r, Optional.empty()));
+        tx.executeWithoutResult(status -> issuer.requirePayoutReview(
+                TransactionSynchronizationManager.getResource(session.source()), r, Optional.empty()));
+        var operation = new Operation(org, Action.PAYOUT, randomUUID());
+        var duty = new Assignment(actor, r.assignmentId(), r.version(), operation);
+        assertThrows(SecurityException.class, () -> tx.executeWithoutResult(status ->
+                issuer.requirePayoutReview(TransactionSynchronizationManager.getResource(session.source()), r, Optional.of(duty))));
+        assertThrows(SecurityException.class, () -> session.settle(issuer,
+                new Operation(randomUUID(), Action.PAYOUT, randomUUID()), proof -> fail("wrong organization")));
+        for (int attempt = 0; attempt < 2; attempt++) {
+            session.settle(issuer, operation, proof -> {
+                var resource = TransactionSynchronizationManager.getResource(session.source());
+                assertEquals(duty, proof.requireCurrent(resource, operation));
+                proof.requireDistinct(resource, operation, approver);
+                issuer.requirePayoutReview(resource, r, Optional.of(duty));
+                return true;
+            });
+        }
+        assertThrows(SecurityException.class, () -> session.settle(issuer,
+                new Operation(org, Action.PAYOUT, randomUUID()), proof -> fail("rebound key")));
+        assertThrows(SecurityException.class, () -> tx.executeWithoutResult(status ->
+                issuer.requirePayoutReview(TransactionSynchronizationManager.getResource(session.source()), r,
+                        Optional.of(new Assignment(actor, r.assignmentId(), 4, operation)))));
+        issuer.revokeSettlement(r.assignmentId(), r.version());
+        assertThrows(SecurityException.class, () -> tx.executeWithoutResult(status ->
+                issuer.requirePayoutReview(TransactionSynchronizationManager.getResource(session.source()), r, Optional.of(duty))));
+        for (var id : roles) {
+            var collision = new HashMap<>(people);
+            collision.put(id, people.get(alias));
+            var rejected = new IsolatedReconciliationIssuer(session.source(), collision);
+            rejected.planPayout(realm, r, start, start.plusSeconds(150), rights);
+            assertThrows(SecurityException.class, () -> tx.executeWithoutResult(status ->
+                    rejected.requirePayoutReview(TransactionSynchronizationManager.getResource(session.source()), r, Optional.empty())));
+        }
+        for (var mode : List.of("different", "unknown", "withdraw", "revoke", "expired", "resource")) {
+            var ids = new HashMap<>(people);
+            if (mode.equals("different")) ids.put(alias, randomUUID());
+            if (mode.equals("unknown")) ids.remove(reviewer);
+            var candidate = new IsolatedReconciliationIssuer(session.source(), ids);
+            candidate.planPayout(realm, r, start, start.plusSeconds(mode.equals("expired") ? 1 : 150), rights);
+            var outcome = new AtomicInteger(-1);
+            assertThrows(SecurityException.class, () -> tx.executeWithoutResult(status -> {
+                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                    public void afterCompletion(int result) { outcome.set(result); }
+                });
+                candidate.requirePayoutReview(mode.equals("resource") ? new Object()
+                        : TransactionSynchronizationManager.getResource(session.source()), r, Optional.empty());
+                if (mode.equals("withdraw")) candidate.withdrawPerson(alias);
+                if (mode.equals("revoke")) candidate.revokeSettlement(r.assignmentId(), r.version());
+            }), mode);
+            assertEquals(TransactionSynchronization.STATUS_ROLLED_BACK, outcome.get(), mode);
         }
     }
 }

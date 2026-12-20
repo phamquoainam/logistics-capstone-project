@@ -339,13 +339,104 @@ public final class IsolatedReconciliationIssuer {
         @Override public String toString() { return "SettlementDuty[redacted]"; }
     }
 
+    /** Server-side snapshot of the six locked Finance roles, before account deduplication. */
+    public record PayoutRoster(UUID organization, UUID controlReviewer, UUID balanceReviewer,
+                               UUID collector, UUID submitter, UUID cashier, UUID closer, UUID deductionApprover,
+                               UUID payer, UUID assignmentId, long version) {
+        public PayoutRoster {
+            if (!valid(organization) || !valid(controlReviewer) || !valid(balanceReviewer)
+                    || !valid(collector) || !valid(submitter) || !valid(cashier) || !valid(closer)
+                    || !valid(deductionApprover) || !valid(payer) || !valid(assignmentId) || version < 1) throw denied();
+        }
+        @Override public String toString() { return "PayoutRoster[redacted]"; }
+    }
+
+    private record PayoutPlan(PayoutRoster roster, Instant from, Instant until, Set<SettlementPermission> permissions) {}
+    private PayoutPlan plan;
+
+    /** Pin the finite TEST duty without inventing an Operation or reserving a command key. */
+    public void planPayout(UUID environmentRealm, PayoutRoster roster, Instant from, Instant until,
+                           Set<SettlementPermission> permissions) {
+        if (roster == null || !realm.equals(environmentRealm) || from == null || until == null
+                || !from.isBefore(until) || Instant.MIN.equals(from) || Instant.MAX.equals(until)
+                || permissions == null || !permissions.containsAll(Set.of(SettlementPermission.COD_SETTLEMENT_READ,
+                        SettlementPermission.COD_PAYOUT_EXECUTE)) || !lock.tryLock()) throw denied();
+        try {
+            if (committing != 0 || settlement != null || plan != null || !known(roster.payer())) throw denied();
+            plan = new PayoutPlan(roster, from, until, Set.copyOf(permissions));
+        } finally { lock.unlock(); }
+    }
+
+    private void checkRoster(PayoutRoster r) {
+        if (settlementRevoked || plan == null || !plan.roster().equals(r) || !known(r.balanceReviewer())
+                || !known(r.controlReviewer()) || !people.get(r.controlReviewer()).equals(people.get(r.balanceReviewer())))
+            throw denied();
+        requireActive(r.controlReviewer(), plan.from(), plan.until(), List.of(r.collector(), r.submitter(),
+                r.cashier(), r.closer(), r.deductionApprover(), r.payer()));
+    }
+
+    /** Called by the locked Finance source. No identity mapping leaves this issuer. */
+    public void requirePayoutReview(Object resource, PayoutRoster current,
+                                    Optional<CodSettlementAccess.Assignment> payer) {
+        if (!(TransactionSynchronizationManager.getResource(source) instanceof ConnectionHolder holder)
+                || !TransactionSynchronizationManager.isActualTransactionActive()
+                || !TransactionSynchronizationManager.isSynchronizationActive()) throw denied();
+        if (!lock.tryLock()) { holder.setRollbackOnly(); throw denied(); }
+        boolean registered = false;
+        try {
+            var owner = Thread.currentThread();
+            var connection = holder.getConnection();
+            final class Review implements TransactionSynchronization {
+                boolean sealed;
+                void verify() {
+                    if (resource != holder || owner != Thread.currentThread() || !lock.isHeldByCurrentThread()
+                            || TransactionSynchronizationManager.getResource(source) != holder || holder.isRollbackOnly()
+                            || holder.getConnection() != connection || payer == null
+                            || payer.isPresent() && (settlement == null || !settlement.assignment().equals(payer.get())))
+                        throw denied();
+                    checkRoster(current);
+                }
+                @Override public void beforeCommit(boolean readOnly) {
+                    if (sealed) throw denied();
+                    verify();
+                    sealed = true;
+                    committing++;
+                }
+                @Override public void afterCompletion(int status) {
+                    if (sealed) committing--;
+                    lock.unlock();
+                }
+            }
+            var review = new Review();
+            review.verify();
+            TransactionSynchronizationManager.registerSynchronization(review);
+            registered = true;
+        } catch (RuntimeException | Error failure) {
+            holder.setRollbackOnly();
+            throw failure;
+        } finally { if (!registered) lock.unlock(); }
+    }
+
+    private void bindPayout(CashierAdmission.Session session, CodSettlementAccess.Operation operation,
+                            ConnectionHolder holder) {
+        var r = plan.roster();
+        if (committing != 0 || operation.action() != CodSettlementAccess.Action.PAYOUT
+                || !r.organization().equals(operation.organization()) || !r.payer().equals(session.accountId()))
+            throw denied();
+        session.requireCurrent(holder);
+        checkRoster(r);
+        // Keep the first authenticated key even on an uncertain outcome. Never bind a replacement.
+        settlement = new SettlementDuty(realm, new CodSettlementAccess.Assignment(r.payer(), r.assignmentId(),
+                r.version(), operation), plan.from(), plan.until(), plan.permissions());
+    }
+
     private SettlementDuty settlement;
     private boolean settlementRevoked;
 
     public void assignSettlement(SettlementDuty selected) {
         if (selected == null || !lock.tryLock()) throw denied();
         try {
-            if (committing != 0 || settlement != null || !realm.equals(selected.realm())
+            if (committing != 0 || plan != null || settlement != null || !realm.equals(selected.realm())
                     || !known(selected.assignment().actorId())) throw denied();
             settlement = selected;
         } finally { lock.unlock(); }
@@ -354,8 +445,10 @@ public final class IsolatedReconciliationIssuer {
     public void revokeSettlement(UUID id, long version) {
         if (!lock.tryLock()) throw denied();
         try {
-            if (committing != 0 || settlement == null || settlementRevoked
-                    || !settlement.assignment().assignmentId().equals(id)
+            if (committing != 0 || settlementRevoked) throw denied();
+            if (plan != null) {
+                if (!plan.roster().assignmentId().equals(id) || plan.roster().version() != version) throw denied();
+            } else if (settlement == null || !settlement.assignment().assignmentId().equals(id)
                     || settlement.assignment().version() != version) throw denied();
             settlementRevoked = true;
         } finally { lock.unlock(); }
@@ -371,6 +464,7 @@ public final class IsolatedReconciliationIssuer {
                 || TransactionSynchronizationManager.isCurrentTransactionReadOnly() || !lock.tryLock()) throw denied();
         boolean registered = false;
         try {
+            if (plan != null && settlement == null) bindPayout(session, operation, holder);
             var selected = settlement;
             if (committing != 0 || selected == null || !selected.assignment().operation().equals(operation)
                     || !session.accountId().equals(selected.assignment().actorId())) throw denied();
@@ -393,6 +487,7 @@ public final class IsolatedReconciliationIssuer {
                             || holder.getConnection() != connection || selected != settlement || settlementRevoked
                             || !selected.permissions().contains(SettlementPermission.COD_SETTLEMENT_READ)
                             || !selected.permissions().contains(required)) throw denied();
+                    if (plan != null) checkRoster(plan.roster());
                     requireActive(selected.assignment().actorId(), selected.from(), selected.until(),
                             approver == null ? null : List.of(approver));
                 }
