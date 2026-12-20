@@ -35,7 +35,7 @@ public final class RemittanceIssuerFixture {
     private static final String ORIGIN = "https://127.0.0.1";
 
     /** Isolated PG only. Uses the existing Finance login and no additional grant. */
-    public static <T> void signedPreview(DataSource source, AccessGrant reader, UUID organization,
+    public static <T> void signedPreview(DataSource source, AccessGrant reader, UUID organization, UUID id,
             Function<CodReconciliationAccess,T> preview, T expected) throws Exception {
         var clock=Clock.systemUTC();
         var tokens=tokens("FINANCE");
@@ -48,7 +48,6 @@ public final class RemittanceIssuerFixture {
                 "SELECT identity.workforce_realm('TEST')",UUID.class);
         var issuer=new IsolatedReconciliationIssuer(source,Map.of(reader.accountId(),UUID.randomUUID()));
         var start=clock.instant().minusSeconds(1);
-        var id=UUID.randomUUID();
         var permissions=java.util.Set.of(IsolatedReconciliationIssuer.Permission.COD_RECONCILIATION_READ);
         issuer.append(new IsolatedReconciliationIssuer.Duty(id,1,realm,organization,reader.accountId(),
                 start,start.plusSeconds(90),permissions,false));

@@ -218,8 +218,10 @@ public final class CodReviewEvidencePostgresCases {
             var preview=host.getBean(CodReconciliationPreview.class);
             assertEquals(1,host.getBeansOfType(com.elogistic.backend.finance.api.ReconciliationDeliveryEvidence.class).size());
 
-            var reader=new CodReconciliationAccess() {
-                private final Assignment issued=new Assignment(id(),id(),1,scope.organization(),Action.READ);
+            var assignedReader=readerGrant==null?id():readerGrant.accountId();
+            var readDuty=id();
+            java.util.function.Function<UUID,CodReconciliationAccess> forDuty=duty->new CodReconciliationAccess() {
+                private final Assignment issued=new Assignment(assignedReader,duty,1,scope.organization(),Action.READ);
                 public Assignment requireCurrent(Object resource, UUID organization) {
                     assertSame(org.springframework.transaction.support.TransactionSynchronizationManager.getResource(ds),resource);
                     assertEquals(scope.organization(),organization);
@@ -227,6 +229,7 @@ public final class CodReviewEvidencePostgresCases {
                 }
                 public void requireDistinct(Object r, UUID organization,List<UUID> ids) { fail("no close"); }
             };
+            var reader=forDuty.apply(readDuty);
             java.util.function.Supplier<CodReconciliationPreview.Summary> read=()->
                     tx.execute(t->preview.preview(reader,scope.organization(),day));
             assertThrows(Unavailable.class,read::get);
@@ -247,10 +250,17 @@ public final class CodReviewEvidencePostgresCases {
             assertEquals(0,result.matchedCount());
             assertEquals(0,result.matchedVnd());
             assertEquals(result,read.get());
+            // A different assignment must produce identical totals but a distinct close binding.
+            var otherDuty=forDuty.apply(id());
+            var other=tx.execute(t->preview.preview(otherDuty,scope.organization(),day));
+            assertEquals(result.lineCount(),other.lineCount());
+            assertEquals(result.matchedCount(),other.matchedCount());
+            assertEquals(result.matchedVnd(),other.matchedVnd());
+            assertNotEquals(result.digest(),other.digest());
             if(readerGrant!=null) {
                 assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());
                 assertDoesNotThrow(()->com.elogistic.backend.identity.internal.web.RemittanceIssuerFixture.signedPreview(
-                        ds,readerGrant,scope.organization(),access->preview.preview(access,scope.organization(),day),result));
+                        ds,readerGrant,scope.organization(),readDuty,access->preview.preview(access,scope.organization(),day),result));
             }
             assertEquals(before,count());
             assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM finance.cod_collection",Integer.class));
