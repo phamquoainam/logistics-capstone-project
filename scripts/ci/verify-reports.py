@@ -2347,6 +2347,7 @@ REQUIRED[BASE + 'identity.internal.ProductionFinanceChargesConfigurationTests'] 
     'cashierOpeningNeedsSeparateExplicitTestOptIn',
 ]
 REQUIRED[BASE + 'identity.internal.infrastructure.IdentityGrantApplicationTests'] += [
+    'isolatedReconciliationStorage',
     'checkUpgradeOnOriginalCodBooking',
     'settlementFreightFresh',
     'settlementFreightUpgrade',

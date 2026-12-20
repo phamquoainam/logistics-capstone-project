@@ -4975,6 +4975,7 @@ class IdentityGrantApplicationTests {
         }
     }
 
+    @Test void isolatedReconciliationStorage() throws Exception { CodReconciliationPostgresCases.verify(POSTGRES); }
     @Test void checkUpgradeOnOriginalCodBooking() throws Exception {
         try(var cases=adminDashboardCases()){
             var shipment=cases.verifyCodOriginalBooking();
