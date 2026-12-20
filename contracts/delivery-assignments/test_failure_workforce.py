@@ -54,6 +54,27 @@ class WorkforceProfiles(unittest.TestCase):
                     or "sp.purpose='FINANCE'" in line or "payload->>'permission'" in line):
                 self.assertNotIn("COD_CASHIER_ASSIGN", line)
 
+    def test_team_read_shift_is_pinned_and_preserves_all_eleven_guards(self):
+        before = module["BASE"].read_text(encoding="utf-8")
+        team = before.replace("'PICKUP_CONFIRM'", "'PICKUP_CONFIRM','PICKUP_TEAM_READ'").replace(
+            " IF env IS NULL OR EXISTS(SELECT 1 FROM dispatch.operational_site_assignment",
+            " IF env IS NULL OR (p_permission='PICKUP_TEAM_READ' AND env<>'TEST') OR EXISTS(SELECT 1 FROM dispatch.operational_site_assignment")
+        options = dict(task_c=True, remittance=True, shift=True)
+        with self.assertRaises(ValueError):
+            build(team_v91=team)
+        for invalid in (before, team.replace(",'PICKUP_TEAM_READ'", "", 1), team + "-- drift"):
+            with self.assertRaises(ValueError):
+                build(team_v91=invalid, **options)
+        result = build(team_v91=team, **options)
+        header, body = result.split("DO $owners$", 1)
+        self.assertIn("strpos(pg_get_constraintdef(c.oid), '''PICKUP_TEAM_READ''') > 0", header)
+        self.assertEqual(11, body.count(",'PICKUP_TEAM_READ'"))
+        self.assertIn("(p_permission='PICKUP_TEAM_READ' AND env<>'TEST')", body)
+        self.assertEqual(11, body.count("'COD_CASHIER_ASSIGN'"))
+        reduced = body.replace(",'PICKUP_TEAM_READ'", "").replace(
+            " OR (p_permission='PICKUP_TEAM_READ' AND env<>'TEST')", "")
+        self.assertEqual(build(**options).split("DO $owners$", 1)[1], reduced)
+
     def test_no_combined_or_non_task_c_remittance_profile(self):
         for options in ({}, {"handback": True}, {"task_c": True, "handback": True}):
             with self.assertRaises(ValueError):

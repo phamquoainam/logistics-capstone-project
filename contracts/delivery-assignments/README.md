@@ -363,7 +363,17 @@ của hai actor. PG đã dừng. SHA256 log `CD3BB2138DEDBC1BE097591AE9215B4F336
 ### FIN03-SHIFT-ISOLATED-2 · cấp quyền phân ca
 
 Chỉ dùng trên Task C TEST cô lập mới. Giữ nguyên cấu hình năm quyền ở trên nếu không thử phân ca.
-Từ V91, tạo **một** V91.1 riêng bằng
+Với V91 có Team Read từ #220 `5e6a0166`, chỉ dùng profile sau trên Task C TEST cô lập mới
+sau V91 và trước V96. Truyền đúng file `contracts/cod-collection/station-scope.sql` của #220.
+Không chạy chồng hai bản V91.1.
+
+`python contracts/delivery-assignments/failure-workforce.py --team-read-v91 <station-scope.sql> --task-c --remittance --shift <output>`
+
+Bản này kiểm SHA-256 nguồn sau chuẩn hóa LF, yêu cầu cả hai CHECK có Team Read,
+giữ giới hạn TEST và 11 danh sách quyền. SHA-256 đầu ra
+`17923907e5314f5b81e87dc50ee2cf1006a49e6a1e8f73e05d3dfab084adf3b7`.
+
+Với V91 cũ chưa có Team Read, tạo **một** V91.1 riêng bằng
 `python contracts/delivery-assignments/failure-workforce.py --task-c --remittance --shift <output>`.
 SHA-256 `7c80d7a92e5127a676b6b330de30ce6bce8cbedc75bab52e54bd7e59d618fb05`.
 Sau đó dùng V96 trong test location. Không đổi file đã áp dụng hay ghép với Handback.

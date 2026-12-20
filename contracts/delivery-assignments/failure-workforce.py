@@ -10,6 +10,9 @@ import sys
 BASE = Path(__file__).resolve().parents[1] / "cod-collection" / "station-scope.sql"
 DIGEST = "7b0c47fc0605cf149b08bb42e600ac0f67da305e403f87aec80a957304f2e32c"
 
+# #220 5e6a0166, contracts/cod-collection/station-scope.sql, normalized LF.
+TEAM_DIGEST = "f73d4919f65e4044086df44a376735c029e9f0d7ac781c3b1a760a933fafd02f"
+
 PREFLIGHT = """-- BC-074 isolated TEST only, one transaction. Not a default Flyway migration.
 DO $baseline$
 BEGIN
@@ -73,11 +76,13 @@ def with_remittance(body, pair, *, shift=False):
 """ + anchor)
 
 
-def build(*, task_c=False, handback=False, remittance=False, shift=False):
+def build(*, task_c=False, handback=False, remittance=False, shift=False, team_v91=None):
     if shift and not (task_c and remittance):
         raise ValueError("Cashier assignment requires the isolated Task C remittance profile")
-    sql = BASE.read_text(encoding="utf-8")
-    if hashlib.sha256(sql.encode()).hexdigest() != DIGEST:
+    if team_v91 is not None and not (task_c and remittance and shift):
+        raise ValueError("The Team Read baseline is only approved for the Task C shift profile")
+    sql = BASE.read_text(encoding="utf-8") if team_v91 is None else team_v91
+    if hashlib.sha256(sql.encode()).hexdigest() != (DIGEST if team_v91 is None else TEAM_DIGEST):
         raise ValueError("Review the changed V91 Workforce baseline first")
     # Same finite, Courier-only, receiving Station prerequisites. This does
     # not add the permission to any COD operation or grant it implicitly.
@@ -106,6 +111,11 @@ def build(*, task_c=False, handback=False, remittance=False, shift=False):
             raise ValueError("Remittance requires an isolated Task C TEST database")
         body = with_remittance(body, pair, shift=shift)
     preflight = PREFLIGHT
+    if team_v91 is not None:
+        if body.count(",'PICKUP_TEAM_READ'") != 11:
+            raise ValueError("Unexpected Team Read permission lists")
+        preflight = preflight.replace("pg_get_constraintdef(c.oid) NOT LIKE '%PICKUP_TEAM_READ%'",
+                                      "strpos(pg_get_constraintdef(c.oid), '''PICKUP_TEAM_READ''') > 0")
     if task_c:
         # The Task C bootstrap uses an independent 32-hex role suffix.
         # Keep the default output byte-for-byte unchanged and never union the profiles.
@@ -120,11 +130,15 @@ def build(*, task_c=False, handback=False, remittance=False, shift=False):
 
 if __name__ == "__main__":
     args = sys.argv[1:]
+    team_v91 = None
+    if args[:1] == ["--team-read-v91"] and len(args) >= 3:
+        team_v91 = Path(args[1]).read_text(encoding="utf-8")
+        args = args[2:]
     options = args[:-1]
     if (not args or args[-1].startswith("-") or len(options) != len(set(options))
             or set(options) - {"--task-c", "--handback", "--remittance", "--shift"}):
-        raise SystemExit("Expected [--task-c] [--handback] [--remittance [--shift]] <new isolated SQL output path>")
+        raise SystemExit("Expected [--team-read-v91 <V91 SQL>] [--task-c] [--handback] [--remittance [--shift]] <new isolated SQL output path>")
     sql = build(task_c="--task-c" in options, handback="--handback" in options,
-                remittance="--remittance" in options, shift="--shift" in options)
+                remittance="--remittance" in options, shift="--shift" in options, team_v91=team_v91)
     with Path(args[-1]).open("xb") as output:
         output.write(sql.encode())
