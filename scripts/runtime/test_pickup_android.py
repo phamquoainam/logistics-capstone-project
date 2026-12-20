@@ -255,6 +255,28 @@ class BoundAndroid(TestCase):
         self.ui.camera_permission("pickup-camera")
         self.assertEqual([], self.actions)
 
+    def test_immediately_ready_shutter_must_belong_to_pickup_in_the_action_frame(self):
+        self.ui.installed()
+        name = "Chụp để đọc mã"
+        release = fromstring(shutter(name, ready=True))
+        release[0][-1].set("resource-id", "delivery-release-camera")
+        mixed = fromstring(shutter(name, ready=True))
+        mixed[0].append(release[0][-1])
+        covered = fromstring(shutter(name, ready=True))
+        SubElement(covered[0], "node", package=PERMISSION)
+        for kind, other in (("absent", snapshot(name)), ("release", tostring(release)),
+                            ("mixed", tostring(mixed)), ("permission", tostring(covered))):
+            with self.subTest(kind=kind):
+                self.frames = [shutter(name, ready=True), other]
+                self.ui.wait("pickup-camera")
+                self.assertRaises(PickupDeviceError, self.ui.tap, name, scroll=True)
+                self.assertEqual([], self.frames)
+        self.assertEqual([], self.actions)
+        for label in (name, "Đọc mã và lưu chờ gửi"):
+            self.frames = [shutter(label, ready=True)]
+            self.ui.tap(label, scroll=True)
+        self.assertEqual([["tap", "100", "220"]] * 2, self.actions)
+
     @patch("pickup_android.sleep")
     def test_waits_for_camera_ready_and_uses_only_fresh_enabled_bounds(self, pause):
         self.ui.installed()
@@ -291,7 +313,7 @@ class BoundAndroid(TestCase):
 
     def test_no_retry_after_lost_shutter_input(self):
         self.ui.installed()
-        self.frames = [snapshot("Chụp để đọc mã")]
+        self.frames = [shutter("Chụp để đọc mã", ready=True)]
         def interrupted(args, **kwargs):
             if args[6] == "input":
                 self.actions.append(args[7:])
@@ -299,4 +321,4 @@ class BoundAndroid(TestCase):
             return self.adb(args, **kwargs)
         self.runner.side_effect = interrupted
         self.assertRaises(PickupDeviceError, self.ui.tap, "Chụp để đọc mã")
-        self.assertEqual([["tap", "70", "100"]], self.actions)
+        self.assertEqual([["tap", "100", "220"]], self.actions)

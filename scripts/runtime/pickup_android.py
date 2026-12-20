@@ -167,11 +167,13 @@ class _Android:
                     node = parents.get(node)
                     if node is not None and node.get("enabled") == "false":
                         disabled = True
-                # CameraView can precede onCameraReady. Observe only, never swipe
-                # or send input while the visible shutter is disabled.
-                if shutter and (disabled or warming):
+                # Delivery Release uses the same shutter label. Check this frame
+                # even if the first observed button is already enabled.
+                if shutter:
                     camera = self.find(tree, "pickup-camera")
                     require(camera is not None and key(camera) == "pickup-camera")
+                    require(all(n.get("package") == _PACKAGE and key(n) != "delivery-release-camera"
+                                for n in tree.iter("node")))
                 if shutter and disabled:
                     warming = True
                     sleep(.2)
