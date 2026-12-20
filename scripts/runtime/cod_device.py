@@ -85,7 +85,9 @@ def camera_state(panel):
         return "POD_PHOTO_REJECTED"
     if "Chưa lưu được ảnh trên thiết bị. Ảnh chưa gửi. Hãy thử lại trước khi rời màn hình." in messages:
         return "POD_DRAFT_NOT_SENT"
-    if "Chưa thể xác minh kết quả. Yêu cầu đã gửi sẽ được giữ để bạn kiểm tra hoặc gửi lại đúng yêu cầu đó." in messages:
+    if any(text and text.startswith("Chưa thể xác minh kết quả.") for text in messages):
+        return "POD_RESULT_UNCERTAIN"
+    if "Ảnh đã gửi. Hãy kiểm tra lại kết quả của kiện này. Không cần chụp lại." in messages:
         return "POD_RESULT_UNCERTAIN"
     if nodes(panel, "delivery-pod-preview"):
         return "POD_PREVIEW_VISIBLE"

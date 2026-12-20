@@ -192,6 +192,7 @@ export class CourierDeliveryCompletionService {
     return this.exclusive(async () => {
       const original = this.guard();
       const pending = await this.recoveryIntent(expected, original);
+      if (pending.kind === 'CLEANUP') return this.readAcceptedPod(pending, original);
       const detail = await this.read(pending.reference,original);
       // The read can outlive the displayed intent. Only resolve the exact request
       // still in the journal, even if another request targets the same parcel.
@@ -221,6 +222,20 @@ export class CourierDeliveryCompletionService {
       }
       return detail;
     });
+  }
+  // The upload was acknowledged. Remove the local image immediately, but keep
+  // its original reference until the server confirms this exact POD on this parcel.
+  private async readAcceptedPod(pending: PendingCourierCompletion, original: PodPhotoScope) {
+    if (pending.kind !== 'CLEANUP') throw new Error('COMPLETION_PENDING_CORRUPT');
+    const { files, store } = this.configured();
+    files.remove(pending.input.fileId);
+    const detail = await this.read(pending.reference, original);
+    await this.recoveryIntent(pending, original);
+    if (detail.acceptedPodId !== pending.input.podId)
+      throw new CourierApiError({ status: 409, code: 'STATE_CONFLICT' });
+    await store.clearPending();
+    original.requireCurrent();
+    return detail;
   }
   /** STAGING proves no request has yet been sent; other ambiguous commands remain saved. */
   async discardStaged(expected: PendingCourierCompletion): Promise<void> {
@@ -268,12 +283,10 @@ export class CourierDeliveryCompletionService {
         const accepted = await this.authorized(token => this.api.uploadCourierPod ? this.api.uploadCourierPod(token,operation.reference,operation.idempotencyKey,1,operation.input.podId,operation.input.content.mime,bytes) : Promise.reject(this.unavailable()),original);
         parseCourierAcceptedPod(accepted,operation.idempotencyKey,operation.input.podId);
       }); original.requireCurrent();
+      await this.recoveryIntent(operation, original);
       value = {...operation,kind:'CLEANUP'}; await options.store.setPending(value); original.requireCurrent();
     }
-    if (value.kind === 'CLEANUP') {
-      options.files.remove(value.input.fileId); await options.store.clearPending(); original.requireCurrent();
-      return this.read(value.reference,original);
-    }
+    if (value.kind === 'CLEANUP') return this.readAcceptedPod(value, original);
     if (value.kind === 'COMPLETE') {
       await this.recheckMode(value.reference, true, original);
       const operation = value;

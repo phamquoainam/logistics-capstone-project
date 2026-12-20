@@ -29,7 +29,7 @@ function message(failure: unknown): string {
     if (failure.message === 'POD_LOCAL_FILE_UNAVAILABLE') return 'Ảnh tạm không còn hoặc đã thay đổi. Kiểm tra kết quả trên máy chủ; chưa thể gửi lại ảnh này.';
     if (failure.message.includes('SECURE_STORAGE')) return 'Chưa thể lưu yêu cầu an toàn trên thiết bị. Chưa gửi thao tác mới.';
   }
-  return 'Chưa thể xác minh kết quả. Yêu cầu đã gửi sẽ được giữ để bạn kiểm tra hoặc gửi lại đúng yêu cầu đó.';
+  return 'Chưa thể xác minh kết quả. Hãy kiểm tra trên máy chủ trước khi tiếp tục.';
 }
 function fact(value: CourierCompletionDetail): string {
   return value.state === 'DELIVERED' ? `Máy chủ đã ghi nhận giao kiện lúc ${new Date(value.deliveredAt!).toLocaleString('vi-VN')}.`
@@ -122,8 +122,10 @@ export function CourierDeliveryCompletionRecovery({
   );
   if(!pending&&!error&&!notice)return null;
   return <View style={styles.section}>
-    {pending&&<><Text style={styles.text}>Có yêu cầu giao hàng cần kiểm tra kết quả.</Text>
-      <Pressable accessibilityRole="button" disabled={busy} style={styles.button} onPress={()=>void recover('RETRY')}><Text style={styles.action}>{pending.kind === 'COMPLETE' ? 'Gửi lại xác nhận đã giao kiện' : 'Gửi lại đúng yêu cầu giao hàng đã lưu'}</Text></Pressable>
+    {pending&&<><Text style={styles.text}>{pending.kind === 'CLEANUP'
+      ? 'Ảnh đã gửi. Hãy kiểm tra lại kết quả của kiện này. Không cần chụp lại.'
+      : 'Có yêu cầu giao hàng cần kiểm tra kết quả.'}</Text>
+      {pending.kind !== 'CLEANUP' && <Pressable accessibilityRole="button" disabled={busy} style={styles.button} onPress={()=>void recover('RETRY')}><Text style={styles.action}>{pending.kind === 'COMPLETE' ? 'Gửi lại xác nhận đã giao kiện' : 'Gửi lại đúng yêu cầu giao hàng đã lưu'}</Text></Pressable>}
       <Pressable accessibilityRole="button" disabled={busy} style={styles.button} onPress={()=>void recover('READ')}><Text style={styles.action}>Kiểm tra kết quả giao hàng trên máy chủ</Text></Pressable>
       {pending.kind==='STAGING'&&<Pressable accessibilityRole="button" disabled={busy} style={styles.button} onPress={()=>void recover('DISCARD')}><Text style={styles.action}>Bỏ ảnh chưa gửi</Text></Pressable>}</>}
     {busy&&<ActivityIndicator/>}{error?<Text accessibilityRole="alert" style={styles.error}>{error}</Text>:null}{notice?<Text accessibilityLiveRegion="polite" style={styles.text}>{notice}</Text>:null}

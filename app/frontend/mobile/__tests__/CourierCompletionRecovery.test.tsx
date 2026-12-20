@@ -12,7 +12,7 @@ import * as SecureStore from 'expo-secure-store';
 import React from 'react';
 import { AppState } from 'react-native';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
-import { CourierDeliveryCompletionPanel } from '../src/features/delivery/CourierDeliveryCompletionPanel';
+import { CourierDeliveryCompletionPanel, CourierDeliveryCompletionRecovery } from '../src/features/delivery/CourierDeliveryCompletionPanel';
 import { CourierDeliveryAssignmentsPanel } from '../src/features/delivery/CourierDeliveryAssignmentsPanel';
 import { CourierDeliveryAssignmentService } from '../src/features/delivery/courierDeliveryAssignmentService';
 
@@ -223,6 +223,70 @@ it('does not upload when mode authorization disappears between reservation and u
   expect(f.api.reserveCourierPod).toHaveBeenCalledTimes(1);
   expect(f.api.uploadCourierPod).not.toHaveBeenCalled();
   expect((await f.store.getPending())?.kind).toBe('UPLOAD');
+  f.service.dispose();
+});
+
+it.each([null, 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'])(
+  'rejects a successor read with POD %s after upload acknowledgement and recovers without replay', async observed => {
+    const f = fixture();
+    const load = reassign(f.load);
+    f.api.getCourierDeliveryCompletion.mockResolvedValueOnce({ ...f.detail(), ...successor, acceptedPodId: observed });
+    await expect(f.service.sendPhoto(load, binding, f.photo)).rejects.toMatchObject({ code: 'STATE_CONFLICT' });
+    const saved = await f.service.pending();
+    expect(saved).toMatchObject({ kind: 'CLEANUP', reference: successor, input: { podId: POD } });
+    expect(f.fileIds.size).toBe(0);
+    f.api.getCourierDeliveryCompletion.mockResolvedValueOnce({ ...f.detail(), ...successor });
+    await expect(f.service.reconcile(saved!)).resolves.toMatchObject({ ...successor, acceptedPodId: POD });
+    expect(await f.service.pending()).toBeNull();
+    expect(f.api.uploadCourierPod).toHaveBeenCalledTimes(1);
+    expect(f.api.completeCourierDelivery).not.toHaveBeenCalled();
+    f.service.dispose();
+  });
+
+it('offers only a server read after an acknowledged COD photo and a lost readback across restart', async () => {
+  const f = fixture();
+  Object.assign(f.api, { getCourierCollectionMode: async () => 'COD' });
+  f.api.getCourierDeliveryCompletion.mockRejectedValueOnce(new Error('offline'));
+  await expect(f.service.sendPhoto(f.load, binding, f.photo)).rejects.toThrow('offline');
+  expect(f.fileIds.size).toBe(0);
+  f.service.dispose();
+  const service = f.build();
+  const saved = await service.pending();
+  expect(saved).toMatchObject({ kind: 'CLEANUP', reference, input: { podId: POD } });
+  const screen = await render(<CourierDeliveryCompletionRecovery service={service} />);
+  const check = await screen.findByText('Kiểm tra kết quả giao hàng trên máy chủ');
+  expect(screen.queryByText(/Gửi lại/)).toBeNull();
+  f.api.getCourierDeliveryCompletion.mockRejectedValueOnce(new CourierApiError({ status: 403, code: 'AUTHORITY_REQUIRED' }));
+  await fireEvent.press(check);
+  await screen.findByText('Bạn chưa có quyền xác nhận giao kiện này.');
+  expect(await service.pending()).toEqual(saved);
+  await fireEvent.press(check);
+  await screen.findByText(/Máy chủ đã chấp nhận ảnh POD/);
+  expect(await service.pending()).toBeNull();
+  expect(f.api.reserveCourierPod).toHaveBeenCalledTimes(1);
+  expect(f.api.uploadCourierPod).toHaveBeenCalledTimes(1);
+  expect(f.api.completeCourierDelivery).not.toHaveBeenCalled();
+  service.dispose();
+});
+
+it.each(['upload', 'readback'])('preserves a newer request if the photo %s outlives its journal entry', async stage => {
+  const f = fixture();
+  const newer: PendingCourierCompletion = { kind: 'COMPLETE', accountId: ACCOUNT, origin: f.options.origin,
+    reference, idempotencyKey: OP, input: { podId: POD, delivered: true } };
+  if (stage === 'upload') {
+    f.api.uploadCourierPod.mockImplementationOnce(async () => {
+      await f.store.setPending(newer);
+      f.accept();
+      return { podId: POD, completionVersion: 1, acceptedAt: '2026-12-06T12:00:00Z', receipt: f.receipt(POD, 1) };
+    });
+  } else {
+    f.api.getCourierDeliveryCompletion.mockImplementationOnce(async () => {
+      await f.store.setPending(newer);
+      return f.detail();
+    });
+  }
+  await expect(f.service.sendPhoto(f.load, binding, f.photo)).rejects.toThrow('COMPLETION_PENDING_CHANGED');
+  expect(await f.service.pending()).toEqual(newer);
   f.service.dispose();
 });
 

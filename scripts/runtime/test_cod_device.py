@@ -342,6 +342,8 @@ class Frames(TestCase):
 
     def test_rejected_or_unresolved_photo_cannot_pass_a_stale_progress_counter(self):
         for text in ("Ảnh không được chấp nhận. Kiểm tra lại ảnh và yêu cầu đã lưu.",
+                     "Chưa thể xác minh kết quả. Hãy kiểm tra trên máy chủ trước khi tiếp tục.",
+                     "Ảnh đã gửi. Hãy kiểm tra lại kết quả của kiện này. Không cần chụp lại.",
                      "Chưa thể xác minh kết quả. Yêu cầu đã gửi sẽ được giữ để bạn kiểm tra hoặc gửi lại đúng yêu cầu đó."):
             tree, panel = photo(0, True)
             node(panel, text=text)
