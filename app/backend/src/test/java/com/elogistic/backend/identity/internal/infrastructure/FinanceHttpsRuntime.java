@@ -92,7 +92,7 @@ final class FinanceHttpsRuntime {
     }
 
     private static void verifyDeskIsolation(org.springframework.context.ApplicationContext host,
-            WorkforceHttpsRuntime.Client finance,String bearer,JdbcTemplate jdbc) throws Exception {
+            WorkforceHttpsRuntime.Client finance,String bearer,JdbcTemplate jdbc,UUID station,UUID actor) throws Exception {
         for(Class<?> required:List.of(
                 com.elogistic.backend.identity.api.finance.CashierAdmission.Journal.class,
                 com.elogistic.backend.orders.api.OriginalCodDeliveryReads.Remittance.class,
@@ -108,7 +108,17 @@ final class FinanceHttpsRuntime {
                 com.elogistic.backend.workflow.internal.web.CourierRemittanceSubmissionHttp.class))
             assertEquals(1,host.getBeanNamesForType(required).length,required.getSimpleName());
         assertTrue(host.getBeansOfType(com.elogistic.backend.identity.api.finance.CashierAdmission.Count.class).isEmpty());
-        var station=UUID.randomUUID();
+        assertEquals(1,jdbc.queryForObject("""
+                SELECT count(*) FROM dispatch.carrier_site s
+                JOIN dispatch.carrier_site_version v ON v.site_id=s.id
+                WHERE s.id=? AND s.type='STATION' AND v.state='ACTIVE' AND v.environment='TEST'
+                  AND v.effective_from<=clock_timestamp() AND v.effective_to IS NULL
+                  AND 'SITE_READ'=ANY(v.capabilities) AND 'LINEHAUL_RECEIVING'=ANY(v.capabilities)
+                """,Integer.class,station));
+        assertEquals(0,jdbc.queryForObject("""
+                SELECT count(*) FROM dispatch.operational_site_assignment
+                WHERE site_id=? AND account_id=? AND state='ACTIVE'
+                """,Integer.class,station,actor));
         var path="/api/v1/finance-operations/sites/"+station+"/remittances/journal";
         var desk=finance.call("POST",path,
                 JSON.createObjectNode().putNull("desk").putNull("courier").put("filter","ALL").putNull("after").put("limit",25),
@@ -186,7 +196,8 @@ final class FinanceHttpsRuntime {
                 assertEquals(401,finance.call("GET","/api/v1/finance-auth/me",null,ungranted,false,Map.of()).statusCode());
                 String bearer=login(finance,email,password);var me=finance.call("GET","/api/v1/finance-auth/me",null,bearer,false,Map.of());assertEquals(200,me.statusCode());
                 var current=JSON.readTree(me.body());assertEquals(Set.of("accountId","realmId","principalType","purpose","environment","permissions","permissionVersion"),current.propertyNames());assertEquals("FINANCE",current.get("purpose").asString());assertEquals(1,current.get("permissions").size());assertEquals(Set.of("kind","id","organizationId"),current.get("permissions").get(0).get("scope").propertyNames());assertTrue(current.get("permissions").get(0).get("scope").get("organizationId").isNull());
-                if(remittance)verifyDeskIsolation(host,finance,bearer,jdbc);
+                if(remittance)verifyDeskIsolation(host,finance,bearer,jdbc,
+                        WorkforceSiteScopePostgresCases.receivingStation(fixture.operationsTestOperator()),target);
                 var charges=finance.call("GET","/api/v1/finance-operations/charges",null,bearer,false,Map.of());assertEquals(200,charges.statusCode(),"FINANCE_REAL_OWNER_QUERY_REQUIRED");assertEquals(0,JSON.readTree(charges.body()).get("items").size());
                 assertEquals(401,finance.call("GET","/api/v1/finance-operations/charges",null,access,false,Map.of()).statusCode());
                 var refreshed=finance.call("POST","/api/v1/finance-auth/refresh",null,null,true,Map.of("X-CSRF-Token",csrf(finance)));assertEquals(200,refreshed.statusCode());bearer=JSON.readTree(refreshed.body()).get("accessToken").asString();

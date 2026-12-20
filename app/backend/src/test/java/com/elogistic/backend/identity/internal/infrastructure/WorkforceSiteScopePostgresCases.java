@@ -43,7 +43,13 @@ final class WorkforceSiteScopePostgresCases {
         public void requireCurrent(Object resource){plan.requireCurrent(resource);}
     };}
     static UUID site(DataSource operator)throws Exception{
-        var input=new HashMap<String,Object>();input.put("code","SIM-DROP-A1");input.put("type","STATION");input.put("name","Synthetic workforce Station");input.put("locationText","Owned isolated Station fixture");input.put("areaCode","SIM-A1");input.put("latitude",null);input.put("longitude",null);input.put("timezone","Asia/Ho_Chi_Minh");input.put("operatingHours",Map.of());input.put("state","ACTIVE");input.put("capabilities",List.of("SITE_READ","STATION_INTAKE"));input.put("effectiveFrom",null);input.put("effectiveTo",null);input.put("environment","TEST");input.put("provenance","SIMULATION");
+        return site(operator,List.of("SITE_READ","STATION_INTAKE"));
+    }
+    static UUID receivingStation(DataSource operator)throws Exception{
+        return site(operator,List.of("SITE_READ","LINEHAUL_RECEIVING"));
+    }
+    private static UUID site(DataSource operator,List<String> capabilities)throws Exception{
+        var input=new HashMap<String,Object>();input.put("code","SIM-DROP-A1");input.put("type","STATION");input.put("name","Synthetic workforce Station");input.put("locationText","Owned isolated Station fixture");input.put("areaCode","SIM-A1");input.put("latitude",null);input.put("longitude",null);input.put("timezone","Asia/Ho_Chi_Minh");input.put("operatingHours",Map.of());input.put("state","ACTIVE");input.put("capabilities",capabilities);input.put("effectiveFrom",null);input.put("effectiveTo",null);input.put("environment","TEST");input.put("provenance","SIMULATION");
         try(var connection=operator.getConnection();var q=connection.prepareStatement("SELECT * FROM dispatch.configure_local_carrier_site(?,NULL,0,?::jsonb,?)")){q.setObject(1,UUID.randomUUID());q.setString(2,JsonMapper.builder().build().writeValueAsString(input));q.setString(3,"Owned workforce scope fixture");try(var row=q.executeQuery()){assertTrue(row.next());return row.getObject(1,UUID.class);}}
     }
     void grantRevokeAndNativeReadAreAtomic()throws Exception{
