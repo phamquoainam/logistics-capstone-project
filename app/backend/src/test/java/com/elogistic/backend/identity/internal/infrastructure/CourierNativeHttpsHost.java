@@ -24,10 +24,13 @@ final class CourierNativeHttpsHost implements AutoCloseable {
         }
     }
     record LoadReceipts(List<UUID> scans, UUID confirmation) {
+        @Override public String toString() { return "LoadReceipts[redacted]"; }
         LoadReceipts {
             scans = List.copyOf(scans);
             Objects.requireNonNull(confirmation);
-            if (scans.size() != 2 || scans.getFirst().equals(scans.getLast()) || scans.contains(confirmation)) {
+            var nil=new UUID(0,0);
+            if (scans.size() != 2 || scans.getFirst().equals(scans.getLast()) || scans.contains(confirmation)
+                    || nil.equals(confirmation) || scans.contains(nil)) {
                 throw new IllegalArgumentException("Exact independent device load keys required");
             }
         }

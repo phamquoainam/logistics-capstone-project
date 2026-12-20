@@ -597,6 +597,34 @@ describe('Courier route-aware transport contract', () => {
     expect(fixture.fetcher.mock.calls.every(([url]) => String(url).includes('ROUTING_2'))).toBe(true);
   });
 
+  test('a routed retry cannot borrow a new login while the journal is being read', async () => {
+    const fixture = await setup();
+    fixture.disconnect();
+    await expect(fixture.service.arrive(account, tripId, '"i4"', routeReference)).rejects.toThrow('disconnect');
+    const original = fixture.pending();
+    let finish!: () => void;
+    const pause = new Promise<void>(resolve => { finish = resolve; });
+    const clearPending = jest.fn(async () => {});
+    const service = new CourierLinehaulHandoverService({
+      api: fixture.api,
+      sessionManager: fixture.manager,
+      operationStore: {
+        getPending: async () => { await pause; return original; },
+        setPending: async () => { throw new Error('unexpected write'); },
+        clearPending,
+      },
+    });
+    const retry = service.reconcilePending(account, true);
+    await fixture.manager.logout();
+    await fixture.manager.login('courier@example.invalid', 'test-only');
+    fixture.fetcher.mockClear();
+    finish();
+    await expect(retry).rejects.toMatchObject({ code: 'SESSION_CHANGED' });
+    expect(fixture.fetcher).not.toHaveBeenCalled();
+    expect(clearPending).not.toHaveBeenCalled();
+    expect(fixture.manager.getSnapshot().status).toBe('AUTHENTICATED');
+  });
+
   test('logout while reading the original key prevents a later replay', async () => {
     const fixture = await setup();
     fixture.disconnect();

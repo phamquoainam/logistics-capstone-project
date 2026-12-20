@@ -1,3 +1,5 @@
+import { settlementReceipt, settlementHistory, settlementPreview, type SettlementCommand, type Settlement, type SettlementPreview } from './settlement-history';
+import { businessDate, previewSummary, closeReceipt, type ReconciliationPreview, historyBody, historyPage, type HistoryCursor, type HistoryQuery, type HistoryView, type Period } from './reconciliation-data';
 import { clearOperationsInvitation, withOperationsInvitation } from './operations-invitation-proof';
 import { claimEvidenceList, evidenceTransfer } from './claim-evidence';
 import type { ClaimEvidence } from './claim-evidence';
@@ -19,23 +21,25 @@ const object = (v: unknown): v is Record<string, unknown> => v !== null && typeo
 const invalid = () => new CustomerApiError('RESPONSE_INVALID');
 const requireId = (v: string) => { if (!id(v)) throw new CustomerApiError('VALIDATION_FAILED'); return v; };
 const browserLock: Ports['lock'] = work => typeof navigator !== 'undefined' && navigator.locks ? navigator.locks.request('argopost.staff.session', work) : Promise.reject(new CustomerApiError('UNSUPPORTED_BROWSER'));
-/** Fixed Staff purpose. No Customer session, localStorage, public enrollment, or blind command retry. */
-export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING' | 'FINANCE' = 'SUPPORT'>(ports: Ports = { fetch: (...args) => fetch(...args), lock: browserLock, now: () => Date.now() }, purpose: P = 'SUPPORT' as P) {
-  const prefix = purpose === 'FINANCE' ? 'finance-auth' : purpose === 'PRICING' ? 'pricing-auth' : purpose === 'OPERATIONS' ? 'ops-auth' : 'staff-auth';
-  let access: { token: string; accountId: string; expires: number } | undefined;
-  let state: State<P> = Object.freeze({ status: 'loading', subject: null, error: null });
-  const listeners = new Set<() => void>(); let initialization: Promise<void> | undefined;
-  const publish = (next: State<P>) => { state = Object.freeze(next); listeners.forEach(f => f()); };
-  const forget = (error: string | null = null) => { access = undefined; publish({ status: 'guest', subject: null, error }); };
+function staffTransport(ports: Ports, purpose: string, prefix: string, forget: (reason: string) => void) {
   async function request(path: string, method = 'GET', body?: unknown, headers: Record<string, string> = {}) {
     let response: Response;
     try { response = await ports.fetch('/api/v1/' + path, { method, headers: body === undefined ? headers : { ...headers, 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body), credentials: 'same-origin', mode: 'same-origin', redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(30000) }); }
     catch { throw new CustomerApiError(method === 'GET' ? 'NETWORK_UNAVAILABLE' : 'OUTCOME_UNKNOWN'); }
+    const settlement = purpose === 'FINANCE' && (path.endsWith('/settlements/history') || path.endsWith('/settlements/receipt'));
+    const protectedRead = purpose === 'FINANCE' && (path.includes('/reconciliation/') || path.includes('/settlements/'));
+    const cashier = (purpose === 'OPERATIONS' && path.includes('/cashier-shifts/'))
+      || (purpose === 'FINANCE' && path.includes('/remittances/'));
+    if ((protectedRead || cashier) && response.ok
+        && ((protectedRead && response.status !== 200 && !(settlement && response.status === 204))
+          || !response.headers.get('Cache-Control')?.split(',').some(item => item.trim().toLowerCase() === 'no-store')))
+      throw invalid();
     let value: unknown;
     try { const text = await response.text(); if (text.length > 1048576) throw invalid(); if (response.status === 204) { if (text) throw invalid(); } else { const contentType = response.headers.get('Content-Type')?.split(';', 1)[0];if (contentType !== 'application/json' && !(purpose === 'OPERATIONS' && headers.Accept === 'application/vnd.argopost.station-cargo.v2+json' && contentType === headers.Accept)) throw invalid(); value = JSON.parse(text); } }
     catch {
-      // An unreadable error body cannot turn an explicit Operations denial into a retryable write.
-      if (purpose === 'OPERATIONS' && (response.status === 401 || response.status === 403)) {
+      // An unreadable error body must preserve explicit denials and session expiry.
+      if ((purpose === 'OPERATIONS' || protectedRead)
+          && (response.status === 401 || response.status === 403)) {
         if (response.status === 401) forget('SESSION_INVALID');
         throw new CustomerApiError(response.status === 401 ? 'SESSION_INVALID' : 'AUTHORITY_REQUIRED', response.status);
       }
@@ -48,8 +52,20 @@ export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING'
   function session(value: unknown) {
     if (!object(value) || Object.keys(value).length !== 3 || !id(value.accountId) || typeof value.accessToken !== 'string' || value.accessToken.length < 100 || value.accessToken.length > 8192 || typeof value.expiresAt !== 'string') throw invalid();
     const expires = Date.parse(value.expiresAt); if (!Number.isFinite(expires) || expires <= ports.now() || expires > ports.now() + 901000) throw invalid();
-    access = { token: value.accessToken, accountId: value.accountId, expires };
+    return { token: value.accessToken, accountId: value.accountId, expires };
   }
+  return { request, csrf, session };
+}
+
+/** Fixed Staff purpose. No Customer session, localStorage, public enrollment, or blind command retry. */
+export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING' | 'FINANCE' = 'SUPPORT'>(ports: Ports = { fetch: (...args) => fetch(...args), lock: browserLock, now: () => Date.now() }, purpose: P = 'SUPPORT' as P) {
+  const prefix = purpose === 'FINANCE' ? 'finance-auth' : purpose === 'PRICING' ? 'pricing-auth' : purpose === 'OPERATIONS' ? 'ops-auth' : 'staff-auth';
+  let access: { token: string; accountId: string; expires: number } | undefined;
+  let state: State<P> = Object.freeze({ status: 'loading', subject: null, error: null });
+  const listeners = new Set<() => void>(); let initialization: Promise<void> | undefined;
+  const publish = (next: State<P>) => { state = Object.freeze(next); listeners.forEach(f => f()); };
+  const forget = (error: string | null = null) => { access = undefined; publish({ status: 'guest', subject: null, error }); };
+  const { request, csrf, session } = staffTransport(ports, purpose, prefix, forget);
   async function me() {
     if (!access) throw new CustomerApiError('SESSION_INVALID');
     const v = await request(prefix + '/me', 'GET', undefined, { Authorization: 'Bearer ' + access.token });
@@ -81,7 +97,7 @@ export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING'
     publish({ status: 'authenticated', subject: v as PurposeSubject<P>, error: null });
   }
   async function verifySession(value: unknown) {
-    session(value);
+    access = session(value);
     try { await me(); }
     catch (failure) {
       // A transient /me failure must not leave an unverified token for a retry.
@@ -156,6 +172,19 @@ export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING'
       if (method === 'POST' && (match[4] ? !Number.isSafeInteger(version) || Number(version) < 1 : version !== undefined)) throw new CustomerApiError('VALIDATION_FAILED');
       return authorized(path, parse, method, body, key, version, false, true, operator);
     }),
+    cashierShiftRequest: <T>(site: string, action: 'candidates' | 'list' | 'history' | 'confirm' | 'receipt',
+        body: unknown, parse: (value: unknown) => T, key?: string) => operationsLock(async operator => {
+      if (purpose !== 'OPERATIONS' || operator?.environment !== 'TEST' || !id(site)
+          || !['candidates','list','history','confirm','receipt'].includes(action)
+          || (key !== undefined) !== (action === 'confirm' || action === 'receipt')) throw new CustomerApiError('AUTHORITY_REQUIRED');
+      const current = await currentAccess(operator);
+      const headers: Record<string,string> = { Authorization: 'Bearer ' + current.token, 'X-CSRF-Token': await csrf() };
+      if (key !== undefined) headers['Idempotency-Key'] = requireId(key);
+      requireOperator(operator);
+      const value = await request('ops/sites/' + site + '/cashier-shifts/' + action, 'POST', body, headers);
+      requireOperator(operator);
+      return parse(value);
+    }),
     deliveryReleaseRequest: <T>(path: string, parse: (value: unknown) => T, method = 'GET', body?: unknown, key?: string, version?: number) => operationsLock(operator => {
       const match = /^ops\/sites\/([a-f0-9-]{36})\/delivery-assignments\/([a-f0-9-]{36})\/release(?:\/(scans|confirm))?$/.exec(path);
       if (purpose !== 'OPERATIONS' || !match || !id(match[1]) || !id(match[2]) || !['GET', 'POST'].includes(method)
@@ -194,3 +223,220 @@ export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING'
   };
 }
 export const staffClient = createStaffClient();
+
+/** Same FINANCE sign-in as the cashier desk. A session alone cannot admit an organization read. */
+export const financePorts: Ports = { fetch: (...args) => fetch(...args), now: () => Date.now(),
+  lock: work => navigator.locks ? navigator.locks.request('argopost.finance.session', work) : Promise.reject(new CustomerApiError('UNSUPPORTED_BROWSER')) };
+
+export function reconciliationSession(organization: string, ports: Ports = financePorts) {
+  const path = 'finance-operations/organizations/' + requireId(organization);
+  let access: { token: string; expires: number; accountId: string } | undefined;
+  const { request, csrf, session } = staffTransport(ports, 'FINANCE', 'finance-auth', () => { access = undefined; });
+  let reviewed: ReconciliationPreview | undefined;
+  let estimate: SettlementPreview | undefined;
+  type Command = { key: string; account: string; summary: ReconciliationPreview };
+  let history: Settlement | undefined;
+  type Instruction = SettlementCommand & { key: string; account: string; receiptId?: string };
+  // Only the same signed-in account can look up its unresolved command in this tab.
+  const pending = new Map<string,Command | Instruction>();
+  function ownPending() {
+    return access && access.expires > ports.now() ? pending.get(access.accountId) : undefined;
+  }
+  function send<T>(view: HistoryView | 'preview' | 'close' | 'receipt' | 'settlement' | 'settlementPreview'
+    | 'PREPARE' | 'APPROVE' | 'PAYOUT' | 'settlementReceipt', body: object,
+    decode: (value: unknown) => T, command?: Command | Instruction, beforeSend?: () => void) {
+    estimate = undefined;
+    history = undefined;
+    const issued = access;
+    return ports.lock(async () => {
+      const current = () => {
+        if (!issued || issued !== access || issued.expires <= ports.now()) throw new CustomerApiError('SESSION_INVALID', 401);
+        return issued;
+      };
+      current();
+      const proof = await csrf();
+      const actor = current();
+      if (command && (actor.accountId !== command.account || command !== pending.get(actor.accountId))) throw invalid();
+      beforeSend?.();
+      const target = view === 'settlement' ? '/settlements/history'
+        : view === 'PREPARE' || view === 'APPROVE' || view === 'PAYOUT' ? '/settlements/' + view.toLowerCase()
+        : view === 'settlementReceipt' ? '/settlements/receipt'
+        : view === 'settlementPreview' ? '/settlements/preview' : '/reconciliation/' + view;
+      const result = await request(path + target, 'POST', body, {
+        Authorization: 'Bearer ' + current().token, 'X-CSRF-Token': proof,
+        ...(command ? { 'Idempotency-Key': command.key } : {}),
+      });
+      current();
+      return decode(result);
+    });
+  }
+  function submitSettlement(command: Instruction, lookup: boolean) {
+    const { businessDate, periodId, sourceDigest } = command.data;
+    const original = command.action === 'PREPARE' ? { businessDate, periodId, sourceDigest }
+      : { settlementId: command.data.settlementId, previousId: command.data.events.at(-1)!.reference,
+        revision: command.data.events.length, sourceDigest };
+    let sent = false;
+    reviewed = undefined;
+    return send(lookup ? 'settlementReceipt' : command.action,
+      lookup ? { ...original, action: command.action } : original, result => {
+        // 204 is unresolved. Even a valid lookup must never resubmit the write.
+        if (lookup && result === undefined) return null;
+        const receipt = settlementReceipt(result, command);
+        if (pending.get(command.account) !== command || (command.receiptId && command.receiptId !== receipt.receiptId)) throw invalid();
+        if (receipt.stage === 'PAYOUT_REQUESTED') command.receiptId = receipt.receiptId;
+        else pending.delete(command.account);
+        return receipt;
+      }, command, () => { sent = true; }).catch(error => {
+        if (!lookup && pending.get(command.account) === command && (!sent || (error instanceof CustomerApiError
+            && [400,401,403,409].includes(error.status)))) pending.delete(command.account);
+        throw error;
+      });
+  }
+  function submit(view: 'close' | 'receipt', command: Command) {
+    const { businessDate, snapshotDigest } = command.summary;
+    let sent = false;
+    const original = { businessDate, snapshotDigest };
+    return send<Period>(view, original, result => {
+      const receipt = closeReceipt(result, command.summary);
+      if (pending.get(command.account) !== command) throw invalid();
+      pending.delete(command.account);
+      return receipt;
+    }, command, () => { sent = true; }).catch(error => {
+      // An ambiguous transport failure must keep the original binding for a read-only lookup.
+      if (view === 'close' && pending.get(command.account) === command && (!sent || (error instanceof CustomerApiError
+          && [400,401,403,409].includes(error.status)))) pending.delete(command.account);
+      throw error;
+    });
+  }
+  return {
+    start: (credentials?: { email: string; password: string }) => ports.lock(async () => {
+      access = undefined;
+      reviewed = undefined;
+      estimate = undefined;
+      history = undefined;
+      access = session(await request('finance-auth/' + (credentials ? 'login' : 'refresh'), 'POST', credentials,
+        { 'X-CSRF-Token': await csrf() }));
+      return access.expires;
+    }),
+    settlementPreview: (date: string) => {
+      if (!businessDate(date)) throw new CustomerApiError('VALIDATION_FAILED');
+      reviewed = undefined;
+      return send('settlementPreview', { businessDate: date }, value => {
+        estimate = settlementPreview(value, date);
+        return estimate;
+      });
+    },
+    pendingSettlement: () => {
+      const item = ownPending();
+      return item && 'action' in item ? { date: item.data.businessDate, action: item.action } : undefined;
+    },
+    prepareSettlement: (summary: SettlementPreview) => {
+      if (!access || access.expires <= ports.now()) throw new CustomerApiError('SESSION_INVALID', 401);
+      if (pending.has(access.accountId) || !estimate || estimate !== summary || BigInt(estimate.netVnd) < 0n) throw invalid();
+      const command: Instruction = { key: crypto.randomUUID(), account: access.accountId, data: estimate, action: 'PREPARE' };
+      pending.set(command.account, command);
+      return submitSettlement(command, false);
+    },
+    advanceSettlement: (action: 'APPROVE' | 'PAYOUT', data: Settlement) => {
+      if (!access || access.expires <= ports.now()) throw new CustomerApiError('SESSION_INVALID', 401);
+      if (pending.has(access.accountId) || !history || history !== data
+          || (action === 'APPROVE' ? data.events.at(-1)?.stage !== 'PREPARED'
+            : action !== 'PAYOUT' || data.events.at(-1)?.stage !== 'APPROVED' || data.netVnd === '0')) throw invalid();
+      const command: Instruction = { key: crypto.randomUUID(), account: access.accountId, data, action };
+      pending.set(command.account, command);
+      return submitSettlement(command, false);
+    },
+    recoverSettlement: () => {
+      const original = ownPending();
+      if (!original || !('action' in original)) throw invalid();
+      return submitSettlement(original, true);
+    },
+    settlement: (date: string) => {
+      if (!businessDate(date)) throw new CustomerApiError('VALIDATION_FAILED');
+      reviewed = undefined;
+      return send('settlement', { businessDate: date }, value => {
+        history = value === undefined ? undefined : settlementHistory(value, date);
+        return history ?? null;
+      });
+    },
+    preview: (date: string) => {
+      if (!businessDate(date)) throw new CustomerApiError('VALIDATION_FAILED');
+      reviewed = undefined;
+      return send('preview', { businessDate: date }, result => {
+        reviewed = Object.freeze(previewSummary(result, date));
+        return reviewed;
+      });
+    },
+    pendingDate: () => {
+      const item = ownPending();
+      return item && 'summary' in item ? item.summary.businessDate : undefined;
+    },
+    close: (summary: ReconciliationPreview) => {
+      if (!access || access.expires <= ports.now()) throw new CustomerApiError('SESSION_INVALID', 401);
+      if (pending.has(access.accountId) || !reviewed || reviewed !== summary) throw invalid();
+      const command = { key: crypto.randomUUID(), summary, account: access.accountId };
+      pending.set(command.account, command);
+      reviewed = undefined;
+      return submit('close', command);
+    },
+    recover: () => {
+      const original = access && pending.get(access.accountId);
+      if (!original || !('summary' in original)) throw invalid();
+      return submit('receipt', original);
+    },
+    history: (view: HistoryView, query: HistoryQuery, previous?: Period, prefix?: HistoryCursor) => {
+      const body = historyBody(view, query);
+      reviewed = undefined;
+      return send(view, body, result => historyPage(result, view, body, previous, prefix));
+    },
+    logout: () => {
+      access = undefined;
+      return ports.lock(async () => {
+        await request('finance-auth/logout', 'POST', undefined, { 'X-CSRF-Token': await csrf() });
+      });
+    },
+  };
+}
+
+export function cashierSession(station: string, ports: Ports = financePorts) {
+  const prefix = 'finance-auth';
+  const { request, csrf, session } = staffTransport(ports, 'FINANCE', prefix, () => { access = undefined; });
+  let access: ReturnType<typeof session> | undefined;
+  const path = 'finance-operations/sites/' + requireId(station) + '/remittances/';
+  function post(action: 'journal' | 'count/preview' | 'count/confirm' | 'count/receipt'
+      | 'opening/current' | 'opening/confirm' | 'opening/receipt'
+      | 'holder' | 'holder/receipt' | 'closing/review' | 'closing/confirm' | 'closing/receipt', body: unknown, key?: string) {
+    const current = access;
+    return ports.lock(async () => {
+      if (!current || current !== access || current.expires <= ports.now()) throw new CustomerApiError('SESSION_INVALID', 401);
+      const result = await request(path + action, 'POST', body, { Authorization: 'Bearer ' + current.token,
+        'X-CSRF-Token': await csrf(), ...(key ? { 'Idempotency-Key': requireId(key) } : {}) });
+      if (access !== current || current.expires <= ports.now()) throw new CustomerApiError('SESSION_INVALID', 401);
+      return result;
+    });
+  }
+  return {
+    start: (credentials?: { email: string; password: string }) => ports.lock(async () => {
+      access = undefined;
+      access = session(await request(prefix + (credentials ? '/login' : '/refresh'), 'POST', credentials,
+        { 'X-CSRF-Token': await csrf() }));
+      return { accountId: access.accountId, expires: access.expires };
+    }),
+    assigned: () => post('opening/current', {}),
+    openShift: (key: string, body: unknown) => post('opening/confirm', body, key),
+    openingReceipt: (key: string, body: unknown) => post('opening/receipt', body, key),
+    stateHolder: (key: string, body: unknown) => post('holder', body, key),
+    holderReceipt: (key: string, body: unknown) => post('holder/receipt', body, key),
+    reviewClosing: (body: unknown) => post('closing/review', body),
+    confirmClosing: (key: string, body: unknown) => post('closing/confirm', body, key),
+    closingReceipt: (key: string, body: unknown) => post('closing/receipt', body, key),
+    read: (body: unknown) => post('journal', body),
+    preview: (body: unknown) => post('count/preview', body),
+    confirm: (key: string, body: unknown) => post('count/confirm', body, key),
+    receipt: (key: string, body: unknown) => post('count/receipt', body, key),
+    logout: () => ports.lock(async () => {
+      access = undefined;
+      await request(prefix + '/logout', 'POST', undefined, { 'X-CSRF-Token': await csrf() });
+    }),
+  };
+}

@@ -198,6 +198,40 @@ final class LinehaulOnwardFinalPostgresCases {
             new java.util.HashMap<>(java.util.Map.of("courier", courier, "labels", List.copyOf(labels)))));
     }
 
+    static BrowserReceipt createCodAssignmentInBrowser(AdminOnboardingPostgresFixture fixture, UUID site,
+            String email, String password, java.time.Instant until, UUID courier, NativeCodStation cod) throws Exception {
+        return java.util.Objects.requireNonNull(runOpsPage(fixture, site, email, password, cod.bound(until),
+            S003CustomerBrowserRuntime.ExistingOpsPage.COD_ASSIGNMENT,
+            new java.util.HashMap<>(java.util.Map.of("courier", courier)), null, cod));
+    }
+
+    static BrowserReceipt confirmCodReleaseInBrowser(AdminOnboardingPostgresFixture fixture, UUID site,
+            String email, String password, java.time.Instant until, UUID courier, NativeCodStation cod,
+            BrowserReceipt assignment, CourierNativeHttpsHost.LoadReceipts deviceKeys,
+            StationReleaseWorkflowPostgresCases.Recover courierRecover, StationReleaseWorkflowPostgresCases.Read opsRead,
+            StationReleaseWorkflowPostgresCases.Read courierRead, StationReleaseWorkflowPostgresCases.Recover opsRecover)
+            throws Exception {
+        java.util.Objects.requireNonNull(opsRecover);
+        assertNull(assignment.movementId());
+        assertNotNull(assignment.operationKey());
+        var ref=new com.elogistic.backend.dispatch.api.StationDeliveryRelease.Reference(assignment.assignmentId(),1);
+        var before=opsRead.run(v->v.workspace());
+        var driver=courierRead.run(v->v.workspace());
+        cod.requirePending(before,driver,ref,site,courier,deviceKeys,courierRecover);
+        var receipt=java.util.Objects.requireNonNull(runOpsPage(fixture,site,email,password,cod.bound(until),
+                S003CustomerBrowserRuntime.ExistingOpsPage.COD_RELEASE,
+                new java.util.HashMap<>(java.util.Map.of("courier",courier,"assignment",ref.assignmentId(),
+                        "version",ref.assignmentVersion(),"codRelease",true)),null,cod));
+        assertEquals(ref.assignmentId(),receipt.assignmentId());
+        assertNotEquals(assignment.operationKey(),receipt.operationKey());
+        var command=new com.elogistic.backend.dispatch.api.StationDeliveryRelease.Command(ref,
+                com.elogistic.backend.dispatch.api.StationDeliveryRelease.Operation.CONFIRM,null,true);
+        var recovered=opsRecover.run(receipt.operationKey(),command);
+        cod.verifyRelease(fixture,before.load(),receipt.movementId(),recovered,opsRead.run(v->v.workspace()),
+                courierRead.run(v->v.workspace()));
+        return receipt;
+    }
+
     static BrowserReceipt confirmReleaseInBrowser(AdminOnboardingPostgresFixture fixture, UUID site,
             String email, String password, java.time.Instant until, UUID courier,
             List<StationParcelReads.Label> labels, com.elogistic.backend.dispatch.api.StationDeliveryRelease.Reference reference) throws Exception {
@@ -283,13 +317,21 @@ final class LinehaulOnwardFinalPostgresCases {
     private static BrowserReceipt runOpsPage(AdminOnboardingPostgresFixture fixture, UUID site,
             String email, String password, java.time.Instant until, S003CustomerBrowserRuntime.ExistingOpsPage page,
             java.util.Map<String,Object> input, Runnable reassign) throws Exception {
+        return runOpsPage(fixture, site, email, password, until, page, input, reassign, null);
+    }
+
+    private static BrowserReceipt runOpsPage(AdminOnboardingPostgresFixture fixture, UUID site,
+            String email, String password, java.time.Instant until, S003CustomerBrowserRuntime.ExistingOpsPage page,
+            java.util.Map<String,Object> input, Runnable reassign, NativeCodStation cod) throws Exception {
+        boolean codRelease=page == S003CustomerBrowserRuntime.ExistingOpsPage.COD_RELEASE;
+        assertEquals(page == S003CustomerBrowserRuntime.ExistingOpsPage.COD_ASSIGNMENT || codRelease, cod != null);
         assertTrue(Boolean.getBoolean("test.pod.full-application"));
         assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());
         var web = java.nio.file.Path.of("../../app/frontend/web").toAbsolutePath().normalize();
         var code = CourierNativeAuthOnlyFixture.read(fixture,
             "SELECT code FROM dispatch.carrier_site WHERE id='" + site + "'::uuid");
         input.putAll(java.util.Map.of("email", email, "password", password, "siteId", site, "siteCode", code));
-        boolean releaseWrite = page == S003CustomerBrowserRuntime.ExistingOpsPage.FINAL_RELEASE_WRITE;
+        boolean releaseWrite = codRelease || page == S003CustomerBrowserRuntime.ExistingOpsPage.FINAL_RELEASE_WRITE;
         assertEquals(page == S003CustomerBrowserRuntime.ExistingOpsPage.RELEASE_REASSIGNMENT, reassign != null);
         try (var prepared = CourierNativeHttpsPreparation.forRun("");
              var smtp = new CustomerSmtpTestInbox(0, false, false, 250, null, 120000);
@@ -298,7 +340,7 @@ final class LinehaulOnwardFinalPostgresCases {
                  : releaseWrite || reassign != null
                  ? CourierNativeOpsWebHost.stationRelease(prepared, web, until, site, (UUID)input.get("assignment"))
                  : new CourierNativeOpsWebHost(prepared, web, until, false, false,
-                     page == S003CustomerBrowserRuntime.ExistingOpsPage.FINAL_ASSIGNMENT ? site : null)) {
+                     page == S003CustomerBrowserRuntime.ExistingOpsPage.FINAL_ASSIGNMENT || cod != null ? site : null)) {
             assertNotNull(prepared.jar);
             var settings = LinehaulRoutedReceivingMainBrowserPostgresCases.properties(fixture, web, prepared, frontend, smtp);
             settings.put("shipping.pilot.destination-delivery-read-enabled", true);
@@ -319,6 +361,7 @@ final class LinehaulOnwardFinalPostgresCases {
                 settings.put("shipping.pilot.station-delivery-release-policy-reference", "M4-STATION-DELIVERY-RELEASE-LOCAL-20261206");
                 settings.put("shipping.pilot.station-delivery-release-policy-version", "1");
             }
+            if (cod != null) cod.configure(settings);
             try (var process = CourierCompletionFullBackendProcess.start(settings, prepared.directory, prepared.tls(), prepared.origin.toString())) {
                 prepared.ready(until);
                 frontend.start(process::isAlive);
@@ -351,11 +394,15 @@ final class LinehaulOnwardFinalPostgresCases {
                         java.nio.file.Files.deleteIfExists(changed);
                     }
                 } else {
+                    if (cod != null) {
+                        cod.supply(site,code,input);
+                        prepared.requireCurrent();
+                    }
                     S003CustomerBrowserRuntime.verifyExistingOpsPage(prepared, frontend.origin(), smtp, page, input);
                 }
                 prepared.requireCurrent();
                 assertTrue(process.isAlive());
-                if (!releaseWrite && page != S003CustomerBrowserRuntime.ExistingOpsPage.FINAL_ASSIGNMENT) return null;
+                if (!releaseWrite && page != S003CustomerBrowserRuntime.ExistingOpsPage.FINAL_ASSIGNMENT && cod == null) return null;
                 var file = prepared.directory.resolve(releaseWrite ? "onward-release-write-result.json" : "onward-assignment-result.json");
                 try {
                     assertTrue(java.nio.file.Files.isRegularFile(file, java.nio.file.LinkOption.NOFOLLOW_LINKS));

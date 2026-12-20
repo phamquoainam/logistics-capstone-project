@@ -3,7 +3,8 @@ import React, { useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { courierTheme } from '../../components/courierTheme';
 import { CourierApiError } from '../../platform/api/courierNativeApi';
-import { adoptExpoCameraCachePhoto, bookingLabelBarcodeTypes, captureExpoCameraPicture, decodeExpoCameraBookingLabel } from '../../platform/evidence/expoPodPhotoCapture';
+import { bookingLabelBarcodeTypes } from '../../platform/evidence/expoPodPhotoCapture';
+import { readBookingLabels } from '../../platform/evidence/readBookingLabels';
 import type { PendingCourierDeliveryRelease } from '../../platform/secure-storage/courierDeliveryReleaseStorage';
 import type { CourierDeliveryLoad } from './courierDeliveryAssignments';
 import type { CourierReleaseInput, CourierReleaseWorkspace } from './courierDeliveryRelease';
@@ -13,6 +14,7 @@ function message(failure: unknown): string {
   if (failure instanceof CourierApiError) {
     if (failure.status === 401) return 'Phiên đã thay đổi. Vui lòng đăng nhập lại.';
     if (failure.status === 403) return 'Bạn chưa có quyền nhận tải tại Station này.';
+    if (failure.code === 'RELEASE_READBACK_MISMATCH') return 'Dữ liệu nhận tải không khớp với xác nhận trước đó. Chọn “Làm mới nhận tải” để kiểm tra lại.';
     if (failure.status === 404 || failure.status === 409 || failure.status === 412) return 'Phân công hoặc tải đã thay đổi. Làm mới để kiểm tra trước khi tiếp tục.';
     if (failure.status === 400) return 'Kiểm tra mã kiện và toàn bộ tải trước khi xác nhận.';
   }
@@ -205,7 +207,8 @@ export function CourierDeliveryReleasePanel({ selected, service, onAssignmentFai
       if (live.current) {
         setWorkspace(undefined); setLabels(undefined);
         if (received) {
-          const reason = failure instanceof CourierApiError && [401, 403, 404, 409, 412].includes(failure.status)
+          const reason = failure instanceof CourierApiError && ([401, 403, 404, 409, 412].includes(failure.status)
+            || failure.code === 'RELEASE_READBACK_MISMATCH')
             ? message(failure) : 'Chưa tải được trạng thái hiện tại. Chọn “Làm mới nhận tải” để thử lại.';
           setError(`Đã có biên nhận cho thao tác này. ${reason}`);
           return;
@@ -231,25 +234,11 @@ export function CourierDeliveryReleasePanel({ selected, service, onAssignmentFai
     setError('');
     let detected: string | undefined;
     try {
-      const picture = await captureExpoCameraPicture(view, 1);
-      const photo = adoptExpoCameraCachePhoto(picture.uri);
-      let decodeTimer: ReturnType<typeof setTimeout> | undefined;
-      try {
-        const results = await Promise.race([
-          decodeExpoCameraBookingLabel(photo.uri),
-          new Promise<never>((_, reject) => {
-            decodeTimer = setTimeout(() => reject(new Error('Camera label decoding timed out')), 12_000);
-          }),
-        ]);
-        const codes = [...new Set(results)];
-        if (codes.length === 1) detected = codes[0];
-        else if (live.current) setError(codes.length > 1
-          ? 'Trong ảnh có nhiều mã. Hãy đưa một nhãn vào khung.'
-          : 'Chưa đọc được mã. Hãy đưa trọn mã in vào khung và thử lại.');
-      } finally {
-        clearTimeout(decodeTimer);
-        photo.remove();
-      }
+      const codes = await readBookingLabels(view);
+      if (codes.length === 1) detected = codes[0];
+      else if (live.current) setError(codes.length > 1
+        ? 'Trong ảnh có nhiều mã. Hãy đưa một nhãn vào khung.'
+        : 'Chưa đọc được mã. Hãy đưa trọn mã in vào khung và thử lại.');
     } catch {
       detected = undefined;
       if (live.current) setError('Không đọc được ảnh từ camera. Hãy thử lại hoặc nhập mã trên kiện.');

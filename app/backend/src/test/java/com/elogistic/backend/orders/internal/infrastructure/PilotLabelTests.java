@@ -26,6 +26,27 @@ class PilotLabelTests {
         var q=new PilotQuotes.Quote(UUID.randomUUID(),owner,draft,1,"ARGO-ROAD-TARIFF-1",new PilotQuotes.Route("ARGO-SIM-COVERAGE-1","SIM-A1","SIM-A2","INTRA","SIM-DROP-A1"),List.of(new PilotQuotes.Parcel(500,100,100,100),new PilotQuotes.Parcel(500,100,100,100)),List.of(new PilotQuotes.Line(1,500,500,25000),new PilotQuotes.Line(2,500,500,25000)),50000,"SIMULATION_NOT_TAX_INVOICE",time,time.plusSeconds(900),id);
         return new PilotShipments.Shipment(id,owner,"AP-SIM-"+id.toString().replace("-",""),draft,1,"CONFIRMED","NOT_ACCEPTED",input,q,50000,time,List.of(new PilotShipments.Parcel(UUID.randomUUID(),1,facts),new PilotShipments.Parcel(UUID.randomUUID(),2,facts)));
     }
+    @Test void businessCodLabelIndicatesCollectionWithoutContactMoneyOrPaymentClaim() throws Exception {
+        var s = shipment();
+        var renderer = new PilotLabelRenderer();
+        var bytes = renderer.render(s.code(), s.input(), s.quote().route(), s.parcels(), true);
+        try (var pdf = Loader.loadPDF(bytes)) {
+            assertEquals(2, pdf.getNumberOfPages());
+            var text = new PDFTextStripper().getText(pdf);
+            assertEquals(2, text.split("CÓ THU HỘ", -1).length - 1);
+            assertTrue(text.contains("CƯỚC UNPAID"));
+            for (var hidden : List.of("VND", "KHÔNG COD", "ĐÃ THU", s.input().recipient().name(),
+                    s.input().sender().phone(), s.input().recipient().address().addressLine()))
+                assertFalse(text.contains(hidden));
+            for (var p : s.parcels()) assertTrue(text.contains(PilotLabelRenderer.barcode(p.id())));
+        }
+        try (var legacy = Loader.loadPDF(renderer.render(s))) {
+            var text = new PDFTextStripper().getText(legacy);
+            assertTrue(text.contains("KHÔNG COD"));
+            assertFalse(text.contains("CÓ THU HỘ"));
+        }
+    }
+
     @Test void bookedMultiParcelLabelsRenderVietnameseAndDecodeStableUniqueCode128()throws Exception{
         Path root=Path.of("target","pilot-label-visual");Files.createDirectories(root);Path run=Files.createTempDirectory(root,"run-");
         for(var example:examples()) {

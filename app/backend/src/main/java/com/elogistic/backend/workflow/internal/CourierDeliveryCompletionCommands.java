@@ -76,7 +76,7 @@ public final class CourierDeliveryCompletionCommands {
             return new CourierDeliveryCompletions.NativeCompletion(CourierDeliveryCompletions.NativeDetail.from(p.detail()),receipt);
         });
     }
-    private <T>T pending(Access access,CourierDeliveryCompletions.Reference reference,StationParcelReads.Binding binding,
+    <T>T pending(Access access,CourierDeliveryCompletions.Reference reference,StationParcelReads.Binding binding,
             long version,BiFunction<CourierDeliveryCompletions.Pending,CourierDeliveryCompletions.ReleasedProof,T> work) {
         Object[] original={null};var thread=Thread.currentThread();boolean[] live={true};
         Access observed=new Access(){

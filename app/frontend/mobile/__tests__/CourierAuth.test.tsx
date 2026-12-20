@@ -1,6 +1,7 @@
 import { act, fireEvent, render } from '@testing-library/react-native';
 import React from 'react';
 
+import { syntheticLocationSession } from './fixtures/syntheticLocationSession';
 import App from '../App';
 import { CourierAuthSessionManager } from '../src/features/auth/courierAuthSession';
 import {
@@ -99,7 +100,137 @@ function createMockApi(overrides: Partial<CourierNativeApiClient> = {}): Courier
   };
 }
 
+describe('M6-06 DEC-18 synthetic location contract', () => {
+  const sample = (recordedAt: number, accuracy = 50) => ({ source: 'TEST' as const, recordedAt, accuracy });
+  async function setup() {
+    const auth = new CourierAuthSessionManager({ api: createMockApi(), tokenStore: createMemoryTokenStore().store });
+    const login = () => auth.login('courier@example.test', 'synthetic');
+    await login();
+    const state = { foreground: true, version: 1, active: true, permitted: true };
+    const sharing = syntheticLocationSession(auth, VALID_SESSION.accountId, () => state.foreground,
+      () => state.version === 1 && state.active && state.permitted);
+    return { auth, login, state, sharing };
+  }
+
+  test('ages the original observation even when it arrived late', async () => {
+    const { sharing } = await setup();
+    expect(sharing.freshness(0)).toBe('OFF');
+    const receive = sharing.optIn()!;
+    expect(sharing.freshness(0)).toBe('EMPTY');
+    expect(receive(sample(1_000), 61_000)).toBe(true);
+    expect(sharing.freshness(61_000)).toBe('CURRENT');
+    expect(sharing.freshness(61_001)).toBe('STALE');
+    expect(receive(sample(16_000), 90_000)).toBe(true);
+    expect(sharing.freshness(90_000)).toBe('STALE');
+  });
+
+  test('rejects bad accuracy, reversed times, duplicates and bursts without replacing the latest observation', async () => {
+    const { sharing } = await setup();
+    const receive = sharing.optIn()!;
+    expect(receive(sample(20_000), 30_000)).toBe(true);
+    for (const accuracy of [-1, 50.001, NaN, Infinity]) expect(receive(sample(35_000, accuracy), 45_000)).toBe(false);
+    for (const time of [19_000, 20_000, 34_999, 45_001, NaN]) expect(receive(sample(time), 45_000)).toBe(false);
+    expect(receive(sample(35_000), 44_999)).toBe(false);
+    expect(sharing.freshness(80_001)).toBe('STALE');
+  });
+
+  test('stops immediately and retires callbacks without resetting the sampling limit', async () => {
+    const { sharing } = await setup();
+    const first = sharing.optIn()!;
+    expect(first(sample(1_000), 1_000)).toBe(true);
+    sharing.stop();
+    const second = sharing.optIn()!;
+    expect(sharing.freshness(2_000)).toBe('EMPTY');
+    expect(first(sample(16_000), 16_000)).toBe(false);
+    expect(second(sample(15_999), 15_999)).toBe(false);
+    expect(second(sample(16_000), 16_000)).toBe(true);
+  });
+
+  test.each([{ foreground: false }, { active: false }, { permitted: false }, { version: 2 }])(
+    'requires a new opt-in after %o even with no intervening sample', async change => {
+      const { sharing, state } = await setup();
+      const receive = sharing.optIn()!;
+      const previous = { ...state };
+      Object.assign(state, change);
+      expect(sharing.recheck()).toBe(false);
+      Object.assign(state, previous);
+      expect(receive(sample(100), 100)).toBe(false);
+      expect(sharing.freshness(100)).toBe('OFF');
+      Object.assign(state, change);
+      expect(sharing.optIn()).toBeNull();
+    },
+  );
+
+  test.each(['logout', 'revocation', 'expiry'])('invalidates the original callback across %s and same-account login', async cause => {
+    const { auth, sharing, login } = await setup();
+    const receive = sharing.optIn()!;
+    if (cause === 'logout') await auth.logout();
+    else {
+      const failure = cause === 'expiry' ? { status: 401, code: 'SESSION_INVALID' } : { status: 403, code: 'AUTHORITY_REQUIRED' };
+      await expect(auth.runAuthenticated(async () => { throw new CourierApiError(failure); })).rejects.toThrow();
+    }
+    expect(auth.getSnapshot().status).toBe('UNAUTHENTICATED');
+    await login();
+    expect(receive(sample(100), 100)).toBe(false);
+    expect(sharing.freshness(100)).toBe('OFF');
+  });
+});
+
 describe('CUR-01 Courier Native Authentication & Mobile Shell', () => {
+  test.each(['login', 'activate', 'requestRecovery', 'confirmRecovery'] as const)(
+    'two quick presses send only one %s request while the first is pending', async action => {
+      const api = createMockApi();
+      let finish!: () => void;
+      const gate = new Promise<void>(resolve => { finish = resolve; });
+      if (action === 'login') jest.mocked(api.login).mockImplementation(async () => { await gate; return VALID_SESSION; });
+      else jest.mocked(api[action]).mockImplementation(() => gate);
+
+      const { store } = createMemoryTokenStore();
+      const screen = await render(<App api={api} tokenStore={store} />);
+      const press = (id: string) => fireEvent.press(screen.getByTestId(id));
+      await fireEvent.changeText(await screen.findByTestId('courier-email-input'), 'courier@example.invalid');
+      if (action === 'activate') await press('courier-open-activate');
+      if (action === 'requestRecovery' || action === 'confirmRecovery') await press('courier-open-recovery');
+      if (action === 'confirmRecovery') await press('courier-primary-submit');
+      if (action === 'activate' || action === 'confirmRecovery')
+        await fireEvent.changeText(screen.getByTestId('courier-proof-input'), 'synthetic-code');
+      if (action !== 'requestRecovery')
+        await fireEvent.changeText(screen.getByTestId('courier-password-input'), 'synthetic-password');
+
+      const button = screen.getByTestId('courier-primary-submit');
+      try {
+        await act(async () => {
+          await fireEvent.press(button);
+          await fireEvent.press(button);
+        });
+        expect(api[action]).toHaveBeenCalledTimes(1);
+        expect(screen.getByTestId('courier-primary-submit')).toBeDisabled();
+      } finally {
+        await act(async () => { finish(); });
+      }
+      if (action === 'login') expect(await screen.findByTestId('tab-home')).toBeOnTheScreen();
+      else expect(screen.getByTestId('courier-primary-submit')).toBeEnabled();
+    },
+  );
+
+  test('after a login outage only a new explicit press can start a new session', async () => {
+    const api = createMockApi();
+    jest.mocked(api.login).mockRejectedValueOnce(new CourierApiError({ status: 503, code: 'SERVICE_UNAVAILABLE' }));
+    const { store, peek } = createMemoryTokenStore();
+    const screen = await render(<App api={api} tokenStore={store} />);
+    await fireEvent.changeText(await screen.findByTestId('courier-email-input'), 'courier@example.invalid');
+    await fireEvent.changeText(screen.getByTestId('courier-password-input'), 'synthetic-password');
+    await fireEvent.press(screen.getByTestId('courier-primary-submit'));
+    expect(await screen.findByText(/tạm thời gián đoạn/i)).toBeOnTheScreen();
+    expect(screen.getByTestId('courier-password-input').props.value).toBe('');
+    expect(peek()).toBeNull();
+    await fireEvent.changeText(screen.getByTestId('courier-password-input'), 'synthetic-retry');
+    expect(api.login).toHaveBeenCalledTimes(1);
+    await fireEvent.press(screen.getByTestId('courier-primary-submit'));
+    expect(await screen.findByTestId('tab-home')).toBeOnTheScreen();
+    expect(api.login).toHaveBeenCalledTimes(2);
+  });
+
   test.each([
     [500, 'UNRECOGNIZED_TEST_DETAIL', undefined, /hệ thống tạm thời gián đoạn/i],
     [404, 'HTTP_404', undefined, /không thể xử lý yêu cầu/i],

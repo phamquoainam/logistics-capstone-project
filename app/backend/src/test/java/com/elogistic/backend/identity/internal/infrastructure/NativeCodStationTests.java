@@ -1,0 +1,257 @@
+package com.elogistic.backend.identity.internal.infrastructure;
+
+import com.elogistic.backend.dispatch.api.DestinationDeliveryFacts;
+import com.elogistic.backend.dispatch.api.DestinationDeliveryFacts.*;
+import com.elogistic.backend.dispatch.api.LinehaulReceiving.AcceptedItem;
+import com.elogistic.backend.dispatch.api.LinehaulReceiving.DiscrepancyKind;
+import com.elogistic.backend.dispatch.api.LinehaulReceiving.ReceivingReceipt;
+import com.elogistic.backend.dispatch.api.StationNetworkRoutes.Route;
+import com.elogistic.backend.dispatch.api.StationDeliveryRelease.*;
+import com.elogistic.backend.dispatch.api.DeliveryAssignments.Item;
+import com.elogistic.backend.orders.api.StationParcelReads.Binding;
+import com.elogistic.backend.orders.api.StationParcelReads.Label;
+import com.elogistic.backend.orders.internal.infrastructure.PilotLabelRenderer;
+import java.time.Instant;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
+import static org.junit.jupiter.api.Assertions.*;
+
+class NativeCodStationTests {
+    private final UUID site=id(), trip=id(), shipment=id(), movement=id();
+    private final UUID first=UUID.fromString("20000000-0000-4000-8000-000000000001");
+    private final UUID second=UUID.fromString("20000000-0000-4000-8000-000000000002");
+    private final String code="TEST-E";
+    private final Instant at=Instant.parse("2026-12-19T11:10:01Z");
+    private final Route route=new Route(id(),3,site,code,7,id(),1,"TEST","STD","A","B",at.minusSeconds(600),at.plusSeconds(600));
+    private final Receiving receiving=new Receiving(id(),movement,trip,8,id(),at,route);
+    private final AcceptedItem a=new AcceptedItem(first,shipment,id(),6,7), b=new AcceptedItem(second,shipment,id(),8,9);
+    private final List<Label> labels=List.of(label(second),label(first));
+    private final Held left=held(first,7,movement,receiving,List.of()), right=held(second,9,movement,receiving,List.of());
+    private final ReceivingReceipt receipt=received(a,b);
+
+    @Test void releaseRequiresCurrentCourierAndOriginalReceivingVersions() {
+        var ref=new Reference(id(),1);
+        var courier=id();
+        var load=new Load(ref,site,courier,List.of(new Item(new Binding(first,shipment),7),
+                new Item(new Binding(second,shipment),9)));
+        var empty=new Progress(List.of());
+        var all=new Progress(List.of(first,second));
+        var ops=new Workspace(load,Side.OPS,empty,true,false,null,false);
+        var driver=new Workspace(load,Side.COURIER,all,true,false,null,false);
+        NativeCodStation.checkLoad(ops,driver,ref,site,courier,receipt,labels);
+        for(var invalid:List.of(ops,new Workspace(load,Side.COURIER,all,false,false,null,true),
+                new Workspace(load,Side.COURIER,all,true,true,new Completed(id(),at),false)))
+            assertThrows(IllegalStateException.class,()->NativeCodStation.checkLoad(ops,invalid,ref,site,courier,receipt,labels));
+        assertThrows(IllegalStateException.class,()->NativeCodStation.checkLoad(ops,driver,new Reference(ref.assignmentId(),2),site,courier,receipt,labels));
+        assertThrows(IllegalStateException.class,()->NativeCodStation.checkLoad(ops,driver,ref,id(),courier,receipt,labels));
+        assertThrows(IllegalStateException.class,()->NativeCodStation.checkLoad(ops,driver,ref,site,id(),receipt,labels));
+        assertThrows(IllegalStateException.class,()->NativeCodStation.checkLoad(ops,driver,ref,site,courier,
+                received(a,new AcceptedItem(second,shipment,id(),4,5)),labels));
+    }
+
+    @Test void recoverBothScansAndConfirmationBeforeStationWrite() {
+        var ref=new Reference(id(),1);
+        var load=new Load(ref,site,id(),List.of(new Item(new Binding(first,shipment),7),
+                new Item(new Binding(second,shipment),9)));
+        var keys=new CourierNativeHttpsHost.LoadReceipts(List.of(id(),id()),id());
+        var calls=new ArrayList<UUID>();
+        var all=new Progress(List.of(first,second));
+        var found=StationReleaseWorkflowPostgresCases.recoverDeviceLoad(labels,ref,keys,(key,command)->{
+            calls.add(key);
+            if(key.equals(keys.confirmation())) {
+                assertEquals(new Command(ref,Operation.CONFIRM,null,true),command);
+                return new Workspace(load,Side.COURIER,all,true,false,null,false);
+            }
+            var i=keys.scans().indexOf(key);
+            var label=labels.get(i);
+            assertEquals(new Command(ref,Operation.SCAN,
+                    new Scan(new Binding(label.parcelId(),shipment),label.barcode()),null),command);
+            return new Workspace(load,Side.COURIER,i==0?new Progress(List.of(second)):all,false,false,null,i==1);
+        });
+        assertEquals(List.of(keys.scans().getFirst(),keys.scans().getLast(),keys.confirmation()),calls);
+        assertEquals(load,found);
+    }
+
+    @Test void rejectMixedOrUnconfirmedDeviceReceiptsAndStopOnFailedLookup() {
+        var ref=new Reference(id(),1);
+        var load=new Load(ref,site,id(),List.of(new Item(new Binding(first,shipment),7),
+                new Item(new Binding(second,shipment),9)));
+        var keys=new CourierNativeHttpsHost.LoadReceipts(List.of(id(),id()),id());
+        var all=new Progress(List.of(first,second));
+        var one=new Workspace(load,Side.COURIER,new Progress(List.of(second)),false,false,null,false);
+        var two=new Workspace(load,Side.COURIER,all,false,false,null,true);
+        var other=new Load(ref,site,id(),load.items());
+        for(var invalid:List.of(one,two,new Workspace(other,Side.COURIER,all,true,false,null,false),
+                new Workspace(load,Side.OPS,all,true,false,null,true),
+                new Workspace(load,Side.COURIER,all,true,true,new Completed(id(),at),false))) {
+            assertThrows(AssertionError.class,()->StationReleaseWorkflowPostgresCases.recoverDeviceLoad(
+                    labels,ref,keys,(key,c)->key.equals(keys.confirmation())?invalid:
+                            key.equals(keys.scans().getFirst())?one:two));
+        }
+        var calls=new ArrayList<UUID>();
+        assertThrows(SecurityException.class,()->StationReleaseWorkflowPostgresCases.recoverDeviceLoad(
+                labels,ref,keys,(key,c)->{calls.add(key);throw new SecurityException();}));
+        assertEquals(List.of(keys.scans().getFirst()),calls);
+    }
+
+    @Test void beforeAndAfterReleaseMustBelongToSameExactLoad() {
+        var ref=new Reference(id(),1);
+        var courier=id();
+        var load=new Load(ref,site,courier,List.of(new Item(new Binding(first,shipment),7),
+                new Item(new Binding(second,shipment),9)));
+        var empty=new Progress(List.of());
+        var pending=new Workspace(load,Side.COURIER,empty,false,false,null,false);
+        var confirmed=new Workspace(load,Side.COURIER,empty,true,false,null,false);
+        var done=new Workspace(load,Side.COURIER,empty,true,true,new Completed(id(),at),false);
+        var wrongShipment=new Load(ref,site,courier,List.of(new Item(new Binding(first,id()),7),
+                new Item(new Binding(second,shipment),9)));
+        NativeCodStation.LoadOnly.checkWorkspace(pending,ref,site,courier,labels,false);
+        NativeCodStation.LoadOnly.checkWorkspace(done,ref,site,courier,labels,true);
+        for(var invalid:List.of(confirmed,done,new Workspace(load,Side.OPS,empty,false,false,null,false),
+                new Workspace(wrongShipment,Side.COURIER,empty,false,false,null,false)))
+            assertThrows(IllegalStateException.class,()->NativeCodStation.LoadOnly.checkWorkspace(
+                    invalid,ref,site,courier,labels,false));
+        for(var invalid:List.of(confirmed,pending))
+            assertThrows(IllegalStateException.class,()->NativeCodStation.LoadOnly.checkWorkspace(
+                    invalid,ref,site,courier,labels,true));
+        assertThrows(IllegalStateException.class,()->NativeCodStation.LoadOnly.checkWorkspace(done,ref,id(),courier,labels,true));
+        assertThrows(IllegalStateException.class,()->NativeCodStation.LoadOnly.checkWorkspace(done,ref,site,id(),labels,true));
+        assertThrows(IllegalStateException.class,()->NativeCodStation.LoadOnly.checkWorkspace(
+                done,new Reference(ref.assignmentId(),2),site,courier,labels,true));
+    }
+
+    @Test void originalLoadKeysAreIndependentAndRedacted() {
+        var nil=new UUID(0,0);
+        var scan=id();
+        var confirm=id();
+        var keys=new CourierNativeHttpsHost.LoadReceipts(List.of(scan,id()),confirm);
+        assertEquals("LoadReceipts[redacted]",keys.toString());
+        for (var invalid : List.of(List.of(scan),List.of(scan,scan),List.of(scan,confirm),List.of(scan,nil)))
+            assertThrows(IllegalArgumentException.class,()->new CourierNativeHttpsHost.LoadReceipts(invalid,confirm));
+        assertThrows(IllegalArgumentException.class,()->new CourierNativeHttpsHost.LoadReceipts(keys.scans(),nil));
+    }
+
+    @Test void observerFailureCannotAdvanceOrRetryAndAClosedLegCannotCollect() throws Exception {
+        var db=org.mockito.Mockito.mock(javax.sql.DataSource.class);
+        var admission=org.mockito.Mockito.mock(JdbcOperationalStaffAdmission.class);
+        var physical=org.mockito.Mockito.mock(DestinationDeliveryFacts.class);
+        var original=new NativeCodCohortProof.Original(shipment,id(),50000,at,at.plusSeconds(30));
+        var staff=id();
+        var station=new NativeCodStation(db,admission,physical,staff,site,trip,receipt,labels,original);
+        var courier=id();
+        var ref=new Reference(id(),1);
+        var host=org.mockito.Mockito.mock(CourierNativeHttpsHost.class);
+        org.mockito.Mockito.when(host.reference()).thenReturn(ref);
+        org.mockito.Mockito.when(host.labels()).thenReturn(labels);
+        var done=new Workspace(new Load(ref,site,courier,List.of(new Item(new Binding(first,shipment),7),
+                new Item(new Binding(second,shipment),9))),Side.COURIER,new Progress(List.of()),true,true,
+                new Completed(id(),at),false);
+        for(int mode=0;mode<4;mode++) {
+            int scenario=mode;
+            var calls=new java.util.concurrent.atomic.AtomicInteger();
+            NativeCodCohortProof.CollectionDevice collection=(h,p,r)->fail();
+            var leg=new NativeCodStation.LoadOnly(station,courier,ref,new CourierNativeHttpsHost.LoadConsumer() {
+                public void accept(CourierNativeHttpsHost ignored){ fail(); }
+                public CourierNativeHttpsHost.LoadReceipts scanAndConfirmLoad(CourierNativeHttpsHost input) {
+                    assertSame(host,input);
+                    calls.incrementAndGet();
+                    if(scenario==0)throw new SecurityException();
+                    if(scenario==1)return null;
+                    return new CourierNativeHttpsHost.LoadReceipts(List.of(id(),id()),id());
+                }
+            },collection);
+            var callbacks=new java.util.concurrent.atomic.AtomicInteger();
+            ReleasedCompletionCohortConsumer.ReleaseStep step=r->{
+                callbacks.incrementAndGet();
+                leg.released(done,done.completed().movementId());
+                assertThrows(IllegalStateException.class,()->leg.transfer(done,true,"3310"));
+                if(scenario==3)throw new SecurityException();
+            };
+            assertThrows(IllegalStateException.class,()->leg.transfer(done,true,"3310"));
+            assertThrows(IllegalStateException.class,()->leg.preflight(db,ref,labels,null,true,"3310"));
+            assertThrows(IllegalStateException.class,()->leg.preflight(db,ref,labels,step,false,"3310"));
+            assertThrows(IllegalStateException.class,()->leg.preflight(db,ref,labels,step,true,""));
+            assertThrows(IllegalStateException.class,()->leg.preflight(db,ref,labels.reversed(),step,true,"3310"));
+            leg.preflight(db,ref,labels,step,true,"3310");
+            assertThrows(IllegalStateException.class,leg::requireReleased);
+            if(mode==0)assertThrows(SecurityException.class,()->leg.scanAndConfirmLoad(host));
+            if(mode==1)assertThrows(NullPointerException.class,()->leg.scanAndConfirmLoad(host));
+            if(mode>=2){
+                var keys=leg.scanAndConfirmLoad(host);
+                assertThrows(IllegalStateException.class,leg::requireReleased);
+                var otherKeys=new CourierNativeHttpsHost.LoadReceipts(keys.scans().reversed(),keys.confirmation());
+                assertThrows(IllegalStateException.class,()->leg.release(otherKeys));
+                if(mode==3)assertThrows(SecurityException.class,()->leg.release(keys));
+                else leg.release(keys);
+                assertThrows(IllegalStateException.class,()->leg.release(keys));
+                assertEquals(1,callbacks.get());
+            }
+            if(mode==2){
+                leg.requireReleased();
+                var wrong=new Workspace(done.load(),Side.COURIER,done.scans(),true,true,new Completed(id(),at),false);
+                assertThrows(IllegalStateException.class,()->leg.transfer(wrong,true,"3310"));
+                assertSame(collection,leg.transfer(done,true,"3310"));
+            }
+            assertThrows(IllegalStateException.class,()->leg.transfer(done,true,"3310"));
+            assertThrows(IllegalStateException.class,()->leg.released(done,done.completed().movementId()));
+            assertThrows(IllegalStateException.class,()->leg.scanAndConfirmLoad(host));
+            assertThrows(IllegalStateException.class,()->leg.accept(host));
+            assertEquals(1,calls.get());
+        }
+    }
+
+    private static UUID id(){return UUID.randomUUID();}
+    private Label label(UUID key){return new Label(key,shipment,PilotLabelRenderer.barcode(key));}
+    private ReceivingReceipt received(AcceptedItem... items) {
+        return new ReceivingReceipt(receiving.receiptId(),movement,receiving.arrivalId(),8,List.of(items),at);
+    }
+    private Held held(UUID parcel,long version,UUID current,Receiving recv,List<Discrepancy> issues){
+        return new Held(parcel,shipment,version,current,recv,(version-1)/2,"b".repeat(64),issues);
+    }
+    private Page page(long version,Held... items){
+        return new Page(DestinationDeliveryFacts.SCHEMA,new Site(site,code,"STATION","B",version),List.of(items),items.length,null);
+    }
+    @Test void serializesOnlyWebBindingsInLabelOrderUsingActualVersions() throws Exception {
+        var result=NativeCodStation.match(page(7,left,right),site,code,trip,receipt,labels);
+        var mapper=JsonMapper.builder().build();
+        var json=mapper.readTree(mapper.writeValueAsBytes(result));
+        assertEquals(Set.of("siteId","siteCode","stationVersion","shipmentId","labels"),json.propertyNames());
+        assertEquals(7,json.get("stationVersion").asLong());
+        var rows=json.get("labels");
+        assertEquals(2,rows.size());
+        for(var row:rows) assertEquals(Set.of("parcelId","shipmentId","barcode","custodyVersion"),row.propertyNames());
+        assertEquals(second.toString(),rows.get(0).get("parcelId").asString());
+        assertEquals(9,rows.get(0).get("custodyVersion").asLong());
+        assertEquals(7,rows.get(1).get("custodyVersion").asLong());
+        assertFalse(result.toString().contains(shipment.toString()));
+        if (Boolean.getBoolean("test.e.export-station-example")) {
+            java.nio.file.Files.write(java.nio.file.Path.of("target","synthetic-station-example.json"),
+                mapper.writeValueAsBytes(result), java.nio.file.StandardOpenOption.CREATE_NEW);
+        }
+    }
+    @Test void wrongSiteVersionTripOrCode() {
+        var page=page(7,left,right);
+        assertThrows(IllegalStateException.class,()->NativeCodStation.match(page,id(),code,trip,receipt,labels));
+        assertThrows(IllegalStateException.class,()->NativeCodStation.match(page,site,"WRONG",trip,receipt,labels));
+        assertThrows(IllegalStateException.class,()->NativeCodStation.match(page,site,code,id(),receipt,labels));
+        assertThrows(IllegalStateException.class,()->NativeCodStation.match(page(8,left,right),site,code,trip,receipt,labels));
+    }
+    @Test void staleOrConflictingPhysicalProof() {
+        for(var invalid:List.of(held(first,7,id(),receiving,List.of()),held(first,8,movement,receiving,List.of()),
+                held(first,7,movement,null,List.of()),held(first,7,movement,receiving,List.of(new Discrepancy(id(),DiscrepancyKind.DAMAGED,at))),
+                held(first,7,movement,new Receiving(id(),movement,trip,8,receiving.arrivalId(),at,route),List.of()),
+                new Held(first,id(),7,movement,receiving,3,"b".repeat(64),List.of()),
+                new Held(first,shipment,7,movement,receiving,2,"b".repeat(64),List.of())))
+            assertThrows(IllegalStateException.class,()->NativeCodStation.match(page(7,invalid,right),site,code,trip,receipt,labels));
+    }
+    @Test void incompleteOrDuplicateParcelAndWrongScan() {
+        for(var invalid:List.of(page(7,left),page(7,left,left),page(7,left,right,right)))
+            assertThrows(IllegalStateException.class,()->NativeCodStation.match(invalid,site,code,trip,receipt,labels));
+        for(var invalid:List.of(received(a),received(a,a),received(a,new AcceptedItem(second,id(),id(),8,9)),
+                received(a,new AcceptedItem(second,shipment,id(),6,9))))
+            assertThrows(IllegalStateException.class,()->NativeCodStation.match(page(7,left,right),site,code,trip,invalid,labels));
+        assertThrows(IllegalStateException.class,()->NativeCodStation.match(page(7,left,right),site,code,trip,receipt,
+            List.of(new Label(first,shipment,label(second).barcode()),label(second))));
+    }
+}

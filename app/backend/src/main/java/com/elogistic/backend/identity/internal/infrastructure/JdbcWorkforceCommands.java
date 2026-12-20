@@ -21,10 +21,80 @@ public final class JdbcWorkforceCommands implements WorkforceCommands {
     private record PreparedScope(Receipt receipt,UUID assignmentId,Purpose purpose) {}
     private final DataSource source;private final StaffAdministration administration;private final InvitationProtection protection;private final JdbcTemplate jdbc;
     private final java.util.function.BooleanSupplier financeEnabled;
+    private final boolean pickupReceiving;
+    private final boolean pickupCollection;
+    private final boolean codCollection;
+    private final Set<String> isolatedPermissions;
+    private static final Set<String> COD_COURIER = Set.of("COD_COLLECTION_READ", "COD_COLLECTION_CONFIRM");
+    private static final Set<String> PICKUP_DISPATCH = Set.of("PICKUP_ASSIGNMENT_READ", "PICKUP_ASSIGNMENT_WRITE");
+    private static final Set<String> PICKUP_COURIER = Set.of("PICKUP_TASK_READ", "PICKUP_CONFIRM");
+    private static final Set<String> LEGACY_SITE_PERMISSIONS = Set.of("SITE_READ","STATION_INTAKE","STATION_INVENTORY_READ","STATION_SORT_WRITE","STATION_MANIFEST_READ","STATION_MANIFEST_WRITE","STATION_MANIFEST_SEAL","TRANSFER_READ","TRANSFER_PREPARE","LINEHAUL_TRIP_READ","TRANSFER_HANDOVER","LINEHAUL_HANDOVER","LINEHAUL_TRANSPORT","RECEIVING_READ","RECEIVING_CONFIRM","DELIVERY_ELIGIBILITY_READ","DELIVERY_ASSIGNMENT_READ","DELIVERY_ASSIGNMENT_WRITE","DELIVERY_RELEASE","DELIVERY_LOAD_CONFIRM","DELIVERY_CONFIRM","LINEHAUL_INCIDENT_REPORT","TRANSFER_INCIDENT_READ","TRANSFER_INCIDENT_HANDLE","TRANSFER_REROUTE");
+    private static final Set<String> PICKUP_PERMISSIONS = Set.of("PICKUP_RECEIVING_READ", "PICKUP_RECEIVING_CONFIRM");
     public JdbcWorkforceCommands(DataSource source,StaffAdministration administration,InvitationProtection protection){
         this(source,administration,protection,()->false);
     }
     public JdbcWorkforceCommands(DataSource source,StaffAdministration administration,InvitationProtection protection,java.util.function.BooleanSupplier financeEnabled){
+        this(source, administration, protection, financeEnabled, false);
+    }
+    public JdbcWorkforceCommands(DataSource source, StaffAdministration administration, InvitationProtection protection,
+                                 java.util.function.BooleanSupplier financeEnabled, boolean pickupReceiving) {
+        this(source, administration, protection, financeEnabled, pickupReceiving, false);
+    }
+    public JdbcWorkforceCommands(DataSource source, StaffAdministration administration, InvitationProtection protection,
+                                 java.util.function.BooleanSupplier financeEnabled, boolean pickupReceiving,
+                                 boolean pickupCollection) {
+        this(source, administration, protection, financeEnabled, pickupReceiving, pickupCollection, false);
+    }
+    public JdbcWorkforceCommands(DataSource source, StaffAdministration administration, InvitationProtection protection,
+                                 java.util.function.BooleanSupplier financeEnabled, boolean pickupReceiving,
+                                 boolean pickupCollection, boolean codCollection) {
+        this(source, administration, protection, financeEnabled, pickupReceiving, pickupCollection, codCollection, Set.of());
+    }
+
+    /** BC-074 isolated composition only. Application wiring keeps the existing constructors. */
+    public static JdbcWorkforceCommands forDeliveryFailure(DataSource source,
+            StaffAdministration administration, InvitationProtection protection) {
+        return new JdbcWorkforceCommands(source, administration, protection, () -> false, false, false, false, Set.of("DELIVERY_FAILURE_CONFIRM"));
+    }
+
+    /** BC-077 only, independent of failure reporting and collection. */
+    public static JdbcWorkforceCommands forHandback(DataSource source,
+            StaffAdministration administration, InvitationProtection protection) {
+        return new JdbcWorkforceCommands(source, administration, protection, () -> false, false, false, false,
+                Set.of("DELIVERY_HANDBACK_CONFIRM", "STATION_HANDBACK_READ", "STATION_HANDBACK_CONFIRM"));
+    }
+
+    private static final Set<String> CASHIER = Set.of("COD_CASHIER_READ", "COD_CASHIER_COUNT", "COD_CASHIER_CLOSE");
+    private static final Set<String> REMITTANCE = Set.of("COD_REMITTANCE_READ", "COD_REMITTANCE_SUBMIT");
+
+    /** FIN03-WORKFORCE-ISOLATED-1. No Finance invitations or collection implied. */
+    public static JdbcWorkforceCommands forRemittance(DataSource source,
+            StaffAdministration administration, InvitationProtection protection) {
+        return remittance(source, administration, protection, false);
+    }
+
+    /** TEST only. Assignment is issued to Operations, never Finance or Courier. */
+    public static JdbcWorkforceCommands forCashierShift(DataSource source,
+            StaffAdministration administration, InvitationProtection protection) {
+        return remittance(source, administration, protection, true);
+    }
+
+    private static JdbcWorkforceCommands remittance(DataSource source, StaffAdministration administration,
+            InvitationProtection protection, boolean shift) {
+        var permissions = new java.util.HashSet<>(CASHIER);
+        if (shift) permissions.add("COD_CASHIER_ASSIGN");
+        permissions.addAll(REMITTANCE);
+        return new JdbcWorkforceCommands(source, administration, protection, () -> false,
+                false, false, false, permissions);
+    }
+
+    private JdbcWorkforceCommands(DataSource source, StaffAdministration administration, InvitationProtection protection,
+            java.util.function.BooleanSupplier financeEnabled, boolean pickupReceiving, boolean pickupCollection,
+            boolean codCollection, Set<String> isolatedPermissions) {
+        this.isolatedPermissions = Set.copyOf(isolatedPermissions);
+        this.codCollection = codCollection;
+        this.pickupCollection = pickupCollection;
+        this.pickupReceiving = pickupReceiving;
         this.source=Objects.requireNonNull(source);this.administration=Objects.requireNonNull(administration);this.protection=Objects.requireNonNull(protection);jdbc=new JdbcTemplate(source);jdbc.setQueryTimeout(3);
         this.financeEnabled=Objects.requireNonNull(financeEnabled);
     }
@@ -67,15 +137,48 @@ public final class JdbcWorkforceCommands implements WorkforceCommands {
             return new Receipt(key,r.account(),command.action(),r.version(),"COMMITTED",r.replayed());
         }catch(DataAccessException failure){throw translate(failure);}
     }
+    private static final Set<String> HANDBACK_OPERATIONS =
+            Set.of("STATION_HANDBACK_READ", "STATION_HANDBACK_CONFIRM");
+
+    private boolean sitePermission(StaffAdministration.Context context, String permission) {
+        if (permission == null) return false;
+        if (LEGACY_SITE_PERMISSIONS.contains(permission)) return true;
+        if (isolatedPermissions.contains(permission))
+            return "TEST".equals(context.environment()) ||
+                    ("DELIVERY_FAILURE_CONFIRM".equals(permission) && "LOCAL".equals(context.environment()));
+        if (!(codCollection && COD_COURIER.contains(permission))
+                && !(pickupReceiving && PICKUP_PERMISSIONS.contains(permission))
+                && !(pickupCollection && (PICKUP_DISPATCH.contains(permission) || PICKUP_COURIER.contains(permission))))
+            return false;
+        String environment = context.environment();
+        return "LOCAL".equals(environment) || "TEST".equals(environment);
+    }
+
     public ScopePlan prepareScope(StaffAdministration.Context c,UUID key,ScopeMutation input){
         current(c);boolean grant=input!=null&&"GRANT_SITE".equals(input.operation());
         if(key==null||key.equals(new UUID(0,0))||input==null||input.accountId()==null||input.expectedVersion()<1||!text(input.reason(),500)
             ||!Set.of("GRANT_SITE","REVOKE_SITE").contains(Objects.toString(input.operation(),""))
-            ||grant&&(input.siteId()==null||input.grantId()!=null||!Set.of("SITE_READ","STATION_INTAKE","STATION_INVENTORY_READ","STATION_SORT_WRITE","STATION_MANIFEST_READ","STATION_MANIFEST_WRITE","STATION_MANIFEST_SEAL","TRANSFER_READ","TRANSFER_PREPARE","LINEHAUL_TRIP_READ","TRANSFER_HANDOVER","LINEHAUL_HANDOVER","LINEHAUL_TRANSPORT","RECEIVING_READ","RECEIVING_CONFIRM","DELIVERY_ELIGIBILITY_READ","DELIVERY_ASSIGNMENT_READ","DELIVERY_ASSIGNMENT_WRITE","DELIVERY_RELEASE","DELIVERY_LOAD_CONFIRM","DELIVERY_CONFIRM","LINEHAUL_INCIDENT_REPORT","TRANSFER_INCIDENT_READ","TRANSFER_INCIDENT_HANDLE","TRANSFER_REROUTE").contains(Objects.toString(input.permission(),""))||input.effectiveFrom()==null||input.effectiveTo()==null||!input.effectiveTo().isAfter(input.effectiveFrom()))
+            ||grant&&(input.siteId()==null||input.grantId()!=null||!sitePermission(c, input.permission())||input.effectiveFrom()==null||input.effectiveTo()==null||!input.effectiveTo().isAfter(input.effectiveFrom()))
             ||!grant&&(input.grantId()==null||input.siteId()!=null||input.permission()!=null||input.effectiveFrom()!=null||input.effectiveTo()!=null))throw new StaffAdministration.Failure(VALIDATION_FAILED);
+        if (grant && (COD_COURIER.contains(input.permission()) || isolatedPermissions.contains(input.permission()))
+                && (java.time.Instant.MIN.equals(input.effectiveFrom()) || java.time.Instant.MAX.equals(input.effectiveTo())))
+            throw new StaffAdministration.Failure(VALIDATION_FAILED);
         try{
             String result=jdbc.queryForObject("SELECT identity.prepare_workforce_site_change(?,?,?,?,?,?,?::jsonb)::text",String.class,c.actorId(),c.sessionId(),c.securityVersion(),c.realmId(),c.environment(),key,JSON.writeValueAsString(input));
             PreparedScope plan=JSON.readValue(result,PreparedScope.class);current(c);
+            // The owner resolves the target profile, including on original-key replay.
+            if (grant && (CASHIER.contains(input.permission()) != (plan.purpose() == Purpose.FINANCE)
+                    || REMITTANCE.contains(input.permission()) && plan.purpose() != Purpose.COURIER))
+                throw new StaffAdministration.Failure(INVALID_ACCOUNT_STATE);
+            if (grant && ((PICKUP_PERMISSIONS.contains(input.permission()) || PICKUP_DISPATCH.contains(input.permission())
+                    || HANDBACK_OPERATIONS.contains(input.permission())
+                    || "COD_CASHIER_ASSIGN".equals(input.permission()))
+                    && plan.purpose() != Purpose.OPERATIONS
+                    || (PICKUP_COURIER.contains(input.permission()) || COD_COURIER.contains(input.permission())
+                        || "DELIVERY_FAILURE_CONFIRM".equals(input.permission())
+                        || "DELIVERY_HANDBACK_CONFIRM".equals(input.permission()))
+                    && plan.purpose() != Purpose.COURIER))
+                throw new StaffAdministration.Failure(INVALID_ACCOUNT_STATE);
             return new ScopePlan(){
                 public Receipt receipt(){current(c);return plan.receipt();}public UUID assignmentId(){current(c);return plan.assignmentId();}public Purpose purpose(){current(c);return plan.purpose();}
                 public void requireCurrent(Object resource){administration.requireCurrent(c,resource);}

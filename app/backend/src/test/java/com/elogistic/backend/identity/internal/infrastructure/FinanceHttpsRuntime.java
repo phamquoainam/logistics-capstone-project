@@ -47,11 +47,15 @@ final class FinanceHttpsRuntime {
         return body.get("accessToken").asString();
     }
     private static UUID organization(AdminOnboardingPostgresFixture fixture,String password)throws Exception{
+        return organization(fixture.database(),password);
+    }
+    static UUID organization(com.elogistic.backend.testsupport.PostgresTestcontainersSupport.Database database,
+                             String password)throws Exception{
         // Scoped authorization fixture only; canonical Merchant operator records its own evidence.
         UUID account=UUID.randomUUID(),org=UUID.randomUUID();String email="finance-http-scope-"+account+"@example.invalid";
         String verifier=new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder().encode(password);
-        fixture.database().ownerExecute("INSERT INTO identity.user_account(id,username,display_name,email,status,email_verified,password_hash,activated_at,created_at,updated_at) VALUES('"+account+"','finance-http-scope-"+account+"','Synthetic scope owner','"+email+"','ACTIVE',TRUE,'"+verifier+"',clock_timestamp(),clock_timestamp(),clock_timestamp()); INSERT INTO identity.customer_identifier VALUES('"+UUID.randomUUID()+"','"+account+"','"+email+"',clock_timestamp(),'ACTIVE',1)");
-        fixture.database().ownerExecute("BEGIN; SET LOCAL argopost.operator_environment='TEST'; SELECT merchant.configure_local_workspace('"+UUID.randomUUID()+"','PROVISION','"+org+"','Synthetic HTTP Finance scope','"+account+"','OWNER',ARRAY['dashboard.read']::TEXT[],'Owned HTTPS component scope'); COMMIT;");
+        database.ownerExecute("INSERT INTO identity.user_account(id,username,display_name,email,status,email_verified,password_hash,activated_at,created_at,updated_at) VALUES('"+account+"','finance-http-scope-"+account+"','Synthetic scope owner','"+email+"','ACTIVE',TRUE,'"+verifier+"',clock_timestamp(),clock_timestamp(),clock_timestamp()); INSERT INTO identity.customer_identifier VALUES('"+UUID.randomUUID()+"','"+account+"','"+email+"',clock_timestamp(),'ACTIVE',1)");
+        database.ownerExecute("BEGIN; SET LOCAL argopost.operator_environment='TEST'; SELECT merchant.configure_local_workspace('"+UUID.randomUUID()+"','PROVISION','"+org+"','Synthetic HTTP Finance scope','"+account+"','OWNER',ARRAY['dashboard.read']::TEXT[],'Owned HTTPS component scope'); COMMIT;");
         return org;
     }
 

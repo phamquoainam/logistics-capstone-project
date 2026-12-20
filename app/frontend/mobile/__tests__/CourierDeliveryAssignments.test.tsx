@@ -1,9 +1,11 @@
 import React from 'react';
-import { fireEvent, render } from '@testing-library/react-native';
+import { AppState } from 'react-native';
+import { act, fireEvent, render } from '@testing-library/react-native';
 import { CourierApiError, createCourierNativeApiClient, type CourierNativeApiClient } from '../src/platform/api/courierNativeApi';
 import { CourierAuthSessionManager } from '../src/features/auth/courierAuthSession';
 import { CourierDeliveryAssignmentsPanel } from '../src/features/delivery/CourierDeliveryAssignmentsPanel';
 import { CourierDeliveryAssignmentService } from '../src/features/delivery/courierDeliveryAssignmentService';
+import { CourierDeliveryCompletionService } from '../src/features/delivery/courierDeliveryCompletionService';
 import { HomeScreen } from '../src/features/tasks/HomeScreen';
 import { parseCourierDeliveryLoad, parseCourierDeliveryPage } from '../src/features/delivery/courierDeliveryAssignments';
 import type { CourierAuthSnapshot } from '../src/features/auth/courierAuthSession';
@@ -38,6 +40,113 @@ function session() {
     set: (value: CourierAuthSnapshot) => { snapshot = value; listeners.forEach(listener => listener(value)); },
   };
 }
+
+describe('read back a parcel after the pending collection workflow closes', () => {
+  const before = AppState.currentState;
+  beforeEach(() => { AppState.currentState = 'active'; });
+  afterEach(() => { AppState.currentState = before; });
+
+  async function open() {
+    const full = load(2);
+    const fetchImpl = jest.fn();
+    const mode = jest.fn();
+    const api = {
+      ...createCourierNativeApiClient({ baseUrl: 'https://localhost:5443', fetchImpl }),
+      getCourierDeliveryAssignments: jest.fn().mockResolvedValue({ items: [summary(2)], nextAfter: null }),
+      getCourierDeliveryLoad: jest.fn().mockResolvedValue(full),
+      getCourierCollectionMode: mode,
+    };
+    const manager = session();
+    const service = new CourierDeliveryAssignmentService(api, manager);
+    const completion = new CourierDeliveryCompletionService(api, manager);
+    jest.spyOn(completion, 'pending').mockResolvedValue(null);
+    const screen = await render(<CourierDeliveryAssignmentsPanel service={service} completionService={completion}
+      accountId={ACCOUNT} securityVersion={1} sites={manager.getSnapshot().sites} refreshSequence={0} />);
+    await fireEvent.press(await screen.findByText('Xem danh sách kiện'));
+    await screen.findByText(full.labels[1].barcode);
+    const delivered = { ...full.assignment.items[1].binding, assignmentId: ID, assignmentVersion: 1,
+      completionVersion: 2, state: 'DELIVERED', acceptedPodId: '55555555-5555-4555-8555-555555555555', deliveredAt: WHEN };
+    const read = () => fireEvent.press(screen.getByText('Xem kết quả giao kiện 2'));
+    return { screen, mode, fetchImpl, delivered, read, manager, full };
+  }
+
+  it('reads just the selected parcel and its accepted proof without starting delivery or a collection', async () => {
+    const { screen, mode, fetchImpl, delivered, read } = await open();
+    expect(fetchImpl).not.toHaveBeenCalled();
+    fetchImpl.mockResolvedValueOnce(new Response(JSON.stringify(delivered), { status: 200 }));
+    await read();
+    expect(await screen.findByText(/Máy chủ đã ghi nhận giao kiện/)).toBeOnTheScreen();
+    expect(screen.getByText('Đã xác nhận ảnh POD.')).toBeOnTheScreen();
+    expect(screen.queryByText(delivered.acceptedPodId)).toBeNull();
+    expect(mode).not.toHaveBeenCalled();
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(fetchImpl).toHaveBeenCalledWith(
+      `https://localhost:5443/api/v1/courier/delivery-assignments/${ID}/parcels/${delivered.parcelId}/delivery?shipmentId=${SHIPMENT}&assignmentVersion=1`,
+      expect.objectContaining({ method: 'GET' }));
+    await act(() => { jest.mocked(AppState.addEventListener).mock.calls.filter(([name]) => name === 'blur')
+      .slice(-1).forEach(([, callback]) => callback('active')); });
+    expect(screen.queryByText(/Máy chủ đã ghi nhận giao kiện/)).toBeNull();
+  });
+
+  it('rejects a prior assignment for the same parcel without falling through to an operation', async () => {
+    const { screen, mode, fetchImpl, delivered, read } = await open();
+    fetchImpl.mockResolvedValueOnce(new Response(JSON.stringify({ ...delivered, assignmentId: ACCOUNT }), { status: 200 }));
+    await read();
+    expect(await screen.findByText(/Chưa thể xác minh kết quả giao/)).toBeOnTheScreen();
+    expect(screen.queryByText(/Máy chủ đã ghi nhận giao kiện/)).toBeNull();
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(mode).not.toHaveBeenCalled();
+  });
+
+  it('reads both labels independently and never equates a POD alone with a delivery', async () => {
+    const { screen, mode, fetchImpl, delivered, read, full } = await open();
+    const first = { ...delivered, ...full.assignment.items[0].binding, acceptedPodId: '66666666-6666-4666-8666-666666666666',
+      completionVersion: 1, state: 'NONE', deliveredAt: null };
+    fetchImpl.mockResolvedValueOnce(new Response(JSON.stringify(first), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(delivered), { status: 200 }));
+    await fireEvent.press(screen.getByText('Xem kết quả giao kiện 1'));
+    expect(await screen.findByText(/Kiện chưa được xác nhận đã giao/)).toBeOnTheScreen();
+    expect(screen.queryByText(/Máy chủ đã ghi nhận giao kiện/)).toBeNull();
+    await fireEvent.press(screen.getByText('Quay lại danh sách kiện'));
+    await read();
+    expect(await screen.findByText(/Máy chủ đã ghi nhận giao kiện/)).toBeOnTheScreen();
+    expect(screen.queryByText(/Kiện chưa được xác nhận đã giao/)).toBeNull();
+    expect(fetchImpl.mock.calls.map(([url, init]) => [init.method, url.split('/parcels/')[1].split('/')[0]]))
+      .toEqual([['GET', first.parcelId], ['GET', delivered.parcelId]]);
+    expect(mode).not.toHaveBeenCalled();
+  });
+
+  it('discards the outstanding result across Station revocation and restoration', async () => {
+    const { screen, fetchImpl, delivered, read, manager } = await open();
+    let resolve!: (response: Response) => void;
+    fetchImpl.mockReturnValueOnce(new Promise<Response>(done => { resolve = done; }));
+    await read();
+    expect(screen.getByLabelText('Đang kiểm tra kết quả giao')).toBeOnTheScreen();
+    const original = manager.getSnapshot();
+    await act(() => {
+      manager.set({ ...original, sites: [] });
+      manager.set(original);
+      resolve(new Response(JSON.stringify(delivered), { status: 200 }));
+    });
+    expect(await screen.findByText(/Quyền truy cập đã thay đổi/)).toBeOnTheScreen();
+    expect(screen.queryByText(/Máy chủ đã ghi nhận giao kiện/)).toBeNull();
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not display a previous result after the server denies a new read', async () => {
+    const { screen, mode, fetchImpl, delivered, read } = await open();
+    fetchImpl.mockResolvedValueOnce(new Response(JSON.stringify(delivered), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ code: 'AUTHORITY_REQUIRED' }), { status: 403 }));
+    await read();
+    await screen.findByText(/Máy chủ đã ghi nhận giao kiện/);
+    await fireEvent.press(screen.getByText('Quay lại danh sách kiện'));
+    await read();
+    expect(await screen.findByText(/không còn quyền xem kết quả giao/)).toBeOnTheScreen();
+    expect(screen.queryByText(/Máy chủ đã ghi nhận giao kiện/)).toBeNull();
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(mode).not.toHaveBeenCalled();
+  });
+});
 
 describe('own Courier assignment source', () => {
   it('keeps feature permission denial local while actual session revocation clears credentials', async () => {
@@ -111,7 +220,10 @@ describe('own Courier assignment source', () => {
     expect(target).toHaveProp('testID', `delivery-assignment-${secondId}`);
     await fireEvent.press(target);
     expect(await screen.findByText('2 kiện trong phân công')).toBeOnTheScreen();
+    expect(screen.getByTestId(`delivery-expanded-${secondId}`)).toContainElement(screen.getByTestId('delivery-full-load'));
+    expect(screen.queryByTestId(`delivery-expanded-${ID}`)).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: /Thu gọn .*a1b2c3d4/, expanded: true }));
+    expect(screen.queryByTestId(`delivery-expanded-${secondId}`)).toBeNull();
     expect(screen.queryByText('2 kiện trong phân công')).toBeNull();
     expect(api.getCourierDeliveryLoad).toHaveBeenCalledTimes(1);
     expect(api.getCourierDeliveryLoad).toHaveBeenCalledWith('native-access', secondId);
@@ -168,6 +280,34 @@ describe('own Courier assignment source', () => {
     expect(await screen.findByText(full.labels[0].barcode)).toBeOnTheScreen();
     expect(api.getCourierDeliveryLoad).toHaveBeenCalledTimes(2);
     service.dispose();
+  });
+
+  it.each(['station', 'account', 'security'])('retires visible labels across a transient %s change', async change => {
+    const full = load();
+    const api = { getCourierDeliveryAssignments: jest.fn(async () => ({ items: [summary()], nextAfter: null })),
+      getCourierDeliveryLoad: jest.fn(async () => full) } as unknown as CourierNativeApiClient;
+    const manager = session(), original = manager.getSnapshot();
+    const service = new CourierDeliveryAssignmentService(api, manager);
+    const screen = await render(<CourierDeliveryAssignmentsPanel service={service} accountId={ACCOUNT}
+      securityVersion={1} sites={original.sites} refreshSequence={0} />);
+    await fireEvent.press(await screen.findByTestId('delivery-assignment-' + ID));
+    const barcode = full.labels[0].barcode;
+    await screen.findByText(barcode);
+    await act(() => manager.set({ ...original, notice: 'same scope' }));
+    expect(screen.getByText(barcode)).toBeOnTheScreen();
+    await act(() => {
+      manager.set(change === 'station' ? { ...original, sites: [] } : { ...original,
+        subject: { ...original.subject!, ...(change === 'account' ? { accountId: SITE } : { securityVersion: 2 }) } });
+      manager.set(original);
+    });
+    expect(screen.queryByText(barcode)).toBeNull();
+    expect(screen.queryByTestId('delivery-assignment-' + ID)).toBeNull();
+    expect(api.getCourierDeliveryAssignments).toHaveBeenCalledTimes(1);
+    await fireEvent.press(screen.getByText('Tải lại nhiệm vụ giao hàng'));
+    expect(await screen.findByTestId('delivery-assignment-' + ID)).toBeOnTheScreen();
+    expect(api.getCourierDeliveryAssignments).toHaveBeenCalledTimes(2);
+    expect(api.getCourierDeliveryLoad).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(barcode)).toBeNull();
   });
 
   it('opens the complete load and progressively renders all 201 immutable labels', async () => {

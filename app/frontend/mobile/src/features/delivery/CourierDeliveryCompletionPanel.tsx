@@ -9,6 +9,8 @@ import type { CourierDeliveryLoad, CourierDeliveryItem } from './courierDelivery
 import { type CourierDeliveryAddress, sameCompletionReference, type CourierCompletionDetail, type CourierCompletionReference } from './courierDeliveryCompletion';
 import { PodDraftSaveError, samePendingCompletion, type CourierDeliveryCompletionService } from './courierDeliveryCompletionService';
 import type { CapturedPodPhoto, CourierPodPhotoCapture } from './courierPodPhoto';
+import { CourierFailureDraft, type FailureReview, hasFailureOptions } from './CourierFailureDraft';
+import { CourierCodReview, type CodReviewSource } from './CourierCodReview';
 
 function invalidatesCapture(failure: unknown): boolean {
   return failure instanceof CourierApiError && [401, 403, 404, 409, 412].includes(failure.status);
@@ -27,7 +29,7 @@ function message(failure: unknown): string {
     if (failure.message === 'POD_LOCAL_FILE_UNAVAILABLE') return 'Ảnh tạm không còn hoặc đã thay đổi. Kiểm tra kết quả trên máy chủ; chưa thể gửi lại ảnh này.';
     if (failure.message.includes('SECURE_STORAGE')) return 'Chưa thể lưu yêu cầu an toàn trên thiết bị. Chưa gửi thao tác mới.';
   }
-  return 'Chưa thể xác minh kết quả. Yêu cầu đã gửi sẽ được giữ để bạn kiểm tra hoặc gửi lại đúng yêu cầu đó.';
+  return 'Chưa thể xác minh kết quả. Hãy kiểm tra trên máy chủ trước khi tiếp tục.';
 }
 function fact(value: CourierCompletionDetail): string {
   return value.state === 'DELIVERED' ? `Máy chủ đã ghi nhận giao kiện lúc ${new Date(value.deliveredAt!).toLocaleString('vi-VN')}.`
@@ -120,31 +122,110 @@ export function CourierDeliveryCompletionRecovery({
   );
   if(!pending&&!error&&!notice)return null;
   return <View style={styles.section}>
-    {pending&&<><Text style={styles.text}>Có yêu cầu giao hàng cần kiểm tra kết quả.</Text>
-      <Pressable accessibilityRole="button" disabled={busy} style={styles.button} onPress={()=>void recover('RETRY')}><Text style={styles.action}>{pending.kind === 'COMPLETE' ? 'Gửi lại xác nhận đã giao kiện' : 'Gửi lại đúng yêu cầu giao hàng đã lưu'}</Text></Pressable>
+    {pending&&<><Text style={styles.text}>{pending.kind === 'CLEANUP'
+      ? 'Ảnh đã gửi. Hãy kiểm tra lại kết quả của kiện này. Không cần chụp lại.'
+      : 'Có yêu cầu giao hàng cần kiểm tra kết quả.'}</Text>
+      {pending.kind !== 'CLEANUP' && <Pressable accessibilityRole="button" disabled={busy} style={styles.button} onPress={()=>void recover('RETRY')}><Text style={styles.action}>{pending.kind === 'COMPLETE' ? 'Gửi lại xác nhận đã giao kiện' : 'Gửi lại đúng yêu cầu giao hàng đã lưu'}</Text></Pressable>}
       <Pressable accessibilityRole="button" disabled={busy} style={styles.button} onPress={()=>void recover('READ')}><Text style={styles.action}>Kiểm tra kết quả giao hàng trên máy chủ</Text></Pressable>
       {pending.kind==='STAGING'&&<Pressable accessibilityRole="button" disabled={busy} style={styles.button} onPress={()=>void recover('DISCARD')}><Text style={styles.action}>Bỏ ảnh chưa gửi</Text></Pressable>}</>}
     {busy&&<ActivityIndicator/>}{error?<Text accessibilityRole="alert" style={styles.error}>{error}</Text>:null}{notice?<Text accessibilityLiveRegion="polite" style={styles.text}>{notice}</Text>:null}
   </View>;
 }
-interface Props {
+interface ParcelProps {
+  cod?: never;
   service: CourierDeliveryCompletionService;
+  /** Absent until a current, scoped failure source is available. */
+  failureReview?: FailureReview;
+  codEvidence?: { due: string; total: number; otherMissing: number; next?(): void; refresh(): void };
   load: CourierDeliveryLoad;
   binding: CourierDeliveryItem['binding'];
   onClose(): void;
   captureFactory?: typeof createExpoPodPhotoCapture;
   revealPod?: (panel: React.RefObject<View | null>) => void;
 }
+
+// Collection mode admits pending work only. An explicit status read must never
+// mount a command, open a camera, consume a journal or infer that cash was paid.
+export function CourierDeliveryResult({ service, load, binding, onClose }: Pick<ParcelProps, 'service' | 'load' | 'binding' | 'onClose'>) {
+  const [result, setResult] = useState<{ service: typeof service; load: typeof load; binding: typeof binding;
+    detail?: CourierCompletionDetail; error?: string }>();
+  const { detail, error } = result?.service === service && result.load === load && result.binding === binding ? result : {};
+  useEffect(() => {
+    let active = true;
+    const source = { service, load, binding };
+    const interrupt = () => {
+      active = false;
+      setResult({ ...source, error: 'Đã đóng kết quả. Quay lại danh sách để kiểm tra lại.' });
+    };
+    const blur = AppState.addEventListener('blur', interrupt);
+    const change = AppState.addEventListener('change', state => { if (state !== 'active') interrupt(); });
+    async function read() {
+      if (AppState.currentState !== 'active') return interrupt();
+      try {
+        const value = await service.detail(load, binding);
+        if (active) setResult({ ...source, detail: value });
+      } catch (failure) {
+        if (!active) return;
+        let problem = 'Chưa thể xác minh kết quả giao. Quay lại danh sách và thử lại.';
+        if (failure instanceof CourierApiError) {
+          if (failure.status === 403) problem = 'Bạn không còn quyền xem kết quả giao kiện này.';
+          else if ([401, 404, 409, 412].includes(failure.status)) problem = message(failure);
+        }
+        setResult({ ...source, error: problem });
+      }
+    }
+    void read();
+    return () => { active = false; blur.remove(); change.remove(); };
+  }, [service, load, binding]);
+  const label = load.labels.find(item => item.parcelId === binding.parcelId && item.shipmentId === binding.shipmentId);
+  return <View style={styles.section}>
+    <Text accessibilityRole="header" style={styles.heading}>Kết quả giao hàng</Text>
+    <Text selectable style={styles.text}>{label?.barcode}</Text>
+    {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text>
+      : detail ? <View accessibilityLiveRegion="polite">
+        <Text style={styles.text}>{fact(detail)}</Text>
+        {detail.state === 'DELIVERED' && detail.acceptedPodId && <Text style={styles.text}>Đã xác nhận ảnh POD.</Text>}
+      </View> : <ActivityIndicator accessibilityLabel="Đang kiểm tra kết quả giao" color={courierTheme.colors.action} />}
+    <Pressable accessibilityRole="button" style={styles.button} onPress={onClose}>
+      <Text style={styles.action}>Quay lại danh sách kiện</Text>
+    </Pressable>
+  </View>;
+}
+
 /** One selected Parcel replaces the release scanner, keeping only one camera mounted. */
-export function CourierDeliveryCompletionPanel({service,load,binding,onClose,captureFactory=createExpoPodPhotoCapture,revealPod}:Props) {
+export function CourierDeliveryCompletionPanel(props: ParcelProps | { cod: CodReviewSource; onClose(): void }) {
+  // COD is shipment-wide. Never mount single-parcel completion or its recovery for this selection.
+  if ('cod' in props) return <CourierCodReview source={props.cod} onClose={props.onClose} />;
+  return <ParcelCompletion {...props} />;
+}
+
+function ParcelCompletion({service,load,binding,onClose,captureFactory=createExpoPodPhotoCapture,revealPod,failureReview,codEvidence}:ParcelProps) {
   const panel = useRef<View>(null);
+  const draftScope = React.useMemo(() => ({ service, load, binding, failureReview }),
+    [service, load, binding, failureReview]);
+  const [draft, setDraft] = useState<{ scope: typeof draftScope; turn: object } | null>(null);
+  const focused = useRef(true);
+  const foreground = useRef(AppState.currentState === 'active');
+  const draftTurn = useRef<object | null>(null);
+  const cameraStart = useRef<{ requesting: boolean } | null>(null);
+  const [askingPermission, setAskingPermission] = useState(false);
+  useEffect(() => () => { draftTurn.current = null; }, [draftScope]);
   const revealActions = () => revealPod?.(panel);
-  const [detail,setDetail]=useState<CourierCompletionDetail|null>(null),[pending,setPending]=useState<PendingCourierCompletion|null>(null),[busy,setBusy]=useState(true),[error,setError]=useState(''),[camera,setCamera]=useState(false),[ready,setReady]=useState(false),[checked,setChecked]=useState(false),[photo,setPhoto]=useState<CapturedPodPhoto|null>(null),[sequence,setSequence]=useState(0);
+  const [detail,setDetail]=useState<CourierCompletionDetail|null>(null),[pending,setPending]=useState<PendingCourierCompletion|null>(null),[busy,setBusy]=useState(true),[error,setError]=useState(''),[camera,setCamera]=useState(false),[ready,setReady]=useState(false),[photo,setPhoto]=useState<CapturedPodPhoto|null>(null),[sequence,setSequence]=useState(0);
+  // Android may deliver an old press after blur and focus, before React renders.
+  // Retire the controls synchronously, preserving the photo and any in-flight request.
+  const [checked, setChecked] = useState(false);
+  const [controlTurn, setControlTurn] = useState(0);
+  const currentTurn = useRef(0);
+  function canPress() {
+    return live.current && focused.current && foreground.current && !running.current
+      && currentTurn.current === controlTurn;
+  }
   const cameraRef=useRef<CameraView|null>(null),readyRef=useRef(false),live=useRef(true),running=useRef(false);const [permission,requestPermission]=useCameraPermissions();
   const capture=useRef<CourierPodPhotoCapture|null>(null);
   const captureTurn = useRef<object | null>(null);
   const [shown, setAddress] = useState<{
-    address: CourierDeliveryAddress; service: Props['service']; binding: Props['binding']; load: Props['load'];
+    address: CourierDeliveryAddress; service: ParcelProps['service']; binding: ParcelProps['binding']; load: ParcelProps['load'];
   } | null>(null);
   const address = shown?.service === service && shown.binding === binding && shown.load === load ? shown.address : null;
   const addressTurn = useRef<object | null>(null);
@@ -152,19 +233,35 @@ export function CourierDeliveryCompletionPanel({service,load,binding,onClose,cap
     addressTurn.current = null;
     setAddress(null);
   }
+  function closeDraft() {
+    draftTurn.current = null;
+    setDraft(null);
+  }
   useEffect(() => {
+    function interrupt() {
+      // The system permission prompt itself can cause blur. A background
+      // transition always retires the tap, even if access is granted later.
+      if (!foreground.current || !cameraStart.current?.requesting) cameraStart.current = null;
+      setControlTurn(++currentTurn.current);
+      setChecked(false);
+      hideAddress();
+      closeDraft();
+    }
     const visibility = AppState.addEventListener('change', state => {
-      if (state !== 'active') hideAddress();
+      foreground.current = state === 'active';
+      if (!foreground.current) interrupt();
     });
-    const blur = AppState.addEventListener('blur', hideAddress);
-    return () => { addressTurn.current = null; visibility.remove(); blur.remove(); };
+    // Android can obscure the Activity without changing AppState.
+    const blur = AppState.addEventListener('blur', () => { focused.current = false; interrupt(); });
+    const focus = AppState.addEventListener('focus', () => { focused.current = true; });
+    return () => { cameraStart.current = null; addressTurn.current = null; visibility.remove(); blur.remove(); focus.remove(); };
   }, [service, load, binding]);
   const [failedStage, setFailedStage] = useState<PendingCourierCompletion | null>(null);
   const [cleanupPending, setCleanupPending] = useState(false);
   useEffect(()=>{live.current=true;const owned=captureFactory(()=>cameraRef.current,()=>readyRef.current);capture.current=owned;return()=>{live.current=false;readyRef.current=false;capture.current=null;try{owned.clear();}catch{/* No foreign cache paths are removed after a failed exact cleanup. */}};},[captureFactory]);
   useEffect(()=>{let current=true;void Promise.all([service.detail(load,binding),service.pending()]).then(([value,original])=>{if(current){setDetail(value);setPending(original);}}).catch(failure=>{if(current){setDetail(null);setError(message(failure));}}).finally(()=>{if(current)setBusy(false);});return()=>{current=false;};},[service,load,binding]);
   async function run(action: () => Promise<CourierCompletionDetail>, submittingPhoto = false) {
-    if (running.current) return;
+    if (!canPress()) return;
     running.current = true;
     setBusy(true);
     setError('');
@@ -238,8 +335,23 @@ export function CourierDeliveryCompletionPanel({service,load,binding,onClose,cap
   }
   async function startDelivery() {
     // A parcel can stay open while access, the accepted POD or the pending request changes.
+    if (running.current || !focused.current || !foreground.current) return;
+    const turn = { requesting: false };
+    cameraStart.current = turn;
     const fresh = await run(() => service.detail(load, binding));
+    if (cameraStart.current !== turn) return;
+    cameraStart.current = null;
     if (live.current && fresh?.state === 'NONE' && !fresh.acceptedPodId) await openCamera();
+  }
+  async function openFailureDraft(offer: FailureReview) {
+    if (!canPress()) return;
+    const turn = {};
+    draftTurn.current = turn;
+    const fresh = await run(() => service.detail(load, binding));
+    if (draftTurn.current !== turn) return;
+    if (fresh?.state === 'NONE' && fresh.acceptedPodId === null
+      && sameCompletionReference(fresh, offer.reference)) setDraft({ scope: draftScope, turn });
+    else draftTurn.current = null;
   }
   function clearLocalPhoto(): boolean {
     // clear() invalidates the preview even if removing its file fails. Only the
@@ -269,11 +381,20 @@ export function CourierDeliveryCompletionPanel({service,load,binding,onClose,cap
     setChecked(false);
   }
   async function openCamera() {
+    if (running.current || !focused.current || !foreground.current) return;
     // Keep an existing preview valid while permission for a retake is pending.
     const turn = captureTurn.current ??= {};
+    const start = { requesting: !permission?.granted };
+    cameraStart.current = start;
     try {
-      const allowed = permission?.granted || (await requestPermission()).granted;
-      if (!live.current || captureTurn.current !== turn) return;
+      if (start.requesting) {
+        running.current = true;
+        setBusy(true);
+        setAskingPermission(true);
+        setError('');
+      }
+      const allowed = !start.requesting || (await requestPermission()).granted;
+      if (!live.current || captureTurn.current !== turn || cameraStart.current !== start) return;
       if (!allowed) { setError('Cần quyền camera để chụp ảnh giao hàng.'); return; }
       setError('');
       if (!clearLocalPhoto()) return;
@@ -282,11 +403,19 @@ export function CourierDeliveryCompletionPanel({service,load,binding,onClose,cap
       setReady(false);
       setCamera(true);
     }
-    catch(failure){if(live.current && captureTurn.current === turn)setError(message(failure));}
+    catch (failure) {
+      if (live.current && captureTurn.current === turn && cameraStart.current === start) setError(message(failure));
+    } finally {
+      if (cameraStart.current === start) cameraStart.current = null;
+      if (start.requesting) {
+        running.current = false;
+        if (live.current) { setAskingPermission(false); setBusy(false); }
+      }
+    }
   }
   async function takePhoto() {
     const turn = captureTurn.current;
-    if (!turn || running.current || !readyRef.current) return;
+    if (!turn || !canPress() || !readyRef.current) return;
     running.current=true;setBusy(true);setError('');
     try {
       const original = service.captureScope(load, binding);
@@ -311,14 +440,42 @@ export function CourierDeliveryCompletionPanel({service,load,binding,onClose,cap
     && samePendingCompletion(failedStage, pending) ? failedStage : null;
   const canCapture = detail?.state === 'NONE' && !detail.acceptedPodId && (!pending || canReplace || !!stagedDraft);
   const capturing = canCapture && (camera || !!photo);
+  const review = failureReview && hasFailureOptions(failureReview)
+    && sameCompletionReference(failureReview.reference, selected)
+    && detail?.state === 'NONE' && detail.acceptedPodId === null
+    && sameCompletionReference(detail, selected) && barcode && !busy && !error && !pending
+    && !capturing && !failedStage && !cleanupPending ? failureReview : null;
+  if (review && draft?.scope === draftScope) return (
+    <View ref={panel} collapsable={false} style={styles.section} onLayout={revealActions}>
+      <Text selectable style={styles.text}>{barcode}</Text>
+      <CourierFailureDraft review={{ ...review, onReview(reference, observation) {
+        if (draftTurn.current !== draft.turn || !foreground.current || !focused.current) return;
+        closeDraft();
+        review.onReview(reference, observation);
+      } }} onCancel={closeDraft} />
+    </View>
+  );
+  const codProgress = codEvidence && detail?.state === 'NONE' && sameCompletionReference(detail, selected)
+    && !busy && !pending && !error && !cleanupPending && !failedStage
+    ? codEvidence.total - codEvidence.otherMissing - (detail.acceptedPodId ? 0 : 1) : null;
   const status = detail && <Text accessibilityLiveRegion="polite" style={styles.text}>{fact(detail)}</Text>;
   const policy = <Text style={styles.text}>Chụp một ảnh JPEG hoặc PNG tối đa 5 MiB. Ảnh được giữ riêng trong 7 ngày sau khi máy chủ chấp nhận.</Text>;
   // Keep the parcel, media and controls together even before the ScrollView can reveal the expanded panel.
   return <View ref={panel} collapsable={false} style={styles.section} testID="courier-delivery-completion">
     <Pressable accessibilityRole="button" disabled={busy} style={styles.button} onPress={onClose}><Text style={styles.action}>Quay lại danh sách kiện</Text></Pressable>
     <Text accessibilityRole="header" style={styles.heading}>Chi tiết kiện</Text><Text selectable style={styles.text}>{barcode}</Text>
-    {busy&&<ActivityIndicator accessibilityLabel="Đang kiểm tra trạng thái kiện" color={courierTheme.colors.action} testID="delivery-completion-loading"/>}
+    {askingPermission
+      ? <Text accessibilityLiveRegion="polite" style={styles.text} testID="delivery-pod-permission">Đang chờ quyền camera…</Text>
+      : busy && <ActivityIndicator accessibilityLabel="Đang kiểm tra trạng thái kiện" color={courierTheme.colors.action} testID="delivery-completion-loading"/>}
     {error?<Text accessibilityRole="alert" style={styles.error}>{error}</Text>:null}
+    {codEvidence && !capturing && <View style={styles.destination}>
+      <Text style={styles.heading}>Thu hộ cả đơn · {codEvidence.total} kiện</Text>
+      <Text style={styles.heading}>{codEvidence.due}</Text>
+      {codProgress !== null && <Text accessibilityLiveRegion="polite" style={styles.action}>
+        Đã nhận ảnh của {codProgress}/{codEvidence.total} kiện
+      </Text>}
+      <Text style={styles.text}>Tiền mặt mô phỏng. Chỉ xác nhận thu một lần sau khi đủ ảnh của tất cả kiện.</Text>
+    </View>}
     {!capturing && status}
     {detail?.state === 'NONE' && !capturing && !pending && !busy && <View style={styles.destination}>
       {address && <View accessibilityLiveRegion="polite">
@@ -357,35 +514,61 @@ export function CourierDeliveryCompletionPanel({service,load,binding,onClose,cap
     {canCapture&&<>
       {canReplace&&<Text style={styles.text}>Ảnh cũ chưa được máy chủ chấp nhận. Bạn có thể chụp ảnh thay thế; yêu cầu cũ được giữ đến khi máy chủ xác nhận.</Text>}
       {!capturing && policy}
-      {!camera && !photo && !cleanupPending && <Pressable accessibilityRole="button"
+      {!camera && !photo && !cleanupPending && <Pressable key={`start-${controlTurn}`} accessibilityRole="button"
         accessibilityState={{ disabled: busy }} disabled={busy}
         style={[styles.button, styles.primary, busy && styles.disabled]}
-        onPress={() => void (canReplace ? openCamera() : startDelivery())}>
+        onPress={() => { if (canPress()) void (canReplace ? openCamera() : startDelivery()); }}>
         {!canReplace && <Text style={styles.primaryText}>Bắt đầu giao</Text>}
         <Text style={canReplace ? styles.primaryText : styles.cameraHint}>Mở camera chụp ảnh POD</Text>
       </Pressable>}
+      {review && <Pressable accessibilityRole="button" style={styles.button}
+        onPress={() => void openFailureDraft(review)}>
+        <Text style={styles.action}>Không giao được kiện</Text>
+      </Pressable>}
       {camera&&<><CameraView ref={cameraRef} facing="back" style={styles.camera} onLayout={revealActions} testID="delivery-pod-camera" onCameraReady={()=>{readyRef.current=true;setReady(true);}} onMountError={()=>{readyRef.current=false;setReady(false);setCamera(false);setError('Không mở được camera. Hãy thử lại.');}}/>
-        <Pressable accessibilityRole="button" onLayout={revealActions} disabled={busy||!ready} style={[styles.button,styles.primary,(busy||!ready)&&styles.disabled]} onPress={()=>void takePhoto()}><Text style={styles.primaryText}>Chụp ảnh POD</Text></Pressable></>}
+        <Pressable key={`shutter-${controlTurn}`} accessibilityRole="button" onLayout={revealActions} disabled={busy||!ready}
+          style={[styles.button,styles.primary,(busy||!ready)&&styles.disabled]} onPress={() => void takePhoto()}>
+          <Text style={styles.primaryText}>Chụp ảnh POD</Text>
+        </Pressable></>}
       {photo&&<><Image testID="delivery-pod-preview" source={{uri:photo.previewUri()}} style={styles.photo} onLayout={revealActions} accessibilityLabel="Ảnh POD vừa chụp"/>
-        <Pressable accessibilityRole="button" disabled={busy} style={[styles.button,styles.primary,busy&&styles.disabled]}
+        <Pressable key={`send-${controlTurn}`} accessibilityRole="button" disabled={busy} style={[styles.button,styles.primary,busy&&styles.disabled]}
           onPress={() => void run(() => stagedDraft ? service.retry(stagedDraft, photo)
             : canReplace ? service.replacePhoto(load,binding,photo,pending) : service.sendPhoto(load,binding,photo), true)}>
           <Text style={styles.primaryText}>{stagedDraft ? 'Thử lưu và gửi ảnh' : canReplace ? 'Gửi ảnh thay thế' : 'Gửi ảnh POD này'}</Text>
         </Pressable>
-        {stagedDraft ? <Pressable accessibilityRole="button" disabled={busy} style={styles.button} onLayout={revealActions}
+        {stagedDraft ? <Pressable key={`discard-${controlTurn}`} accessibilityRole="button" disabled={busy} style={styles.button} onLayout={revealActions}
           onPress={() => void run(async () => {
             await service.discardStaged(stagedDraft);
             clearLocalPhoto();
             return service.detail(load, binding);
           })}><Text style={styles.action}>Bỏ ảnh chưa gửi</Text></Pressable>
-        : <Pressable accessibilityRole="button" disabled={busy} style={styles.button} onLayout={revealActions} onPress={()=>void openCamera()}><Text style={styles.action}>Chụp lại ảnh POD</Text></Pressable>}</>}
+        : <Pressable key={`retake-${controlTurn}`} accessibilityRole="button" disabled={busy} style={styles.button}
+          onLayout={revealActions} onPress={() => { if (canPress()) void openCamera(); }}>
+          <Text style={styles.action}>Chụp lại ảnh POD</Text>
+        </Pressable>}</>}
       {capturing && status}
       {capturing && policy}
     </>}
-    {detail?.state==='NONE'&&detail.acceptedPodId&&!pending&&<>
-      <Pressable accessibilityRole="checkbox" accessibilityState={{checked,disabled:busy}} disabled={busy} style={styles.button} onPress={()=>setChecked(value=>!value)}><Text style={styles.text}>{checked?'☑':'☐'} Tôi đã trao kiện này cho người nhận</Text></Pressable>
-      <Pressable accessibilityRole="button" accessibilityState={{disabled:busy||!checked}} disabled={busy||!checked} style={[styles.button,styles.primary,(!checked||busy)&&styles.disabled]} onPress={()=>void run(()=>service.complete(load,binding,detail,true))}><Text style={styles.primaryText}>Xác nhận đã giao kiện</Text></Pressable>
+    {codEvidence && codProgress !== null && detail?.acceptedPodId && !capturing && <>
+      {codEvidence.otherMissing > 0 && codEvidence.next && <Pressable accessibilityRole="button"
+        style={[styles.button, styles.primary]} onPress={codEvidence.next}>
+        <Text style={styles.primaryText}>Mở kiện tiếp theo cần ảnh</Text>
+      </Pressable>}
+      <Pressable accessibilityRole="button" style={styles.button} onPress={codEvidence.refresh}>
+        <Text style={styles.action}>Kiểm tra ảnh của cả đơn</Text>
+      </Pressable>
     </>}
+    {!codEvidence && detail?.state === 'NONE' && detail.acceptedPodId && !pending && <React.Fragment key={`confirm-${controlTurn}`}>
+      <Pressable accessibilityRole="checkbox" accessibilityState={{ checked, disabled: busy }} disabled={busy}
+        style={styles.button} onPress={() => { if (canPress()) setChecked(!checked); }}>
+        <Text style={styles.text}>{checked ? '☑' : '☐'} Tôi đã trao kiện này cho người nhận</Text>
+      </Pressable>
+      <Pressable accessibilityRole="button" accessibilityState={{ disabled: busy || !checked }} disabled={busy || !checked}
+        style={[styles.button, styles.primary, (!checked || busy) && styles.disabled]}
+        onPress={() => { if (checked) void run(() => service.complete(load, binding, detail, true)); }}>
+        <Text style={styles.primaryText}>Xác nhận đã giao kiện</Text>
+      </Pressable>
+    </React.Fragment>}
     <Pressable accessibilityRole="button" disabled={busy} style={styles.button} onPress={()=>void run(()=>service.detail(load,binding))}><Text style={styles.action}>Làm mới trạng thái giao kiện</Text></Pressable>
   </View>;
 }

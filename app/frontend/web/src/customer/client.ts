@@ -61,8 +61,8 @@ export type PilotCatalog = { simulation: true; serviceCode: 'ROAD_STANDARD'; quo
 export type PilotQuote = { id: string; accountId: string; draftId: string; draftVersion: number; tariffVersion: string; route: PilotRoute; parcels: { weightGrams: number; lengthMm: number; widthMm: number; heightMm: number }[]; feeLines: { parcelNumber: number; actualGrams: number; chargeableGrams: number; feeVnd: number }[]; totalVnd: number; taxTreatment: 'SIMULATION_NOT_TAX_INVOICE'; createdAt: string; expiresAt: string; consumedBy: string | null };
 export type PilotQuoteView = { quote: PilotQuote; usable: boolean; serverTime: string };
 export type BusinessQuote = Omit<PilotQuote, 'accountId' | 'draftId' | 'draftVersion'> & { organizationId: string; facilityId: string | null; creatorAccountId: string; preparationId: string; preparationVersion: number; contractId: string; contractVersion: number };
-export type BusinessQuoteView = { quote: BusinessQuote; usable: boolean; serverTime: string };
-export type BusinessCatalog = Omit<PilotCatalog, 'quoteEnabled' | 'bookingEnabled' | 'tariff'> & { quoteEnabled: boolean; bookingEnabled: boolean; tariff: PilotCatalog['tariff'] | null; contract: { id: string; organizationId: string; version: number; tariffVersion: string; state: 'ACTIVE' | 'SUSPENDED'; effectiveFrom: string; effectiveTo: string | null } | null };
+export type BusinessQuoteView = { codAmountVnd?: number; quote: BusinessQuote; usable: boolean; serverTime: string };
+export type BusinessCatalog = { codMaximumVnd?: number } & Omit<PilotCatalog, 'quoteEnabled' | 'bookingEnabled' | 'tariff'> & { quoteEnabled: boolean; bookingEnabled: boolean; tariff: PilotCatalog['tariff'] | null; contract: { id: string; organizationId: string; version: number; tariffVersion: string; state: 'ACTIVE' | 'SUSPENDED'; effectiveFrom: string; effectiveTo: string | null } | null };
 export type BusinessShipmentView = { simulation: true; shipment: Omit<PilotShipment, 'accountId' | 'draftId' | 'draftVersion' | 'quote'> & { organizationId: string; facilityId: string | null; creatorAccountId: string; preparationId: string; preparationVersion: number; quote: BusinessQuote }; obligation: Omit<PilotShipmentView['obligation'], 'accountId' | 'policyVersion'> & { organizationId: string; facilityId: string | null; policyVersion: 'BR13-BUSINESS-LOCAL-01' } };
 export type PilotShipment = { id: string; accountId: string; code: string; draftId: string; draftVersion: number; bookingState: 'CONFIRMED'; carrierState: 'NOT_ACCEPTED'; input: ShippingDraftInput; quote: PilotQuote; totalVnd: number; createdAt: string; parcels: { id: string; parcelNumber: number; facts: DraftParcel }[] };
 export type PilotShipmentView = { simulation: true; shipment: PilotShipment; obligation: { id: string; accountId: string; shipmentId: string; quoteId: string; amountVnd: number; currency: 'VND'; state: 'UNPAID'; payer: 'SENDER'; method: 'CASH_ON_HANDOVER'; policyVersion: 'BR13-LOCAL-PILOT-01'; createdAt: string } };
@@ -261,7 +261,11 @@ export function createCustomerClient(ports: Ports = { fetch: (...args) => fetch(
     quoteFacts(v); return v as BusinessQuote;
   }
   function businessQuoteView(v: unknown, context: BusinessContext): BusinessQuoteView {
-    if (!record(v) || !exact(v, ['quote', 'usable', 'serverTime']) || typeof v.usable !== 'boolean' || !date(v.serverTime)) malformed(); const q = businessQuote(v.quote, context); if (v.usable && (q.consumedBy !== null || Date.parse(v.serverTime) < Date.parse(q.createdAt) || Date.parse(v.serverTime) >= Date.parse(q.expiresAt))) malformed(); return { quote: q, usable: v.usable, serverTime: v.serverTime };
+    if (!record(v) || !exact(v, ['quote', 'usable', 'serverTime'], ['codAmountVnd'])
+        || ('codAmountVnd' in v && !version(v.codAmountVnd)) || typeof v.usable !== 'boolean' || !date(v.serverTime)) malformed(); const q = businessQuote(v.quote, context);
+    if ('codAmountVnd' in v && q.creatorAccountId !== access?.accountId) malformed();
+    if (v.usable && (q.consumedBy !== null || Date.parse(v.serverTime) < Date.parse(q.createdAt) || Date.parse(v.serverTime) >= Date.parse(q.expiresAt))) malformed(); return { quote: q, usable: v.usable, serverTime: v.serverTime,
+      ...(version(v.codAmountVnd) ? { codAmountVnd: v.codAmountVnd } : {}) };
   }
   function matchesBookedParcels(parcels: readonly unknown[], expected: readonly DraftParcel[]): boolean {
     const ids = new Set<string>();
@@ -487,6 +491,24 @@ export function createCustomerClient(ports: Ports = { fetch: (...args) => fetch(
       clearEntryProof();
     },
     async confirmRecovery(newPassword: string, key: string): Promise<void> { await withEntryProof('recovery', proof => preauth('recovery-confirm', { ...proof, newPassword }, key, true)); clearEntryProof(); },
+    readStatement: (context: BusinessContext, selector: { businessDate: string } | { settlementId: string }) => ports.lock(async () => {
+      if (context.statementRead !== true || !uuid.test(context.organizationId)) throw new CustomerApiError('RESOURCE_NOT_FOUND', 404);
+      const list = 'businessDate' in selector;
+      if (Object.keys(selector).length !== 1 || (list ? !/^\d{4}-\d{2}-\d{2}$/.test(selector.businessDate) : !uuid.test(selector.settlementId))) {
+        throw new CustomerApiError('VALIDATION_FAILED');
+      }
+      await ensureAccess();
+      const current = generation, challenge = await csrf();
+      if (current !== generation || !access) throw new CustomerApiError('SESSION_CHANGED');
+      const path = 'customer/organizations/' + context.organizationId + '/cod-statements/' + (list ? 'list' : 'detail');
+      const body = list ? { businessDate: selector.businessDate } : { settlementId: selector.settlementId };
+      const result = await request(path, 'POST', JSON.stringify(body), {
+        Authorization: 'Bearer ' + access.accessToken, 'X-CSRF-Token': challenge,
+      }, 4 * 1024 * 1024);
+      if (current !== generation) throw new CustomerApiError('SESSION_CHANGED');
+      if (result.response.headers.get('Cache-Control') !== 'no-store') malformed();
+      return result.value;
+    }),
     businessContexts: () => ports.lock(async () => {
       await ensureAccess(); const current = generation;
       const { value, response } = await request('customer/business-contexts', 'GET', undefined, { Authorization: 'Bearer ' + access!.accessToken });
@@ -600,15 +622,19 @@ export function createCustomerClient(ports: Ports = { fetch: (...args) => fetch(
     readBusinessInternalHistory: (context: BusinessContext, id: string, page = 0) => ports.lock(async () => { if (!uuid.test(id) || !Number.isSafeInteger(page) || page < 0) throw new CustomerApiError('VALIDATION_FAILED'); const r = await businessPreparationRequest(context, 'shipments/' + id + '/internal-history?page=' + page + '&size=20'); try { return parseInternalHistory(r.value, page); } catch { return malformed(); } }),
     readBusinessCatalog: (context: BusinessContext) => ports.lock(async (): Promise<BusinessCatalog> => {
       const { value: v } = await businessPreparationRequest(context, 'shipping-catalog');
-      if (!record(v) || !exact(v, ['simulation', 'serviceCode', 'quoteEnabled', 'bookingEnabled', 'coverage', 'tariff', 'contract', 'paymentMethod', 'payer', 'paymentCollectionEnabled']) || v.simulation !== true || v.serviceCode !== 'ROAD_STANDARD' || typeof v.quoteEnabled !== 'boolean' || typeof v.bookingEnabled !== 'boolean' || v.paymentMethod !== 'CASH_ON_HANDOVER' || v.payer !== 'SENDER' || v.paymentCollectionEnabled !== false) malformed();
+      if (!record(v) || !exact(v, ['simulation', 'serviceCode', 'quoteEnabled', 'bookingEnabled', 'coverage', 'tariff', 'contract', 'paymentMethod', 'payer', 'paymentCollectionEnabled'], ['codMaximumVnd'])
+          || ('codMaximumVnd' in v && !version(v.codMaximumVnd)) || v.simulation !== true || v.serviceCode !== 'ROAD_STANDARD' || typeof v.quoteEnabled !== 'boolean' || typeof v.bookingEnabled !== 'boolean' || v.paymentMethod !== 'CASH_ON_HANDOVER' || v.payer !== 'SENDER' || v.paymentCollectionEnabled !== false) malformed();
       catalogFacts(v.coverage, v.tariff); const c = v.contract;
       if (c !== null && (!record(c) || !exact(c, ['id', 'organizationId', 'version', 'tariffVersion', 'state', 'effectiveFrom', 'effectiveTo']) || typeof c.id !== 'string' || !uuid.test(c.id) || c.organizationId !== context.organizationId || !version(c.version) || !text(c.tariffVersion, 64) || !['ACTIVE', 'SUSPENDED'].includes(String(c.state)) || !date(c.effectiveFrom) || c.effectiveTo !== null && !date(c.effectiveTo))) malformed();
       if ((v.quoteEnabled || v.bookingEnabled) && (!record(c) || c.state !== 'ACTIVE' || !record(v.tariff) || c.tariffVersion !== v.tariff.version)) malformed(); return v as BusinessCatalog;
     }),
-    createBusinessQuote: (context: BusinessContext, draft: BusinessPreparation, originCode: string, destinationCode: string, ordinaryGoodsConfirmed: boolean, key: string) => ports.lock(async () => {
+    createBusinessQuote: (context: BusinessContext, draft: BusinessPreparation, originCode: string, destinationCode: string, ordinaryGoodsConfirmed: boolean, key: string, codAmountVnd?: number) => ports.lock(async () => {
       if (draft.organizationId !== context.organizationId || !uuid.test(draft.id)) throw new CustomerApiError('VALIDATION_FAILED');
-      const r = await businessPreparationRequest(context, 'shipment-preparations/' + draft.id + '/quotes', 'POST', { originCode, destinationCode, ordinaryGoodsConfirmed }, key, draft.version);
-      try { const v = businessQuoteView(r.value, context); if (v.quote.preparationId !== draft.id || v.quote.preparationVersion !== draft.version || v.quote.facilityId !== draft.facilityId || v.quote.creatorAccountId !== access?.accountId || v.quote.route.originCode !== originCode || v.quote.route.destinationCode !== destinationCode) malformed(); return v; } catch { throw unknown(); }
+      if (codAmountVnd !== undefined && !version(codAmountVnd)) throw new CustomerApiError('VALIDATION_FAILED');
+      const r = await businessPreparationRequest(context, 'shipment-preparations/' + draft.id + '/quotes', 'POST', {
+        originCode, destinationCode, ordinaryGoodsConfirmed, ...(codAmountVnd === undefined ? {} : { codAmountVnd }),
+      }, key, draft.version);
+      try { const v = businessQuoteView(r.value, context); if (v.codAmountVnd !== codAmountVnd || v.quote.preparationId !== draft.id || v.quote.preparationVersion !== draft.version || v.quote.facilityId !== draft.facilityId || v.quote.creatorAccountId !== access?.accountId || v.quote.route.originCode !== originCode || v.quote.route.destinationCode !== destinationCode) malformed(); return v; } catch { throw unknown(); }
     }),
     readBusinessQuote: (context: BusinessContext, id: string) => ports.lock(async () => { if (!uuid.test(id)) throw new CustomerApiError('VALIDATION_FAILED'); const r = await businessPreparationRequest(context, 'shipping-quotes/' + id), v = businessQuoteView(r.value, context); if (v.quote.id !== id) malformed(); return v; }),
     businessShippingReceipt: (context: BusinessContext, kind: 'quote' | 'booking', key: string) => ports.lock(async () => {

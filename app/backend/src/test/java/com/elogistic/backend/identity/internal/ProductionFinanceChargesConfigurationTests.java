@@ -20,6 +20,59 @@ class ProductionFinanceChargesConfigurationTests {
         assertThrows(IllegalStateException.class, () -> ProductionFinanceChargesConfiguration.enabled(valid().withProperty("customer.rollout", "PUBLIC")));
         assertTrue(ProductionFinanceChargesConfiguration.enabled(valid()));
     }
+    @Test void cashierJournalRequiresIsolatedTestAndIndependentOptIn() {
+        String flag = "shipping.pilot.cashier-journal-enabled";
+        var env = valid().withProperty("shipping.pilot.environment", "TEST");
+        assertFalse(ProductionFinanceChargesConfiguration.journalEnabled(env.withProperty(flag, "true")));
+        env.addActiveProfile("test");
+        assertTrue(ProductionFinanceChargesConfiguration.journalEnabled(env));
+        for (var invalid : new String[]{"false", "", "TRUE"})
+            assertFalse(ProductionFinanceChargesConfiguration.journalEnabled(env.withProperty(flag, invalid)));
+        env.withProperty(flag, "true");
+        assertFalse(ProductionFinanceChargesConfiguration.journalEnabled(
+                env.withProperty("shipping.pilot.environment", "LOCAL")));
+        env.withProperty("shipping.pilot.environment", "TEST");
+        assertFalse(ProductionFinanceChargesConfiguration.journalEnabled(
+                env.withProperty("identity.finance-charges.enabled", "false")));
+        env.withProperty("identity.finance-charges.enabled", "true");
+        env.addActiveProfile("prod");
+        assertThrows(IllegalStateException.class, () -> ProductionFinanceChargesConfiguration.journalEnabled(env));
+    }
+
+    @Test void cashierCountIsIndependentAndConfinedToTest() {
+        var env = valid().withProperty("shipping.pilot.environment", "TEST")
+                .withProperty("shipping.pilot.cashier-journal-enabled", "true");
+        env.addActiveProfile("test");
+        var flag = "shipping.pilot.cashier-count-enabled";
+        assertFalse(ProductionFinanceChargesConfiguration.countEnabled(env));
+        env.withProperty("shipping.pilot.cashier-journal-enabled", "false");
+        assertTrue(ProductionFinanceChargesConfiguration.countEnabled(env.withProperty(flag, "true")));
+        assertFalse(ProductionFinanceChargesConfiguration.journalEnabled(env));
+        for (var invalid : new String[]{"false", "", "TRUE"})
+            assertFalse(ProductionFinanceChargesConfiguration.countEnabled(env.withProperty(flag, invalid)));
+        env.withProperty(flag, "true");
+        assertFalse(ProductionFinanceChargesConfiguration.countEnabled(env.withProperty("shipping.pilot.environment", "LOCAL")));
+        env.withProperty("shipping.pilot.environment", "TEST");
+        env.addActiveProfile("production");
+        assertThrows(IllegalStateException.class, () -> ProductionFinanceChargesConfiguration.countEnabled(env));
+    }
+
+    @Test void cashierOpeningNeedsSeparateExplicitTestOptIn() {
+        var env = valid().withProperty("shipping.pilot.environment", "TEST")
+                .withProperty("shipping.pilot.cashier-count-enabled", "true")
+                .withProperty("shipping.pilot.cashier-journal-enabled", "true");
+        env.addActiveProfile("test");
+        var flag = "shipping.pilot.cashier-opening-enabled";
+        assertFalse(ProductionFinanceChargesConfiguration.openingEnabled(env));
+        for (var invalid : new String[]{"false", "", "TRUE"})
+            assertFalse(ProductionFinanceChargesConfiguration.openingEnabled(env.withProperty(flag, invalid)));
+        assertTrue(ProductionFinanceChargesConfiguration.openingEnabled(env.withProperty(flag, "true")));
+        assertFalse(ProductionFinanceChargesConfiguration.openingEnabled(env.withProperty("shipping.pilot.environment", "LOCAL")));
+        env.withProperty("shipping.pilot.environment", "TEST");
+        env.addActiveProfile("demo");
+        assertThrows(IllegalStateException.class, () -> ProductionFinanceChargesConfiguration.openingEnabled(env));
+    }
+
     private MockEnvironment valid() {
         var env = new MockEnvironment().withProperty("identity.workforce-management.enabled", "true")
             .withProperty("identity.admin-dashboard.enabled", "true").withProperty("identity.admin-dashboard.environment", "TEST")

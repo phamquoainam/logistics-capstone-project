@@ -34,7 +34,19 @@ public final class CourierNativeHttpsPreparation implements AutoCloseable {
                 ReleasedCompletionCohortConsumer.NativeLoad.class,ReleasedCompletionCohortConsumer.ReleaseStep.class,
                 DeliveryAssignmentNativePostgresCases.class,CourierNativeHttpsHost.RevocationConsumer.class,
                 ReleasedCompletionCohortConsumer.RevocationLoad.class,
-                NativeDeliveryRevocation.class,NativeDeliveryRevocation.Once.class)){
+                NativeDeliveryRevocation.class,NativeDeliveryRevocation.Once.class,
+                NativeCodStation.class, NativeCodStation.LoadOnly.class, NativeCodStation.Row.class, NativeCodStation.Snapshot.class,
+                StationReleaseWorkflowPostgresCases.class, StationReleaseWorkflowPostgresCases.Recover.class,
+                StationReleaseWorkflowPostgresCases.Read.class,
+                LinehaulOnwardFinalPostgresCases.class, LinehaulOnwardFinalPostgresCases.BrowserReceipt.class,
+                S003CustomerBrowserRuntime.ExistingOpsPage.class, DestinationDeliveryPhysicalPostgresCases.class,
+                NativeCodCohortProof.class, NativeCodCohortProof.Device.class,
+                NativeCodCohortProof.CollectionDevice.class, NativeCodCohortProof.Original.class,
+                NativeCodCohortProof.Receipt.class, NativeCodCohortProof.Item.class,
+                NativeCodCohortProof.Pair.class, NativeCodCohortProof.CollectionReference.class,
+                NativeCodPreflight.class, NativeCodPreflight.Read.class,
+                com.elogistic.backend.workflow.internal.BusinessCodBrowserConfiguration.class,
+                CourierCompletionWriterPostgresCases.class, StationReleaseNativePostgresCases.class)){
             byte[] name=type.getName().getBytes(java.nio.charset.StandardCharsets.UTF_8);digest.update(java.nio.ByteBuffer.allocate(4).putInt(name.length).array());digest.update(name);
             try(var in=type.getResourceAsStream(type.getName().substring(type.getPackageName().length()+1)+".class")){assertNotNull(in);byte[] bytes=in.readAllBytes();digest.update(java.nio.ByteBuffer.allocate(4).putInt(bytes.length).array());digest.update(bytes);}
         }

@@ -10,14 +10,17 @@ import type { CourierAuthSnapshot } from '../src/features/auth/courierAuthSessio
 import type { CourierDeliveryLoad } from '../src/features/delivery/courierDeliveryAssignments';
 import * as SecureStore from 'expo-secure-store';
 import React from 'react';
+import { AppState } from 'react-native';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
-import { CourierDeliveryCompletionPanel } from '../src/features/delivery/CourierDeliveryCompletionPanel';
+import { CourierDeliveryCompletionPanel, CourierDeliveryCompletionRecovery } from '../src/features/delivery/CourierDeliveryCompletionPanel';
 import { CourierDeliveryAssignmentsPanel } from '../src/features/delivery/CourierDeliveryAssignmentsPanel';
 import { CourierDeliveryAssignmentService } from '../src/features/delivery/courierDeliveryAssignmentService';
 
 jest.mock('expo-camera',()=>{const native=jest.requireActual('react-native') as typeof import('react-native');return{CameraView:native.View,useCameraPermissions:()=>[{granted:mockCameraAllowed},async()=>({granted:mockCameraAllowed})]};});
 
 let mockCameraAllowed = false;
+const initialAppState = AppState.currentState;
+afterEach(() => { AppState.currentState = initialAppState; });
 const mockSecure = new Map<string,string>();
 jest.mock('expo-secure-store',()=>({isAvailableAsync:jest.fn(async()=>true),getItemAsync:jest.fn(async(key:string)=>mockSecure.get(key)??null),setItemAsync:jest.fn(async(key:string,value:string)=>{mockSecure.set(key,value);}),deleteItemAsync:jest.fn(async(key:string)=>{mockSecure.delete(key);}),WHEN_UNLOCKED_THIS_DEVICE_ONLY:'DEVICE_ONLY'}));
 const ACCOUNT='11111111-1111-4111-8111-111111111111',SITE='22222222-2222-4222-8222-222222222222',ASSIGNMENT='33333333-3333-4333-8333-333333333333',PARCEL='44444444-4444-4444-8444-444444444444',SHIPMENT='55555555-5555-4555-8555-555555555555',POD='66666666-6666-4666-8666-666666666666',OP='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -39,6 +42,45 @@ function fixture(){
  return{api,store,files,fileIds,events,load,photo,build,service:build(),detail,receipt,options,set:(value:CourierAuthSnapshot)=>{snapshot=value;listeners.forEach(fn=>fn(value));},snapshot:()=>snapshot,accept:()=>{accepted=true;},delivered:()=>{accepted=true;delivered=true;}};
 }
 beforeEach(()=>{mockCameraAllowed=false;mockSecure.clear();jest.clearAllMocks();});
+const successor = { ...reference, assignmentId: '99999999-9999-4999-8999-999999999999', assignmentVersion: 1 };
+function reassign(load: CourierDeliveryLoad): CourierDeliveryLoad {
+  return { ...load, assignment: { ...load.assignment, id: successor.assignmentId, version: successor.assignmentVersion } };
+}
+it('rejects an old assignment embedded in a same-parcel binding before staging a second delivery photo', async () => {
+  const f = fixture();
+  const load = reassign(f.load);
+  for (const stale of [reference, { ...successor, assignmentVersion: 2 }, { ...reference, assignmentVersion: 1 }]) {
+    await expect(f.service.sendPhoto(load, stale, f.photo)).rejects.toMatchObject({ status: 403 });
+  }
+  expect(f.events).toEqual([]);
+  expect(await f.store.getPending()).toBeNull();
+  f.service.dispose();
+});
+it('preserves the original pending reservation when the same parcel appears on a successor assignment', async () => {
+  const f = fixture();
+  f.api.reserveCourierPod.mockRejectedValueOnce(new Error('lost'));
+  await expect(f.service.sendPhoto(f.load, binding, f.photo)).rejects.toThrow('lost');
+  const original = (await f.store.getPending())!;
+  const load = reassign(f.load);
+  await expect(f.service.replacePhoto(load, binding, f.photo, original)).rejects.toThrow('COMPLETION_PENDING_MUST_BE_RECOVERED');
+  expect(await f.store.getPending()).toEqual(original);
+  expect(f.api.reserveCourierPod).toHaveBeenCalledTimes(1);
+  expect(f.api.uploadCourierPod).not.toHaveBeenCalled();
+  f.service.dispose();
+});
+it('uses only the new assignment for POD and rejects the first delivery detail on the same parcel', async () => {
+  const f = fixture();
+  const load = reassign(f.load);
+  await expect(f.service.detail(load, binding)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+  f.api.getCourierDeliveryCompletion.mockImplementation(async () => ({ ...f.detail(), ...successor }));
+  const accepted = await f.service.sendPhoto(load, binding, f.photo);
+  expect(accepted).toMatchObject({ ...successor, acceptedPodId: POD, state: 'NONE' });
+  expect(f.api.reserveCourierPod).toHaveBeenCalledWith('native', successor, expect.any(String), 1, content);
+  await expect(f.service.complete(load, binding, { ...accepted, ...reference }, true)).rejects.toThrow();
+  expect(f.api.completeCourierDelivery).not.toHaveBeenCalled();
+  expect(await f.store.getPending()).toBeNull();
+  f.service.dispose();
+});
 it('replaces an evicted unaccepted upload only after a distinct server reservation ACK, keeping delivery nonterminal',async()=>{
  const f=fixture(),nextPod='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';f.api.uploadCourierPod.mockRejectedValueOnce(new CourierApiError({status:412,code:'PRECONDITION_STALE'}));
  await expect(f.service.sendPhoto(f.load,binding,f.photo)).rejects.toThrow();const old=(await f.store.getPending())!;if(old.kind!=='UPLOAD')throw new Error('fixture');f.fileIds.delete(old.input.fileId);
@@ -93,6 +135,7 @@ it('requires explicit delivery and keeps completion original key until a genuine
  f.api.completeCourierDelivery.mockImplementationOnce(async()=>{f.delivered();throw new Error('reply lost');});await expect(f.service.complete(f.load,binding,detail,true)).rejects.toThrow('reply lost');expect((await f.store.getPending())?.kind).toBe('COMPLETE');const first=f.api.completeCourierDelivery.mock.calls[0];f.service.dispose();const restored=f.build();expect((await restored.retry((await f.store.getPending())!)).state).toBe('DELIVERED');expect(f.api.completeCourierDelivery.mock.calls[1]).toEqual(first);expect(await f.store.getPending()).toBeNull();restored.dispose();
 });
 it.each([401, 403])('protects a pending delivery when confirmation returns HTTP %i in the signed-in app', async status => {
+  AppState.currentState = 'active';
   const f = fixture();
   f.service.dispose();
   f.accept();
@@ -150,6 +193,102 @@ it.each([401, 403])('protects a pending delivery when confirmation returns HTTP 
   expect(original).toEqual({ kind: 'COMPLETE', accountId: ACCOUNT, origin: f.options.origin,
     reference, idempotencyKey: OP, input: { podId: POD, delivered: true } });
   expect(complete).toHaveBeenCalledWith('access', reference, OP, 1, { podId: POD, delivered: true });
+});
+
+it('requires current NON_COD before recording an individual completion intent', async () => {
+  const f = fixture();
+  const accepted = await f.service.sendPhoto(f.load, binding, f.photo);
+  const mode = jest.fn(async () => 'COD' as const);
+  Object.assign(f.api, { getCourierCollectionMode: mode });
+  await expect(f.service.complete(f.load, binding, accepted, true)).rejects.toThrow('COD_CONTEXT_CHANGED');
+  expect(mode).toHaveBeenCalledWith('native', reference);
+  expect(f.api.completeCourierDelivery).not.toHaveBeenCalled();
+  expect(await f.store.getPending()).toBeNull();
+  f.service.dispose();
+});
+
+it('preserves an existing completion after restart when the current shipment requires COD', async () => {
+  const f = await interruptedDelivery();
+  Object.assign(f.api, { getCourierCollectionMode: async () => 'COD' });
+  await expect(f.service.retry(f.original)).rejects.toThrow('COD_CONTEXT_CHANGED');
+  expect(f.api.completeCourierDelivery).toHaveBeenCalledTimes(1);
+  expect(await f.store.getPending()).toEqual(f.original);
+  f.service.dispose();
+});
+
+it('does not upload when mode authorization disappears between reservation and upload', async () => {
+  const f = fixture();
+  const mode = jest.fn().mockResolvedValueOnce('COD').mockRejectedValueOnce(new Error('revoked'));
+  Object.assign(f.api, { getCourierCollectionMode: mode });
+  await expect(f.service.sendPhoto(f.load, binding, f.photo)).rejects.toThrow('revoked');
+  expect(f.api.reserveCourierPod).toHaveBeenCalledTimes(1);
+  expect(f.api.uploadCourierPod).not.toHaveBeenCalled();
+  expect((await f.store.getPending())?.kind).toBe('UPLOAD');
+  f.service.dispose();
+});
+
+it.each([null, 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'])(
+  'rejects a successor read with POD %s after upload acknowledgement and recovers without replay', async observed => {
+    const f = fixture();
+    const load = reassign(f.load);
+    f.api.getCourierDeliveryCompletion.mockResolvedValueOnce({ ...f.detail(), ...successor, acceptedPodId: observed });
+    await expect(f.service.sendPhoto(load, binding, f.photo)).rejects.toMatchObject({ code: 'STATE_CONFLICT' });
+    const saved = await f.service.pending();
+    expect(saved).toMatchObject({ kind: 'CLEANUP', reference: successor, input: { podId: POD } });
+    expect(f.fileIds.size).toBe(0);
+    f.api.getCourierDeliveryCompletion.mockResolvedValueOnce({ ...f.detail(), ...successor });
+    await expect(f.service.reconcile(saved!)).resolves.toMatchObject({ ...successor, acceptedPodId: POD });
+    expect(await f.service.pending()).toBeNull();
+    expect(f.api.uploadCourierPod).toHaveBeenCalledTimes(1);
+    expect(f.api.completeCourierDelivery).not.toHaveBeenCalled();
+    f.service.dispose();
+  });
+
+it('offers only a server read after an acknowledged COD photo and a lost readback across restart', async () => {
+  const f = fixture();
+  Object.assign(f.api, { getCourierCollectionMode: async () => 'COD' });
+  f.api.getCourierDeliveryCompletion.mockRejectedValueOnce(new Error('offline'));
+  await expect(f.service.sendPhoto(f.load, binding, f.photo)).rejects.toThrow('offline');
+  expect(f.fileIds.size).toBe(0);
+  f.service.dispose();
+  const service = f.build();
+  const saved = await service.pending();
+  expect(saved).toMatchObject({ kind: 'CLEANUP', reference, input: { podId: POD } });
+  const screen = await render(<CourierDeliveryCompletionRecovery service={service} />);
+  const check = await screen.findByText('Kiểm tra kết quả giao hàng trên máy chủ');
+  expect(screen.queryByText(/Gửi lại/)).toBeNull();
+  f.api.getCourierDeliveryCompletion.mockRejectedValueOnce(new CourierApiError({ status: 403, code: 'AUTHORITY_REQUIRED' }));
+  await fireEvent.press(check);
+  await screen.findByText('Bạn chưa có quyền xác nhận giao kiện này.');
+  expect(await service.pending()).toEqual(saved);
+  await fireEvent.press(check);
+  await screen.findByText(/Máy chủ đã chấp nhận ảnh POD/);
+  expect(await service.pending()).toBeNull();
+  expect(f.api.reserveCourierPod).toHaveBeenCalledTimes(1);
+  expect(f.api.uploadCourierPod).toHaveBeenCalledTimes(1);
+  expect(f.api.completeCourierDelivery).not.toHaveBeenCalled();
+  service.dispose();
+});
+
+it.each(['upload', 'readback'])('preserves a newer request if the photo %s outlives its journal entry', async stage => {
+  const f = fixture();
+  const newer: PendingCourierCompletion = { kind: 'COMPLETE', accountId: ACCOUNT, origin: f.options.origin,
+    reference, idempotencyKey: OP, input: { podId: POD, delivered: true } };
+  if (stage === 'upload') {
+    f.api.uploadCourierPod.mockImplementationOnce(async () => {
+      await f.store.setPending(newer);
+      f.accept();
+      return { podId: POD, completionVersion: 1, acceptedAt: '2026-12-06T12:00:00Z', receipt: f.receipt(POD, 1) };
+    });
+  } else {
+    f.api.getCourierDeliveryCompletion.mockImplementationOnce(async () => {
+      await f.store.setPending(newer);
+      return f.detail();
+    });
+  }
+  await expect(f.service.sendPhoto(f.load, binding, f.photo)).rejects.toThrow('COMPLETION_PENDING_CHANGED');
+  expect(await f.service.pending()).toEqual(newer);
+  f.service.dispose();
 });
 
 async function interruptedDelivery() {
@@ -282,6 +421,7 @@ it('rejects a different completion key before clearing the journal or sending th
 
 async function draftPanel() {
   mockCameraAllowed = true;
+  AppState.currentState = 'active';
   const f = fixture();
   const preview = { ...f.photo, previewUri: () => 'file:///private/cache/pod.jpg' };
   const capture = { clear: jest.fn(), capture: jest.fn(async () => preview) };
@@ -405,6 +545,7 @@ it('mounts one recovery owner for an interrupted upload in the selected Parcel',
  f.service.dispose();f.assignments.dispose();
 });
 it('reconciles the accepted original upload once and unlocks only explicit Delivered across return to list',async()=>{
+ AppState.currentState = 'active';
  const f=await interruptedUploadPanel();
  await fireEvent.press(f.screen.getAllByText('Kiểm tra kết quả giao hàng trên máy chủ')[0]);
  const confirm=await f.screen.findByRole('button',{name:'Xác nhận đã giao kiện'});

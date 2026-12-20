@@ -26,3 +26,37 @@ test('Business receipt lookup uses a read only purpose bound route and never ret
   const paths: string[] = []; const client = harness(async (path, init) => { paths.push(String(init.method ?? 'GET') + ' ' + path); if (path.endsWith('/bookings')) throw new Error('synthetic lost response'); return reply({ targetId: sid, outcome: 'COMMITTED' }); });
   try { await client.initialize(); await expect(client.confirmBusinessBooking(context, draft, qid, key)).rejects.toThrow('OUTCOME_UNKNOWN'); expect((await client.businessShippingReceipt(context, 'booking', key)).targetId).toBe(sid); expect(paths).toEqual(['POST /api/v1/merchant-organizations/' + context.organizationId + '/shipment-preparations/' + id + '/bookings', 'GET /api/v1/merchant-organizations/' + context.organizationId + '/shipping-booking-receipts/' + key]); } finally { client.dispose(); }
 });
+
+test('Business COD is confirmed by the server on Quote only, with freight unchanged', async () => {
+  let writes = 0;
+  const client = harness(async (path, init) => {
+    const body = JSON.parse(init.body as string);
+    writes++;
+    if (path.endsWith('/quotes')) {
+      expect(body).toEqual({ originCode: 'SIM-A1', destinationCode: 'SIM-A2', ordinaryGoodsConfirmed: true, codAmountVnd: 125000 });
+      return reply({ quote, usable: true, serverTime: quote.createdAt, codAmountVnd: 125000 });
+    }
+    expect(body).toEqual({ quoteId: qid });
+    return reply(view);
+  });
+  try {
+    await client.initialize();
+    for (const invalid of [0, -1, 0.25, Number.MAX_SAFE_INTEGER + 1]) {
+      await expect(client.createBusinessQuote(context, draft, 'SIM-A1', 'SIM-A2', true, key, invalid)).rejects.toThrow('VALIDATION_FAILED');
+    }
+    const result = await client.createBusinessQuote(context, draft, 'SIM-A1', 'SIM-A2', true, key, 125000);
+    expect(result.codAmountVnd).toBe(125000);
+    expect(result.quote.totalVnd).toBe(25000);
+    expect((await client.confirmBusinessBooking(context, draft, qid, key)).obligation.state).toBe('UNPAID');
+    expect(writes).toBe(2);
+  } finally { client.dispose(); }
+});
+test('Business COD never assumes the requested amount after an inconsistent Quote response', async () => {
+  for (const codAmountVnd of [undefined, null, '125000', 125001, 0]) {
+    const client = harness(async () => reply({ quote, usable: true, serverTime: quote.createdAt, codAmountVnd }));
+    try {
+      await client.initialize();
+      await expect(client.createBusinessQuote(context, draft, 'SIM-A1', 'SIM-A2', true, key, 125000)).rejects.toThrow('OUTCOME_UNKNOWN');
+    } finally { client.dispose(); }
+  }
+});

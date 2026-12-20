@@ -13,5 +13,13 @@ public interface OperationalStaffAdmission {
     default void requireCurrent(Context context, Object physicalTransactionResource) {
         throw new IllegalStateException("OPS_PHYSICAL_TRANSACTION_REQUIRED");
     }
+    /** Target check inside an admitted Pickup assignment only. Does not authorize a Courier session. */
+    default void requirePickupCourier(Context context, Object resource, UUID courierId) {
+        throw new IllegalStateException("PICKUP_COURIER_UNAVAILABLE");
+    }
+    /** Only after Dispatcher WRITE, Station, slot and capacity checks. Empty means verified ineligible. */
+    default java.util.Optional<String> pickupCourierDisplayName(Context issued, Object resource, UUID courierId) {
+        throw new IllegalStateException("PICKUP_CANDIDATES_UNAVAILABLE");
+    }
     default void meaningfulAction(Context context) { requireCurrent(context); }
 }

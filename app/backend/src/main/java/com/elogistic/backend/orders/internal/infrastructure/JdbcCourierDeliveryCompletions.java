@@ -20,7 +20,7 @@ import static com.elogistic.backend.orders.api.CourierDeliveryCompletions.Code.*
 /** Owning metadata only. Unregistered: no HTTP, scanner, filesystem or target activation.
  * All business callbacks join the original issued RC resource. Only the separate
  * short I/O permit reauthorization probe may create a transaction outside a callback. */
-public final class JdbcCourierDeliveryCompletions implements CourierDeliveryCompletions {
+public final class JdbcCourierDeliveryCompletions implements CourierDeliveryCompletions, com.elogistic.backend.orders.api.ReleasedCodLoads {
     private static final JsonMapper JSON=JsonMapper.builder().build();
     private static final Object DISCOVERY_MARKER=new Object();
     private final DataSource source;private final JdbcTemplate jdbc;private final String environment;
@@ -66,10 +66,13 @@ public final class JdbcCourierDeliveryCompletions implements CourierDeliveryComp
     private static String json(Object value){try{return JSON.writeValueAsString(value);}catch(RuntimeException e){throw fail(VALIDATION_FAILED);}}
     private void prefix(StationParcelReads.Binding binding){
         id(binding.parcelId());id(binding.shipmentId());
+        prefix(List.of(binding));
+    }
+    private void prefix(List<StationParcelReads.Binding> ordered){
         jdbc.query("SELECT pg_catalog.pg_advisory_xact_lock(5279420865908921433)",(r,n)->0);
         jdbc.query("SELECT pg_catalog.pg_advisory_xact_lock_shared(730021,1)",(r,n)->0);
-        jdbc.query("SELECT pg_catalog.pg_advisory_xact_lock_shared(pg_catalog.hashtextextended('orders.delivery_restriction_revision/v1:'||?::text,0))",(r,n)->0,binding.parcelId());
-        jdbc.query("SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('orders.terminal_delivery_revision/v1:'||?::text,0))",(r,n)->0,binding.parcelId());
+        for(var binding:ordered) jdbc.query("SELECT pg_catalog.pg_advisory_xact_lock_shared(pg_catalog.hashtextextended('orders.delivery_restriction_revision/v1:'||?::text,0))",(r,n)->0,binding.parcelId());
+        for(var binding:ordered) jdbc.query("SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('orders.terminal_delivery_revision/v1:'||?::text,0))",(r,n)->0,binding.parcelId());
     }
     private NativeState nativeState(Native actor,Reference ref,StationParcelReads.Binding binding){
         String input=json(Map.of("assignmentId",ref.assignmentId(),"assignmentVersion",ref.assignmentVersion(),"parcelId",binding.parcelId(),"shipmentId",binding.shipmentId()));
@@ -265,5 +268,68 @@ public final class JdbcCourierDeliveryCompletions implements CourierDeliveryComp
         public Content expectedContent(){requireCurrent();return row.content();}
         public Instant expiresAt(){requireCurrent();return deadline;}
         @Override public String toString(){return "PodUploadPermit[redacted]";}
+    }
+
+    /** Acquire all restriction locks, then all terminal locks before visiting a Dispatch
+     * assignment. Never expose an unverified candidate set, even to the workflow. */
+    @Override public <T> T withLoad(Access admission, Reference assignment, UUID shipment,
+                                    BiFunction<Object,List<StationParcelReads.Binding>,T> work,
+                                    java.util.function.Supplier<T> recoverOriginal) {
+        var resource=physical();
+        try {
+            id(shipment);
+            var actor=nativeAccess(admission,resource);
+            var items=codMembers(shipment);
+            if (items.isEmpty()) throw fail(AUTHORITY_REQUIRED);
+            prefix(items);
+            if (!items.equals(codMembers(shipment))) throw fail(PRECONDITION_STALE);
+            // A concurrent successful command consumed the live load. Re-read after all
+            // terminal locks. Only the original receipt path may handle a completed set.
+            long completed=items.stream().filter(item->header(item).version()==2).count();
+            if (completed>0) {
+                if (completed!=items.size()) throw fail(AUTHORITY_REQUIRED);
+                admission.requireCurrent(resource.holder());
+                T recovered=recoverOriginal.get();
+                same(resource);
+                admission.requireCurrent(resource.holder());
+                return recovered;
+            }
+            var issued=items.stream().map(item->nativeState(actor,assignment,item)).toList();
+            if (issued.stream().anyMatch(row->!row.site().equals(issued.getFirst().site())
+                    || !row.movement().equals(issued.getFirst().movement()))) throw fail(STATE_CONFLICT);
+            Runnable verify=()->{
+                same(resource);
+                if (!items.equals(codMembers(shipment))
+                        || !issued.equals(items.stream().map(item->nativeState(actor,assignment,item)).toList()))
+                    throw fail(PRECONDITION_STALE);
+                same(resource);
+            };
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void beforeCommit(boolean readOnly) {
+                    if (readOnly) throw fail(SOURCE_UNAVAILABLE);
+                    verify.run();
+                }
+            });
+            admission.requireCurrent(resource.holder());
+            T result=work.apply(resource.holder(),items);
+            admission.requireCurrent(resource.holder());
+            verify.run();
+            return result;
+        } catch (DataAccessException failure) {
+            resource.holder().setRollbackOnly();
+            throw translated(failure);
+        } catch (RuntimeException | Error failure) {
+            resource.holder().setRollbackOnly();
+            throw failure;
+        }
+    }
+
+    private List<StationParcelReads.Binding> codMembers(UUID shipment) {
+        return jdbc.query("""
+                SELECT p.id FROM orders.pilot_parcel p JOIN orders.pilot_shipment s ON s.id=p.shipment_id
+                WHERE s.id=? AND s.owner_type='BUSINESS' AND s.booking_state='CONFIRMED'
+                  AND s.quote_snapshot->'codSelection'->>'environment'=?
+                """,(r,n)->new StationParcelReads.Binding(r.getObject(1,UUID.class),shipment),shipment,environment)
+                .stream().sorted(Comparator.comparing(StationParcelReads.Binding::parcelId)).toList();
     }
 }

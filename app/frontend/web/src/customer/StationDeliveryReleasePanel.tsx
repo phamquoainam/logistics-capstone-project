@@ -36,10 +36,19 @@ export default function StationDeliveryReleasePanel({ site, assignment, disabled
   const authority = session.status === 'authenticated' ? JSON.stringify(session.subject) : '';
   const binding = [authority, site, assignment.assignment.id, assignment.assignment.version, assignment.assignment.courierId].join('|');
   const [projection, setProjection] = useState<{ binding: string; value: ReleaseWorkspace }>(), [barcode, setBarcode] = useState('');
-  const workspace = projection?.binding === binding ? projection.value : undefined;
+  const readback = projection?.binding === binding ? projection.value : undefined;
   const [reading, setReading] = useState(true), [writing, setWriting] = useState(false), [checked, setChecked] = useState(false);
   const [uncertain, setUncertain] = useState(false), [error, setError] = useState(''), [receiptRecord, setReceiptRecord] = useState<{ binding: string; value: ReleaseResult['receipt'] }>();
   const receipt = receiptRecord?.binding === binding ? receiptRecord.value : undefined;
+  const [movement, setMovement] = useState<{ binding: string; value: NonNullable<ReleaseWorkspace['completed']> }>();
+  const expected = movement?.binding === binding ? movement.value : undefined;
+  const rememberMovement = useCallback((value: ReleaseWorkspace['completed']) => {
+    if (value) setMovement(previous => previous?.binding === binding ? previous : { binding, value });
+  }, [binding]);
+  // A completed movement is immutable. Session-local scans can differ on reload.
+  const mismatch = expected && readback && (readback.completed?.movementId !== expected.movementId
+    || readback.completed.confirmedAt !== expected.confirmedAt);
+  const workspace = mismatch ? undefined : readback;
   const generation = useRef(0), alive = useRef(false), running = useRef(false);
   const barcodeInput = useRef<HTMLInputElement>(null);
   const scanFocusBinding = useRef<string | undefined>(undefined);
@@ -61,6 +70,7 @@ export default function StationDeliveryReleasePanel({ site, assignment, disabled
     if (!(failure instanceof CustomerApiError)) return;
     if (failure.status === 401 || failure.status === 403) {
       pendingRequests.delete(requestKey);
+      setMovement(undefined);
       setUncertain(false);
     } else if (![404, 409, 412].includes(failure.status) && failure.code !== 'RESPONSE_INVALID') {
       return;
@@ -81,14 +91,16 @@ export default function StationDeliveryReleasePanel({ site, assignment, disabled
       if (alive.current && turn === generation.current) {
         if (focusAfterScan) scanFocusBinding.current = binding;
         if (result.completed || result.scans.parcelIds.length === result.load.items.length) setOnlyRemaining(false);
+        rememberMovement(result.completed);
         setProjection({ binding, value: result });
       }
     }
     catch (failure) { if (alive.current && turn === generation.current) {setError(message(failure, pendingRequests.has(requestKey) ? 'recover' : 'read'));invalidateRelease(failure);} }
     finally { if (alive.current && turn === generation.current) setReading(false); }
-  }, [site, assignment, binding, invalidateRelease, requestKey]);
+  }, [site, assignment, binding, invalidateRelease, requestKey, rememberMovement]);
   useEffect(() => {
     setOnlyRemaining(false);
+    setMovement(previous => previous?.binding === binding ? previous : undefined);
     alive.current = true;generation.current++;setReceiptRecord(undefined);setBarcode('');setChecked(false);
     for (const [key, request] of pendingRequests) {
       const prior = request.assignment.assignment;
@@ -98,7 +110,7 @@ export default function StationDeliveryReleasePanel({ site, assignment, disabled
     }
     setUncertain(pendingRequests.has(requestKey));if (actor) void load();else {setProjection(undefined);setReading(false);}
     return () => {alive.current = false;};
-  }, [actor, authority, site, assignment, id, siteId, version, requestKey, load]);
+  }, [actor, authority, site, assignment, id, siteId, version, requestKey, load, binding]);
   useEffect(() => {onBusy(reading || writing || uncertain);return () => onBusy(false);}, [reading, writing, uncertain, onBusy]);
   useEffect(() => {
     if (locked || scanFocusBinding.current !== binding) return;
@@ -135,7 +147,11 @@ export default function StationDeliveryReleasePanel({ site, assignment, disabled
     try {
       const result = await operationsClient.writeDeliveryRelease(current.site, current.assignment, current.command, current.key);
       if (pendingRequests.get(requestKey) === current) pendingRequests.delete(requestKey);
-      if (alive.current && turn === generation.current) {setReceiptRecord({ binding, value: result.receipt });setBarcode('');setWriting(false);await load(focusAfterScan);}
+      if (alive.current && turn === generation.current) {
+        rememberMovement(result.workspace.completed);
+        setReceiptRecord({ binding, value: result.receipt });
+        setBarcode('');setWriting(false);await load(focusAfterScan);
+      }
     } catch (failure) {
       // The tab keeps recovery across navigation. A definite rejection settles
       // only this request, even if its panel has gone away before the response.
@@ -156,6 +172,7 @@ export default function StationDeliveryReleasePanel({ site, assignment, disabled
     </div>
     {reading && <p role="status">Đang xác minh tải hàng hiện hành…</p>}
     {error && <p role="alert">{error}</p>}
+    {mismatch && <p role="alert">Dữ liệu đọc lại chưa khớp với lần bàn giao đã ghi nhận. Chọn “Đọc lại bàn giao” để kiểm tra lại.</p>}
     {uncertain && currentPending && <>
       <p id="delivery-release-retry" role={error ? 'status' : 'alert'}>
         Chưa xác định kết quả yêu cầu {currentPending.command.operation === 'SCAN' ? 'quét kiện' : 'xác nhận bàn giao toàn bộ tải'}.

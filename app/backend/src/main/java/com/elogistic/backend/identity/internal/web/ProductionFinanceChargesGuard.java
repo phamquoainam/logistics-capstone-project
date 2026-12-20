@@ -2,6 +2,7 @@ package com.elogistic.backend.identity.internal.web;
 
 import com.elogistic.backend.identity.api.IdentityCommandFailure;
 import com.elogistic.backend.identity.api.finance.FinanceChargesAdmission;
+import com.elogistic.backend.identity.api.finance.CashierAdmission;
 import com.elogistic.backend.identity.internal.application.port.*;
 import jakarta.servlet.*;
 import jakarta.servlet.http.*;
@@ -27,12 +28,111 @@ public final class ProductionFinanceChargesGuard extends OncePerRequestFilter {
     private final IdentityBrowserState browser;
     private final IdentityRateLimiter limiter;
     private final String origin,environment;
-    private final BooleanSupplier available;
-    private ProductionFinanceChargesGuard(){tokens=null;requests=null;staff=null;authenticator=null;authentication=null;activation=null;browser=null;limiter=null;origin=null;environment=null;available=()->false;}
+    private final BooleanSupplier available, journalEnabled;
+    private final CashierAdmission.Journal journal;
+    private final CashierAdmission.Count count;
+    private final CashierAdmission.Opening opening;
+    private final CashierAdmission.Closing closing;
+    private final CashierAdmission.Holder holder;
+    private final CashierAdmission reconciliation;
+    private final Map<ProductionStaffRequestAdmission.FinanceAction,BooleanSupplier> financeSwitches;
+    private ProductionFinanceChargesGuard(){tokens=null;requests=null;staff=null;authenticator=null;authentication=null;activation=null;browser=null;limiter=null;origin=null;environment=null;opening=null;closing=null;holder=null;reconciliation=null;financeSwitches=Map.of();count=null;journal=null;available=journalEnabled=()->false;}
     public static ProductionFinanceChargesGuard disabled(){return new ProductionFinanceChargesGuard();}
     public ProductionFinanceChargesGuard(ProductionAccessTokens tokens,ProductionStaffRequestAdmission requests,FinanceChargesAdmission staff,FinanceRequestAuthentication authenticator,
         ProductionAuthenticationHttp authentication,StaffInvitationActivation activation,IdentityBrowserState browser,
         IdentityRateLimiter limiter,String origin,String environment,BooleanSupplier available){
+        this(tokens, requests, staff, authenticator, authentication, activation, browser, limiter,
+                origin, environment, available, () -> false, null);
+    }
+    public ProductionFinanceChargesGuard(ProductionAccessTokens tokens, ProductionStaffRequestAdmission requests,
+            FinanceChargesAdmission staff, FinanceRequestAuthentication authenticator, ProductionAuthenticationHttp authentication,
+            StaffInvitationActivation activation, IdentityBrowserState browser, IdentityRateLimiter limiter,
+            String origin, String environment, BooleanSupplier available, BooleanSupplier journalEnabled,
+            CashierAdmission.Journal journal) {
+        this(tokens, requests, staff, authenticator, authentication, activation, browser, limiter,
+                origin, environment, available, journalEnabled, journal, null, null);
+    }
+    public ProductionFinanceChargesGuard(ProductionAccessTokens tokens, ProductionStaffRequestAdmission requests,
+            FinanceChargesAdmission staff, FinanceRequestAuthentication authenticator, ProductionAuthenticationHttp authentication,
+            StaffInvitationActivation activation, IdentityBrowserState browser, IdentityRateLimiter limiter,
+            String origin, String environment, BooleanSupplier available, BooleanSupplier journalEnabled,
+            CashierAdmission.Journal journal, CashierAdmission.Count count, CashierAdmission.Opening opening) {
+        this(tokens, requests, staff, authenticator, authentication, activation, browser, limiter, origin, environment,
+                available, journalEnabled, journal, count, opening, null, null);
+    }
+    public ProductionFinanceChargesGuard(ProductionAccessTokens tokens, ProductionStaffRequestAdmission requests,
+            FinanceChargesAdmission staff, FinanceRequestAuthentication authenticator, ProductionAuthenticationHttp authentication,
+            StaffInvitationActivation activation, IdentityBrowserState browser, IdentityRateLimiter limiter,
+            String origin, String environment, BooleanSupplier available, BooleanSupplier journalEnabled,
+            CashierAdmission.Journal journal, CashierAdmission.Count count, CashierAdmission.Opening opening,
+            CashierAdmission.Closing closing, CashierAdmission.Holder holder) {
+        this(tokens, requests, staff, authenticator, authentication, activation, browser, limiter, origin,
+                environment, available, journalEnabled, journal, count, opening, closing, holder, null);
+    }
+    public ProductionFinanceChargesGuard(ProductionAccessTokens tokens, ProductionStaffRequestAdmission requests,
+            FinanceChargesAdmission staff, FinanceRequestAuthentication authenticator, ProductionAuthenticationHttp authentication,
+            StaffInvitationActivation activation, IdentityBrowserState browser, IdentityRateLimiter limiter,
+            String origin, String environment, BooleanSupplier available, BooleanSupplier journalEnabled,
+            CashierAdmission.Journal journal, CashierAdmission.Count count, CashierAdmission.Opening opening,
+            CashierAdmission.Closing closing, CashierAdmission.Holder holder,
+            CashierAdmission reconciliation) {
+        this(tokens, requests, staff, authenticator, authentication, activation, browser, limiter, origin,
+                environment, available, journalEnabled, journal, count, opening, closing, holder, reconciliation,
+                () -> reconciliation != null, () -> false, () -> false, () -> false, () -> false);
+    }
+    public ProductionFinanceChargesGuard(ProductionAccessTokens tokens, ProductionStaffRequestAdmission requests,
+            FinanceChargesAdmission staff, FinanceRequestAuthentication authenticator, ProductionAuthenticationHttp authentication,
+            StaffInvitationActivation activation, IdentityBrowserState browser, IdentityRateLimiter limiter,
+            String origin, String environment, BooleanSupplier available, BooleanSupplier journalEnabled,
+            CashierAdmission.Journal journal, CashierAdmission.Count count, CashierAdmission.Opening opening,
+            CashierAdmission.Closing closing, CashierAdmission.Holder holder,
+            CashierAdmission reconciliation, BooleanSupplier read, BooleanSupplier preview,
+            BooleanSupplier close, BooleanSupplier settlement, BooleanSupplier settlementHistory) {
+        this(tokens, requests, staff, authenticator, authentication, activation, browser, limiter, origin,
+                environment, available, journalEnabled, journal, count, opening, closing, holder, reconciliation,
+                read, preview, close, settlement, settlementHistory, () -> false, () -> false);
+    }
+
+    public ProductionFinanceChargesGuard(ProductionAccessTokens tokens, ProductionStaffRequestAdmission requests,
+            FinanceChargesAdmission staff, FinanceRequestAuthentication authenticator, ProductionAuthenticationHttp authentication,
+            StaffInvitationActivation activation, IdentityBrowserState browser, IdentityRateLimiter limiter,
+            String origin, String environment, BooleanSupplier available, BooleanSupplier journalEnabled,
+            CashierAdmission.Journal journal, CashierAdmission.Count count, CashierAdmission.Opening opening,
+            CashierAdmission.Closing closing, CashierAdmission.Holder holder,
+            CashierAdmission reconciliation, BooleanSupplier read, BooleanSupplier preview,
+            BooleanSupplier close, BooleanSupplier settlement, BooleanSupplier settlementHistory,
+            BooleanSupplier settlementReceipt, BooleanSupplier settlementPrepare) {
+        this(tokens, requests, staff, authenticator, authentication, activation, browser, limiter, origin,
+                environment, available, journalEnabled, journal, count, opening, closing, holder, reconciliation,
+                read, preview, close, settlement, settlementHistory, settlementReceipt, settlementPrepare, () -> false, () -> false);
+    }
+
+    public ProductionFinanceChargesGuard(ProductionAccessTokens tokens, ProductionStaffRequestAdmission requests,
+            FinanceChargesAdmission staff, FinanceRequestAuthentication authenticator, ProductionAuthenticationHttp authentication,
+            StaffInvitationActivation activation, IdentityBrowserState browser, IdentityRateLimiter limiter,
+            String origin, String environment, BooleanSupplier available, BooleanSupplier journalEnabled,
+            CashierAdmission.Journal journal, CashierAdmission.Count count, CashierAdmission.Opening opening,
+            CashierAdmission.Closing closing, CashierAdmission.Holder holder,
+            CashierAdmission reconciliation, BooleanSupplier read, BooleanSupplier preview,
+            BooleanSupplier close, BooleanSupplier settlement, BooleanSupplier settlementHistory,
+            BooleanSupplier settlementReceipt, BooleanSupplier settlementPrepare,
+            BooleanSupplier settlementApprove, BooleanSupplier settlementPayout) {
+        this.financeSwitches = Map.of(ProductionStaffRequestAdmission.FinanceAction.READ, read,
+                ProductionStaffRequestAdmission.FinanceAction.PREVIEW, preview,
+                ProductionStaffRequestAdmission.FinanceAction.CLOSE, close,
+                ProductionStaffRequestAdmission.FinanceAction.SETTLEMENT, settlement,
+                ProductionStaffRequestAdmission.FinanceAction.SETTLEMENT_HISTORY, settlementHistory,
+                ProductionStaffRequestAdmission.FinanceAction.SETTLEMENT_RECEIPT, settlementReceipt,
+                ProductionStaffRequestAdmission.FinanceAction.SETTLEMENT_PREPARE, settlementPrepare,
+                ProductionStaffRequestAdmission.FinanceAction.SETTLEMENT_APPROVE, settlementApprove,
+                ProductionStaffRequestAdmission.FinanceAction.SETTLEMENT_PAYOUT, settlementPayout);
+        this.reconciliation = reconciliation;
+        this.holder = holder;
+        this.closing = closing;
+        this.opening = opening;
+        this.count = count;
+        this.journalEnabled = Objects.requireNonNull(journalEnabled);
+        this.journal = journal;
         this.tokens=Objects.requireNonNull(tokens);this.requests=Objects.requireNonNull(requests);this.staff=Objects.requireNonNull(staff);
         this.authenticator=Objects.requireNonNull(authenticator);
         this.authentication=Objects.requireNonNull(authentication);this.activation=Objects.requireNonNull(activation);
@@ -41,7 +141,17 @@ public final class ProductionFinanceChargesGuard extends OncePerRequestFilter {
         if(!Set.of("LOCAL","TEST").contains(environment))throw new IllegalArgumentException("STAFF_ENVIRONMENT_REQUIRED");
         this.environment=environment;this.available=Objects.requireNonNull(available);
     }
+    <T> T organizationFinance(com.elogistic.backend.identity.api.staff.StaffRequestContext.Request expected,
+                             UUID organization, ProductionStaffRequestAdmission.FinanceAction action, UUID key,
+                             java.util.function.Function<CashierAdmission.Session,T> work) {
+        if (!"TEST".equals(environment) || reconciliation == null || requests.current() != expected
+                || !requests.matchesFinance(organization, action, key))
+            throw new SecurityException();
+        return reconciliation.execute(expected.encodedAccess(), expected.requestId(), work);
+    }
+
     @Override protected void doFilterInternal(HttpServletRequest request,HttpServletResponse response,FilterChain chain)throws ServletException,IOException {
+        boolean organizationPost = false;
         UUID requestId=UUID.randomUUID();response.setHeader("Cache-Control","no-store");response.setHeader("X-Request-Id",requestId.toString());
         response.setHeader("X-Content-Type-Options","nosniff");response.setHeader("Referrer-Policy","no-referrer");
         try {
@@ -64,9 +174,31 @@ public final class ProductionFinanceChargesGuard extends OncePerRequestFilter {
                     var result=staff.execute(encoded,requestId,c->Map.of("accountId",c.accountId(),"realmId",c.realmId(),"principalType","STAFF","purpose","FINANCE","environment",c.environment(),"permissions",c.permissions(),"permissionVersion",c.permissionVersion()));
                     response.setStatus(200);response.setContentType("application/json;charset=UTF-8");response.getWriter().write(JSON.writeValueAsString(result));return;
                 }
-                if(!chargesOperation(request.getMethod(),path)){deny(response,403,"AUTHORITY_REQUIRED");return;}
-                if(bodyPresent(request)){deny(response,400,"VALIDATION_FAILED");return;}
-                authenticator.authenticate(encoded,requestId);
+                if ("TEST".equals(environment) && reconciliation != null && requests.bindFinance(path, financeSwitches)) {
+                    organizationPost = true;
+                    reconciliation.execute(encoded, requestId, CashierAdmission.Session::accountId);
+                } else if ("TEST".equals(environment) && journal != null
+                        && ProductionStaffRequestAdmission.journalStation(request) != null && journalEnabled.getAsBoolean()) {
+                    requests.requestedJournalStation();
+                    // A live FINANCE session only. The workflow performs Station admission in the Finance read.
+                    journal.execute(encoded, requestId, CashierAdmission.Session::accountId);
+                } else if ("TEST".equals(environment) && count != null
+                        && ProductionStaffRequestAdmission.countOperation(request) != null) {
+                    count.bind(requests.requestedCount()).execute(encoded, requestId, CashierAdmission.Session::accountId);
+                } else if ("TEST".equals(environment) && opening != null
+                        && ProductionStaffRequestAdmission.openingOperation(request) != null) {
+                    opening.bind(requests.requestedOpening()).execute(encoded, requestId, CashierAdmission.Session::accountId);
+                } else if ("TEST".equals(environment) && closing != null
+                        && ProductionStaffRequestAdmission.closingOperation(request) != null) {
+                    closing.bind(requests.requestedClosing()).execute(encoded, requestId, CashierAdmission.Session::accountId);
+                } else if ("TEST".equals(environment) && holder != null
+                        && ProductionStaffRequestAdmission.holderOperation(request) != null) {
+                    holder.bind(requests.requestedHolder()).execute(encoded, requestId, CashierAdmission.Session::accountId);
+                } else {
+                    if(!chargesOperation(request.getMethod(),path)){deny(response,403,"AUTHORITY_REQUIRED");return;}
+                    if(bodyPresent(request)){deny(response,400,"VALIDATION_FAILED");return;}
+                    authenticator.authenticate(encoded,requestId);
+                }
                 var security=SecurityContextHolder.createEmptyContext();security.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(requests.current(),"",List.of()));SecurityContextHolder.setContext(security);
                 try{chain.doFilter(request,response);}finally{SecurityContextHolder.clearContext();}
             }
@@ -80,6 +212,10 @@ public final class ProductionFinanceChargesGuard extends OncePerRequestFilter {
         }catch(Exception unavailable){
             Throwable cause=unavailable;
             for(int depth=0;depth<6&&cause!=null;depth++,cause=cause.getCause()){
+                if (organizationPost && cause instanceof SecurityException) {
+                    deny(response,403,"AUTHORITY_REQUIRED");
+                    return;
+                }
                 if(cause instanceof FinanceChargesAdmission.Failure failure){
                     int status=switch(failure.code()){case SESSION_INVALID->401;case AUTHORITY_REQUIRED->403;case RESOURCE_NOT_FOUND->404;case SERVICE_UNAVAILABLE->503;};
                     deny(response,status,failure.code().name());return;

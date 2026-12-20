@@ -140,6 +140,50 @@ final class DeliveryAssignmentNativePostgresCases {
             return new CustomerAccessVerifier.Claim(grant.sessionId(),grant.accountId(),grant.authVersion(),grant.issuedAt(),grant.expiresAt());
         },(id,session)->assertEquals(grant.sessionId(),session),Clock.systemUTC());
     }
+    /** Isolated E, after a confirmed Dispatcher browser assignment. No grant or command fallback. */
+    static UUID completeCodDelivery(AdminOnboardingPostgresFixture fixture, DataSource source, UUID site,
+            UUID courier, JdbcOperationalStaffAdmission ops, JdbcCourierAdmission driver, JdbcStationDeliveryRelease port,
+            NativeCodStation station, LinehaulOnwardFinalPostgresCases.BrowserReceipt assignment,
+            List<StationParcelReads.Label> labels, String opsLogin, String opsPassword,
+            String courierLogin, String courierPassword, java.time.Instant deadline,
+            CourierNativeHttpsPreparation preparation, CourierNativeHttpsHost.LoadConsumer observer,
+            NativeCodCohortProof.CollectionDevice collection) throws Exception {
+        assertNotNull(assignment.operationKey());
+        assertNull(assignment.movementId());
+        var id=assignment.assignmentId();
+        var ref=new StationDeliveryRelease.Reference(id,1);
+        var load=new NativeCodStation.LoadOnly(station,courier,ref,observer,collection);
+        StationReleaseWorkflowPostgresCases.Read opsRead=fn->ops.execute("scoped-issued-ops",UUID.randomUUID(),
+                c->port.opsDetail(releaseOps(ops,c),site,id,fn));
+        StationReleaseWorkflowPostgresCases.Read driverRead=fn->driver.execute("assignment-courier",UUID.randomUUID(),
+                c->port.courierDetail(releaseCourier(driver,c),id,fn));
+        StationReleaseWorkflowPostgresCases.Recover driverRecover=(key,command)->driver.execute(
+                "assignment-courier",UUID.randomUUID(),
+                c->port.courierRecover(releaseCourier(driver,c),key,command,StationDeliveryRelease.View::workspace));
+        StationReleaseWorkflowPostgresCases.Recover opsRecover=(key,command)->ops.execute(
+                "scoped-issued-ops",UUID.randomUUID(),
+                c->port.opsRecover(releaseOps(ops,c),site,key,command,StationDeliveryRelease.View::workspace));
+
+        var before=driverRead.run(StationDeliveryRelease.View::workspace);
+        load.checkWorkspace(before,false);
+        assertEquals(site,before.load().siteId());
+        assertEquals(before.load(),opsRead.run(StationDeliveryRelease.View::workspace).load());
+        var until=station.bound(deadline);
+        var result=new java.util.concurrent.atomic.AtomicReference<UUID>();
+        CourierCompletionCustomerNativeHttpsRuntime.withHost(fixture,source,driver,port,ref,List.copyOf(labels),
+                courierLogin,courierPassword,until,preparation,load,receipts->{
+                    preparation.requireCurrent();
+                    var receipt=LinehaulOnwardFinalPostgresCases.confirmCodReleaseInBrowser(fixture,site,opsLogin,
+                            opsPassword,until,courier,station,assignment,receipts,driverRecover,opsRead,driverRead,opsRecover);
+                    var committed=driverRead.run(StationDeliveryRelease.View::workspace);
+                    assertEquals(before.load(),committed.load());
+                    load.released(committed,receipt.movementId());
+                    assertTrue(result.compareAndSet(null,receipt.movementId()));
+                });
+        load.requireReleased();
+        return Objects.requireNonNull(result.get());
+    }
+
     private static String custody(AdminOnboardingPostgresFixture fixture)throws Exception{
         try(var c=fixture.database().migrationConnection();var s=c.createStatement()){
             s.execute("SET ROLE "+fixture.database().owner());

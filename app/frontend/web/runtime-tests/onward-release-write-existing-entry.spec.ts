@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { checkPendingRelease, exactHttps, releaseStep, requireOpsSubject, type ERelease } from './support/e-assignment';
 import { resolve } from 'node:path';
 import { loseCommittedResponse } from './lost-command-response';
 import type { ReleaseResult, ReleaseWorkspace } from '../src/customer/station-delivery-release';
@@ -11,9 +12,19 @@ test.afterEach(({}, info) => { timing?.finish(info.status ?? 'interrupted'); });
 
 test('Station scans the exact load and commits release after Courier confirmation', async ({ page }) => {
   const directory = process.env.S003_BROWSER_PRIVATE_DIRECTORY!;
+  const eFile = resolve(directory, 'e-release-private.json');
+  const original = resolve(directory, 'onward-release-write-private.json');
+  const origin = process.env.S003_BROWSER_ORIGIN!;
+  const keys: string[] = [];
+  const journal = (i: number) => resolve(directory, 'e-release-' + i + '-command-private.json');
+  if (existsSync(eFile) === existsSync(original)) throw Error('RELEASE_INPUT_REQUIRED');
+  const cod: ERelease | undefined = existsSync(eFile) ? JSON.parse(readFileSync(eFile, 'utf8')) : undefined;
+  if (existsSync(eFile) && (!cod || cod.codRelease !== true || process.env.S003_TEST_LOST_RELEASE_RESPONSE === 'true'
+      || [0,1,2].some(i => existsSync(journal(i))) || existsSync(resolve(directory, 'onward-release-write-result.json'))))
+    throw Error('E_CHECK_ORIGINAL_RELEASE');
   const input: { email: string; password: string; siteId: string; siteCode: string; assignment: string;
     version: number; courier: string; labels: { parcelId: string; shipmentId: string; barcode: string }[] } =
-    JSON.parse(readFileSync(resolve(directory, 'onward-release-write-private.json'), 'utf8'));
+    cod ?? JSON.parse(readFileSync(original, 'utf8'));
   const { assignment, version, siteId, courier, labels } = input;
   expect(labels).toHaveLength(2);
   const expected = labels.map(label => label.parcelId).sort();
@@ -26,7 +37,13 @@ test('Station scans the exact load and commits release after Courier confirmatio
   await page.goto('/ops/login');
   await page.getByLabel('Email nhân viên').fill(input.email);
   await page.getByLabel('Mật khẩu', { exact: true }).fill(input.password);
+  const subject = cod && page.waitForResponse(r => r.request().method() === 'GET' && exactHttps(origin,r.url(),'/api/v1/ops-auth/me'));
   await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+  if (cod && subject) {
+    const me = await subject;
+    if (me.status() !== 200) throw Error('E_OPS_SESSION_REQUIRED');
+    requireOpsSubject(cod.opsAccountId,courier,await me.json());
+  }
   await page.getByRole('link', { name: 'Phân công giao hàng', exact: true }).click();
   const site = page.getByLabel('Station', { exact: true });
   await expect(site.locator('option', { hasText: input.siteCode })).toHaveCount(1);
@@ -38,12 +55,33 @@ test('Station scans the exact load and commits release after Courier confirmatio
     const state = page.waitForResponse(r => new URL(r.url()).pathname === release && r.request().method() === 'GET');
     await page.getByRole('button', { name: 'Bàn giao cho Courier', exact: true }).click();
     const response = await state;
+    if (cod && (!exactHttps(origin,response.url(),release) || await response.headerValue('cache-control') !== 'no-store'))
+      throw Error('E_RELEASE_CONTEXT');
     expect(response.status()).toBe(200);
     expect(await response.headerValue('etag')).toBe(`"${version}"`);
     return await response.json() as ReleaseWorkspace;
   }
 
   const pending = await openRelease();
+  if (cod) {
+    checkPendingRelease(cod,pending);
+    await page.route(url => url.pathname.startsWith('/api/v1/ops/sites/'), async route => {
+      const req = route.request();
+      if (req.method() === 'GET') return route.continue();
+      try {
+        if (req.method() !== 'POST') throw Error('E_RELEASE_COMMAND');
+        const index = keys.length, body: unknown = req.postDataJSON();
+        const key = releaseStep(cod,index,keys,origin,req.url(),await req.headerValue('idempotency-key'),
+          await req.headerValue('if-match'),body);
+        writeFileSync(journal(index), JSON.stringify({siteId,assignment,version,key,body}), {flag:'wx',mode:0o600,flush:true});
+        keys.push(key);
+      } catch {
+        await route.abort('blockedbyclient');
+        throw Error('E_CHECK_ORIGINAL_RELEASE');
+      }
+      return route.continue();
+    });
+  }
   expect(pending).toMatchObject({ load: { reference: { assignmentId: assignment, assignmentVersion: version }, siteId, courierId: courier },
     scans: { parcelIds: [] }, courierConfirmed: true, opsConfirmed: false, completed: null, canConfirm: false });
   expect(pending.load.items.map(item => item.binding.parcelId).sort()).toEqual(expected);
@@ -68,6 +106,8 @@ test('Station scans the exact load and commits release after Courier confirmatio
     const response = await recorded;
     expect(response.status()).toBe(200);
     const result = await response.json() as ReleaseResult;
+    if (cod && (result.receipt.operationId !== keys[index] || await response.headerValue('cache-control') !== 'no-store'))
+      throw Error('E_SCAN_RECEIPT');
     expect(result.receipt).toMatchObject({ assignmentId: assignment, assignmentVersion: version, operation: 'SCAN', replayed: false });
     expect(result.workspace.scans.parcelIds).toEqual(labels.slice(0, index + 1).map(item => item.parcelId).sort());
     expect(result.workspace.completed).toBeNull();
@@ -99,6 +139,8 @@ test('Station scans the exact load and commits release after Courier confirmatio
   expect(response.status()).toBe(200);
   expect(await response.headerValue('etag')).toBe(`"${version}"`);
   const result = await response.json() as ReleaseResult;
+  if (cod && (keys.length !== 3 || result.receipt.operationId !== keys[2] || await response.headerValue('cache-control') !== 'no-store'))
+    throw Error('E_CONFIRM_RECEIPT');
   expect(result.receipt).toMatchObject({ assignmentId: assignment, assignmentVersion: version, operation: 'CONFIRM', replayed: false });
   expect(await response.request().headerValue('idempotency-key')).toBe(result.receipt.operationId);
   expect(result.workspace).toMatchObject({ courierConfirmed: true, opsConfirmed: true, scans: { parcelIds: expected }, canConfirm: false });

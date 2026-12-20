@@ -90,6 +90,12 @@ final class CourierCompletionCustomerNativeHttpsRuntime {
         var tls=prepared.tls();int port=prepared.origin.getPort();String origin=prepared.origin.toString();
         String external=System.getProperty("test.pod.real-av-port","");
         boolean fullApplication=Boolean.getBoolean("test.pod.full-application");
+        var direct = consumer instanceof NativeCodCohortProof.CollectionDevice cod ? cod : null;
+        var loadOnly = consumer instanceof NativeCodStation.LoadOnly load ? load : null;
+        if (loadOnly != null) loadOnly.preflight(source,reference,labels,releaseStep,fullApplication,external);
+        var frozen = loadOnly == null ? null : StationReleaseNativePostgresCases.immutable(fixture);
+        if (consumer instanceof NativeCodCohortProof.Device)
+            NativeCodCohortProof.requireDevice(direct,releaseStep,fullApplication,external);
         if(consumer!=null)assertTrue(fullApplication,"External Native consumers require the real packaged Backend");
         try(var controlled=external.isEmpty()?new ClamAvTestDaemon():null;
             var inbox=new CustomerSmtpTestInbox(0,false,false,250,null,120000)) {
@@ -133,6 +139,13 @@ final class CourierCompletionCustomerNativeHttpsRuntime {
                 properties.put("shipping.pilot.delivery-assignments-policy-version","1");
                 properties.put("PG_DB_URL",fixture.database().url());properties.put("PG_RUNTIME_USER",fixture.database().runtime());properties.put("PG_RUNTIME_PASSWORD",fixture.database().runtimePassword());
             }
+            var original = direct == null && loadOnly == null ? null :
+                    NativeCodCohortProof.configure(source, labels, properties, baseline);
+            if (loadOnly != null) loadOnly.requireOriginal(original);
+            var until = NativeCodCohortProof.deadline(originalAuthorityUntil,original);
+            NativeCodCohortProof.CollectionDevice device;
+            var observed = new java.util.concurrent.atomic.AtomicReference<NativeCodCohortProof.Receipt>();
+            StationDeliveryRelease.Workspace release;
             var environment=new StandardServletEnvironment();environment.getPropertySources().remove("systemEnvironment");environment.getPropertySources().addFirst(new MapPropertySource("owned-native-customer-https",properties));environment.setActiveProfiles("identity","postgres","customer","courier-producer-test");
             Class<?>[] sources=new Class<?>[]{Host.class,
                 Class.forName("com.elogistic.backend.platform.internal.infrastructure.PodPrivateEvidenceConfiguration"),
@@ -144,17 +157,47 @@ final class CourierCompletionCustomerNativeHttpsRuntime {
                     .environment(environment).logStartupInfo(false).initializers(c->{c.getBeanFactory().registerSingleton("dataSource",source);c.getBeanFactory().registerSingleton("identityHttpClock",Clock.systemUTC());c.getBeanFactory().registerSingleton("ownedReleasedDeliveryAssignments",released);}).run();
                 var client=HttpClient.newBuilder().sslContext(tls).connectTimeout(Duration.ofSeconds(5)).followRedirects(HttpClient.Redirect.NEVER).build()) {
                 if(fullApplication)System.out.println("NATIVE_FULL_BACKEND_JAR_MAIN_CLASSES_MATCH_NO_TEST_CLASSPATH_OR_INJECTED_RELEASE_PROVIDER");
-                if(fullApplication)verifyNativeReadiness(client,origin,reference,labels,login,password,originalAuthorityUntil);
-                issued.activate(fullApplication?full::isAlive:host::isActive,originalAuthorityUntil);
+                var initial = fullApplication ? verifyNativeReadiness(client,origin,reference,labels,login,password,
+                        until,loadOnly==null ? original : null,loadOnly) : null;
+                issued.activate(fullApplication?full::isAlive:host::isActive,until);
                 if (releaseStep != null) {
                     var receipts = ((CourierNativeHttpsHost.LoadConsumer) consumer).scanAndConfirmLoad(issued);
                     issued.requireCurrent();
-                    releaseStep.complete(receipts);
+                    if (loadOnly != null) {
+                        assertEquals(frozen,StationReleaseNativePostgresCases.immutable(fixture));
+                        assertEquals(baseline,CourierCompletionWriterPostgresCases.unrelated(fixture));
+                        issued.requireCurrent();
+                        loadOnly.release(receipts);
+                    } else {
+                        releaseStep.complete(receipts);
+                    }
                     issued.requireCurrent();
                     baseline = CourierCompletionWriterPostgresCases.unrelated(fixture);
                 }
+                if (loadOnly != null) {
+                    loadOnly.requireReleased();
+                    assertEquals(frozen,StationReleaseNativePostgresCases.immutable(fixture));
+                    loadOnly.requireOriginal(NativeCodCohortProof.readOriginal(source,original.shipment()));
+                    issued.requireCurrent();
+                    release=verifyNativeReadiness(client,origin,reference,labels,login,password,until,original,null);
+                    issued.requireCurrent();
+                    device=loadOnly.transfer(release,fullApplication,external);
+                } else {
+                    release=initial;
+                    device=direct;
+                }
                 if (consumer instanceof CourierNativeHttpsHost.RevocationConsumer negative) {
                     assertInstanceOf(NativeDeliveryRevocation.class, releaseStep).exercise(issued, negative);
+                } else if (device != null) {
+                    var pairForDevice=NativeCodCohortProof.pair(release,reference,labels,original);
+                    issued.requireCurrent();
+                    device.collect(issued, pairForDevice, () -> {
+                        var receipt = NativeCodCohortProof.reference(source, issued, original, release);
+                        assertTrue(observed.compareAndSet(null, receipt), "COD_REFERENCE_ALREADY_READ");
+                        return NativeCodCohortProof.collection(pairForDevice,receipt);
+                    });
+                    issued.requireCurrent();
+                    assertNotNull(observed.get(), "COD_REFERENCE_NOT_OBSERVED");
                 } else if (consumer == null) {
                     verifyHttp(issued, client, source, directory);
                 } else {
@@ -164,6 +207,12 @@ final class CourierCompletionCustomerNativeHttpsRuntime {
             }
             }
             assertThrows(IllegalStateException.class,issued::requireCurrent,"A closed Host is never reusable Native authority");
+            if (device != null) {
+                assertEquals(observed.get(), NativeCodCohortProof.verify(source,reference,labels,original,release));
+                var committed = CourierCompletionWriterPostgresCases.unrelated(fixture);
+                NativeCodCohortProof.compare(baseline, committed);
+                baseline = committed;
+            }
             assertEquals(baseline,CourierCompletionWriterPostgresCases.unrelated(fixture));
             if (consumer instanceof CourierNativeHttpsHost.RevocationConsumer) {
                 assertInstanceOf(NativeDeliveryRevocation.class, releaseStep);
@@ -346,21 +395,39 @@ final class CourierCompletionCustomerNativeHttpsRuntime {
                     assertEquals(401,call(client,origin,"GET","/api/v1/courier-auth/me",null,null,token,null,null).statusCode());
                 }
     }
-    private static void verifyNativeReadiness(HttpClient client,String origin,StationDeliveryRelease.Reference reference,
+    private static StationDeliveryRelease.Workspace verifyNativeReadiness(HttpClient client,String origin,StationDeliveryRelease.Reference reference,
                                               List<StationParcelReads.Label> labels,String login,String password,
-                                              Instant originalAuthorityUntil)throws Exception {
+                                              Instant originalAuthorityUntil, NativeCodCohortProof.Original original,
+                                              NativeCodStation.LoadOnly loadOnly)throws Exception {
         assertTrue(Instant.now().isBefore(originalAuthorityUntil),"ORIGINAL_COHORT_AUTHORITY_EXPIRED");
         var authenticated=call(client,origin,"POST","/api/v1/courier-auth/login",json(Map.of("email",login,"password",password)),"application/json",null,null,null);
         assertEquals(200,authenticated.statusCode(),"FULL_BACKEND_READINESS_EXISTING_COURIER_LOGIN");
         var session=JSON.readTree(authenticated.body());String token=session.get("accessToken").asString(),refresh=session.get("refreshToken").asString();secret(token);secret(refresh);
-        try {verifyAssignmentNavigation(client,origin,reference,labels,token);}
+        StationDeliveryRelease.Workspace release = null;
+        try {
+            var workspace = verifyAssignmentNavigation(client,origin,reference,labels,token);
+            if (loadOnly != null) {
+                assertNull(original);
+                loadOnly.checkWorkspace(JSON.readValue(workspace,StationDeliveryRelease.Workspace.class),false);
+            }
+            if (original != null) {
+                release = JSON.readValue(workspace, StationDeliveryRelease.Workspace.class);
+                NativeCodCohortProof.requireReleased(release,reference,labels,original);
+                NativeCodPreflight.verify(reference,labels,originalAuthorityUntil,original,path -> {
+                    var result = call(client,origin,"GET",path,null,null,token,null,null);
+                    assertEquals(200,result.statusCode(),"COD_READINESS_DENIED");
+                    return JSON.readTree(result.body());
+                });
+            }
+        }
         finally {
             assertEquals(204,call(client,origin,"POST","/api/v1/courier-auth/logout",json(Map.of("refreshToken",refresh)),"application/json",null,null,null).statusCode());
             assertEquals(401,call(client,origin,"GET","/api/v1/courier-auth/me",null,null,token,null,null).statusCode());
         }
         assertTrue(Instant.now().isBefore(originalAuthorityUntil),"ORIGINAL_COHORT_AUTHORITY_EXPIRED");
+        return release;
     }
-    private static void verifyAssignmentNavigation(HttpClient client,String origin,StationDeliveryRelease.Reference reference,
+    private static String verifyAssignmentNavigation(HttpClient client,String origin,StationDeliveryRelease.Reference reference,
                                                    List<StationParcelReads.Label> labels,String token)throws Exception {
         String id=reference.assignmentId().toString();
         var sites=call(client,origin,"GET","/api/v1/courier/sites",null,null,token,null,null);assertEquals(200,sites.statusCode());
@@ -372,6 +439,7 @@ final class CourierCompletionCustomerNativeHttpsRuntime {
         var released=call(client,origin,"GET","/api/v1/courier/delivery-assignments/"+id+"/release",null,null,token,null,null);assertEquals(200,released.statusCode(),"NORMAL_APP_RELEASE_WORKSPACE");
         var load=JSON.readTree(released.body()).get("load");assertEquals(id,load.get("reference").get("assignmentId").asString());assertEquals(reference.assignmentVersion(),load.get("reference").get("assignmentVersion").asLong());assertEquals(labels.size(),load.get("items").size());
         System.out.println("NATIVE_FULL_BACKEND_NORMAL_ASSIGNMENT_LIST_DETAIL_RELEASE_SAME_COHORT_PASS");
+        return released.body();
     }
     // Independent observation after the HTTPS host has closed. Never create a
     // Station holder or manufacture an issued eligibility view after Release.

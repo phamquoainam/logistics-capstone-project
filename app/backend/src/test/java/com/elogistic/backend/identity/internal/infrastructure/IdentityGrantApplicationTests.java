@@ -14,6 +14,9 @@ import org.apache.pdfbox.Loader;
 import java.sql.*;
 import java.time.*;
 import java.util.*;
+import com.elogistic.backend.dispatch.api.StationDeliveryRelease;
+import com.elogistic.backend.dispatch.api.DeliveryAssignments;
+import com.elogistic.backend.orders.api.StationParcelReads;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.*;
@@ -4942,6 +4945,10 @@ class IdentityGrantApplicationTests {
         S003CustomerBrowserRuntime.verifyDeliveryTracking(new org.springframework.jdbc.datasource.DriverManagerDataSource(db.url(),db.runtime(),db.runtimePassword()),null,null,Set.of());
     }
 
+    @Test void cashierRemittanceRejectsDuplicateClaimsAndLateCounts() throws Exception {
+        CodRemittancePostgresCases.verify(POSTGRES);
+    }
+
     @Test void courierCompletionPersistsFreshPersonalAfterGenuineRelease() throws Exception {
         var callbacks=new java.util.concurrent.atomic.AtomicInteger();
         new NetworkRegistryPostgresCases(POSTGRES,(fixture,source,issuer,release,reference,labels,login,password)->{
@@ -4967,4 +4974,77 @@ class IdentityGrantApplicationTests {
             new NetworkRegistryPostgresCases(POSTGRES,CourierCompletionCustomerNativeHttpsRuntime.consumer(prepared,null)).genuineCourierCompletionFromFreshCleanReceiving(true);
         }
     }
+
+    @Test void checkUpgradeOnOriginalCodBooking() throws Exception {
+        try(var cases=adminDashboardCases()){
+            var shipment=cases.verifyCodOriginalBooking();
+            var source=cases.codSource();
+            var jdbc=new org.springframework.jdbc.core.JdbcTemplate(source);
+            var original=NativeCodCohortProof.readOriginal(source,shipment);
+            NativeCodPreflight.requireQuote(original.from(),original.until());
+            assertEquals(shipment,original.shipment());
+            assertEquals(345678L,original.amountVnd());
+            assertEquals(jdbc.queryForObject("SELECT id FROM finance.cod_obligation WHERE shipment_id=?",java.util.UUID.class,shipment),original.obligation());
+            assertEquals(original,NativeCodCohortProof.readOriginal(source,shipment));
+            assertThrows(org.springframework.dao.EmptyResultDataAccessException.class,()->NativeCodCohortProof.readOriginal(source,java.util.UUID.randomUUID()));
+            assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM finance.cod_collection WHERE obligation_id=?",Integer.class,original.obligation()));
+            var upgraded=cases.codUpgradeFixture();
+            SettlementFreightPostgresCases.verifyBookingUpgrade(upgraded,SCOPE);
+            SettlementFreightPostgresCases.validateFinalPreview(upgraded,SCOPE);
+            assertEquals(original,NativeCodCohortProof.readOriginal(source,shipment));
+            PendingBookingCheck.verify(source,shipment,original.obligation());
+            // Negative observer test only. Unissued references never enter any writer.
+            var ids=jdbc.queryForList("SELECT id FROM orders.pilot_parcel WHERE shipment_id=?",UUID.class,shipment);
+            assertEquals(2,ids.size());
+            var labels=ids.stream().map(id->new StationParcelReads.Label(id,shipment,
+                    com.elogistic.backend.orders.internal.infrastructure.PilotLabelRenderer.barcode(id))).toList();
+            // Only inspect the upgraded fixture. No device, new grant, money or release.
+            var before = CourierCompletionWriterPostgresCases.unrelated(cases.onboarding());
+            var settings = new java.util.HashMap<String,Object>();
+            settings.put("shipping.pilot.environment","TEST");
+            settings.put("customer.rollout","SANDBOX");
+            assertEquals(original, NativeCodCohortProof.configure(source,labels,settings,before));
+            assertEquals(original.until().toString(), settings.get("shipping.pilot.cod-policy-until"));
+            var station = new java.util.HashMap<String,Object>();
+            station.put("shipping.pilot.environment","TEST");
+            station.put("customer.rollout","SANDBOX");
+            var changed = new NativeCodCohortProof.Original(shipment,java.util.UUID.randomUUID(),
+                    original.amountVnd(),original.from(),original.until());
+            assertThrows(IllegalStateException.class, () -> NativeCodCohortProof.configureStation(
+                    source,labels,changed,station));
+            assertEquals(2,station.size());
+            NativeCodCohortProof.configureStation(source,labels,original,station);
+            assertFalse(station.containsKey("shipping.pilot.cod-recovery-enabled"));
+            assertFalse(station.containsKey("shipping.pilot.cod-collection-enabled"));
+            assertFalse(station.containsKey("shipping.pilot.cod-booking-enabled"));
+            com.elogistic.backend.workflow.internal.BusinessCodBrowserConfiguration.verifyStation(source,station);
+            assertThrows(IllegalStateException.class, () -> NativeCodCohortProof.configureStation(
+                    source,labels,original,station));
+            for (String key : java.util.List.of("commercial:orders.cod_delivery_attempt",
+                    "commercial:finance.cod_collection", "commercial:finance.cod_collection_item")) {
+                assertEquals("EMPTY",before.get(key));
+                var partial = new java.util.HashMap<>(before);
+                partial.remove(key);
+                assertEquals("COD_FRESH_GROUP_REQUIRED",assertThrows(IllegalStateException.class,()->
+                    NativeCodCohortProof.configure(source,labels,new java.util.HashMap<>(),partial)).getMessage());
+            }
+            assertEquals(before,CourierCompletionWriterPostgresCases.unrelated(cases.onboarding()));
+            var ref=new StationDeliveryRelease.Reference(UUID.randomUUID(),1);
+            var load=new StationDeliveryRelease.Load(ref,UUID.randomUUID(),UUID.randomUUID(),
+                    ids.stream().map(id->new DeliveryAssignments.Item(new StationParcelReads.Binding(id,shipment),1)).toList());
+            var foreign=new StationDeliveryRelease.Workspace(load,StationDeliveryRelease.Side.OPS,
+                    new StationDeliveryRelease.Progress(ids),true,true,
+                    new StationDeliveryRelease.Completed(UUID.randomUUID(),java.time.Instant.now()),false);
+            assertEquals("COD_RECEIPT_PAIR_REQUIRED",assertThrows(IllegalStateException.class,
+                    ()->NativeCodCohortProof.verify(source,ref,labels,original,foreign)).getMessage());
+            assertEquals("COD_ORIGINAL_RELEASE_REQUIRED",assertThrows(IllegalStateException.class,
+                    ()->NativeCodCohortProof.verify(source,new StationDeliveryRelease.Reference(ref.assignmentId(),2),
+                    labels,original,foreign)).getMessage());
+            assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM finance.cod_collection",Integer.class));
+            assertEquals(original,NativeCodCohortProof.readOriginal(source,shipment));
+        }
+    }
+
+    @Test void settlementFreightFresh() throws Exception { SettlementFreightPostgresCases.verify(POSTGRES,false); }
+    @Test void settlementFreightUpgrade() throws Exception { SettlementFreightPostgresCases.verify(POSTGRES,true); }
 }
