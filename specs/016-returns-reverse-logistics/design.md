@@ -189,6 +189,24 @@ khi truyền ID người lập từ phiên cùng mảng tăng theo UUID PostgreS
 cho mỗi kiện. Chỉ TRUE mới được kiểm tiếp biên nhận, movement và holder
 ở Dispatch. V95.17 không tạo quyết định, quyền truy cập hay lệnh lập chuyến.
 
+### Ca C · Dịch vụ chiều hoàn của Business Drop-off non-COD (TEST)
+
+Theo [quyết định của Nam](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7881644956),
+giữ đúng loại dịch vụ đã đặt. Trong bản ghép cô lập, gọi
+[JdbcBusinessReturnService.withCurrent](../../app/backend/src/test/java/com/elogistic/backend/orders/internal/infrastructure/JdbcBusinessReturnService.java)
+với cùng Access, Selection và nguồn HistoricalTariffServices trên cùng DataSource
+của T14. Callback nhận View còn hiệu lực và mã dịch vụ gốc. Orders đối chiếu
+quyết định v2, tập kiện, Booking, biên nhận, kho, Preparation, Quote và phiên bản
+biểu phí bất biến. Không định giá lại hoặc đảo chiều dữ liệu báo giá.
+
+Network phải xác minh đúng một tuyến ngược đã công bố riêng cho quyết định
+đó từ trạm đang giữ đến DropOff gốc, cùng tập kiện và dịch vụ. Kiểm đúng
+hai điểm và phiên bản, dataset, vùng, mã điểm gửi chiều hoàn, phiên bản
+coverage, link có hướng, hiệu lực theo giờ DB và năng lực nhận tại đích
+đến commit. Không mượn quyền Inventory hoặc coi mã dịch vụ là bằng chứng
+tuyến. Thiếu nguồn, hết hiệu lực, không có tuyến hoặc nhiều tuyến đều chặn
+lập chuyến và giữ nguyên custody. Không tạo quyền ghi, biên nhận hay phí hoàn.
+
 <a id="t14-orders"></a>
 ## T14 — Kiểm tra bàn giao cho người gửi
 
