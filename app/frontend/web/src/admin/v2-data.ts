@@ -1,5 +1,5 @@
 import { AdminSessionError } from './session';
-import { date, instant, oneOf, todayVietnam, parseContext, parseDashboard, parseShipments, queryParameters } from './data';
+import { date, instant, oneOf, todayVietnam, parseContext, parseDashboard, parseShipments, checkPageCount, queryParameters } from './data';
 import type { AdminContext, Query, Shipment, MetricKey } from './data';
 import { governanceId } from './governance';
 export const v2Media = 'application/vnd.argopost.admin-dashboard.v2+json';
@@ -57,11 +57,28 @@ export function parseDashboardV2(value: unknown, context: AdminContext, expected
     const seriesKeys = merchantKeys.slice(0, 6);for (const key of seriesKeys) { const points = (s.series as unknown[]).map(raw => shape(raw, ['from', 'to', 'metric', 'value'])).filter(p => p.metric === key);if (!points.length || points.length > 366) bad();let cursor = expected.from, sum = 0n;for (const point of points) { if (point.from !== cursor || !date(point.to) || point.to <= cursor || !integer(point.value)) bad();const end = new Date(cursor + 'T00:00:00Z');if (expected.grain === 'MONTH') end.setUTCMonth(end.getUTCMonth() + 1, 1);else end.setUTCDate(end.getUTCDate() + (expected.grain === 'WEEK' ? (8 - end.getUTCDay()) % 7 || 7 : 1));const until = new Date(Date.parse(expected.to) + 86400000).toISOString().slice(0, 10);if (point.to !== (end.toISOString().slice(0, 10) < until ? end.toISOString().slice(0, 10) : until)) bad();sum += BigInt(point.value);cursor = point.to; }if (cursor !== new Date(Date.parse(expected.to) + 86400000).toISOString().slice(0, 10) || sum.toString() !== values.get(key)) bad(); }if (s.series.length !== (s.series as { metric: string }[]).filter(p => seriesKeys.includes(p.metric as typeof seriesKeys[number])).length) bad();
   }
   parseDashboard({ query: { from: q.from, to: q.to, grain: q.grain, shipmentStatus: q.shipmentStatus, regionId: q.regionId }, generatedAt: v.generatedAt, snapshotId: v.snapshotId, sections: legacy }, context, expected);
-  const meta = metadata(v.metricMetadata, all, v.generatedAt as string);const processing = meta.find(m => m.metricKey === 'APPLICATION_PROCESSING_AVG_MS');if (processing) { const terminal = all.filter(m => ['APPLICATIONS_APPROVED', 'APPLICATIONS_REJECTED'].includes(m.key)).reduce((n, m) => n + BigInt(m.value!), 0n);if (processing.sampleCount !== terminal.toString()) bad();if (terminal === 0n && all.some(m => ['APPLICATION_PROCESSING_MIN_MS', 'APPLICATION_PROCESSING_MAX_MS'].includes(m.key))) bad();if (terminal > 0n) { const min = all.find(m => m.key === 'APPLICATION_PROCESSING_MIN_MS'), max = all.find(m => m.key === 'APPLICATION_PROCESSING_MAX_MS'), avg = all.find(m => m.key === 'APPLICATION_PROCESSING_AVG_MS');if (!min || !max || !avg || BigInt(min.value!) > BigInt(avg.value!) || BigInt(avg.value!) > BigInt(max.value!)) bad(); } }
+  const meta = metadata(v.metricMetadata, all, v.generatedAt as string);
+  const average = meta.find(m => m.metricKey === 'APPLICATION_PROCESSING_AVG_MS');
+  if (average) {
+    const terminal = all.filter(m => ['APPLICATIONS_APPROVED', 'APPLICATIONS_REJECTED'].includes(m.key))
+      .reduce((n, m) => n + BigInt(m.value!), 0n);
+    const durations = meta.filter(m => m.metricKey.startsWith('APPLICATION_PROCESSING_'));
+    if (durations.some(m => m.sampleCount !== terminal.toString())
+      || average.numerator !== durations.find(m => m.metricKey === 'APPLICATION_PROCESSING_TOTAL_MS')?.numerator) bad();
+    const min = all.find(m => m.key === 'APPLICATION_PROCESSING_MIN_MS');
+    const max = all.find(m => m.key === 'APPLICATION_PROCESSING_MAX_MS');
+    if (terminal === 0n) {
+      if (min || max) bad();
+    } else {
+      const mean = BigInt(average.numerator) / terminal;
+      if (!min || !max || BigInt(min.value!) > mean || mean > BigInt(max.value!)) bad();
+    }
+  }
   return v as DashboardV2;
 }
 export function parseApplicationsV2(value: unknown, report: DashboardV2, metric: string, page: number): ApplicationPageV2 {
   const v = shape(value, ['schemaVersion', 'items', 'page', 'size', 'hasNext', 'snapshotId', 'resourceScopeVersion', 'metricMetadata']);if (v.schemaVersion !== 'ADMIN_DASHBOARD_2' || v.snapshotId !== report.snapshotId || v.resourceScopeVersion !== report.resourceScopeVersion || v.page !== page || v.size !== 20 || typeof v.hasNext !== 'boolean' || !Array.isArray(v.items) || v.items.length > 20 || v.hasNext && v.items.length !== 20) bad();
+  const processing = metric.startsWith('APPLICATION_PROCESSING_');
   const ids = new Set<string>();
   for (const item of v.items as unknown[]) {
     const r = shape(item, ['id', 'state', 'submittedAt', 'updatedAt']);
@@ -69,17 +86,25 @@ export function parseApplicationsV2(value: unknown, report: DashboardV2, metric:
     // The KPI counts first submissions in Vietnam, even when the decision comes later.
     const day = todayVietnam(Date.parse(r.submittedAt));
     if (day < report.query.from || day > report.query.to || Date.parse(r.submittedAt) > Date.parse(report.generatedAt)
+      || processing && r.state !== 'APPROVED' && r.state !== 'REJECTED'
       || metric.startsWith('APPLICATIONS_') && metric !== 'APPLICATIONS_SUBMITTED' && r.state !== metric.substring(13)
       || report.query.applicationState && r.state !== report.query.applicationState) bad();
     ids.add(r.id);
   }
-  const selected = report.sections.flatMap(s => s.metrics).find(m => m.key === metric);if (!selected) bad();const current = metadata(v.metricMetadata, [selected]);const original = report.metricMetadata.find(m => m.metricKey === metric);if (!original || current[0].numerator !== original.numerator || current[0].denominator !== original.denominator || current[0].sampleCount !== original.sampleCount) bad();return v as ApplicationPageV2;
+  const selected = report.sections.flatMap(s => s.metrics).find(m => m.key === metric);
+  if (!selected || !merchantKeys.some(key => key === metric)) bad();
+  const [current] = metadata(v.metricMetadata, [selected]);
+  const original = report.metricMetadata.find(m => m.metricKey === metric);
+  if (!original || current.numerator !== original.numerator || current.denominator !== original.denominator
+    || current.sampleCount !== original.sampleCount) bad();
+  checkPageCount(processing ? original.sampleCount : selected.value, page, 20, v.items.length, v.hasNext);
+  return v as ApplicationPageV2;
 }
 
 export function parseShipmentPageV2(value: unknown, report: DashboardV2, metric: string, page: number): Omit<ApplicationPageV2, 'items'> & { items: Shipment[] } {
   const v = shape(value, ['schemaVersion', 'items', 'page', 'size', 'hasNext', 'snapshotId', 'resourceScopeVersion', 'metricMetadata']);
   if (v.schemaVersion !== 'ADMIN_DASHBOARD_2' || v.resourceScopeVersion !== report.resourceScopeVersion || !['BOOKINGS', 'WAITING_HANDOVER', 'ACCEPTED', 'PARCELS', 'CONFIRMED_FEES', 'UNPAID_FEES'].includes(metric)) bad();
   const original = report.sections.flatMap(s => s.metrics).find(m => m.key === metric);if (!original) bad();metadata(v.metricMetadata, [original]);
-  parseShipments({ items: v.items, page: v.page, size: v.size, hasNext: v.hasNext, snapshotId: v.snapshotId }, { query: report.query, generatedAt: report.generatedAt, snapshotId: report.snapshotId, sections: [] }, metric as MetricKey, page, 20);
+  parseShipments({ items: v.items, page: v.page, size: v.size, hasNext: v.hasNext, snapshotId: v.snapshotId }, report, metric as MetricKey, page, 20);
   return v as Omit<ApplicationPageV2, 'items'> & { items: Shipment[] };
 }

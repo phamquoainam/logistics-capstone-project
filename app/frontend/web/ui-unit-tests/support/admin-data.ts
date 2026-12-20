@@ -29,9 +29,14 @@ export function adminReport(query: Query, context = adminContext(), empty = fals
   return report;
 }
 export function adminRows(report: Dashboard, metric: MetricKey): ShipmentPage {
-  const accepted = metric === 'ACCEPTED';
-  const rows: ShipmentPage['items'] = [{ id: '30000000-0000-4000-8000-000000000001', code: 'AP-SIM-' + 'a'.repeat(32), ownerKind: 'PERSONAL', bookedAt: new Date(Math.min(Date.parse(report.query.to + 'T00:00:01+07:00'), Date.now() - 1000)).toISOString(), status: accepted ? 'AT_STATION' : 'BOOKED', parcelCount: 2 }];
-  return { items: rows, page: 0, size: 20, hasNext: false, snapshotId: report.snapshotId };
+  const bookedAt = new Date(Math.min(Date.parse(report.query.to + 'T00:00:01+07:00'), Date.now() - 1000)).toISOString();
+  const rows: ShipmentPage['items'] = ['a', 'b', 'c'].map((letter, i) => ({
+    id: '30000000-0000-4000-8000-00000000000' + (i + 1), code: 'AP-SIM-' + letter.repeat(32),
+    ownerKind: 'PERSONAL', bookedAt, status: i === 2 ? 'AT_STATION' : 'BOOKED', parcelCount: 2
+  }));
+  const items = rows.filter(row => metric === 'ACCEPTED' ? row.status === 'AT_STATION'
+    : metric !== 'WAITING_HANDOVER' || row.status === 'BOOKED');
+  return { items, page: 0, size: 20, hasNext: false, snapshotId: report.snapshotId };
 }
 
 /** Synthetic masked fixture, never a source of production facts. */

@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
-import { adminAccount, adminContext, adminReport } from '../ui-unit-tests/support/admin-data';
-import { parseContextV2, parseDashboardV2, parseApplicationsV2 } from '../src/admin/v2-data';
+import { adminAccount, adminContext, adminReport, adminRows } from '../ui-unit-tests/support/admin-data';
+import { parseContextV2, parseDashboardV2, parseApplicationsV2, parseShipmentPageV2 } from '../src/admin/v2-data';
 import type { QueryV2, DashboardV2 } from '../src/admin/v2-data';
 import { parseWorkPage } from '../src/admin/MerchantWork';
 const query: QueryV2 = { from: '2026-11-01', to: '2026-11-02', grain: 'DAY', shipmentStatus: null, regionId: null, applicationState: null, policyId: null };
@@ -32,4 +32,46 @@ test('work projection permits only canonical navigation and actions without arbi
   const app = '30000000-0000-4000-8000-000000000001';const item = { id: '40000000-0000-4000-8000-000000000001', kind: 'MERCHANT_DECISION', applicationId: app, revision: 1, assignmentVersion: 1, createdAt: '2026-11-01T00:00:00Z', dueAt: null, targetPath: '/admin/merchants/applications?applicationId=' + app, allowedActions: ['APPROVE', 'REJECT'] };const page = { items: [item], page: 0, size: 20, hasNext: false };
   expect(parseWorkPage(page, 0, '')).toEqual(page);
   for (const bad of [{ ...item, dueAt: '2026-12-01' }, { ...item, targetPath: '/admin/users' }, { ...item, allowedActions: ['PAY'] }, { ...item, protectedPayload: 'private' }]) expect(() => parseWorkPage({ ...page, items: [bad] }, 0, '')).toThrow();
+});
+
+test('drill-through reconciles shipment counts and pagination without treating fees or parcels as rows', () => {
+  const v = report();
+  const items = adminRows(adminReport(query), 'BOOKINGS').items;
+  const read = (metric: string, rows: typeof items) => parseShipmentPageV2({
+    schemaVersion: v.schemaVersion, items: rows, page: 0, size: 20, hasNext: false,
+    snapshotId: v.snapshotId, resourceScopeVersion: v.resourceScopeVersion,
+    metricMetadata: v.metricMetadata.filter(m => m.metricKey === metric)
+  }, v, metric, 0);
+  expect(() => read('BOOKINGS', items.slice(0, 1))).toThrow('RESPONSE_INVALID');
+  for (const key of ['BOOKINGS', 'PARCELS', 'CONFIRMED_FEES', 'UNPAID_FEES']) {
+    expect(read(key, items).items).toHaveLength(3);
+  }
+});
+test('processing time drill-through contains only decision samples from the selected cohort', () => {
+  const v = report();
+  const metric = 'APPLICATION_PROCESSING_AVG_MS';
+  const row = { id: '30000000-0000-4000-8000-000000000001', state: 'APPROVED', submittedAt: '2026-11-01T00:00:00Z', updatedAt: v.generatedAt };
+  const read = (items: typeof row[]) => parseApplicationsV2({
+    schemaVersion: v.schemaVersion, items, page: 0, size: 20, hasNext: false,
+    snapshotId: v.snapshotId, resourceScopeVersion: v.resourceScopeVersion,
+    metricMetadata: v.metricMetadata.filter(m => m.metricKey === metric)
+  }, v, metric, 0);
+  expect(read([row]).items).toEqual([row]);
+  for (const state of ['SUBMITTED', 'UNDER_REVIEW', 'NEEDS_INFORMATION', 'WITHDRAWN']) {
+    expect(() => read([{ ...row, state }])).toThrow('RESPONSE_INVALID');
+  }
+  expect(() => read([])).toThrow('RESPONSE_INVALID');
+});
+
+test('all processing metrics use the same decision sample and total duration', () => {
+  for (const key of ['APPLICATION_PROCESSING_MIN_MS', 'APPLICATION_PROCESSING_MAX_MS', 'APPLICATION_PROCESSING_TOTAL_MS']) {
+    const v = report();
+    v.metricMetadata.find(m => m.metricKey === key)!.sampleCount = '2';
+    expect(() => parseDashboardV2(v, adminContext(), query)).toThrow('RESPONSE_INVALID');
+  }
+  const v = report();
+  const total = 'APPLICATION_PROCESSING_TOTAL_MS';
+  v.metricMetadata.find(m => m.metricKey === total)!.numerator = '4000';
+  v.sections.flatMap(s => s.metrics).find(m => m.key === total)!.value = '4000';
+  expect(() => parseDashboardV2(v, adminContext(), query)).toThrow('RESPONSE_INVALID');
 });

@@ -362,7 +362,7 @@ test('Organization activation deep link binds exact target and handles denied ac
     await expect(page.getByRole('heading', { name: 'Synthetic target organization', exact: true })).toHaveCount(0);
   }
 });
-async function fixture(context: BrowserContext, limited = false, expired = false, stale = false) {
+async function fixture(context: BrowserContext, limited = false, expired = false, stale = false, incompleteOnce = false) {
   const calls: string[] = [], ctx = adminContext(limited ? ['ADMIN_DASHBOARD_READ', 'ADMIN_SHIPMENT_READ'] : adminPermissions);
   let report: Dashboard;
   await context.route(origin + '/**', async route => {
@@ -378,7 +378,15 @@ async function fixture(context: BrowserContext, limited = false, expired = false
       const p = url.searchParams, q: Query = { from: p.get('from')!, to: p.get('to')!, grain: p.get('grain') as Query['grain'], shipmentStatus: p.get('shipmentStatus') as Query['shipmentStatus'], regionId: null };
       report = adminReport(q, ctx); if (stale) report.generatedAt = new Date(Date.now() - 901000).toISOString(); return reply(report);
     }
-    if (url.pathname.endsWith('/shipments')) return expired ? reply({ code: 'SNAPSHOT_EXPIRED' }, 409) : reply(adminRows(report, url.searchParams.get('metric') as MetricKey));
+    if (url.pathname.endsWith('/shipments')) {
+      if (expired) return reply({ code: 'SNAPSHOT_EXPIRED' }, 409);
+      const rows = adminRows(report, url.searchParams.get('metric') as MetricKey);
+      if (incompleteOnce) {
+        incompleteOnce = false;
+        rows.items.pop();
+      }
+      return reply(rows);
+    }
     if (/^\/api\/v1\/admin\/shipments\/[a-f0-9-]{36}$/.test(url.pathname)) return expired ? reply({ code: 'SNAPSHOT_EXPIRED' }, 409) : reply(adminOversight(report, adminRows(report, url.searchParams.get('metric') as MetricKey).items[0]));
     if (url.pathname.endsWith('/platform')) return reply({ checkedAt: new Date().toISOString(), apiAvailability: 'UP', queues: { availability: 'SOURCE_NOT_IMPLEMENTED', metrics: [] }, scheduledJobs: { availability: 'SOURCE_NOT_IMPLEMENTED', metrics: [] }, integrationFailures: { availability: 'SOURCE_NOT_IMPLEMENTED', metrics: [] } });
     return reply({ code: 'ACCESS_DENIED' }, 403);
@@ -390,6 +398,7 @@ test('KPI drill-through and back retain cohort without redundant dashboard reque
   await expect(page.getByRole('button', { name: 'Vận đơn đã đặt: 3 vận đơn' })).toBeVisible();
   await page.getByRole('button', { name: 'Chờ bàn giao: 2 vận đơn' }).click();
   await expect(page.getByRole('table')).toBeVisible();
+  await expect(page.locator('tbody tr')).toHaveCount(2);
   const request = calls.find(v => v.startsWith('/api/v1/admin/dashboard/shipments'))!;
   expect(request).toContain('snapshotId='); expect(request).toContain('metric=WAITING_HANDOVER'); expect(request).toContain('grain=DAY');
   await page.getByRole('button', { name: 'Về tổng quan' }).click();
@@ -585,7 +594,8 @@ test('keyboard tab navigation selects only permitted panels and retains cohort w
 test('masked shipment detail keeps the cohort and returns to the existing list without refreshing KPI', async ({ page, context }) => {
   const calls = await fixture(context); await page.goto(origin + '/admin');
   await page.getByRole('button', { name: 'Vận đơn đã đặt: 3 vận đơn' }).click();
-  await page.getByRole('button', { name: /^Xem chi tiết AP-SIM-/ }).click();
+  await expect(page.locator('tbody tr')).toHaveCount(3);
+  await page.getByRole('button', { name: /^Xem chi tiết AP-SIM-/ }).first().click();
   await expect(page.getByRole('heading', { name: 'Chi tiết giám sát vận đơn' })).toBeFocused();
   await expect(page.getByRole('columnheader', { name: 'Mã kiện' })).toBeVisible();
   await expect(page.getByRole('cell', { name: 'AP-P-40000000000040008000000000000001', exact: true })).toBeVisible();
@@ -840,3 +850,15 @@ for (const version of ['v1', 'v2']) {
     expect(aggregates).toBe(1);
   });
 }
+
+test('incomplete shipment list stays hidden until a matching refresh', async ({ page, context }) => {
+  const calls = await fixture(context, false, false, false, true);
+  await page.goto(origin + '/admin');
+  await page.getByRole('button', { name: 'Chờ bàn giao: 2 vận đơn' }).click();
+  const error = page.getByRole('alert');
+  await expect(error).toContainText('Chưa tải được dữ liệu');
+  await expect(page.getByRole('table')).toHaveCount(0);
+  await error.getByRole('button', { name: 'Làm mới số liệu' }).click();
+  await expect(page.locator('tbody tr')).toHaveCount(2);
+  expect(calls.filter(v => v.startsWith('/api/v1/admin/dashboard?'))).toHaveLength(2);
+});

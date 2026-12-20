@@ -97,3 +97,16 @@ test('dashboard fields must not accept arrays as environment, grain or shipment 
   const row = valid.items[0];
   expect(() => parseShipments({ ...valid, items: [{ ...row, ownerKind: [row.ownerKind] }] }, report, 'ACCEPTED', 0, 20)).toThrow('RESPONSE_INVALID');
 });
+
+test('shipment drill-through rejects missing contributors and incorrect next page indicators', () => {
+  const report = adminReport(query);
+  const valid = adminRows(report, 'WAITING_HANDOVER');
+  const items = valid.items.slice(0, 1);
+  expect(() => parseShipments({ ...valid, items }, report, 'WAITING_HANDOVER', 0, 20)).toThrow('RESPONSE_INVALID');
+  const page = { ...valid, items, size: 1, hasNext: true };
+  expect(parseShipments(page, report, 'WAITING_HANDOVER', 0, 1)).toEqual(page);
+  expect(() => parseShipments({ ...page, hasNext: false }, report, 'WAITING_HANDOVER', 0, 1)).toThrow('RESPONSE_INVALID');
+  expect(() => parseShipments({ ...page, page: 1 }, report, 'WAITING_HANDOVER', 1, 1)).toThrow('RESPONSE_INVALID');
+  const last = { ...page, page: 1, items: valid.items.slice(1), hasNext: false };
+  expect(parseShipments(last, report, 'WAITING_HANDOVER', 1, 1)).toEqual(last);
+});

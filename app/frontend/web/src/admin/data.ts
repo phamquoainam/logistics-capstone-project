@@ -93,15 +93,34 @@ export function parseDashboard(value: unknown, context: AdminContext, expected: 
   }
   return v as Dashboard;
 }
-export function parseShipments(value: unknown, report: Dashboard, metric: MetricKey, page: number, size: number): ShipmentPage {
+export function checkPageCount(total: string | null | undefined, page: number, size: number, rows: number, hasNext: boolean) {
+  if (!integer(total) || !Number.isSafeInteger(page) || page < 0 || !Number.isSafeInteger(size) || size < 1) return fail();
+  const remaining = BigInt(total) - BigInt(page) * BigInt(size);
+  const expected = remaining > size ? size : Math.max(0, Number(remaining));
+  if (rows !== expected || hasNext !== (remaining > size)) fail();
+}
+
+type ShipmentReport = Pick<Dashboard, 'query' | 'generatedAt' | 'snapshotId'> & {
+  sections: { metrics: { key: string; value: string | null }[] }[];
+};
+function parseShipmentRow(raw: unknown, report: ShipmentReport, metric: MetricKey): Shipment {
+  const row = obj(raw, ['id', 'code', 'ownerKind', 'bookedAt', 'status', 'parcelCount']);
+  if (!id(row.id) || typeof row.code !== 'string' || !/^AP-SIM-[a-f0-9]{32}$/.test(row.code) || !oneOf(row.ownerKind, ['PERSONAL', 'BUSINESS']) || !instant(row.bookedAt) || !oneOf(row.status, ['BOOKED', 'AT_STATION']) || !Number.isInteger(row.parcelCount) || Number(row.parcelCount) < 1 || Number(row.parcelCount) > 5 || Date.parse(row.bookedAt) > Date.parse(report.generatedAt)) return fail();
+  const at = todayVietnam(Date.parse(row.bookedAt));
+  if (at < report.query.from || at > report.query.to || report.query.shipmentStatus && row.status !== report.query.shipmentStatus || metric === 'ACCEPTED' && row.status !== 'AT_STATION' || metric === 'WAITING_HANDOVER' && row.status !== 'BOOKED') return fail();
+  return row as Shipment;
+}
+export function parseShipments(value: unknown, report: ShipmentReport, metric: MetricKey, page: number, size: number): ShipmentPage {
   const v = obj(value, ['items', 'page', 'size', 'hasNext', 'snapshotId']);
   if (v.page !== page || v.size !== size || v.snapshotId !== report.snapshotId || typeof v.hasNext !== 'boolean' || !Array.isArray(v.items) || v.items.length > size || v.hasNext && v.items.length !== size) return fail();
+  // Parcel and fee metrics drill down to the contributing shipments, one row per booking.
+  const countKey = metric === 'WAITING_HANDOVER' || metric === 'ACCEPTED' ? metric : 'BOOKINGS';
+  const total = report.sections.flatMap(section => section.metrics).find(m => m.key === countKey)?.value;
+  checkPageCount(total, page, size, v.items.length, v.hasNext);
   const ids = new Set<string>();
   for (const raw of v.items) {
-    const row = obj(raw, ['id', 'code', 'ownerKind', 'bookedAt', 'status', 'parcelCount']);
-    if (!id(row.id) || ids.has(row.id) || typeof row.code !== 'string' || !/^AP-SIM-[a-f0-9]{32}$/.test(row.code) || !oneOf(row.ownerKind, ['PERSONAL', 'BUSINESS']) || !instant(row.bookedAt) || !oneOf(row.status, ['BOOKED', 'AT_STATION']) || !Number.isInteger(row.parcelCount) || Number(row.parcelCount) < 1 || Number(row.parcelCount) > 5 || Date.parse(row.bookedAt) > Date.parse(report.generatedAt)) return fail();
-    const at = todayVietnam(Date.parse(row.bookedAt));
-    if (at < report.query.from || at > report.query.to || report.query.shipmentStatus && row.status !== report.query.shipmentStatus || metric === 'ACCEPTED' && row.status !== 'AT_STATION' || metric === 'WAITING_HANDOVER' && row.status !== 'BOOKED') return fail();
+    const row = parseShipmentRow(raw, report, metric);
+    if (ids.has(row.id)) return fail();
     ids.add(row.id);
   }
   return v as ShipmentPage;
@@ -116,7 +135,7 @@ export type ShipmentOversight = {
 export function parseShipmentOversight(value: unknown, expected: Shipment, report: Dashboard): ShipmentOversight {
   const v = obj(value, ['shipment', 'parcels', 'tracking', 'acceptance', 'snapshotId']);
   if (v.snapshotId !== report.snapshotId) return fail();
-  const row = parseShipments({ items: [v.shipment], page: 0, size: 1, hasNext: false, snapshotId: v.snapshotId }, report, 'BOOKINGS', 0, 1).items[0];
+  const row = parseShipmentRow(v.shipment, report, 'BOOKINGS');
   if ((Object.keys(row) as (keyof Shipment)[]).some(key => row[key] !== expected[key]) || !Array.isArray(v.parcels) || v.parcels.length !== row.parcelCount || !Array.isArray(v.tracking) || v.tracking.length > 1) return fail();
   const ids = new Set<string>();
   for (const raw of v.parcels) {
