@@ -46,6 +46,66 @@ describe('POD camera entry', () => {
     return { ...f, ui, start, event };
   }
 
+  it.each(['blur', 'background'])('rejects stale POD shutter and send taps after %s', async cause => {
+    mockGranted = true;
+    const { ui, service, capture, event } = await openParcel();
+    async function interrupt(press: () => void) {
+      await act(async () => {
+        if (cause === 'blur') { event('blur')('active'); event('focus')('active'); }
+        else { event('change')('background'); event('change')('active'); }
+        press();
+      });
+      await act(async () => { press(); });
+    }
+    const start = () => ui.getByRole('button', { name: /Mở camera chụp ảnh POD/ });
+    await interrupt(start().props.onClick);
+    expect(service.detail).toHaveBeenCalledTimes(1);
+    expect(ui.queryByTestId('delivery-pod-camera')).toBeNull();
+    await fireEvent.press(start());
+    await fireEvent(await ui.findByTestId('delivery-pod-camera'), 'cameraReady');
+    const shutter = () => ui.getByRole('button', { name: 'Chụp ảnh POD' });
+    await interrupt(shutter().props.onClick);
+    expect(capture.capture).not.toHaveBeenCalled();
+    await fireEvent.press(shutter());
+    await ui.findByTestId('delivery-pod-preview');
+    await interrupt(ui.getByRole('button', { name: 'Chụp lại ảnh POD' }).props.onClick);
+    expect(ui.getByTestId('delivery-pod-preview')).toBeOnTheScreen();
+    const send = () => ui.getByRole('button', { name: 'Gửi ảnh POD này' });
+    await interrupt(send().props.onClick);
+    expect(service.sendPhoto).not.toHaveBeenCalled();
+    expect(ui.getByTestId('delivery-pod-preview')).toBeOnTheScreen();
+    await fireEvent.press(send());
+    expect(service.sendPhoto).toHaveBeenCalledTimes(1);
+    expect(service.complete).not.toHaveBeenCalled();
+  });
+
+  it.each(['blur', 'background'])('requires fresh delivered attestation after %s despite a queued tap', async cause => {
+    const f = fixture();
+    const original = await f.service.detail();
+    f.service.detail.mockResolvedValue({ ...original, acceptedPodId: POD });
+    const ui = await render(<CourierDeliveryCompletionPanel service={f.typed} load={f.load} binding={f.binding}
+      onClose={jest.fn()} captureFactory={f.captureFactory} />);
+    const event = (name: 'blur' | 'focus' | 'change') => listeners.mock.calls.find(([type]) => type === name)![1];
+    const confirm = () => ui.getByRole('button', { name: 'Xác nhận đã giao kiện' });
+    await fireEvent.press(await ui.findByRole('checkbox'));
+    expect(confirm()).toBeEnabled();
+    const oldConfirm = confirm().props.onClick;
+    await act(async () => {
+      if (cause === 'blur') { event('blur')('active'); event('focus')('active'); }
+      else { event('change')('background'); event('change')('active'); }
+      oldConfirm();
+    });
+    expect(f.service.complete).not.toHaveBeenCalled();
+    expect(ui.getByRole('checkbox')).not.toBeChecked();
+    expect(confirm()).toBeDisabled();
+    await fireEvent.press(ui.getByRole('checkbox'));
+    await act(async () => { oldConfirm(); });
+    expect(f.service.complete).not.toHaveBeenCalled();
+    await fireEvent.press(confirm());
+    expect(f.service.complete).toHaveBeenCalledTimes(1);
+    expect(f.service.complete).toHaveBeenCalledWith(f.load, f.binding, expect.objectContaining({ acceptedPodId: POD }), true);
+  });
+
   it.each([true, false])('requests permission once while Android is deciding (granted=%s)', async granted => {
     const { ui, start, service, event } = await openParcel();
     let finish!: () => void;

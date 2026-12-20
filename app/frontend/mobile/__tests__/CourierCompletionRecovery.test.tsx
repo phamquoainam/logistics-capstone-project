@@ -135,6 +135,7 @@ it('requires explicit delivery and keeps completion original key until a genuine
  f.api.completeCourierDelivery.mockImplementationOnce(async()=>{f.delivered();throw new Error('reply lost');});await expect(f.service.complete(f.load,binding,detail,true)).rejects.toThrow('reply lost');expect((await f.store.getPending())?.kind).toBe('COMPLETE');const first=f.api.completeCourierDelivery.mock.calls[0];f.service.dispose();const restored=f.build();expect((await restored.retry((await f.store.getPending())!)).state).toBe('DELIVERED');expect(f.api.completeCourierDelivery.mock.calls[1]).toEqual(first);expect(await f.store.getPending()).toBeNull();restored.dispose();
 });
 it.each([401, 403])('protects a pending delivery when confirmation returns HTTP %i in the signed-in app', async status => {
+  AppState.currentState = 'active';
   const f = fixture();
   f.service.dispose();
   f.accept();
@@ -544,6 +545,7 @@ it('mounts one recovery owner for an interrupted upload in the selected Parcel',
  f.service.dispose();f.assignments.dispose();
 });
 it('reconciles the accepted original upload once and unlocks only explicit Delivered across return to list',async()=>{
+ AppState.currentState = 'active';
  const f=await interruptedUploadPanel();
  await fireEvent.press(f.screen.getAllByText('Kiểm tra kết quả giao hàng trên máy chủ')[0]);
  const confirm=await f.screen.findByRole('button',{name:'Xác nhận đã giao kiện'});
