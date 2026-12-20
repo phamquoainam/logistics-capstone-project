@@ -1303,9 +1303,11 @@ assertEquals(applicant,jdbc.queryForObject("SELECT account_id FROM merchant.memb
         var list=read(browser,listPath(query(),selector(report),"BOOKINGS"));assertEquals(200,list.getStatus());var items=JSON.readTree(list.getContentAsString()).get("items");assertEquals(2,items.size());assertTrue(items.valueStream().anyMatch(row->row.get("id").asString().equals(business.toString())&&row.get("ownerKind").asString().equals("BUSINESS")));
         assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM merchant.membership WHERE account_id=?",Integer.class,admin));assertEquals(401,loginResult(customer).getStatus(),"MERCHANT_OWNER_IS_NOT_CARRIER_ADMIN");
     }
-    public UUID verifyCodOriginalBooking()throws Exception{
+    public UUID verifyCodOriginalBooking()throws Exception{ return verifyCodOriginalBooking(null); }
+    public UUID verifyCodOriginalBooking(com.elogistic.backend.finance.internal.infrastructure.CodReviewEvidencePostgresCases proof)throws Exception{
         db.flyway("91",REALM).migrate();
         db.flyway("91",REALM).validate();
+        if(proof!=null) com.elogistic.backend.finance.internal.infrastructure.CodReviewEvidencePostgresCases.migrate(codUpgradeFixture(),REALM,false);
         UUID customer=customer(),org=UUID.randomUUID();
         db.ownerExecute("SET argopost.operator_environment='TEST';SELECT merchant.configure_local_workspace('"+UUID.randomUUID()+"','PROVISION','"+org+"','Synthetic organization','"+customer+"','OWNER',ARRAY['dashboard.read','shipment.draft.read','shipment.draft.write','shipment.quote','shipment.book','shipment.finance.read'],'Synthetic isolated fixture');SELECT pricing.configure_local_business_contract('"+UUID.randomUUID()+"','"+org+"','ACTIVATE',0,'Synthetic isolated approved tariff')");
         var protection=new BusinessPreparationProtection(Map.of("v1",key()),"v1");
@@ -1318,7 +1320,9 @@ assertEquals(applicant,jdbc.queryForObject("SELECT account_id FROM merchant.memb
             }
             var a=new BusinessAccess();var drafts=new JdbcBusinessPreparations(source,clock,protection);var contact=new ShippingDrafts.Contact("Synthetic Business Contact","0901234567",new ShippingDrafts.Address("VN","Synthetic Area","Synthetic Locality","Synthetic business address"));var parcels=List.of(new ShippingDrafts.Parcel("Synthetic business box",1,500,100,100,100,0),new ShippingDrafts.Parcel("Second box",1,600,100,100,100,0));
             var draft=drafts.create(a,new BusinessPreparations.Input(null,"WEB","SYNTHETIC-ORDER","SYNTHETIC",null,contact,contact,parcels),UUID.randomUUID());
-            return com.elogistic.backend.workflow.internal.CodQuotePostgresProbe.book(source,key(),clock,a,drafts,protection,draft.id(),draft.version(),bookingKey,invalidate);
+            var booked=com.elogistic.backend.workflow.internal.CodQuotePostgresProbe.book(source,key(),clock,a,drafts,protection,draft.id(),draft.version(),bookingKey,invalidate);
+            if(proof!=null) proof.bind(booked);
+            return booked;
         }));
         var denied=assertThrows(IllegalStateException.class,()->operation.apply(true));
         assertEquals("DELIVERY_RESTRICTION_SOURCE_UNAVAILABLE",denied.getMessage());

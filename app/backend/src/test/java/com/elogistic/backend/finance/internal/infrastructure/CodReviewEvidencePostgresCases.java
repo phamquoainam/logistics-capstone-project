@@ -1,0 +1,166 @@
+package com.elogistic.backend.finance.internal.infrastructure;
+
+import com.elogistic.backend.finance.api.CodCaseAccess;
+import com.elogistic.backend.finance.api.CodCaseAccess.*;
+import com.elogistic.backend.finance.api.CodControlRevisions.Command;
+import com.elogistic.backend.finance.api.CodReconciliationReceipts.Unavailable;
+import com.elogistic.backend.finance.internal.infrastructure.JdbcCodReviewEvidence.*;
+import com.elogistic.backend.testsupport.PostgresTestcontainersSupport.Database;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.UUID;
+import javax.sql.DataSource;
+import org.flywaydb.core.Flyway;
+import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.support.JdbcTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Joined V91 TEST only. Actual two-parcel Booking, synthetic case proofs for storage tests.
+ * No collection, payout, statement or runtime acceptance is claimed. */
+public final class CodReviewEvidencePostgresCases {
+    private final DataSource ds;
+    private final JdbcTemplate jdbc;
+    private final TransactionTemplate tx;
+    private final UUID reviewer=id(), assignment=id(), caseId=id();
+    private final Document origin=doc("1");
+    private final Roster roster=new Roster(id(),id(),id(),id(),id(),id());
+    private final LocalDate day=LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"));
+    private Scope scope;
+    private Review active;
+    private final JdbcCodReviewEvidence.Source proof=new JdbcCodReviewEvidence.Source() {
+        public Document booking(Object resource, Scope s) { return origin; }
+        public Review verified(Object resource,Binding b,UUID document,long version) {
+            return active!=null && caseId.equals(b.caseId()) && b.revision()==1
+                    && active.document().id().equals(document) && version==1 ? active:null;
+        }
+    };
+
+    public CodReviewEvidencePostgresCases(DataSource ds) {
+        this.ds=ds;
+        jdbc=new JdbcTemplate(ds);
+        tx=new TransactionTemplate(new JdbcTransactionManager(ds));
+    }
+    private JdbcCodReviewEvidence store() { return new JdbcCodReviewEvidence(ds,"TEST",proof); }
+    private static UUID id() { return UUID.randomUUID(); }
+    private static Document doc(String digit) { return new Document(id(),1,digit.repeat(64)); }
+
+    public static void migrate(Database db, UUID realm, boolean upgrade) throws Exception {
+        var schema=Flyway.configure().configuration(db.flyway("98.7",realm).getConfiguration())
+                .locations("classpath:db/migration","classpath:remittance-workforce",
+                     "classpath:cod-remittance-migration","classpath:cod-reconciliation-migration",
+                     "classpath:cod-settlement-migration","classpath:counter-migration",
+                     "classpath:settlement-freight-migration","classpath:settlement-payout-migration",
+                     "classpath:merchant-statement-migration","classpath:cod-review-migration").load();
+        if (upgrade) {
+            var before=Flyway.configure().configuration(schema.getConfiguration()).target("98.6").load();
+            before.migrate();
+            assertEquals("98.6",before.info().current().getVersion().toString());
+        }
+        int applied=schema.migrate().migrationsExecuted;
+        if (upgrade) assertEquals(1,applied);
+        schema.validate();
+        assertEquals("98.7",schema.info().current().getVersion().toString());
+        try (var c=db.runtimeConnection(); var st=c.createStatement()) {
+            try (var rs=st.executeQuery("""
+                SELECT pg_get_userbyid(relowner)<>current_user
+                  AND NOT pg_has_role(current_user,relowner,'USAGE')
+                  AND has_table_privilege(oid,'SELECT') AND has_table_privilege(oid,'INSERT')
+                  AND NOT has_table_privilege(oid,'UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
+                  AND NOT has_table_privilege(oid,'SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION')
+                  AND NOT has_any_column_privilege(oid,'UPDATE,REFERENCES')
+                  AND NOT EXISTS (SELECT FROM aclexplode(relacl) a WHERE a.grantee=0)
+                  AND NOT has_function_privilege('finance.guard_cod_review_evidence()','EXECUTE')
+                  FROM pg_class WHERE oid='finance.cod_review_evidence'::regclass
+                """)) { assertTrue(rs.next()); assertTrue(rs.getBoolean(1)); }
+            for (String sql: List.of("DELETE FROM finance.cod_review_evidence",
+                    "UPDATE finance.cod_review_evidence SET revision=1","TRUNCATE finance.cod_review_evidence")) {
+                assertEquals("42501",assertThrows(java.sql.SQLException.class,()->st.execute(sql)).getSQLState());
+            }
+        }
+    }
+
+    public void bind(UUID shipment) {
+        scope=jdbc.queryForObject("SELECT organization_id,id FROM finance.cod_obligation WHERE shipment_id=?",
+                (rs,n)->new Scope(rs.getObject(1,UUID.class),shipment,rs.getObject(2,UUID.class)),shipment);
+        store().bindFresh(scope);
+    }
+
+    private int count() { return jdbc.queryForObject("SELECT count(*) FROM finance.cod_review_evidence",Integer.class); }
+
+    public void rejectHistorical(UUID shipment) {
+        assertThrows(DataAccessException.class,()->tx.executeWithoutResult(t->bind(shipment)));
+        assertEquals(0,count());
+    }
+
+    private CodCaseAccess access(UUID actor) {
+        return new CodCaseAccess() {
+            public Assignment requireCurrent(Object resource,Binding b) {
+                return new Assignment(actor,assignment,1,b);
+            }
+            public void requireDistinct(Object resource,Binding b,List<UUID> participants) {
+                if (!participants.equals(roster.actors()) || participants.contains(actor)) throw new SecurityException();
+            }
+        };
+    }
+
+    private Command command(Review p, Operation operation, UUID key) {
+        return new Command(new Binding(Action.COD_CONTROL_RECORD,operation,p.scope().organization(),caseId,1,key),
+                p.document().id(),p.document().version());
+    }
+
+    private Review review(Kind kind, long prior, String digit, UUID actor) {
+        return new Review(scope,origin,doc(digit),day,actor,prior,0,kind,
+                kind==Kind.REVOKE?null:Instant.now().truncatedTo(ChronoUnit.MICROS).plusSeconds(300),
+                kind==Kind.CONTROL?new Controls(false,false,false):null,
+                kind==Kind.BALANCE?new Balance(jdbc.queryForObject("""
+                    SELECT amount_vnd FROM finance.pilot_shipping_obligation WHERE shipment_id=?
+                    """,Long.class,scope.shipment()),0,0):null,roster);
+    }
+
+    private Receipt record(Review p, UUID actor, UUID key, Operation op) {
+        active=p;
+        return tx.execute(t->store().record(access(actor),command(p,op,key)));
+    }
+
+    public void verify(UUID shipment) {
+        assertEquals(shipment,scope.shipment());
+        assertEquals(1,count());
+        assertThrows(Unavailable.class,()->new JdbcCodReviewEvidence(ds,"LOCAL",proof));
+        var control=review(Kind.CONTROL,1,"2",reviewer);
+        var key=id();
+        assertThrows(SecurityException.class,()->record(control,id(),key,Operation.CONFIRM));
+        assertThrows(Unavailable.class,()->record(control,reviewer,key,Operation.RECEIPT));
+        assertThrows(DataAccessException.class,()->record(review(Kind.BALANCE,1,"3",reviewer),reviewer,id(),Operation.CONFIRM));
+        active=control;
+        tx.executeWithoutResult(t->{
+            store().record(access(reviewer),command(control,Operation.CONFIRM,key));
+            t.setRollbackOnly();
+        });
+        assertEquals(1,count());
+        var first=record(control,reviewer,key,Operation.CONFIRM);
+        assertEquals(first,record(control,reviewer,key,Operation.RECEIPT));
+        assertEquals(first,record(control,reviewer,key,Operation.CONFIRM));
+        var wrong=id();
+        assertThrows(DataAccessException.class,()->record(review(Kind.BALANCE,2,"4",wrong),wrong,id(),Operation.CONFIRM));
+        var balance=review(Kind.BALANCE,2,"5",reviewer);
+        var balanceKey=id();
+        var second=record(balance,reviewer,balanceKey,Operation.CONFIRM);
+        assertNotEquals(first.id(),second.id());
+        assertEquals(second,record(balance,reviewer,balanceKey,Operation.RECEIPT));
+        assertEquals(3,count());
+        active=control;
+        var command=command(control,Operation.CONFIRM,id());
+        var receipt=tx.execute(t->new JdbcControlRevisions(ds,"TEST",store()).record(access(reviewer),command));
+        assertNotNull(receipt);
+        assertFalse(receipt.blocked());
+        assertEquals(4,record(review(Kind.REVOKE,3,"6",reviewer),reviewer,id(),Operation.CONFIRM).revision());
+        assertThrows(Unavailable.class,()->record(control,reviewer,key,Operation.RECEIPT));
+        assertThrows(Unavailable.class,()->record(balance,reviewer,balanceKey,Operation.RECEIPT));
+        assertEquals(4,count());
+    }
+}

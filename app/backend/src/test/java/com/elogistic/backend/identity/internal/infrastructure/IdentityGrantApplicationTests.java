@@ -4998,6 +4998,15 @@ class IdentityGrantApplicationTests {
 
     @Test void isolatedReconciliationStorage() throws Exception { CodReconciliationPostgresCases.verify(POSTGRES); }
     @Test void checkUpgradeOnOriginalCodBooking() throws Exception {
+        try(var cases=adminDashboardCases()) {
+            var review=new com.elogistic.backend.finance.internal.infrastructure.CodReviewEvidencePostgresCases(cases.codSource());
+            review.verify(cases.verifyCodOriginalBooking(review));
+        }
+        try(var cases=adminDashboardCases()) {
+            var historical=cases.verifyCodOriginalBooking();
+            com.elogistic.backend.finance.internal.infrastructure.CodReviewEvidencePostgresCases.migrate(cases.codUpgradeFixture(),SCOPE,true);
+            new com.elogistic.backend.finance.internal.infrastructure.CodReviewEvidencePostgresCases(cases.codSource()).rejectHistorical(historical);
+        }
         try(var cases=adminDashboardCases()){
             var shipment=cases.verifyCodOriginalBooking();
             var source=cases.codSource();
