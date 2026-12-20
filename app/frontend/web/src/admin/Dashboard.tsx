@@ -173,7 +173,7 @@ export default function AdminDashboard({ subject, logout, busy }: { subject: { i
         {context && moduleAllowed && activeModule?.id === 'ADM-02' && <MerchantApplications accountId={subject.id} />}
         {context && moduleAllowed && activeModule?.id === 'ADM-05' && <CarrierSites />}
         {context && moduleAllowed && activeModule?.id === 'ADM-03' && <MerchantOrganizations />}
-        {context && moduleAllowed && activeModule?.id === 'ADM-16' && <MerchantAudit key={activeAudit.length} canReadSource={(domain, target) => context.permissions.includes('ADMIN_MERCHANT_READ') && canLinkAuditSource(assignments, domain, target, clock)} />}
+        {context && moduleAllowed && activeModule?.id === 'ADM-16' && <MerchantAudit key={activeAudit.length} organizationOnly={!activeAudit.some(a => a.scopeType === 'POLICY')} canReadSource={(domain, target) => context.permissions.includes('ADMIN_MERCHANT_READ') && canLinkAuditSource(assignments, domain, target, clock)} />}
         {context && moduleAllowed && activeModule?.id === 'ADM-18' && <AuthorityView accountId={subject.id} />}
         {context && moduleAllowed && activeModule?.id === 'ADM-14' && (params.size === 0 ? <ServiceHealth /> : <SourceState state="FORBIDDEN" title="Bộ lọc tình trạng dịch vụ không hợp lệ">Màn hình này kiểm tra nguồn API quản trị hiện hành, không nhận bộ lọc vận đơn hoặc tài khoản khác.</SourceState>)}
         {context && moduleAllowed && !supportedSurface && activeModule?.id !== 'ADM-05' && activeModule?.id !== 'ADM-13' && activeModule?.id !== 'ADM-14' && activeModule?.id !== 'ADM-17' && activeModule?.id !== 'ADM-02' && activeModule?.id !== 'ADM-03' && activeModule?.id !== 'ADM-16' && activeModule?.id !== 'ADM-18' && <ModuleDependency id={activeModule?.id} allowed />}

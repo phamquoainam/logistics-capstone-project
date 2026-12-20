@@ -874,16 +874,34 @@ test('audit source links never borrow read access from another organization', as
       { id: b, scopeType: 'ORGANIZATION', policyId: null, organizationId: b, permissions: ['audit.read', 'org.read'], version: 1, expiresAt },
     ],
   } }));
-  await context.route(origin + '/api/v1/admin/audit?**', route => route.fulfill({ json: {
-    items: [a, b].map(targetId => ({ id: targetId, actorId: adminUser.id, operation: 'SUSPEND', targetType: 'ORGANIZATION',
-      targetId, priorVersion: 1, newVersion: 2, revision: null, policyVersion: '1', reasonCode: 'SUSPEND',
-      occurredAt: new Date().toISOString(), requestId: realm })), page: 0, size: 20, hasNext: false,
-  } }));
-  await page.goto(origin + '/admin/audit?domain=MERCHANT_ORGANIZATION');
+  const calls: string[] = [];
+  await context.route(origin + '/api/v1/admin/audit?**', route => {
+    const domain = new URL(route.request().url()).searchParams.get('domain');
+    calls.push(domain ?? '');
+    return route.fulfill({ json: {
+      items: [a, b].map(targetId => ({ id: targetId, actorId: adminUser.id, operation: 'SUSPEND', targetType: 'ORGANIZATION',
+        targetId, priorVersion: 1, newVersion: 2, revision: null, policyVersion: '1', reasonCode: 'SUSPEND',
+        occurredAt: new Date().toISOString(), requestId: realm })), page: 0, size: 20, hasNext: false,
+    } });
+  });
+  await page.goto(origin + '/admin/audit');
+  await expect(page.locator('#audit-domain')).toHaveValue('MERCHANT_ORGANIZATION');
+  await expect(page.locator('#audit-domain option')).toHaveCount(1);
+
   const rows = page.getByRole('region', { name: 'Sự kiện kiểm toán Merchant' }).locator('tbody tr');
   await expect(rows).toHaveCount(2);
   await expect(rows.filter({ hasText: b }).getByRole('link')).toHaveAttribute('href', '/admin/merchants/organizations?organizationId=' + b);
   expect(await rows.filter({ hasText: a }).getByRole('link').count()).toBe(0);
+  expect(calls).toEqual(['MERCHANT_ORGANIZATION']);
+  for (const query of ['domain=MERCHANT_APPLICATION', 'targetId=' + a]) {
+    await page.goto(origin + '/admin/audit?' + query);
+    await expect(page.getByRole('link', { name: 'Xem lịch sử tổ chức' })).toBeVisible();
+    await expect(rows).toHaveCount(0);
+  }
+  expect(calls).toEqual(['MERCHANT_ORGANIZATION']);
+  await page.getByRole('link', { name: 'Xem lịch sử tổ chức' }).click();
+  await expect(rows).toHaveCount(2);
+  expect(calls).toEqual(['MERCHANT_ORGANIZATION', 'MERCHANT_ORGANIZATION']);
 });
 
 async function dashboardV2Rows(context: BrowserContext, deny?: () => Promise<boolean>) {
