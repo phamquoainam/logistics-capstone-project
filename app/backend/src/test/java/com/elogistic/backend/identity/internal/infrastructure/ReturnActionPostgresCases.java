@@ -22,6 +22,7 @@ import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import java.sql.*;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.flywaydb.core.Flyway;
@@ -33,16 +34,20 @@ import static org.junit.jupiter.api.Assertions.*;
 final class ReturnActionPostgresCases {
     private static final String CHECK = "orders.require_current_return_action(uuid,uuid,bigint,uuid,jsonb)";
     private static final String ROUTE = "orders.require_current_return_routing(uuid,uuid,bigint,uuid,jsonb)";
-    private static Flyway isolated(Database db) {
-        return Flyway.configure().configuration(db.flyway("latest").getConfiguration())
-                .locations("classpath:db/migration","classpath:failed-delivery-migration",
-                        "classpath:return-action-migration","classpath:return-decision-migration",
-                        "classpath:cancellation-migration").load();
+    static void verifyStorage(Database db) throws Exception {
+        verifyStorage(db,true);
     }
 
-    static void verifyStorage(Database db) throws Exception {
-        var flyway = isolated(db);
+    private static void verifyStorage(Database db, boolean includeCancellation) throws Exception {
+        // Cancellation belongs to disposable Task C databases only. The physical Handback
+        // fixture exercises the full T14 chain under the isolated Admin database contract.
+        var locations=new ArrayList<>(List.of("classpath:db/migration","classpath:failed-delivery-migration",
+                "classpath:return-action-migration","classpath:return-decision-migration"));
+        if (includeCancellation) locations.add("classpath:cancellation-migration");
+        var flyway=Flyway.configure().configuration(db.flyway("latest").getConfiguration())
+                .locations(locations.toArray(String[]::new)).load();
         flyway.migrate();
+        assertEquals(includeCancellation ? "95.21" : "95.19",flyway.info().current().getVersion().getVersion());
         assertTrue(flyway.validateWithResult().validationSuccessful);
         assertEquals(0,flyway.migrate().migrationsExecuted);
         try (var connection=db.runtimeConnection(); var s=connection.createStatement()) {
@@ -157,7 +162,7 @@ final class ReturnActionPostgresCases {
 
     static void verifySelection(Database db,DataSource data,Designation designation) throws Exception {
         var shipment=designation.shipmentId();
-        verifyStorage(db);
+        verifyStorage(db,false);
         var action=UUID.randomUUID();
         var actor=UUID.randomUUID();
         var revision=UUID.randomUUID();

@@ -210,7 +210,12 @@ Cần đối chứng khóa, thu hồi muộn, rollback, replay và khôi phục 
 <a id="pre-intake-cancellation"></a>
 ### CUS-07 · Ca D · Hủy trước tiếp nhận
 
-V95.21 chỉ chạy trong PostgreSQL TEST dùng một lần, trên V95.19, với nguồn cước
+V95.21 chỉ chạy trong PostgreSQL TEST dùng một lần thuộc nhóm `task_c_*`.
+Bộ thử Handback trên `argopost_admin_uat_*` dùng các migration T14 đến V95.19.
+Kiểm thử hủy đơn và kiểm tra tạo mới, nâng cấp trên `task_c_*` nạp thêm
+`classpath:cancellation-migration` sau V95.19 và đối chiếu phiên bản V95.21.
+
+Chính sách hủy trước tiếp nhận yêu cầu nguồn cước
 pilot duy nhất. Chỉ xét đơn Drop-off non-COD mới đã commit sau migration, có
 biên nhận Booking gốc, đủ kiện và V69 phiên bản 1 không vướng chặn. Đối chiếu
 nghĩa vụ UNPAID đúng chủ thể, báo giá, số VND và phạm vi. Nếu có nguồn tài
