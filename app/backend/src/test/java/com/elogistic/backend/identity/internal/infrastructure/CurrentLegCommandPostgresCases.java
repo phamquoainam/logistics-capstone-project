@@ -50,6 +50,14 @@ final class CurrentLegCommandPostgresCases {
     static void complete(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID staff,String staffName,
         UUID driver,String driverName,UUID hub,UUID destination,Scope scope,WorkforceSiteAssignments.Grant originalTransport,
         List<StationParcelReads.Label> labels,boolean freshRestrictions,boolean cleanAssignment,int releaseVariant,ReleasedCompletionCohortConsumer completionConsumer)throws Exception{
+        complete(fixture,source,password,staff,staffName,driver,driverName,hub,destination,scope,originalTransport,
+                labels,freshRestrictions,cleanAssignment,releaseVariant,completionConsumer,null);
+    }
+    static void complete(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID staff,String staffName,
+        UUID driver,String driverName,UUID hub,UUID destination,Scope scope,WorkforceSiteAssignments.Grant originalTransport,
+        List<StationParcelReads.Label> labels,boolean freshRestrictions,boolean cleanAssignment,int releaseVariant,
+        ReleasedCompletionCohortConsumer completionConsumer, NativeCodCohortProof.Original cod)throws Exception{
+        if(cod!=null)assertTrue(cleanAssignment && freshRestrictions && releaseVariant==0);
         // Retire the completed first-leg origin action before adding the third
         // endpoint: same Driver, at most11 current scopes, never a new principal.
         scope.administration().execute(scope.request(),driver,c->{
@@ -65,6 +73,24 @@ final class CurrentLegCommandPostgresCases {
         LinehaulPlanningCommandPostgresCases.grant(source,scope.request(),driver,hub,"LINEHAUL_HANDOVER",scope.until(),scope.administration(),scope.workforce(),scope.assignments());
         for(String permission:List.of("SITE_READ","LINEHAUL_TRIP_READ","LINEHAUL_TRANSPORT"))
             LinehaulPlanningCommandPostgresCases.grant(source,scope.request(),driver,destination,permission,scope.until(),scope.administration(),scope.workforce(),scope.assignments());
+        if(cod!=null) {
+            // Disposable PG fixture only. Subset of verify() for one driver, no Release or collection authority.
+            CourierCompletionStoragePostgresCases.requireReviewedHistory(fixture.database());
+            for(String permission:List.of("DELIVERY_ELIGIBILITY_READ","DELIVERY_ASSIGNMENT_READ","DELIVERY_ASSIGNMENT_WRITE"))
+                LinehaulPlanningCommandPostgresCases.grant(source,scope.request(),staff,destination,permission,scope.until(),scope.administration(),scope.workforce(),scope.assignments());
+            LinehaulPlanningCommandPostgresCases.grant(source,scope.request(),driver,destination,"DELIVERY_ASSIGNMENT_READ",
+                    scope.until(),scope.administration(),scope.workforce(),scope.assignments());
+            var dispatcher=new CourierNativeHttpsHost.Credentials(staffName,password);
+            var mobile=new CourierNativeHttpsHost.Credentials(driverName,password);
+            var result=receiveCodLeg(fixture,source,hub,destination,staff,dispatcher,driver,mobile,labels,
+                    (trip,key,ops,grant)->DeliveryAssignmentNativePostgresCases.assignCodAfterReceiving(
+                        fixture,source,destination,trip,key,labels,cod,staff,ops,dispatcher,driver,
+                        DeliveryAssignmentNativePostgresCases.onwardCourier(source,driver,grant),
+                        NativeCodCohortProof.deadline(scope.until(),cod)));
+            assertNotNull(result.assignment().assignmentId());
+            assertNull(result.assignment().movementId());
+            return;
+        }
         receiveNextLeg(fixture, source, password, staff, staffName, driver, driverName, hub, destination, scope, labels, releaseVariant);
         if (releaseVariant == 4) return; // The mixed-custody case ends at Manifest selection.
         if(cleanAssignment)DeliveryAssignmentNativePostgresCases.verify(fixture,source,password,staff,staffName,driver,driverName,destination,scope,labels,releaseVariant,completionConsumer);
@@ -120,17 +146,17 @@ final class CurrentLegCommandPostgresCases {
                 labels,releaseVariant,password,null);
     }
 
-    @FunctionalInterface interface AfterReceiving {
-        NativeCodCohortProof.Receipt proceed(UUID trip, UUID confirmKey, JdbcOperationalStaffAdmission ops,
+    @FunctionalInterface interface AfterReceiving<T> {
+        T proceed(UUID trip, UUID confirmKey, JdbcOperationalStaffAdmission ops,
                 IdentitySessionCommands.AccessGrant courier) throws Exception;
     }
 
     // E uses only already authorized participants. It never enters complete(), which provisions
     // non-COD fixture grants and invokes the legacy assignment writer after receiving.
-    static NativeCodCohortProof.Receipt receiveCodLeg(AdminOnboardingPostgresFixture fixture,
+    static <T> T receiveCodLeg(AdminOnboardingPostgresFixture fixture,
             DataSource source, UUID hub, UUID destination, UUID staff, CourierNativeHttpsHost.Credentials dispatcher,
             UUID driver, CourierNativeHttpsHost.Credentials mobile, List<StationParcelReads.Label> labels,
-            AfterReceiving continuation) throws Exception {
+            AfterReceiving<T> continuation) throws Exception {
         Objects.requireNonNull(continuation);
         if (Objects.requireNonNull(hub).equals(Objects.requireNonNull(destination))
                 || Boolean.getBoolean("test.onward.transfer-create-recovery-web-main")
@@ -140,10 +166,10 @@ final class CurrentLegCommandPostgresCases {
                 driver,mobile.login(),hub,destination,null,labels,0,mobile.password(),continuation));
     }
 
-    private static NativeCodCohortProof.Receipt receiveNextLeg(AdminOnboardingPostgresFixture fixture,
+    private static <T> T receiveNextLeg(AdminOnboardingPostgresFixture fixture,
             DataSource source, String password, UUID staff, String staffName, UUID driver, String driverName,
             UUID hub, UUID destination, Scope scope, List<StationParcelReads.Label> labels,
-            int releaseVariant, String driverPassword, AfterReceiving continuation) throws Exception {
+            int releaseVariant, String driverPassword, AfterReceiving<T> continuation) throws Exception {
         var opsSessions=IdentitySessions.staff(new JdbcIdentitySessionStore(source,IdentitySessionStorage.OPS),new ProtectedSessionCredentials(),(o,r,s,p)->{},Clock.systemUTC());
         var driverClock = new NextLegClock(source, ZoneOffset.UTC);
         assertThrows(IllegalStateException.class, driverClock::instant);
