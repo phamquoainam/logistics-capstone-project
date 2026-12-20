@@ -231,6 +231,23 @@ rollback. Dừng trước bàn giao, chuyển custody, xuất chuyến và ghi `
 Không thêm quyền, HTTP hoặc mở phiên. Trạng thái `ASSIGNED` chỉ xác nhận
 phân công. Phần xác minh người nhận và biên nhận cuối vẫn độc lập.
 
+### Đối chiếu chiều hoàn ở cơ sở dữ liệu TEST
+
+Theo [hai thay đổi DB được duyệt cho C](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7890002366),
+[V95.23](../../app/backend/src/test/resources/return-planning-migration/V95_23__orders_return_leg_binding.sql)
+bổ sung hàm nội bộ `orders.require_current_return_leg(action, revision, shipment, planner, expected, route)`.
+Chỉ chấp nhận kết quả TRUE. Hàm gọi lại kiểm tra V95.17 rồi so dịch vụ gốc,
+phiên bản dữ liệu, hai vùng, trạm A2 đã nhận lại cả hai kiện và điểm gửi A1
+ghi trong quyết định v2 với 13 trường tuyến V68. Không tính lại cước.
+Runtime và PUBLIC không có quyền gọi trực tiếp.
+
+Dispatch kiểm tra tuyến ngược đã công bố riêng, tính duy nhất, năng lực,
+hiệu lực, phiên bản và quyền trong cùng giao dịch đến commit. Gắn quyết
+định v2 bất biến với biên nhận của từng lệnh phân loại, tạo Manifest,
+niêm phong và lập chuyến. Khi khôi phục phải đối chiếu lại đúng liên kết.
+Giá trị NULL của biên nhận cũ không cấp quyền cho chiều hoàn. Chưa xác
+minh được nguồn công bố thì dừng trước ghi.
+
 <a id="t14-orders"></a>
 ## T14 — Kiểm tra bàn giao cho người gửi
 
