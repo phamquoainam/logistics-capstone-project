@@ -105,6 +105,21 @@ class JdbcCourierCodPendingTests {
     @Test void revocationAfterInsertRollsBackBothObligationAndCallingTransaction() {
         jdbc.update("DELETE FROM finance.cod_obligation");
         jdbc.execute("CREATE TABLE caller_marker(id UUID)");
+        JdbcBusinessCodBookings.FreshCoverage denied=(resource,organization,order,ref)->{
+            assertSame(org.springframework.transaction.support.TransactionSynchronizationManager.getResource(source),resource);
+            assertEquals(booked.organizationId(),organization);
+            assertEquals(shipment,order);
+            assertEquals(ref,jdbc.queryForObject("SELECT id FROM finance.cod_obligation WHERE shipment_id=?",UUID.class,order));
+            throw new SecurityException();
+        };
+        assertThrows(IllegalStateException.class,()->new JdbcBusinessCodBookings(source,"LOCAL",java.util.Optional.of(denied)));
+        var isolated=new JdbcBusinessCodBookings(source,"TEST",java.util.Optional.of(denied));
+        assertThrows(SecurityException.class,()->transaction.executeWithoutResult(tx->{
+            jdbc.update("INSERT INTO caller_marker VALUES (?)",shipment);
+            isolated.recordFresh((resource,ref)->booked);
+        }));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM finance.cod_obligation",Integer.class));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM caller_marker",Integer.class));
         assertThrows(SecurityException.class, () -> transaction.execute(tx -> {
             jdbc.update("INSERT INTO caller_marker VALUES (?)", shipment);
             return writer.recordFresh((resource, ref) -> {

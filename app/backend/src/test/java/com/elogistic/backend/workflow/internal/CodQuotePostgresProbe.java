@@ -11,7 +11,8 @@ public final class CodQuotePostgresProbe {
     public static UUID book(javax.sql.DataSource ds, byte[] secret, Clock clock, BusinessQuotes.Access access,
               com.elogistic.backend.orders.internal.infrastructure.JdbcBusinessPreparations drafts,
               com.elogistic.backend.orders.internal.infrastructure.BusinessPreparationProtection protection,
-              UUID draft,long version, UUID bookingKey, boolean invalidate){
+              UUID draft,long version, UUID bookingKey, boolean invalidate,
+              java.util.Optional<com.elogistic.backend.finance.internal.infrastructure.JdbcBusinessCodBookings.FreshCoverage> issuer){
         var keys=new JdbcPilotQuoteStore(ds,Map.of("v1",secret),"v1");
         var stamp=clock.instant().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
         var policy=new BusinessCodQuotePolicy.Policy(BusinessCodQuotePolicy.Edition.BUSINESS_COD_CASH_V1, BusinessCodBrowserConfiguration.START,BusinessCodBrowserConfiguration.END);
@@ -39,7 +40,7 @@ public final class CodQuotePostgresProbe {
              new com.elogistic.backend.dispatch.internal.infrastructure.JdbcDestinationDeliveryFacts(ds,true,"TEST"),terminal,"TEST",()->true);
         var terms=new FreshDeliveryBaselineWorkflow(terminal,facts).initializeFreshCod(bookingKey,shipment,finance,
              BusinessCodQuotePolicy.selection(consumed,"TEST"),"TEST",active::get,clock,
-             new com.elogistic.backend.finance.internal.infrastructure.JdbcBusinessCodBookings(ds,"TEST"));
+             new com.elogistic.backend.finance.internal.infrastructure.JdbcBusinessCodBookings(ds,"TEST",issuer));
         assertEquals(345678L,terms.expected().minorUnits());
         assertEquals(2,terms.bookedParcelIds().size());
         assertEquals(shipment,shipping.replay(orders,draft,version,q.id(),bookingKey).orElseThrow());

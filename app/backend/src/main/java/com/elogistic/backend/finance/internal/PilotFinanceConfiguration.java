@@ -3,6 +3,7 @@ import com.elogistic.backend.finance.api.PilotObligations;
 import com.elogistic.backend.finance.internal.infrastructure.JdbcPilotObligations;
 import com.elogistic.backend.finance.api.BusinessObligations;
 import com.elogistic.backend.finance.internal.infrastructure.JdbcCourierCodPending;
+import com.elogistic.backend.finance.internal.infrastructure.JdbcBusinessCodBookings;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import java.time.Clock;
 import java.util.Set;
@@ -177,10 +178,16 @@ public class PilotFinanceConfiguration {
     @Profile("identity & postgres & !prod & !production & !migration & !demo")
     @ConditionalOnProperty(name = {"shipping.pilot.cod-dispatch-enabled", "shipping.pilot.cod-booking-enabled"},
             havingValue = "true")
-    BusinessObligations.CodBookings businessCodBookings(DataSource source, Environment settings) {
+    BusinessObligations.CodBookings businessCodBookings(DataSource source, Environment settings,
+            org.springframework.beans.factory.ObjectProvider<JdbcBusinessCodBookings.FreshCoverage> providers) {
         String mode = settings.getRequiredProperty("shipping.pilot.environment");
         if (!Set.of("LOCAL", "TEST").contains(mode) || !"SANDBOX".equals(settings.getProperty("customer.rollout")))
             throw new IllegalStateException("COD_POLICY_UNAVAILABLE");
-        return new com.elogistic.backend.finance.internal.infrastructure.JdbcBusinessCodBookings(source, mode);
+        String required=settings.getProperty("shipping.pilot.cod-review-coverage-enabled","false");
+        var issuers=providers.stream().limit(2).toList();
+        if ("false".equals(required) && issuers.isEmpty()) return new JdbcBusinessCodBookings(source,mode);
+        if (!"true".equals(required) || !"TEST".equals(mode) || issuers.size()!=1)
+            throw new IllegalStateException("COD_REVIEW_COVERAGE_REQUIRED");
+        return new JdbcBusinessCodBookings(source,mode,java.util.Optional.of(issuers.getFirst()));
     }
 }

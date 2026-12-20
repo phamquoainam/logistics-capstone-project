@@ -1314,21 +1314,33 @@ assertEquals(applicant,jdbc.queryForObject("SELECT account_id FROM merchant.memb
         var workspaces=new com.elogistic.backend.merchant.internal.infrastructure.JdbcBusinessWorkspaces(source,true,"TEST");
         var access=new com.elogistic.backend.merchant.api.customer.BusinessWorkspaces.Access(){public UUID accountId(){return customer;}public void requireCurrent(){assertTrue(TransactionSynchronizationManager.isActualTransactionActive());}public boolean eligibleAccount(UUID id){return id.equals(customer);}};
         UUID bookingKey=UUID.randomUUID();
-        java.util.function.Function<Boolean,UUID> operation=invalidate->new TransactionTemplate(new JdbcTransactionManager(source)).execute(tx->workspaces.inOrganization(access,org,scope->{
+        java.util.function.Function<Integer,UUID> operation=attempt->new TransactionTemplate(new JdbcTransactionManager(source)).execute(tx->workspaces.inOrganization(access,org,scope->{
             class BusinessAccess implements BusinessPreparations.Access,BusinessQuotes.Access,com.elogistic.backend.finance.api.BusinessObligations.Access {
                 final UUID request=UUID.randomUUID();public UUID actorAccountId(){return customer;}public UUID requestId(){return request;}public UUID organizationId(){return org;}public com.elogistic.backend.merchant.api.customer.BusinessWorkspaces.Scope scope(){return scope;}public void requireCurrent(){scope.requireCurrent();}public void meaningfulAction(){requireCurrent();}public void requirePermission(String permission,UUID facility){requireCurrent();assertTrue(scope.permits(permission,facility),"CANONICAL_MERCHANT_PERMISSION_REQUIRED");}
             }
             var a=new BusinessAccess();var drafts=new JdbcBusinessPreparations(source,clock,protection);var contact=new ShippingDrafts.Contact("Synthetic Business Contact","0901234567",new ShippingDrafts.Address("VN","Synthetic Area","Synthetic Locality","Synthetic business address"));var parcels=List.of(new ShippingDrafts.Parcel("Synthetic business box",1,500,100,100,100,0),new ShippingDrafts.Parcel("Second box",1,600,100,100,100,0));
             var draft=drafts.create(a,new BusinessPreparations.Input(null,"WEB","SYNTHETIC-ORDER","SYNTHETIC",null,contact,contact,parcels),UUID.randomUUID());
-            var booked=com.elogistic.backend.workflow.internal.CodQuotePostgresProbe.book(source,key(),clock,a,drafts,protection,draft.id(),draft.version(),bookingKey,invalidate);
-            if(proof!=null) proof.bind(booked);
+            var booked=com.elogistic.backend.workflow.internal.CodQuotePostgresProbe.book(source,key(),clock,a,drafts,protection,draft.id(),draft.version(),bookingKey,attempt==1,
+                    proof==null?java.util.Optional.empty():java.util.Optional.of((resource,organization,order,obligation)->{
+                        assertSame(TransactionSynchronizationManager.getResource(source),resource);
+                        assertEquals(org,organization);
+                        assertEquals(obligation,jdbc.queryForObject("SELECT id FROM finance.cod_obligation WHERE shipment_id=?",UUID.class,order));
+                        if(attempt!=2) proof.bind(order);
+                    }));
             return booked;
         }));
-        var denied=assertThrows(IllegalStateException.class,()->operation.apply(true));
+        if(proof!=null) {
+            var missing=assertThrows(IllegalStateException.class,()->operation.apply(2));
+            assertEquals("COD_FRESH_BOOKING_UNAVAILABLE",missing.getMessage());
+            for(String table:List.of("orders.pilot_shipment","finance.cod_obligation","orders.organization_booking_receipt",
+                    "finance.pilot_shipping_obligation","pricing.pilot_quote","finance.cod_review_evidence"))
+                assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM "+table+" WHERE organization_id=?",Integer.class,org));
+        }
+        var denied=assertThrows(IllegalStateException.class,()->operation.apply(1));
         assertEquals("DELIVERY_RESTRICTION_SOURCE_UNAVAILABLE",denied.getMessage());
         for(String table:List.of("orders.pilot_shipment","finance.cod_obligation","orders.organization_booking_receipt","pricing.pilot_quote"))
             assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM "+table+" WHERE organization_id=?",Integer.class,org));
-        UUID id=operation.apply(false);
+        UUID id=operation.apply(0);
         assertEquals(2,jdbc.queryForObject("""
             SELECT count(*) FROM orders.pilot_shipment s
             JOIN orders.pilot_parcel p ON p.shipment_id=s.id
