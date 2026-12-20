@@ -36,10 +36,16 @@ export default function StationDeliveryReleasePanel({ site, assignment, disabled
   const authority = session.status === 'authenticated' ? JSON.stringify(session.subject) : '';
   const binding = [authority, site, assignment.assignment.id, assignment.assignment.version, assignment.assignment.courierId].join('|');
   const [projection, setProjection] = useState<{ binding: string; value: ReleaseWorkspace }>(), [barcode, setBarcode] = useState('');
-  const workspace = projection?.binding === binding ? projection.value : undefined;
+  const readback = projection?.binding === binding ? projection.value : undefined;
   const [reading, setReading] = useState(true), [writing, setWriting] = useState(false), [checked, setChecked] = useState(false);
-  const [uncertain, setUncertain] = useState(false), [error, setError] = useState(''), [receiptRecord, setReceiptRecord] = useState<{ binding: string; value: ReleaseResult['receipt'] }>();
-  const receipt = receiptRecord?.binding === binding ? receiptRecord.value : undefined;
+  const [uncertain, setUncertain] = useState(false), [error, setError] = useState(''), [receiptRecord, setReceiptRecord] = useState<{ binding: string; value: ReleaseResult['receipt']; completed: ReleaseWorkspace['completed'] }>();
+  const acknowledged = receiptRecord?.binding === binding ? receiptRecord : undefined;
+  const receipt = acknowledged?.value;
+  const expected = acknowledged?.completed;
+  // A completed movement is immutable. Session-local scans can differ on reload.
+  const mismatch = expected && readback && (readback.completed?.movementId !== expected.movementId
+    || readback.completed.confirmedAt !== expected.confirmedAt);
+  const workspace = mismatch ? undefined : readback;
   const generation = useRef(0), alive = useRef(false), running = useRef(false);
   const barcodeInput = useRef<HTMLInputElement>(null);
   const scanFocusBinding = useRef<string | undefined>(undefined);
@@ -135,7 +141,10 @@ export default function StationDeliveryReleasePanel({ site, assignment, disabled
     try {
       const result = await operationsClient.writeDeliveryRelease(current.site, current.assignment, current.command, current.key);
       if (pendingRequests.get(requestKey) === current) pendingRequests.delete(requestKey);
-      if (alive.current && turn === generation.current) {setReceiptRecord({ binding, value: result.receipt });setBarcode('');setWriting(false);await load(focusAfterScan);}
+      if (alive.current && turn === generation.current) {
+        setReceiptRecord({ binding, value: result.receipt, completed: result.workspace.completed });
+        setBarcode('');setWriting(false);await load(focusAfterScan);
+      }
     } catch (failure) {
       // The tab keeps recovery across navigation. A definite rejection settles
       // only this request, even if its panel has gone away before the response.
@@ -156,6 +165,7 @@ export default function StationDeliveryReleasePanel({ site, assignment, disabled
     </div>
     {reading && <p role="status">Đang xác minh tải hàng hiện hành…</p>}
     {error && <p role="alert">{error}</p>}
+    {mismatch && <p role="alert">Dữ liệu đọc lại chưa khớp với biên nhận bàn giao. Chọn “Đọc lại bàn giao” để kiểm tra lại.</p>}
     {uncertain && currentPending && <>
       <p id="delivery-release-retry" role={error ? 'status' : 'alert'}>
         Chưa xác định kết quả yêu cầu {currentPending.command.operation === 'SCAN' ? 'quét kiện' : 'xác nhận bàn giao toàn bộ tải'}.
