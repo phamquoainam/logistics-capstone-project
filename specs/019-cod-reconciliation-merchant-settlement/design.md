@@ -86,6 +86,34 @@ Khi chốt, Identity kiểm tra độc lập với cả người xác minh và n
 Khi tra lại lệnh CLOSE, dùng quyết định của thời điểm chốt và quyền hiện hành.
 Nguồn xác thực chứng từ và quyền ghi của người được giao hồ sơ vẫn cần ghép riêng.
 
+<a id="fin-e-evidence-test-1"></a>
+#### Nguồn đối chứng cho lô E mới trong TEST cô lập
+
+FIN-E-EVIDENCE-TEST-1 dùng [V98.7](../../app/backend/src/test/resources/cod-review-migration/V98_7__cod_review_evidence.sql)
+sau V91 trong bản ghép TEST. Chỉ chủ phiên TEST ghép khi có chứng từ thật.
+Không đăng ký bean mặc định, mở HTTP, cấp IAM, ghi hồi tố hay thay ACL bảng cũ.
+
+- Khi ghi nghĩa vụ COD, Finance gọi `JdbcCodReviewEvidence.bindFresh` trong cùng
+  giao dịch Booking. Chứng từ COVERAGE phải xác nhận từ đầu nguồn Finance duy nhất
+  bao quát thu cước, điều chỉnh, khấu trừ, hạn chế và tranh chấp của đúng tổ chức,
+  vận đơn và nghĩa vụ. Thiếu chứng từ thì rollback. COVERAGE không xác nhận số dư
+  hoặc kết luận không có tranh chấp.
+- `Source` là cổng nội bộ của Finance. Nguồn giữ khóa và kiểm chứng từ, người
+  được giao hồ sơ, phiên bản, danh tính gốc cùng các bên tham gia đến commit.
+  Dùng cùng người đối chứng độc lập cho CONTROL và BALANCE với hai chứng từ,
+  hai kết quả và khóa lệnh riêng. Không dùng UNPAID, truy vấn rỗng hay dữ liệu
+  do trình duyệt khai để suy ra kết quả. Chỉ ghi BALANCE sau CONTROL còn hiệu lực
+  và không có chặn. Đối chiếu đúng cước VND từ nghĩa vụ cước gốc, cùng
+  vận đơn, tổ chức và Quote. Việc ghi số dư không tự duyệt khấu trừ.
+- Bản ghép E phải truyền kho đối chứng cho cả `JdbcControlRevisions` và
+  `JdbcReconciliationSources`. Kiểm chứng từ đã commit của đúng ngày và nghĩa vụ
+  khi đọc, kiểm lại trước commit. REVOKE chặn tái sử dụng cả cặp, giữ lịch sử và
+  không sửa kỳ đã đóng. Vẫn cần quyết định cấp tổ chức, đủ POD, thu, nộp, đếm,
+  cutoff và kiểm tra phân quyền riêng ở mỗi bước theo DEC-19.
+- Dùng `CodReviewEvidencePostgresCases` trong bản ghép V91 với fixture TEST
+  của Booking hai kiện. Kết quả dùng chứng từ đối chứng thử nghiệm chỉ kiểm tra
+  persistence và ràng buộc. Nghiệm thu E cần nguồn độc lập và phiên Finance thật.
+
 #### Ghi và tra quyết định kiểm soát R24
 
 Trong TEST cô lập, `finance.reconciliation.controls.enabled` mặc định tắt.
