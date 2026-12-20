@@ -216,6 +216,27 @@ test('Customer submission through independent review activates real Organization
     await approvedMetric.click();
     await expect(applications).toContainText(application);
 
+    const duration = merchantPanel.locator('.ap-v2-kpi').filter({ hasText: 'Thời gian xử lý trung bình' });
+    await expect(duration).toBeEnabled();
+    await expect(duration.locator('small')).toContainText('1 hồ sơ có quyết định');
+    const durationRead = decider.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/admin/dashboard/merchant-applications'
+      && new URL(r.url()).searchParams.get('metric') === 'APPLICATION_PROCESSING_AVG_MS');
+    await duration.click();
+    const reviewDuration = await durationRead;
+    expect(reviewDuration.status()).toBe(200);
+    const period = new URL(reviewDuration.url()).searchParams;
+    expect(period.get('from')).toBe(originalFrom);
+    expect(period.get('to')).toBe(originalTo);
+    const details = await reviewDuration.json();
+    expect(details.snapshotId === period.get('snapshotId')).toBe(true);
+    expect(details.items).toHaveLength(1);
+    expect(details.items[0].id === application).toBe(true);
+    expect(details.items[0].state).toBe('APPROVED');
+    expect(details.hasNext).toBe(false);
+    expect(details.metricMetadata).toHaveLength(1);
+    expect(details.metricMetadata[0]).toMatchObject({ metricKey: 'APPLICATION_PROCESSING_AVG_MS', denominator: '1', sampleCount: '1' });
+    await expect(applications.getByRole('row')).toHaveCount(1);
+    await expect(applications).toContainText(application);
     await navigateAdmin(decider, '/admin/account');await expect(decider.getByText('Không có công việc có thể thực hiện trong phạm vi hiện tại.', { exact: true })).toBeVisible();
     await mark('AUDIT_AND_NOTICES');
     const auditRead = decider.waitForResponse(response => response.request().method() === 'GET' && new URL(response.url()).pathname === '/api/v1/admin/audit');
