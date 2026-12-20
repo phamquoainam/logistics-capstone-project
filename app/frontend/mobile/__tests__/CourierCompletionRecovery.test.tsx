@@ -39,6 +39,45 @@ function fixture(){
  return{api,store,files,fileIds,events,load,photo,build,service:build(),detail,receipt,options,set:(value:CourierAuthSnapshot)=>{snapshot=value;listeners.forEach(fn=>fn(value));},snapshot:()=>snapshot,accept:()=>{accepted=true;},delivered:()=>{accepted=true;delivered=true;}};
 }
 beforeEach(()=>{mockCameraAllowed=false;mockSecure.clear();jest.clearAllMocks();});
+const successor = { ...reference, assignmentId: '99999999-9999-4999-8999-999999999999', assignmentVersion: 1 };
+function reassign(load: CourierDeliveryLoad): CourierDeliveryLoad {
+  return { ...load, assignment: { ...load.assignment, id: successor.assignmentId, version: successor.assignmentVersion } };
+}
+it('rejects an old assignment embedded in a same-parcel binding before staging a second delivery photo', async () => {
+  const f = fixture();
+  const load = reassign(f.load);
+  for (const stale of [reference, { ...successor, assignmentVersion: 2 }, { ...reference, assignmentVersion: 1 }]) {
+    await expect(f.service.sendPhoto(load, stale, f.photo)).rejects.toMatchObject({ status: 403 });
+  }
+  expect(f.events).toEqual([]);
+  expect(await f.store.getPending()).toBeNull();
+  f.service.dispose();
+});
+it('preserves the original pending reservation when the same parcel appears on a successor assignment', async () => {
+  const f = fixture();
+  f.api.reserveCourierPod.mockRejectedValueOnce(new Error('lost'));
+  await expect(f.service.sendPhoto(f.load, binding, f.photo)).rejects.toThrow('lost');
+  const original = (await f.store.getPending())!;
+  const load = reassign(f.load);
+  await expect(f.service.replacePhoto(load, binding, f.photo, original)).rejects.toThrow('COMPLETION_PENDING_MUST_BE_RECOVERED');
+  expect(await f.store.getPending()).toEqual(original);
+  expect(f.api.reserveCourierPod).toHaveBeenCalledTimes(1);
+  expect(f.api.uploadCourierPod).not.toHaveBeenCalled();
+  f.service.dispose();
+});
+it('uses only the new assignment for POD and rejects the first delivery detail on the same parcel', async () => {
+  const f = fixture();
+  const load = reassign(f.load);
+  await expect(f.service.detail(load, binding)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+  f.api.getCourierDeliveryCompletion.mockImplementation(async () => ({ ...f.detail(), ...successor }));
+  const accepted = await f.service.sendPhoto(load, binding, f.photo);
+  expect(accepted).toMatchObject({ ...successor, acceptedPodId: POD, state: 'NONE' });
+  expect(f.api.reserveCourierPod).toHaveBeenCalledWith('native', successor, expect.any(String), 1, content);
+  await expect(f.service.complete(load, binding, { ...accepted, ...reference }, true)).rejects.toThrow();
+  expect(f.api.completeCourierDelivery).not.toHaveBeenCalled();
+  expect(await f.store.getPending()).toBeNull();
+  f.service.dispose();
+});
 it('replaces an evicted unaccepted upload only after a distinct server reservation ACK, keeping delivery nonterminal',async()=>{
  const f=fixture(),nextPod='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';f.api.uploadCourierPod.mockRejectedValueOnce(new CourierApiError({status:412,code:'PRECONDITION_STALE'}));
  await expect(f.service.sendPhoto(f.load,binding,f.photo)).rejects.toThrow();const old=(await f.store.getPending())!;if(old.kind!=='UPLOAD')throw new Error('fixture');f.fileIds.delete(old.input.fileId);

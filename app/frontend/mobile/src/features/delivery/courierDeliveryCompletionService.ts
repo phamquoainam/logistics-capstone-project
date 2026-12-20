@@ -48,10 +48,15 @@ export class CourierDeliveryCompletionService {
   }
   private own(load: CourierDeliveryLoad, binding: CourierDeliveryItem['binding']): CourierCompletionReference {
     const value = this.current(), assignment = load.assignment;
+    // A reattempt keeps the parcel and shipment. Never let an older reference
+    // supplied as a binding redirect the POD to the previous assignment.
+    const { parcelId, shipmentId } = binding;
     if (assignment.state !== 'ASSIGNED' || assignment.courierId !== value.accountId || !value.sites.some(site => site.id === assignment.siteId)
-      || !assignment.items.some(item => item.binding.parcelId === binding.parcelId && item.binding.shipmentId === binding.shipmentId))
+      || ('assignmentId' in binding && binding.assignmentId !== assignment.id)
+      || ('assignmentVersion' in binding && binding.assignmentVersion !== assignment.version)
+      || !assignment.items.some(item => item.binding.parcelId === parcelId && item.binding.shipmentId === shipmentId))
       throw new CourierApiError({ status: 403, code: 'DELIVERY_COMPLETION_FORBIDDEN' });
-    return { assignmentId: assignment.id, assignmentVersion: assignment.version, ...binding };
+    return { assignmentId: assignment.id, assignmentVersion: assignment.version, parcelId, shipmentId };
   }
   private guard(): PodPhotoScope {
     const captured = scope(this.current()), turn = this.generation;

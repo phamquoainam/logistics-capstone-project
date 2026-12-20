@@ -11,7 +11,8 @@ LOCAL/TEST SOURCE/TEST only, default off. Both routes require native
 Courier admission. DeliveryAssignmentConfiguration now publishes one
 DeliveryFailureAccess.Reporting bean from the existing JdbcDeliveryAssignments.
 It binds current selections, failure access and the recorded successor check.
-Do not add a second issuer or publish the Dispatcher reattempt command port.
+The Courier failure switch alone never publishes the Dispatcher command port.
+The separate Dispatcher opt-in below reuses the same assignment store.
 Both Dispatch policies (delivery assignments and current delivery facts)
 must remain enabled with their pinned references and versions, and
 customer.rollout must remain SANDBOX. Loss of the failure switch or either

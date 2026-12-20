@@ -1303,6 +1303,18 @@ Nếu chưa rõ kết quả, chỉ tra bằng lệnh và khóa gốc trong cùng
 lặp. Còn chờ Identity nhận hai đường dẫn, đối chiếu giao dịch PostgreSQL qua
 HTTPS và xác nhận POD lần hai trên Android cùng kiện. Chưa đạt Full DoD.
 
+### B · Ràng buộc POD khi giao lại cùng kiện
+
+Trong [kiểm thử khôi phục Mobile](../../../app/frontend/mobile/__tests__/CourierCompletionRecovery.test.tsx),
+đầu vào mang mã phân công cũ từng ghi đè mã mới dù vẫn đúng Shipment và Parcel.
+[Dịch vụ POD](../../../app/frontend/mobile/src/features/delivery/courierDeliveryCompletionService.ts)
+chặn sai mã hoặc phiên bản trước khi lưu ảnh. Nếu có yêu cầu chưa rõ kết quả
+ở lần đầu, giữ nguyên lệnh và khóa gốc. Chi tiết lần đầu không thể xác nhận
+giao thành công cho phân công mới.
+
+Jest 756/756 trên 23 bộ kiểm. Cần ghép [Release và Orders](https://github.com/phamquoainam/logistics-capstone-project/pull/219#issuecomment-7878417067)
+để kiểm bằng APK và PostgreSQL cho cùng kiện, cùng Courier và movement gốc.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.
