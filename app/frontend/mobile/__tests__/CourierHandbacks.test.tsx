@@ -185,6 +185,88 @@ test('shows both parcels before confirmation and distinguishes Courier confirmat
   expect(view.queryByText(new RegExp(proof.confirmationId))).toBeNull();
 });
 
+test.each([false, true])('rechecks the original Courier receipt after removal from the Station inbox (lost=%s)', async lost => {
+  const { service, fetchImpl } = setup();
+  fetchImpl.mockResolvedValueOnce(response(list));
+  if (lost) fetchImpl.mockRejectedValueOnce(new Error('lost'));
+  fetchImpl.mockResolvedValueOnce(response(proof))
+    .mockResolvedValueOnce(response({ items: [], nextAfter: null })).mockResolvedValueOnce(response(proof));
+  const view = await render(<CourierHandbackPanel sites={[station]} service={service} />);
+  await fireEvent.press(view.getByText('Trạm · A'));
+  await fireEvent.press(view.getByText('2 kiện · ' + item.requestId));
+  await fireEvent.press(view.getByText('Xác nhận đã bàn giao 2 kiện'));
+  if (lost) await fireEvent.press(view.getByText('Tra biên nhận'));
+  expect(view.getByText('Mã xác nhận ' + proof.confirmationId)).toBeOnTheScreen();
+  await fireEvent.press(view.getByText('Tải lại danh sách'));
+  expect(view.queryByText(/Chưa rõ kết quả|Xác nhận đã bàn giao/)).toBeNull();
+  expect(view.queryByText(new RegExp(proof.confirmationId))).toBeNull();
+  await fireEvent.press(view.getByText('Đối chiếu lại · ' + item.requestId));
+  expect(view.getByText('Đã đối chiếu xác nhận của bạn')).toBeOnTheScreen();
+  expect(view.getByText('Mã xác nhận ' + proof.confirmationId)).toBeOnTheScreen();
+  expect(view.getByText(/Trạm ghi nhận riêng/)).toBeOnTheScreen();
+  const calls = fetchImpl.mock.calls;
+  expect(calls.filter(([url]) => url === confirm)).toHaveLength(1);
+  const reads = calls.filter(([url]) => url === confirm + '/receipt');
+  expect(reads).toHaveLength(lost ? 2 : 1);
+  for (const [, request] of reads) {
+    expect(request.body).toBe(calls[1][1].body);
+    expect(request.headers).toEqual(calls[1][1].headers);
+  }
+});
+
+test.each([{ ...proof, confirmationId: id(99) }, { ...proof, confirmedAt: '2026-12-18T03:20:04.202157Z' }])(
+  'never replaces a known handback confirmation with a different id or instant %#', async altered => {
+    const { service, fetchImpl, select } = setup();
+    const row = await select();
+    fetchImpl.mockResolvedValueOnce(response(proof)).mockResolvedValueOnce(response(altered))
+      .mockResolvedValueOnce(response({}, 404)).mockResolvedValueOnce(response(proof));
+    await service.confirmHandback(row, command, active);
+    await expect(service.confirmHandback(row, 'receipt', active)).rejects.toMatchObject({ status: 502 });
+    await expect(service.confirmHandback(row, 'receipt', active)).rejects.toMatchObject({ status: 404 });
+    expect(service.unresolvedHandbacks(site)).toEqual([]);
+    await expect(service.confirmHandback(row, command, active)).rejects.toMatchObject({ status: 409 });
+    await expect(service.confirmHandback(row, 'receipt', active)).resolves.toEqual(proof);
+    expect(fetchImpl.mock.calls.slice(2).map(([url]) => url)).toEqual(Array(3).fill(confirm + '/receipt'));
+  });
+
+test('a missing readback and a stale pending page cannot reopen a confirmed request', async () => {
+  const { service, fetchImpl } = setup();
+  fetchImpl.mockResolvedValueOnce(response(list)).mockResolvedValueOnce(response(proof))
+    .mockResolvedValueOnce(response({}, 404)).mockResolvedValueOnce(response(list)).mockResolvedValueOnce(response(proof));
+  const view = await render(<CourierHandbackPanel sites={[station]} service={service} />);
+  await fireEvent.press(view.getByText('Trạm · A'));
+  await fireEvent.press(view.getByText('2 kiện · ' + item.requestId));
+  await fireEvent.press(view.getByText('Xác nhận đã bàn giao 2 kiện'));
+  await fireEvent.press(view.getByText('Đối chiếu lại xác nhận'));
+  expect(view.getByText(/Chưa đối chiếu được xác nhận gốc/)).toBeOnTheScreen();
+  expect(view.queryByText(new RegExp(proof.confirmationId))).toBeNull();
+  await fireEvent.press(view.getByText('Tải lại danh sách'));
+  expect(view.queryByText('2 kiện · ' + item.requestId)).toBeNull();
+  await fireEvent.press(view.getByText('Đối chiếu lại · ' + item.requestId));
+  expect(view.getByText('Mã xác nhận ' + proof.confirmationId)).toBeOnTheScreen();
+  expect(fetchImpl.mock.calls.filter(([url]) => url === confirm)).toHaveLength(1);
+});
+
+test('receipt-only handback reread hides denied evidence and cannot cross restored Station access', async () => {
+  const { service, fetchImpl, change } = setup();
+  fetchImpl.mockResolvedValueOnce(response(list)).mockResolvedValueOnce(response(proof))
+    .mockResolvedValueOnce(response({}, 403)).mockResolvedValueOnce(response({ items: [], nextAfter: null }));
+  const view = await render(<CourierHandbackPanel sites={[station]} service={service} />);
+  await fireEvent.press(view.getByText('Trạm · A'));
+  await fireEvent.press(view.getByText('2 kiện · ' + item.requestId));
+  await fireEvent.press(view.getByText('Xác nhận đã bàn giao 2 kiện'));
+  const check = view.getByRole('button', { name: 'Đối chiếu lại xác nhận' }).props.onClick;
+  await act(async () => { check(); check(); });
+  expect(view.getByText(/không còn quyền/)).toBeOnTheScreen();
+  expect(view.queryByText(new RegExp(proof.confirmationId))).toBeNull();
+  expect(view.queryByText(new RegExp(item.requestId))).toBeNull();
+  await act(() => { change({ sites: [] }); change({ sites: [station] }); });
+  await act(async () => { check(); });
+  await fireEvent.press(view.getByText('Trạm · A'));
+  expect(view.queryByText(/Đối chiếu lại/)).toBeNull();
+  expect(fetchImpl.mock.calls.map(([url]) => url)).toEqual([root + '/pending', confirm, confirm + '/receipt', root + '/pending']);
+});
+
 test('unknown remains receipt-only across a reload, including an empty server list', async () => {
   const { service, fetchImpl } = setup();
   fetchImpl.mockResolvedValueOnce(response(list)).mockRejectedValueOnce(new Error('lost'))

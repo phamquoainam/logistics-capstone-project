@@ -110,7 +110,7 @@ export class CourierDeliveryAssignmentService {
   }
   // Only live rows issued to this authenticated session can initiate a confirmation.
   private readonly offered = new WeakMap<HandbackSelection, number>();
-  private readonly handbacks = new Map<string, HandbackCommand | HandbackConfirmation>();
+  private readonly handbacks = new Map<string, { original: HandbackCommand; receipt?: HandbackConfirmation }>();
   private readonly confirming = new Set<string>();
 
   get routesHandbacks() { return !!this.api.pendingHandbacks && !!this.api.courierHandback; }
@@ -145,9 +145,18 @@ export class CourierDeliveryAssignmentService {
   }
 
   unresolvedHandbacks(siteId: string) {
+    return this.sessionHandbacks(siteId, false);
+  }
+
+  confirmedHandbacks(siteId: string) {
+    return this.sessionHandbacks(siteId, true);
+  }
+
+  private sessionHandbacks(siteId: string, confirmed: boolean) {
     const { courierId, origin } = this.handbackScope(siteId);
-    return [...this.handbacks.values()].flatMap(value => 'selection' in value && value.courierId === courierId
-      && value.origin === origin && value.selection.stationId === siteId ? [value.selection] : []);
+    return [...this.handbacks.values()].flatMap(({ original, receipt }) => !!receipt === confirmed
+      && original.courierId === courierId && original.origin === origin
+      && original.selection.stationId === siteId ? [original.selection] : []);
   }
 
   async confirmHandback(selection: HandbackSelection, input: { confirmed: true; key: string } | 'receipt',
@@ -161,8 +170,8 @@ export class CourierDeliveryAssignmentService {
       throw conflict();
     let original: HandbackCommand;
     if (input === 'receipt') {
-      if (!saved || !('selection' in saved) || saved.selection !== selection) throw conflict();
-      original = saved;
+      if (!saved || saved.original.selection !== selection) throw conflict();
+      original = saved.original;
     } else {
       if (saved) throw conflict();
       original = Object.freeze({ origin, courierId, selection, key: input.key, confirmed: input.confirmed });
@@ -176,11 +185,14 @@ export class CourierDeliveryAssignmentService {
         // Authentication refresh may invoke this callback twice. Once sent,
         // only the same read-only lookup may run, even on the refreshed token.
         const lookup = input === 'receipt' || this.handbacks.has(slot);
-        this.handbacks.set(slot, original);
+        if (!lookup) this.handbacks.set(slot, { original });
         return this.api.courierHandback!(token, original, lookup ? 'receipt' : 'confirm');
       }, () => [{ siteId, courierId }]);
       current();
-      if (active()) this.handbacks.set(slot, result);
+      if (saved?.receipt && (saved.receipt.confirmationId !== result.confirmationId
+        || saved.receipt.confirmedAt !== result.confirmedAt))
+        throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' });
+      if (active()) this.handbacks.set(slot, { original, receipt: result });
       return result;
     } finally {
       this.confirming.delete(slot);

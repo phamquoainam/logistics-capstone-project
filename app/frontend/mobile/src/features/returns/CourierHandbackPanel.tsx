@@ -7,7 +7,7 @@ import { CourierApiError, type CourierSite } from '../../platform/api/courierNat
 import type { CourierDeliveryAssignmentService } from '../delivery/courierDeliveryAssignmentService';
 import type { HandbackConfirmation, HandbackPage, HandbackSelection } from './courierHandbacks';
 
-type Inbox = { station: CourierSite; page: HandbackPage; unresolved: HandbackSelection[] };
+type Inbox = { station: CourierSite; page: HandbackPage; unresolved: HandbackSelection[]; confirmed: HandbackSelection[] };
 type State =
   | { kind: 'stations'; epoch: number }
   | { kind: 'loading' | 'sending' | 'checking' }
@@ -15,7 +15,7 @@ type State =
   | { kind: 'list'; inbox: Inbox }
   | { kind: 'review'; inbox: Inbox; selection: HandbackSelection }
   | { kind: 'unknown'; station: CourierSite; selection: HandbackSelection; listUnavailable?: boolean }
-  | { kind: 'confirmed'; station: CourierSite; requestId: string; result: HandbackConfirmation };
+  | { kind: 'confirmed'; station: CourierSite; selection: HandbackSelection; result: HandbackConfirmation; reread: boolean };
 
 function Action({ label, press, primary }: { label: string; press: () => void; primary?: boolean }) {
   return <Pressable accessibilityRole="button" onPress={press}
@@ -54,7 +54,8 @@ export function CourierHandbackPanel({ service, sites }: { service: CourierDeliv
       const page = await service.pendingHandbacks(station.id, after);
       if (!visible() || current.current !== loading) return;
       const unresolved = service.unresolvedHandbacks(station.id);
-      set({ kind: 'list', inbox: { station, page, unresolved } });
+      const confirmed = service.confirmedHandbacks(station.id);
+      set({ kind: 'list', inbox: { station, page, unresolved, confirmed } });
     } catch (error) {
       if (!visible() || current.current !== loading) return;
       // A temporary inbox outage does not settle a prior confirmation. Never guess between requests.
@@ -85,17 +86,20 @@ export function CourierHandbackPanel({ service, sites }: { service: CourierDeliv
     try {
       const result = await service.confirmHandback(selection,
         receipt ? 'receipt' : { confirmed: true, key: randomUUID().toLowerCase() }, active);
-      if (active()) set({ kind: 'confirmed', station, requestId: selection.requestId, result });
+      if (active()) set({ kind: 'confirmed', station, selection, result, reread: receipt });
     } catch (error) {
       if (!active()) return;
       if (error instanceof CourierApiError && (error.status === 401 || error.status === 403)) failed(station, error);
       else if (service.unresolvedHandbacks(station.id).includes(selection)) set({ kind: 'unknown', station, selection });
+      else if (receipt && service.confirmedHandbacks(station.id).includes(selection))
+        set({ kind: 'failed', station, message: 'Chưa đối chiếu được xác nhận gốc. Tải lại danh sách để tra biên nhận. Không xác nhận lại.' });
       else failed(station, error);
     }
   }
 
   const inbox = state.kind === 'list' ? state.inbox : null;
-  const rows = inbox?.page.items.filter(row => !inbox.unresolved.some(item => item.requestId === row.requestId)) ?? [];
+  const sent = new Set(inbox && [...inbox.unresolved, ...inbox.confirmed].map(item => item.requestId));
+  const rows = inbox?.page.items.filter(row => !sent.has(row.requestId)) ?? [];
 
   return <View style={styles.section}>
     <Text accessibilityRole="header" style={styles.title}>Bàn giao về trạm</Text>
@@ -113,6 +117,9 @@ export function CourierHandbackPanel({ service, sites }: { service: CourierDeliv
       {rows.map(row => <Action key={row.requestId} label={row.parcels.length + ' kiện · ' + row.requestId}
         press={() => review(inbox, row)} />)}
       {inbox.page.nextAfter && <Action label="Trang tiếp theo" press={() => void load(inbox.station, inbox.page.nextAfter)} />}
+      {inbox.confirmed.length > 0 && <Text style={styles.heading}>Đã xác nhận trong phiên này</Text>}
+      {inbox.confirmed.map(row => <Action key={row.requestId} label={'Đối chiếu lại · ' + row.requestId}
+        press={() => void confirm(inbox.station, row, true)} />)}
       <Action label="Tải lại từ đầu" press={() => void load(inbox.station)} />
       <Action label="Chọn trạm khác" press={() => { if (canAct()) reset(); }} />
     </>}
@@ -144,12 +151,14 @@ export function CourierHandbackPanel({ service, sites }: { service: CourierDeliv
       {state.listUnavailable && <Action label="Chọn trạm khác" press={() => { if (canAct()) reset(); }} />}
     </>}
     {state.kind === 'confirmed' && <>
-      <Text accessibilityLiveRegion="polite" style={styles.heading}>Đã ghi nhận xác nhận của bạn</Text>
+      <Text accessibilityLiveRegion="polite" style={styles.heading}>{state.reread
+        ? 'Đã đối chiếu xác nhận của bạn' : 'Đã ghi nhận xác nhận của bạn'}</Text>
       <Text style={styles.text}>{state.station.name} · {new Date(state.result.confirmedAt).toLocaleString('vi-VN',
         { timeZone: 'Asia/Ho_Chi_Minh' })}</Text>
-      <Text style={styles.text}>Yêu cầu {state.requestId}</Text>
+      <Text style={styles.text}>Yêu cầu {state.selection.requestId}</Text>
       <Text selectable style={styles.text}>Mã xác nhận {state.result.confirmationId}</Text>
       <Text style={styles.text}>Mã này chỉ xác nhận phần việc của bạn. Trạm ghi nhận riêng khi nhận kiện.</Text>
+      <Action label="Đối chiếu lại xác nhận" press={() => void confirm(state.station, state.selection, true)} />
       <Action label="Tải lại danh sách" press={() => void load(state.station)} />
     </>}
     {(state.kind === 'loading' || state.kind === 'checking' || state.kind === 'sending') &&
