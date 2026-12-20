@@ -23,8 +23,12 @@ class ProductionOperationsConfigurationTests {
         assertFalse(ProductionOperationsConfiguration.handbackReads(env));
         env.setActiveProfiles("customer","identity","postgres","test");
         assertTrue(ProductionOperationsConfiguration.handbackReads(env));
+        assertFalse(ProductionOperationsConfiguration.reattempts(env));
+        env.setProperty("shipping.pilot.dispatcher-reattempt-enabled", "true");
+        assertTrue(ProductionOperationsConfiguration.reattempts(env));
         for (var key : new String[]{"shipping.pilot.environment", "identity.operations.environment"}) {
             env.setProperty(key, "LOCAL");
+            assertFalse(ProductionOperationsConfiguration.reattempts(env));
             assertFalse(ProductionOperationsConfiguration.handbackReads(env));
             env.setProperty(key, "TEST");
         }

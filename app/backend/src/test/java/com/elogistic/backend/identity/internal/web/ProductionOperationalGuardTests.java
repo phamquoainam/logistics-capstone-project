@@ -80,6 +80,44 @@ final class ProductionOperationalGuardTests {
             assertThrows(IdentityCommandFailure.class,f.requests::current);assertNull(SecurityContextHolder.getContext().getAuthentication());
         }
     }
+    private static void checkReattemptRoutes() throws Exception {
+        var path = BASE + "/delivery-assignments/" + TRIP + "/reattempt";
+        for (var mode : List.of("TEST", "LOCAL")) {
+            var f = new Fixture(true);
+            var enabled = new java.util.concurrent.atomic.AtomicBoolean();
+            var guard = new ProductionOperationalGuard(f.tokens, f.requests, f.staff,
+                    mock(ProductionAuthenticationHttp.class), mock(StaffInvitationActivation.class), f.browser,
+                    mock(IdentityRateLimiter.class), ORIGIN, mode, () -> true, () -> false, enabled::get);
+            for (boolean on : List.of(false, true, false)) {
+                enabled.set(on);
+                for (var route : List.of(path, path + "/receipt", path + "/", path + "/receipt/confirm",
+                        path.replace(TRIP, "unknown"), BASE + "/handbacks/confirm")) {
+                    for (var method : List.of("POST", "GET")) {
+                        boolean accepted = on && mode.equals("TEST") && method.equals("POST")
+                                && (route.equals(path) || route.equals(path + "/receipt"));
+                        var chain = new MockFilterChain();
+                        var response = new MockHttpServletResponse();
+                        guard.doFilter(f.request(method, route), response, chain);
+                        assertEquals(accepted ? 200 : 403, response.getStatus(), method + route);
+                        assertEquals(accepted, chain.getRequest() != null);
+                        assertThrows(IdentityCommandFailure.class, f.requests::current);
+                        assertNull(SecurityContextHolder.getContext().getAuthentication());
+                    }
+                }
+                if (on && mode.equals("TEST")) {
+                    for (String header : List.of("Origin", "X-CSRF-Token")) {
+                        var request = f.request("POST", path);
+                        request.removeHeader(header);
+                        var chain = new MockFilterChain();
+                        var response = new MockHttpServletResponse();
+                        guard.doFilter(request, response, chain);
+                        assertEquals(header.equals("Origin") ? 401 : 403, response.getStatus());
+                        assertNull(chain.getRequest());
+                    }
+                }
+            }
+        }
+    }
     @Test void disabledMissingBearerAndRevokedNativeSessionRemainDenied()throws Exception{
         var disabled=new Fixture(false);var response=new MockHttpServletResponse();var chain=new MockFilterChain();disabled.guard.doFilter(disabled.request("GET",BASE+"/transfers"),response,chain);
         assertEquals(503,response.getStatus());assertNull(chain.getRequest());verifyNoInteractions(disabled.tokens,disabled.staff,disabled.browser);
@@ -91,6 +129,8 @@ final class ProductionOperationalGuardTests {
     }
 
     @Test void handbackRequiresTestFlagForQueueScanAndRecovery() throws Exception {
+        checkReattemptRoutes();
+
         var flag = new java.util.concurrent.atomic.AtomicBoolean(false);
         var f = new Fixture(true);
         var path = BASE + "/handbacks";

@@ -29,8 +29,8 @@ public final class ProductionOperationalGuard extends OncePerRequestFilter {
     private final IdentityBrowserState browser;
     private final IdentityRateLimiter limiter;
     private final String origin,environment;
-    private final BooleanSupplier available, handbackReads;
-    private ProductionOperationalGuard(){tokens=null;requests=null;staff=null;authentication=null;activation=null;browser=null;limiter=null;origin=null;environment=null;available=handbackReads=()->false;}
+    private final BooleanSupplier available, handbackReads, reattempts;
+    private ProductionOperationalGuard(){tokens=null;requests=null;staff=null;authentication=null;activation=null;browser=null;limiter=null;origin=null;environment=null;available=handbackReads=reattempts=()->false;}
     public static ProductionOperationalGuard disabled(){return new ProductionOperationalGuard();}
     public ProductionOperationalGuard(ProductionAccessTokens tokens,ProductionStaffRequestAdmission requests,OperationalStaffAdmission staff,
         ProductionAuthenticationHttp authentication,StaffInvitationActivation activation,IdentityBrowserState browser,
@@ -40,6 +40,13 @@ public final class ProductionOperationalGuard extends OncePerRequestFilter {
     public ProductionOperationalGuard(ProductionAccessTokens tokens,ProductionStaffRequestAdmission requests,OperationalStaffAdmission staff,
         ProductionAuthenticationHttp authentication,StaffInvitationActivation activation,IdentityBrowserState browser,
         IdentityRateLimiter limiter,String origin,String environment,BooleanSupplier available,BooleanSupplier handbackReads){
+        this(tokens,requests,staff,authentication,activation,browser,limiter,origin,environment,available,handbackReads,()->false);
+    }
+    public ProductionOperationalGuard(ProductionAccessTokens tokens,ProductionStaffRequestAdmission requests,OperationalStaffAdmission staff,
+        ProductionAuthenticationHttp authentication,StaffInvitationActivation activation,IdentityBrowserState browser,
+        IdentityRateLimiter limiter,String origin,String environment,BooleanSupplier available,BooleanSupplier handbackReads,
+        BooleanSupplier reattempts){
+        this.reattempts=Objects.requireNonNull(reattempts);
         this.handbackReads=Objects.requireNonNull(handbackReads);
         this.tokens=Objects.requireNonNull(tokens);this.requests=Objects.requireNonNull(requests);this.staff=Objects.requireNonNull(staff);
         this.authentication=Objects.requireNonNull(authentication);this.activation=Objects.requireNonNull(activation);
@@ -72,7 +79,10 @@ public final class ProductionOperationalGuard extends OncePerRequestFilter {
                         && (request.getMethod().equals("GET") && path.matches(SITE_PATH + "/handbacks(?:/" + PATH_UUID + ")?")
                             || request.getMethod().equals("POST") && path.matches(SITE_PATH + "/handbacks/(?:scans|confirm|recovery)"))
                         && handbackReads.getAsBoolean();
-                if(!inbox && !operationsOperation(request.getMethod(),path)){deny(response,403,"AUTHORITY_REQUIRED");return;}
+                boolean reattempt = "TEST".equals(environment) && request.getMethod().equals("POST")
+                        && path.matches(ASSIGNMENTS + "/" + PATH_UUID + "/reattempt(?:/receipt)?")
+                        && reattempts.getAsBoolean();
+                if(!inbox && !reattempt && !operationsOperation(request.getMethod(),path)){deny(response,403,"AUTHORITY_REQUIRED");return;}
                 staff.execute(encoded,requestId,OperationalStaffAdmission.Context::actor);
                 var security=SecurityContextHolder.createEmptyContext();security.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(requests.current(),"",List.of()));SecurityContextHolder.setContext(security);
                 try{chain.doFilter(request,response);}finally{SecurityContextHolder.clearContext();}

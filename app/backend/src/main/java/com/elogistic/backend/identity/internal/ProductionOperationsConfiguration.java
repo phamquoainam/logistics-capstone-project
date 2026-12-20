@@ -34,10 +34,16 @@ public class ProductionOperationsConfiguration {
         return true;
     }
     static boolean handbackReads(Environment env) {
+        return testCapability(env, "shipping.pilot.station-handback-enabled");
+    }
+    static boolean reattempts(Environment env) {
+        return testCapability(env, "shipping.pilot.dispatcher-reattempt-enabled");
+    }
+    private static boolean testCapability(Environment env, String flag) {
         return enabled(env) && Set.of(env.getActiveProfiles()).contains("test")
                 && "TEST".equals(env.getProperty("identity.operations.environment"))
                 && "TEST".equals(env.getProperty("shipping.pilot.environment"))
-                && "true".equals(env.getProperty("shipping.pilot.station-handback-enabled"));
+                && "true".equals(env.getProperty(flag));
     }
     private static IdentityCommandFailure invalid(){return new IdentityCommandFailure(IdentityCommandFailure.Code.SESSION_INVALID);}
     private static ProductionOperationsComposition.Services disabled(){
@@ -64,7 +70,7 @@ public class ProductionOperationsConfiguration {
             for(byte[] key:encryptors.values())if(Arrays.equals(limiter,key))throw new IllegalArgumentException();
             var protection=new InvitationProtection(verifiers,environment.getRequiredProperty("customer.security.current-proof-key"),encryptors,environment.getRequiredProperty("customer.security.current-encryption-key"));
             return ProductionOperationsComposition.create(source,tokens,protection,new JdbcIdentityRateLimiter(source,limiter),ProductionCustomerConfiguration.customerTransport(environment,clock),environment.getRequiredProperty("customer.security.origin"),current,clock,available,
-                    () -> handbackReads(environment));
+                    () -> handbackReads(environment), () -> reattempts(environment));
         }catch(Exception unavailable){throw new IllegalStateException("STAFF_RUNTIME_CONFIGURATION_INVALID");}
         finally{verifiers.values().forEach(k->Arrays.fill(k,(byte)0));encryptors.values().forEach(k->Arrays.fill(k,(byte)0));if(limiter!=null)Arrays.fill(limiter,(byte)0);}
     }
