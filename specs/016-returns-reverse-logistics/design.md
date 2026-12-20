@@ -204,8 +204,32 @@ riêng. Không dùng yêu cầu trả trạm, biên nhận ở trạm hay RETURN
 4. OPS-11 gọi View.requireExact với điểm thực, tài khoản đã xác minh và tập kiện thực. Không dùng dữ liệu sao chép làm quyền. View hết hiệu lực khi thoát callback. Mỗi bên giữ khóa và kiểm lại độc lập đến commit trên cùng luồng, kết nối và giao dịch. T14 chỉ hoàn tất từ biên nhận thật, custody và audit nguyên tử. WMS còn cần QC.
 
 [ReturnHandoverView](../../app/backend/src/main/java/com/elogistic/backend/orders/internal/infrastructure/ReturnHandoverView.java)
-chỉ thực thi kiểm tra trong callback. Chưa có provider lưu bền, issuer, DDL hay quyền ghi mới.
-Cần đối chứng khóa, thu hồi muộn, rollback, replay và khôi phục chứng từ với nguồn thật.
+chỉ thực thi kiểm tra trong callback. Cần đối chứng khóa, thu hồi muộn, rollback,
+replay và khôi phục chứng từ với nguồn thật.
+
+#### C-T14-RECIPIENT-TEST-1
+
+[Migration V95.22](../../app/backend/src/test/resources/return-recipient-migration/V95_22__return_recipient_mandate.sql)
+chỉ dùng qua `classpath:return-recipient-migration` trong TEST cô lập.
+Bản ghép OPS dùng V95.20 → V95.22. V95.21 riêng của Task C không áp dụng
+cho Admin. Không khởi tạo ủy quyền khi migrate, Booking hoặc duyệt hoàn.
+
+Sau khi quyết định APPROVED v2 đã commit, chỉ chủ fixture TEST dùng
+[ReturnRecipientFixture](../../app/backend/src/test/java/com/elogistic/backend/identity/internal/infrastructure/ReturnRecipientFixture.java)
+trên kết nối riêng, giao dịch READ COMMITTED của owner. Chỉ định rõ tài khoản
+đã xác minh và membership hiện hành của tài khoản đó, độc lập với vai trò và
+người yêu cầu. Không tạo tài khoản. `issue` khóa theo Merchant, đối chiếu quyết định
+và Booking, ghi một lần với hạn cụ thể. `revoke` thêm sự kiện liên kết mã cấp.
+Không ghi đè, gia hạn hay dùng lại quyết định đã thu hồi. Runtime chỉ SELECT.
+
+Trong `Access.requireHandover`, sau kiểm Identity và nguồn Orders, gọi
+[JdbcReturnRecipientMandates.requireCurrent](../../app/backend/src/test/java/com/elogistic/backend/merchant/internal/infrastructure/JdbcReturnRecipientMandates.java)
+với ConnectionHolder gốc và Scope từ tài khoản, membership, Organization, Facility
+gốc, Shipment và quyết định hiện hành. Reader kiểm bản cấp đã commit, khoảng
+hiệu lực nửa mở, phiên bản quyền và thu hồi dưới khóa giao dịch Merchant
+`(730023,1)`, rồi kiểm lại trước commit. Phải giữ kiểm tra Identity, quyết định,
+điểm, hold, người giữ và tập kiện riêng. Không có HTTP, quyền cấp qua runtime,
+biên nhận bàn giao người gửi hoặc chuyển custody trong thay đổi này.
 
 <a id="pre-intake-cancellation"></a>
 ### CUS-07 · Ca D · Hủy trước tiếp nhận
