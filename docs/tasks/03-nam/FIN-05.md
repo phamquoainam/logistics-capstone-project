@@ -355,6 +355,8 @@ chế độ mô phỏng do bộ chạy chọn. Khi xem trước và lập, tham 
 chính quyết toán đang kiểm tra. Thiếu chứng minh lịch sử đầy đủ thì chặn.
 Trong lô E, nguồn Finance phải chứng minh đủ người thu, nộp, đếm, chốt,
 duyệt trừ và chi trước khi gộp các tài khoản trùng để kiểm độc lập.
+Từ dòng đối soát đã khớp, kiểm người thu trên biên nhận thu COD, người
+nộp trên đề nghị nộp và Cashier trên biên nhận đếm của chính đề nghị đó.
 Đối chiếu người chốt với kỳ và người duyệt trừ với chứng từ gốc.
 Khi duyệt hoặc sử dụng khoản khấu trừ, đối chiếu cả `actor_id` của bản
 ghi kiểm soát FIN-04 hiện hành với tài khoản đối chứng đã xác minh cho
