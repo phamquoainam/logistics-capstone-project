@@ -2029,6 +2029,7 @@ REQUIRED[BASE + 'workflow.internal.CourierDeliveryCompletionCommandsTests'] = [
     'destinationRequiresTheSameLiveReleaseAndUnchangedPendingParcel',
     'destinationDeniesOutsideApprovedEnvironmentBeforeReadingOrders',
     'ordersLocksPrecedeFullReleasedProofAndUseCurrentCustodyInsteadOfAssignmentObservation',
+    'retryRequiresLiveDispatchVerificationOnTheSameResourceAndOneItem',
     'foreignCourierCannotReadCompletionEvenWithAConstructedReleasedSnapshot',
     'releasedProofCannotSubstitutePhysicalResourceOrCrossThread',
     'discoveryIsOnlyOriginalMetadataAndPermitReturnsAfterBothPublicViewsClose',

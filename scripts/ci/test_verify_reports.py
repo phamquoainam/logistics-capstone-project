@@ -395,8 +395,8 @@ class ReportGuardTests(unittest.TestCase):
         # Two page-integrity checks cover the physical source and the eligibility consumer.
         # Four notice checks and three post-delivery pool regressions run in both modes.
         # Keep 26 policy, 3 Station handback, 3 T14 evidence and 4 requester cases in both databases.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1540, 17),
-                                      ('postgres', 2243, 5), ('foundation', 5, 0)]:
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1541, 17),
+                                      ('postgres', 2244, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
