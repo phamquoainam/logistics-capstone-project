@@ -7,7 +7,8 @@ import { auditApiParameters, auditLocationParameters, auditSourceLink, parseAudi
 import type { AuditLocation } from './audit-navigation';
 import type { AuditDomain, AuditPage } from './audit-data';
 const stamp = (value: string) => new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'medium', timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date(value));
-export default function MerchantAudit({ canReadApplications = false, canReadOrganizations = false }: { canReadApplications?: boolean; canReadOrganizations?: boolean }) {
+type CanReadSource = (domain: AuditDomain, target: string) => boolean;
+export default function MerchantAudit({ canReadSource }: { canReadSource: CanReadSource }) {
   const [params, setParams] = useSearchParams(), query = useMemo(() => parseAuditLocation(params), [params]);
   const heading = useRef<HTMLHeadingElement>(null);
   if (!query) return <section className="ap-panel" role="alert"><h2>Đường dẫn kiểm toán không hợp lệ</h2><p>Kiểm tra đối tượng, UUID, thời gian và trang. Không đọc lịch sử khi tham số không hợp lệ.</p><Link to="/admin/audit">Mở lại bộ lọc kiểm toán</Link></section>;
@@ -18,10 +19,10 @@ export default function MerchantAudit({ canReadApplications = false, canReadOrga
 
   return <section className="ap-section ap-audit" aria-labelledby="audit-title">
     <header><h1 id="audit-title" ref={heading} tabIndex={-1}>Lịch sử kiểm toán Merchant</h1><p>Sự kiện đã lưu, theo phạm vi được cấp. Giờ Việt Nam.</p></header>
-    <AuditResults key={params.toString()} query={query} navigate={navigate} canReadSource={query.domain === 'MERCHANT_APPLICATION' ? canReadApplications : canReadOrganizations} />
+    <AuditResults key={params.toString()} query={query} navigate={navigate} canReadSource={canReadSource} />
   </section>;
 }
-function AuditResults({ query, navigate, canReadSource }: { query: AuditLocation; navigate: (query: AuditLocation) => void; canReadSource: boolean }) {
+function AuditResults({ query, navigate, canReadSource }: { query: AuditLocation; navigate: (query: AuditLocation) => void; canReadSource: CanReadSource }) {
   const [from, setFrom] = useState(query.from), [to, setTo] = useState(query.to), [domain, setDomain] = useState<AuditDomain>(query.domain), [target, setTarget] = useState(query.target), [refresh, setRefresh] = useState(0);
   const [rows, setRows] = useState<AuditPage | null>(null), [error, setError] = useState(''), [formError, setFormError] = useState(''), [loading, setLoading] = useState(true);
   const { domain: appliedDomain, from: appliedFrom, to: appliedTo, target: appliedTarget, page: appliedPage } = query;
@@ -52,6 +53,7 @@ function AuditResults({ query, navigate, canReadSource }: { query: AuditLocation
       navigate(next);
     }
   }
+  const showSource = rows?.items.some(row => canReadSource(query.domain, row.targetId));
   return <>
     <form className="ap-filters" onSubmit={event => { event.preventDefault();apply(); }}>
       <label htmlFor="audit-domain">Đối tượng<select id="audit-domain" value={domain} onChange={event => setDomain(event.target.value as AuditDomain)}><option value="MERCHANT_APPLICATION">Hồ sơ Merchant</option><option value="MERCHANT_ORGANIZATION">Tổ chức Merchant</option></select></label>
@@ -61,11 +63,11 @@ function AuditResults({ query, navigate, canReadSource }: { query: AuditLocation
     </form>
     <p>Bộ lọc đang áp dụng: {query.domain === 'MERCHANT_APPLICATION' ? 'Hồ sơ Merchant' : 'Tổ chức Merchant'} · {query.from} – {query.to}{query.target ? ' · ' + query.target : ''}.</p>
     {formError && <p role="alert">{formError}</p>}{error && <p role="alert" className="ap-error">{error}</p>}{loading && <p role="status">Đang tải lịch sử…</p>}
-    {rows && <>{query.target && canReadSource && <p><Link to={auditSourceLink(query.domain, query.target)}>Mở bản ghi nguồn</Link></p>}
+    {rows && <>{query.target && canReadSource(query.domain, query.target) && <p><Link to={auditSourceLink(query.domain, query.target)}>Mở bản ghi nguồn</Link></p>}
       <div className="ap-table-scroll" role="region" tabIndex={0} aria-label="Sự kiện kiểm toán Merchant">
         <table>
           <thead>
-            <tr><th>Thời gian</th><th>Thao tác</th><th>Đối tượng</th><th>Phiên bản</th><th>Mã lý do</th><th>Mã tương quan</th>{canReadSource && <th>Nguồn</th>}</tr>
+            <tr><th>Thời gian</th><th>Thao tác</th><th>Đối tượng</th><th>Phiên bản</th><th>Mã lý do</th><th>Mã tương quan</th>{showSource && <th>Nguồn</th>}</tr>
           </thead>
           <tbody>
             {rows.items.map(row => (
@@ -82,7 +84,7 @@ function AuditResults({ query, navigate, canReadSource }: { query: AuditLocation
                 <td>{row.priorVersion} / {row.newVersion}</td>
                 <td>{row.reasonCode}</td>
                 <td><code>{row.requestId}</code></td>
-                {canReadSource && <td><Link to={auditSourceLink(query.domain, row.targetId)} aria-label={'Mở nguồn sự kiện ' + row.id}>Mở nguồn</Link></td>}
+                {showSource && <td>{canReadSource(query.domain, row.targetId) && <Link to={auditSourceLink(query.domain, row.targetId)} aria-label={'Mở nguồn sự kiện ' + row.id}>Mở nguồn</Link>}</td>}
               </tr>
             ))}
           </tbody>

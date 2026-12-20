@@ -862,3 +862,26 @@ test('incomplete shipment list stays hidden until a matching refresh', async ({ 
   await expect(page.locator('tbody tr')).toHaveCount(2);
   expect(calls.filter(v => v.startsWith('/api/v1/admin/dashboard?'))).toHaveLength(2);
 });
+
+test('audit source links never borrow read access from another organization', async ({ page, context }) => {
+  await fixture(context);
+  const a = '60000000-0000-4000-8000-000000000001', b = '60000000-0000-4000-8000-000000000002';
+  const realm = '20000000-0000-4000-8000-000000000001';
+  const expiresAt = new Date(Date.now() + 3600000).toISOString();
+  await context.route(origin + '/api/v1/admin/merchant-governance/context', route => route.fulfill({ json: {
+    accountId: adminUser.id, realmId: realm, authorityVersion: 'a'.repeat(64), assignments: [
+      { id: a, scopeType: 'ORGANIZATION', policyId: null, organizationId: a, permissions: ['audit.read'], version: 1, expiresAt },
+      { id: b, scopeType: 'ORGANIZATION', policyId: null, organizationId: b, permissions: ['audit.read', 'org.read'], version: 1, expiresAt },
+    ],
+  } }));
+  await context.route(origin + '/api/v1/admin/audit?**', route => route.fulfill({ json: {
+    items: [a, b].map(targetId => ({ id: targetId, actorId: adminUser.id, operation: 'SUSPEND', targetType: 'ORGANIZATION',
+      targetId, priorVersion: 1, newVersion: 2, revision: null, policyVersion: '1', reasonCode: 'SUSPEND',
+      occurredAt: new Date().toISOString(), requestId: realm })), page: 0, size: 20, hasNext: false,
+  } }));
+  await page.goto(origin + '/admin/audit?domain=MERCHANT_ORGANIZATION');
+  const rows = page.getByRole('region', { name: 'Sự kiện kiểm toán Merchant' }).locator('tbody tr');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.filter({ hasText: b }).getByRole('link')).toHaveAttribute('href', '/admin/merchants/organizations?organizationId=' + b);
+  expect(await rows.filter({ hasText: a }).getByRole('link').count()).toBe(0);
+});

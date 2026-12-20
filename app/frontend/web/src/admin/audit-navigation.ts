@@ -1,5 +1,5 @@
 import { date, daysBefore, todayVietnam } from './data';
-import { governanceId } from './governance';
+import { governanceId, type Assignment } from './governance';
 import type { AuditDomain } from './audit-data';
 export type AuditLocation = { domain: AuditDomain; target: string; from: string; to: string; page: number };
 /** UI locations only; current Backend assignment remains the authority for every read. */
@@ -22,4 +22,17 @@ export function auditSourceLink(domain: AuditDomain, target: string) {
 export function auditApiParameters(query: AuditLocation) {
   const end = new Date(query.to + 'T00:00:00+07:00');end.setUTCDate(end.getUTCDate() + 1);
   return new URLSearchParams({ domain: query.domain, from: new Date(query.from + 'T00:00:00+07:00').toISOString(), to: end.toISOString(), page: String(query.page), size: '20', ...(query.target ? { targetId: query.target } : {}) });
+}
+
+// The Audit projection does not disclose which policy owns a row.
+// Link only when the exact organization grants read or every possible audit scope covers the source.
+export function canLinkAuditSource(assignments: Assignment[], domain: AuditDomain, target: string, now: number) {
+  const org = domain === 'MERCHANT_ORGANIZATION';
+  const permission = org ? 'org.read' : 'application.read';
+  const possible = assignments.filter(a => a.permissions.includes('audit.read')
+    && (a.scopeType === 'POLICY' || org && a.organizationId === target));
+  if (!possible.length || possible.some(a => Date.parse(a.expiresAt) <= now)) return false;
+  if (org && assignments.some(a => a.scopeType === 'ORGANIZATION' && a.organizationId === target
+    && a.permissions.includes('org.read') && Date.parse(a.expiresAt) > now)) return true;
+  return possible.every(a => a.permissions.includes(permission));
 }

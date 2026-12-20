@@ -17,7 +17,8 @@ import PlatformConfiguration from './PlatformConfiguration';
 import AuthorityView from './AuthorityView';
 import { OperationalRisk, ServiceHealth } from './OverviewSources';
 import DashboardV2View from './DashboardV2';
-import { parseGovernanceContext } from './governance';
+import { parseGovernanceContext, type Assignment } from './governance';
+import { canLinkAuditSource } from './audit-navigation';
 import { Link } from 'react-router-dom';
 
 const text = (error: unknown) => error instanceof AdminSessionError ? error.code : 'SERVICE_UNAVAILABLE';
@@ -80,23 +81,23 @@ export default function AdminDashboard({ subject, logout, busy }: { subject: { i
   const valid = date(from) && date(to) && from <= to && to <= today && (Date.parse(to) - Date.parse(from)) / 86400000 < 366 && ['DAY', 'WEEK', 'MONTH'].includes(rawGrain) && (status === null || ['BOOKED', 'AT_STATION'].includes(status)) && [...params.keys()].every(k => ['from', 'to', 'grain', 'shipmentStatus', 'metric', 'page', 'tab'].includes(k)) && ['from', 'to', 'grain', 'shipmentStatus', 'metric', 'page', 'tab'].every(k => params.getAll(k).length <= 1);
   const [context, setContext] = useState<AdminContext | null>(null), [contextError, setContextError] = useState('');
   const [contextAttempt, setContextAttempt] = useState(0);
-  const [domainCapabilities, setDomainCapabilities] = useState<string[]>([]);
+  const [{ domainCapabilities, assignments }, setDomain] = useState<{ domainCapabilities: string[]; assignments: Assignment[] }>({ domainCapabilities: [], assignments: [] });
   const [notificationScope, setNotificationScope] = useState('');
   const [sourceMode, setSourceMode] = useState<'v1' | 'v2' | null>(null);
   const advanced = activeModule?.id === 'ADM-01' && sourceMode === 'v2';
   const moduleAllowed = !!context && canOpenModule(activeModule?.id ?? '', context.permissions, domainCapabilities);
   useEffect(() => {
-    let active = true;setDomainCapabilities([]);setNotificationScope('');setSourceMode(null);
+    let active = true;setDomain({ domainCapabilities: [], assignments: [] });setNotificationScope('');setSourceMode(null);
     if (context) void adminSession.read('governance-context', new URLSearchParams(), value => parseGovernanceContext(value, subject.id)).then(value => {
       if (!active) return;
       // A queue needs both reads on one policy. Never assemble them across assignments.
       const work = value.assignments.filter(a => a.scopeType === 'POLICY' && a.permissions.includes('task.read') && a.permissions.includes('application.read'));
       const capabilities = new Set(value.assignments.flatMap(a => a.permissions));
       if (!work.length) capabilities.delete('task.read');
-      setDomainCapabilities([...capabilities]);
+      setDomain({ domainCapabilities: [...capabilities], assignments: value.assignments });
       setNotificationScope(work.some(a => a.permissions.includes('application.review')) ? value.authorityVersion : '');
       setSourceMode('v2');
-    }).catch(() => { if (active) { setDomainCapabilities([]);setSourceMode('v1'); } });
+    }).catch(() => { if (active) { setDomain({ domainCapabilities: [], assignments: [] });setSourceMode('v1'); } });
     return () => { active = false; };
   }, [context, subject.id]);
   const tab = activeModule?.id === 'ADM-11' ? 'finance' : activeModule?.id === 'ADM-14' ? 'platform' : activeModule?.id === 'ADM-08' ? 'overview' : params.get('tab') ?? 'overview';
@@ -158,7 +159,7 @@ export default function AdminDashboard({ subject, logout, busy }: { subject: { i
         {context && moduleAllowed && activeModule?.id === 'ADM-02' && <MerchantApplications accountId={subject.id} />}
         {context && moduleAllowed && activeModule?.id === 'ADM-05' && <CarrierSites />}
         {context && moduleAllowed && activeModule?.id === 'ADM-03' && <MerchantOrganizations />}
-        {context && moduleAllowed && activeModule?.id === 'ADM-16' && <MerchantAudit canReadApplications={context.permissions.includes('ADMIN_MERCHANT_READ') && domainCapabilities.includes('application.read')} canReadOrganizations={context.permissions.includes('ADMIN_MERCHANT_READ') && domainCapabilities.includes('org.read')} />}
+        {context && moduleAllowed && activeModule?.id === 'ADM-16' && <MerchantAudit canReadSource={(domain, target) => context.permissions.includes('ADMIN_MERCHANT_READ') && canLinkAuditSource(assignments, domain, target, clock)} />}
         {context && moduleAllowed && activeModule?.id === 'ADM-18' && <AuthorityView accountId={subject.id} />}
         {context && moduleAllowed && activeModule?.id === 'ADM-14' && (params.size === 0 ? <ServiceHealth /> : <SourceState state="FORBIDDEN" title="Bộ lọc tình trạng dịch vụ không hợp lệ">Màn hình này kiểm tra nguồn API quản trị hiện hành, không nhận bộ lọc vận đơn hoặc tài khoản khác.</SourceState>)}
         {context && moduleAllowed && !supportedSurface && activeModule?.id !== 'ADM-05' && activeModule?.id !== 'ADM-13' && activeModule?.id !== 'ADM-14' && activeModule?.id !== 'ADM-17' && activeModule?.id !== 'ADM-02' && activeModule?.id !== 'ADM-03' && activeModule?.id !== 'ADM-16' && activeModule?.id !== 'ADM-18' && <ModuleDependency id={activeModule?.id} allowed />}
