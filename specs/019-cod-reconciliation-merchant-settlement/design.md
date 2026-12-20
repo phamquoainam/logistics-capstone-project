@@ -96,7 +96,11 @@ FINANCE, Origin và CSRF hợp lệ, không có query. JSON chỉ có `caseId`, 
 `evidenceId`, `evidenceVersion` (mã UUID và phiên bản nguyên dương).
 
 Identity phát `CodCaseAccess` cho READ và `COD_CONTROL_RECORD` trên chính tổ chức
-và hồ sơ được phân công hữu hạn. Finance khóa và xác thực chứng từ độc lập,
+và hồ sơ được phân công hữu hạn. Khi ghi hoặc tra biên nhận, tài khoản do
+Identity xác nhận phải trùng với người đối chứng trong chứng từ nguồn đã khóa.
+Mã người đối chứng chỉ lưu chuyển trong Finance, không nhận từ HTTP.
+Quy tắc này áp dụng cả khi hai tài khoản cùng có quyền trên hồ sơ.
+Finance khóa và xác thực chứng từ độc lập,
 lấy phạm vi, phiên bản trước, ba cờ, hạn và đủ người tham gia để kiểm tra
 tách nhiệm vụ. Cả hai giữ kiểm tra riêng đến commit trong cùng giao dịch.
 Thiếu một nguồn thì chặn. Không nhận cờ hoặc danh sách người tham gia từ Web.

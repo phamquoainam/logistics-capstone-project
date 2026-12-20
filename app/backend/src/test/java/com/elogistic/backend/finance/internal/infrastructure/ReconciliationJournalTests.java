@@ -693,7 +693,12 @@ public class ReconciliationJournalTests {
 
     private JdbcControlRevisions.Decision decision(UUID organization, UUID party, long evidenceVersion,
                                                    long previous, long seconds) {
-        return new JdbcControlRevisions.Decision(organization,controlCase,3,evidenceId,evidenceVersion,
+        return decisionFor(reviewer,organization,party,evidenceVersion,previous,seconds);
+    }
+
+    private JdbcControlRevisions.Decision decisionFor(UUID witness, UUID organization, UUID party,
+                                                       long evidenceVersion, long previous, long seconds) {
+        return new JdbcControlRevisions.Decision(organization,controlCase,3,witness,evidenceId,evidenceVersion,
                 Optional.of(due),previous,day.cutoff().plusSeconds(seconds),true,true,false,Set.of(party,cashier));
     }
 
@@ -717,6 +722,9 @@ public class ReconciliationJournalTests {
             return decision(org,courier,cmd.evidenceVersion(),1,60);
         });
         assertThrows(Unavailable.class, () -> tx.execute(s -> writer.receipt(new Authority(),lookup)));
+        var revokedBeforeMissing = new Authority();
+        revokedBeforeMissing.revoke = true;
+        assertThrows(SecurityException.class, () -> tx.execute(s -> writer.receipt(revokedBeforeMissing,lookup)));
         assertThrows(SecurityException.class, () -> tx.execute(s -> writer.record(new Authority(),lookup)));
         assertThrows(SecurityException.class, () -> tx.execute(s -> writer.receipt(new Authority(),record)));
         var receipt = tx.execute(s -> writer.record(new Authority(),record));
@@ -724,6 +732,13 @@ public class ReconciliationJournalTests {
         assertTrue(receipt.blocked());
         assertEquals(2,receipt.revision());
         assertEquals(receipt,tx.execute(s -> writer.receipt(new Authority(),lookup)));
+        var conflicting = control(Operation.RECEIPT,controlKey,5);
+        assertThrows(Conflict.class, () -> tx.execute(s -> writer.receipt(new Authority(),conflicting)));
+        for (var original : List.of(lookup,conflicting)) {
+            var revoked = new Authority();
+            revoked.revoke = true;
+            assertThrows(SecurityException.class, () -> tx.execute(s -> writer.receipt(revoked,original)));
+        }
         assertEquals(receipt,tx.execute(s -> writer.record(new Authority(),record)));
         assertThrows(Conflict.class, () -> tx.execute(s -> writer.record(new Authority(),
                 control(Operation.CONFIRM,controlKey,5))));
@@ -748,6 +763,12 @@ public class ReconciliationJournalTests {
         var self = new JdbcControlRevisions(source,"TEST",(resource,cmd) -> decision(org,reviewer,4,1,60));
         assertThrows(SecurityException.class, () -> tx.execute(s -> self.record(new Authority(),request)));
         var writer = new JdbcControlRevisions(source,"TEST",(resource,cmd) -> decision(org,courier,4,1,60));
+        for (var missingReviewer : java.util.Arrays.asList(null,new UUID(0,0))) {
+            assertThrows(Unavailable.class, () -> decisionFor(missingReviewer,org,courier,4,1,60));
+        }
+        var other = new JdbcControlRevisions(source,"TEST",(resource,cmd) ->
+                decisionFor(randomUUID(),org,courier,4,1,60));
+        assertThrows(SecurityException.class, () -> tx.execute(s -> other.record(new Authority(),request)));
         var revoked = new Authority();
         revoked.revoke = true;
         assertThrows(Unavailable.class, () -> writer.record(revoked,request));

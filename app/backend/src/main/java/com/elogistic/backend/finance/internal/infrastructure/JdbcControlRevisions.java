@@ -21,11 +21,11 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 /** V97.1 TEST only. No bean or implicit evidence source. */
 final class JdbcControlRevisions implements CodControlRevisions {
     /** Returned only by the locked Finance case source, never mapped from a request. */
-    record Decision(UUID organization, UUID caseId, long caseRevision, UUID evidence, long evidenceVersion,
+    record Decision(UUID organization, UUID caseId, long caseRevision, UUID reviewer, UUID evidence, long evidenceVersion,
                     Optional<UUID> obligation, long expectedRevision, Instant validUntil,
                     boolean disputed, boolean held, boolean restricted, Set<UUID> participants) {
         Decision {
-            if (invalid(organization) || invalid(caseId) || invalid(evidence) || caseRevision < 1
+            if (invalid(organization) || invalid(caseId) || invalid(reviewer) || invalid(evidence) || caseRevision < 1
                     || evidenceVersion < 1 || obligation == null || obligation.filter(JdbcControlRevisions::invalid).isPresent()
                     || expectedRevision < 0 || expectedRevision == Long.MAX_VALUE || validUntil == null
                     || validUntil.getNano() % 1000 != 0 || participants == null || participants.isEmpty()
@@ -75,23 +75,33 @@ final class JdbcControlRevisions implements CodControlRevisions {
             if (decision == null || !decision.organization().equals(b.scopeId()) || !decision.caseId().equals(b.caseId())
                     || decision.caseRevision() != b.revision() || !decision.evidence().equals(command.evidence())
                     || decision.evidenceVersion() != command.evidenceVersion()) throw new Unavailable();
-            if (decision.participants().contains(actor.actorId())) throw new SecurityException();
+            if (!decision.reviewer().equals(actor.actorId()) || decision.participants().contains(actor.actorId()))
+                throw new SecurityException();
             decision.obligation().ifPresent(id -> lock("obligation/" + id));
             access.requireDistinct(holder,b,decision.participants().stream().sorted().toList());
-            if (!transactions.bound(holder,connection) || !actor.equals(access.requireCurrent(holder,b)))
-                throw new SecurityException();
+            Runnable authorize = () -> {
+                if (!transactions.bound(holder,connection) || !actor.equals(access.requireCurrent(holder,b))
+                        || !transactions.bound(holder,connection)) throw new SecurityException();
+            };
+            authorize.run();
             requireUnexpired(decision);
             var digest = digest(command);
-            var result = read(actor,decision,digest,null);
+            Receipt result;
+            try {
+                result = read(actor,decision,digest,null);
+                if (result == null && operation == Operation.RECEIPT) throw new Unavailable();
+            } catch (Conflict | Unavailable outcome) {
+                // An expired caller must not distinguish an absent receipt from a conflicting key.
+                authorize.run();
+                throw outcome;
+            }
             if (result == null) {
-                if (operation == Operation.RECEIPT) throw new Unavailable();
                 var id = UUID.randomUUID();
                 insert(actor,decision,digest,id);
                 result = read(actor,decision,digest,id);
                 if (result == null) throw new Unavailable();
             }
-            if (!actor.equals(access.requireCurrent(holder,b)) || !transactions.bound(holder,connection))
-                throw new SecurityException();
+            authorize.run();
             // The public Identity proof expires with its callback. Both issuers keep their own guards.
             var owner = Thread.currentThread();
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {

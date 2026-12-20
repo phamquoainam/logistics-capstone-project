@@ -46,9 +46,10 @@ public final class ControlRevisionPostgresCases {
                 assertEquals(List.of(party),parties);
             }
         };
+        var reviewer = new java.util.concurrent.atomic.AtomicReference<>(actor);
         var writer = new JdbcControlRevisions(source,"TEST",(holder,command) -> {
             assertSame(holder,TransactionSynchronizationManager.getResource(source));
-            return new JdbcControlRevisions.Decision(organization,caseId,1,evidence,
+            return new JdbcControlRevisions.Decision(organization,caseId,1,reviewer.get(),evidence,
                     command.evidenceVersion(),Optional.empty(),0,until,true,true,false,Set.of(party));
         });
         var record = new Command(new CodCaseAccess.Binding(CodCaseAccess.Action.COD_CONTROL_RECORD,
@@ -61,6 +62,10 @@ public final class ControlRevisionPostgresCases {
         }));
         assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM finance.cod_control_revision",Integer.class));
 
+        reviewer.set(randomUUID());
+        assertThrows(SecurityException.class, () -> tx.execute(status -> writer.record(access,record)));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM finance.cod_control_revision",Integer.class));
+        reviewer.set(actor);
         var ready = new CyclicBarrier(2);
         Callable<Receipt> submit = () -> tx.execute(status -> {
             try { ready.await(5,TimeUnit.SECONDS); }
@@ -78,6 +83,9 @@ public final class ControlRevisionPostgresCases {
         assertTrue(first.blocked());
         assertEquals(1,first.revision());
         assertEquals(first,tx.execute(status -> writer.receipt(access,lookup)));
+        reviewer.set(randomUUID());
+        assertThrows(SecurityException.class, () -> tx.execute(status -> writer.receipt(access,lookup)));
+        reviewer.set(actor);
         assertThrows(Conflict.class, () -> tx.execute(status -> writer.record(access,
                 new Command(record.binding(),evidence,2))));
         assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM finance.cod_control_revision",Integer.class));
