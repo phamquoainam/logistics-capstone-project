@@ -116,7 +116,7 @@ final class JdbcSettlementPayout implements CodSettlementPayout {
         guard.run();
         if (next==Next.REQUEST_ONCE) {
             if (recovery) throw unavailable();
-            JdbcSettlementApproval.requireEligible(jdbc,holder,charges,batch);
+            JdbcSettlementApproval.requireEligible(jdbc,holder,charges,batch,java.util.Optional.of(actor));
             guard.run();
             var intent=new Entry(UUID.randomUUID(),3,"PAYOUT_REQUESTED",request.approval(),
                     actor.actorId(),request.key(),entries.get(1).digest(),null);

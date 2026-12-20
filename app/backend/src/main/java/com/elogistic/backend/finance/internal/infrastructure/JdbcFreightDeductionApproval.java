@@ -48,11 +48,33 @@ final class JdbcFreightDeductionApproval {
         @Override public String toString() { return "FreightReview[redacted]"; }
     }
 
+    /** Each role must be proven independently before deduplicating accounts for Identity.
+     * The planned payout duty is pinned by the locked source, never selected by the caller. */
+    record Roster(UUID collector, UUID submitter, UUID cashier, UUID closer, UUID deductionApprover,
+                  UUID payer, UUID payoutAssignment, long payoutVersion) {
+        Roster {
+            if (!valid(collector) || !valid(submitter) || !valid(cashier) || !valid(closer)
+                    || !valid(deductionApprover) || !valid(payer) || !valid(payoutAssignment)
+                    || payoutVersion < 1) throw unavailable();
+            if (cashier.equals(submitter) || cashier.equals(collector)) throw new SecurityException();
+        }
+        java.util.Set<UUID> participants() {
+            return java.util.Set.copyOf(java.util.List.of(collector,submitter,cashier,closer,deductionApprover,payer));
+        }
+        void requirePayer(com.elogistic.backend.finance.api.CodSettlementAccess.Assignment issued,UUID organization) {
+            if (issued == null || !payer.equals(issued.actorId()) || !payoutAssignment.equals(issued.assignmentId())
+                    || payoutVersion != issued.version() || !organization.equals(issued.operation().organization())
+                    || issued.operation().action()!=com.elogistic.backend.finance.api.CodSettlementAccess.Action.PAYOUT)
+                throw new SecurityException();
+        }
+        @Override public String toString() { return "FreightRoster[redacted]"; }
+    }
+
     /** Private source binding, never supplied by the HTTP caller. The two results stay separate. */
-    record Checks(Review controls, UUID controlReviewer, UUID balanceReviewer, UUID assignedApprover) {
+    record Checks(Review controls, UUID controlReviewer, UUID balanceReviewer, Roster roster) {
         Checks {
             if (controls==null || !valid(controlReviewer) || !controlReviewer.equals(balanceReviewer)
-                    || !valid(assignedApprover))
+                    || roster==null)
                 throw unavailable();
         }
         @Override public String toString() { return "FreightChecks[redacted]"; }
@@ -208,7 +230,8 @@ final class JdbcFreightDeductionApproval {
     static void requireChecks(JdbcTemplate jdbc,Balance balance,UUID codObligation,UUID approver) {
         var reviewer=balance.checks().balanceReviewer();
         var controls=balance.checks().controls();
-        if (!balance.checks().assignedApprover().equals(approver) || reviewer.equals(approver))
+        var roster=balance.checks().roster();
+        if (!roster.deductionApprover().equals(approver) || roster.participants().contains(reviewer))
             throw new SecurityException();
         var closers=jdbc.query("""
                 SELECT p.actor_id
@@ -228,7 +251,7 @@ final class JdbcFreightDeductionApproval {
                 """,(rs,n)->rs.getObject(1,UUID.class),balance.organization(),balance.period(),balance.shipment(),
                 codObligation,controls.sourceReceipt(),controls.revision());
         if (closers.size()!=1 || !valid(closers.getFirst())) throw unavailable();
-        if (reviewer.equals(closers.getFirst())) throw new SecurityException();
+        if (!roster.closer().equals(closers.getFirst())) throw new SecurityException();
     }
 
     private void verifyHistory(Balance balance) {

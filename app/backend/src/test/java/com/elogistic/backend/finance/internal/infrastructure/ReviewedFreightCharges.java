@@ -43,7 +43,8 @@ public final class ReviewedFreightCharges implements JdbcSettlementApproval.Char
         return new JdbcFreightDeductionApproval(source,"TEST",receipts,balances);
     }
 
-    @Override public Deductions current(Object resource, Period period, UUID reservedBy) {
+    @Override public Deductions current(Object resource, Period period, UUID reservedBy,
+            java.util.Optional<com.elogistic.backend.finance.api.CodSettlementAccess.Assignment> payer) {
         if (!(resource instanceof ConnectionHolder holder) || TransactionSynchronizationManager.getResource(source)!=holder
                 || period==null || period.matched().size()!=1) throw unavailable();
         var connection=holder.getConnection();
@@ -87,6 +88,7 @@ public final class ReviewedFreightCharges implements JdbcSettlementApproval.Char
             throw unavailable();
         var obligation=period.matched().iterator().next().obligation();
         JdbcFreightDeductionApproval.requireChecks(jdbc,balance,obligation,approval.actor());
+        payer.ifPresent(issued -> balance.checks().roster().requirePayer(issued,org));
         var line=new Deduction(org,balance.obligation(),approval.receipt(),balance.review().revision(),
                 balance.requestedVnd(),balance.chargeVnd(),balance.paidVnd(),balance.deductedVnd(),
                 balance.control(),Allocation.UNALLOCATED);

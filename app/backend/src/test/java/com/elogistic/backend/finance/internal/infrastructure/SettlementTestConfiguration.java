@@ -38,7 +38,7 @@ public class SettlementTestConfiguration {
 
     @Bean JdbcSettlementPeriod settlementPeriod(DataSource db) {
         return JdbcSettlementPeriod.withJournal(db, "TEST", ZONE,
-                (resource, period) -> charges.current(resource, period, null));
+                (resource, period) -> charges.current(resource, period, null, java.util.Optional.empty()));
     }
 
     @Bean JdbcSettlementApproval settlementApproval(DataSource db) {

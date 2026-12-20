@@ -26,7 +26,7 @@ final class JdbcSettlementApproval implements CodSettlementApproval {
     /** Owner must prove the complete current charge set, excluding only this settlement's reservation
      * from prior use. Keep private resource, charge and policy guards through transaction completion. */
     interface Charges {
-        Deductions current(Object resource, Period period, UUID reservedBy);
+        Deductions current(Object resource, Period period, UUID reservedBy, Optional<CodSettlementAccess.Assignment> payer);
     }
 
     record Request(UUID organization, UUID settlement, UUID preparation, long revision, String digest, UUID key) {
@@ -105,7 +105,7 @@ final class JdbcSettlementApproval implements CodSettlementApproval {
             return new Receipt(batch.id(),prior.id(),prior.revision(),value.netVnd());
         }
         if (!same || entries.size()!=1) throw stale();
-        requireEligible(jdbc,holder,charges,batch);
+        requireEligible(jdbc,holder,charges,batch,Optional.empty());
         requireBound(source,holder,connection,owner);
         if (!actor.equals(access.requireCurrent(holder,operation))) throw new SecurityException();
         requireBound(source,holder,connection,owner);
@@ -133,10 +133,11 @@ final class JdbcSettlementApproval implements CodSettlementApproval {
         }
     }
 
-    static void requireEligible(JdbcTemplate jdbc, ConnectionHolder holder, Charges charges, JdbcSettlementJournal.Batch batch) {
+    static void requireEligible(JdbcTemplate jdbc, ConnectionHolder holder, Charges charges, JdbcSettlementJournal.Batch batch,
+                                Optional<CodSettlementAccess.Assignment> payer) {
         var value=batch.allocations();
         requireCurrentControls(jdbc,value);
-        var current=charges.current(holder,value.period(),batch.id());
+        var current=charges.current(holder,value.period(),batch.id(),payer);
         if (current==null) throw unavailable();
         if (!current.organization().equals(value.period().organization()) || !current.period().equals(value.period().id())
                 || current.entries().size()!=value.deductions().size()

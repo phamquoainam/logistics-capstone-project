@@ -81,7 +81,7 @@ final class JdbcSimulatedPayoutReceipts implements JdbcSettlementPayout.Evidence
                 return result;
             }
             if (next!=SettlementPayout.Next.LOOK_UP_ORIGINAL || entries.size()!=3) throw unavailable();
-            JdbcSettlementApproval.requireEligible(jdbc,holder,charges,batch);
+            JdbcSettlementApproval.requireEligible(jdbc,holder,charges,batch,java.util.Optional.of(who));
             check.run();
             var id=UUID.randomUUID();
             var outcome=mode==Mode.CREDIT ? "SUCCEEDED" : "FAILED";
