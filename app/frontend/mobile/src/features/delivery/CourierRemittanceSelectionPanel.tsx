@@ -7,7 +7,7 @@ import { reviewCourierRemittance } from './courierRemittanceReview';
 import { courierTheme } from '../../components/courierTheme';
 import { CourierApiError, type CourierSite } from '../../platform/api/courierNativeApi';
 import type { CourierDeliveryAssignmentService } from './courierDeliveryAssignmentService';
-import type { RemittanceShift } from './courierRemittanceSelection';
+import { cashTime as time, type RemittanceShift } from './courierRemittanceSelection';
 
 type Props = { courierId: string; sites: CourierSite[]; service: CourierDeliveryAssignmentService };
 type ReadPage = ReturnType<Props['service']['remittancePages']>;
@@ -22,11 +22,6 @@ type State = { kind: 'stations'; epoch: number } | { kind: 'loading' | 'checking
   | { kind: 'receipt'; station: CourierSite; key: string; receipt: Receipt;
       choice?: { collectionId: string; holder: Holder }; notice?: string }
   | { kind: 'list'; list: List; selected: string[]; selectedOnly: boolean };
-
-function time(value: string) {
-  return new Date(value).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit',
-    year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Ho_Chi_Minh' });
-}
 
 function Choice({ label, press, checked, collectionId }: {
   label: string; press: () => void; checked?: boolean; collectionId?: string;

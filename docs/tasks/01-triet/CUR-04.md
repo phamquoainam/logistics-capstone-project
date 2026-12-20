@@ -939,6 +939,22 @@ Identity, Station và mở ca dùng fixture trong bộ thử. Chưa kiểm chọ
 xuyên luồng và phục hồi trên APK qua HTTPS. Không thêm chức năng nộp tiền,
 lưu lệnh trên đĩa hoặc tự gửi lại. Trạng thái FIN-03 vẫn mở.
 
+### 7.44. Đối chiếu mã khoản từ FIN-02 khi chọn khoản nộp ở FIN-03
+
+20/12 · LOCAL/TEST SOURCE/TEST · Triết đã duyệt hiển thị mã khoản thu và
+giờ thu của chính Courier tại trạm hiện hành. [Sau khi thu](../../../app/frontend/mobile/src/features/delivery/CourierCollectionFlow.tsx)
+hoặc [tra lệnh gốc](../../../app/frontend/mobile/src/features/delivery/CourierCodRecovery.tsx),
+chỉ hiện các khoản đã khớp với Finance, theo giờ Việt Nam. Lệnh chưa rõ
+kết quả vẫn chờ đối chiếu. Khi mất tiêu điểm, rời màn hình hoặc đổi phiên,
+ẩn thông tin này kể cả khi phản hồi về muộn. Không lưu thêm, thu lại hoặc
+tự chọn khoản nộp.
+
+Ba ca [Jest COD](../../../app/frontend/mobile/__tests__/CourierCodCollection.test.tsx)
+tái hiện thiếu thông tin trước sửa. Sau sửa đạt 126/126 ca COD và
+765/765 ca Mobile tính cả COD. TypeScript và ESLint đạt. Còn đối chiếu mã
+trên APK với một khoản thu thật của lô E trong TEST và danh sách của ca
+Cashier. Chưa xác nhận nộp quỹ hoặc nghiệm thu xuyên suốt.
+
 ### 7.43. FIN-03 đối chiếu biên nhận sau khi làm mới
 
 20/12 · SOURCE/TEST · [V96 của Finance](https://github.com/phamquoainam/logistics-capstone-project/blob/3003d3852d67e732e8efc964fe8cdcf7355cf8c2/app/backend/src/test/resources/cod-remittance-migration/V96__cod_cashier_remittance.sql#L73)

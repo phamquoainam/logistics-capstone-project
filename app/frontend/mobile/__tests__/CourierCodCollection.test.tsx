@@ -1197,8 +1197,26 @@ describe('released shipment collection mode', () => {
     await fireEvent.press(ui.getByText(confirm));
     await act(() => { event('change')('active'); });
     await ui.findByText(/Đã khớp biên nhận thu hộ cho cả đơn/);
+    expect(ui.queryByText(id(30))).toBeNull();
+    expect(ui.queryByText(/Giờ thu/)).toBeNull();
     expect(ui.queryByText(/Chưa xác minh được kết quả/)).toBeNull();
     expect(await courierCodJournal.pending({ origin, courierId, siteId })).toEqual([]);
+    expect(fetchImpl.mock.calls.filter(([url]) => url === collect)).toHaveLength(1);
+  });
+
+  it('shows the matched collection reference only until Android loses focus', async () => {
+    const { ui, event, fetchImpl, status, amount, response, collect } = await readyToConfirm();
+    fetchImpl.mockResolvedValueOnce(status()).mockResolvedValueOnce(amount())
+      .mockResolvedValueOnce({ ...response(), url: collect } as Response);
+    expect(ui.queryByText(id(30))).toBeNull();
+    await fireEvent.press(ui.getByText(confirm));
+    await ui.findByText(/Đã khớp biên nhận/);
+    expect(ui.getByText(id(30))).toBeOnTheScreen();
+    expect(ui.getByText(/Giờ thu.*19:02.*Việt Nam/)).toBeOnTheScreen();
+    await act(() => { event('blur')('active'); event('focus')('active'); });
+    expect(ui.queryByText(id(30))).toBeNull();
+    expect(ui.queryByText(/Giờ thu/)).toBeNull();
+    expect(ui.getByText(/Đã khớp biên nhận/)).toBeOnTheScreen();
     expect(fetchImpl.mock.calls.filter(([url]) => url === collect)).toHaveLength(1);
   });
 
@@ -1218,6 +1236,8 @@ describe('released shipment collection mode', () => {
     const change = listeners.mock.calls.find(([type]) => type === 'change')![1];
     await act(() => { change('background'); change('active'); });
     expect(ui.getByText(/Đã khớp biên nhận/)).toBeOnTheScreen();
+    expect(ui.queryByText(id(30))).toBeNull();
+    expect(ui.queryByText(/Giờ thu/)).toBeNull();
     expect(fetchImpl).toHaveBeenCalledTimes(5);
   });
 
@@ -1350,11 +1370,16 @@ describe('online collection with device-bound receipt recovery', () => {
     expect(JSON.stringify(ui.toJSON())).not.toContain('125000');
     await fireEvent.press(button);
     expect(await ui.findByText('Đã khớp 1 biên nhận thu hộ. Không thu lại tiền.')).toBeTruthy();
+    expect(ui.getByText(id(30))).toBeOnTheScreen();
+    expect(ui.getByText(/Giờ thu.*19:02.*Việt Nam/)).toBeOnTheScreen();
+    expect(JSON.stringify(ui.toJSON())).not.toContain(shipmentId);
     expect(fetchImpl.mock.calls.map(([path]) => path)).toEqual([url]);
     expect(await courierCodJournal.pending(owner)).toEqual([]);
     await ui.rerender(<CourierDeliveryAssignmentsPanel accountId={id(44)} securityVersion={2}
       sites={[]} service={service} refreshSequence={0} />);
     expect(ui.queryByText(/biên nhận thu hộ/)).toBeNull();
+    expect(ui.queryByText(id(30))).toBeNull();
+    expect(ui.queryByText(/Giờ thu/)).toBeNull();
   });
 
   it.each(['ready', 'checking', 'matched'])('retires COD recovery on a transient Station loss while %s', async phase => {
@@ -1384,6 +1409,8 @@ describe('online collection with device-bound receipt recovery', () => {
     expect(ui.queryByRole('button', action)).toBeNull();
     await act(async () => { finish(response()); await late; retired(); });
     expect(ui.queryByText(/Đã khớp 1 biên nhận/)).toBeNull();
+    expect(ui.queryByText(id(30))).toBeNull();
+    expect(ui.queryByText(/Giờ thu/)).toBeNull();
     expect(fetchImpl).toHaveBeenCalledTimes(phase === 'ready' ? 0 : 1);
     expect(await courierCodJournal.pending(owner)).toHaveLength(phase === 'matched' ? 0 : 1);
     await fireEvent.press(ui.getByText('Tải lại nhiệm vụ giao hàng'));
@@ -1404,6 +1431,17 @@ describe('online collection with device-bound receipt recovery', () => {
     const event = (type: 'blur' | 'focus' | 'change') => listeners.mock.calls.find(([name]) => name === type)?.[1];
     return { ...fixture, event, ui, previous, action };
   }
+
+  it('hides a recovered collection on blur and does not look it up again', async () => {
+    const { ui, event, fetchImpl, action, url } = await pendingStation();
+    await fireEvent.press(ui.getByRole('button', action));
+    await ui.findByText(/Đã khớp 1 biên nhận/);
+    expect(ui.getByText(id(30))).toBeOnTheScreen();
+    await act(() => { event('blur')!('active'); event('focus')!('active'); });
+    expect(ui.queryByText(id(30))).toBeNull();
+    expect(ui.queryByText(/Giờ thu/)).toBeNull();
+    expect(fetchImpl.mock.calls.map(([path]) => path)).toEqual([url]);
+  });
 
   it('retires a receipt button across an active-background-active cycle', async () => {
     const { previous, event, ui, fetchImpl, action } = await pendingStation();
@@ -1546,6 +1584,7 @@ describe('online collection with device-bound receipt recovery', () => {
     fetchImpl.mockResolvedValueOnce({ ...response(status), url: firstUrl } as Response);
     const ui = await render(<CourierCodRecovery courierId={courierId} station={snapshot.sites[0]} service={service} />);
     await fireEvent.press(await ui.findByText('Đối chiếu biên nhận'));
+    expect(ui.queryByText(/Mã khoản thu|Giờ thu/)).toBeNull();
     if (status === 404 || status === 503) {
       const next = await ui.findByRole('button', { name: 'Đối chiếu 1 lệnh còn lại tại Destination' });
       expect(ui.getByText(/1 lệnh chưa xác minh/)).toBeOnTheScreen();
@@ -1555,6 +1594,9 @@ describe('online collection with device-bound receipt recovery', () => {
       const previous = next.props.onClick;
       await fireEvent.press(next);
       expect(await ui.findByText(/Đã khớp 1 biên nhận. Còn 1 lệnh/)).toBeOnTheScreen();
+      expect(ui.getAllByText('Mã khoản thu')).toHaveLength(1);
+      expect(ui.getByText(id(30))).toBeOnTheScreen();
+      expect(JSON.stringify(ui.toJSON())).not.toContain(first.shipmentId);
       await act(() => previous());
       expect(fetchImpl.mock.calls.map(([path]) => path)).toEqual([firstUrl, url]);
       expect(fetchImpl.mock.calls[1][1].body).toEqual(lookup.original.request.body);

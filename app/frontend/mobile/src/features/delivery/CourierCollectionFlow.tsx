@@ -3,7 +3,8 @@ import { ActivityIndicator, AppState, Pressable, StyleSheet, Text, View } from '
 import { randomUUID } from 'expo-crypto';
 import { courierTheme } from '../../components/courierTheme';
 import { CourierApiError, type CourierCodQuery } from '../../platform/api/courierNativeApi';
-import type { CourierDeliveryAssignmentService } from './courierDeliveryAssignmentService';
+import type { CourierDeliveryAssignmentService, MatchedCollection } from './courierDeliveryAssignmentService';
+import { CollectionReference } from './CourierCodRecovery';
 import type { CourierDeliveryReleaseService } from './courierDeliveryReleaseService';
 import type { CourierDeliveryCompletionService } from './courierDeliveryCompletionService';
 import type { CourierDeliveryItem, CourierDeliveryLoad } from './courierDeliveryAssignments';
@@ -26,7 +27,8 @@ interface Props {
 
 type Turn = { id: symbol; sending: boolean; interrupted: boolean; parcel: boolean };
 
-type Stage = { kind: 'loading' | 'failureReceipt' | 'nonCod' | 'posting' | 'done' | 'unknown' }
+type Stage = { kind: 'loading' | 'failureReceipt' | 'nonCod' | 'posting' | 'unknown' }
+  | { kind: 'done'; receipt?: MatchedCollection }
   | { kind: 'blocked'; message: string }
   | { kind: 'photos'; due: string; total: number; otherMissing: number; next?: () => void }
   | { kind: 'review'; source: CodReviewSource }
@@ -148,6 +150,7 @@ export function CourierCollectionFlow({ assignments, releases, service, load, bi
       // Stop preflight immediately. An already sent command must still settle on
       // this same screen, or its matched receipt would disappear after journal cleanup.
       if (!scope.sending) setStage({ kind: 'blocked', message: 'Kiểm tra lại đơn sau khi trở về ứng dụng.' });
+      else setStage(current => current.kind === 'done' ? { kind: 'done' } : current);
     }
     const subscription = AppState.addEventListener('change', state => {
       foreground.current = state === 'active';
@@ -177,7 +180,8 @@ export function CourierCollectionFlow({ assignments, releases, service, load, bi
         active: () => turn.current === scope && !scope.interrupted,
         sending: () => { transmitted = true; },
       });
-      if (turn.current === scope) setStage({ kind: receipt.state === 'MATCHED' ? 'done' : 'unknown' });
+      if (turn.current === scope) setStage(receipt.state === 'MATCHED'
+        ? { kind: 'done', receipt: scope.interrupted ? undefined : receipt } : { kind: 'unknown' });
     } catch (error) {
       if (turn.current !== scope) return;
       if (transmitted || (error instanceof CourierApiError && error.code === 'COD_RECEIPT_REQUIRED')) {
@@ -229,6 +233,7 @@ export function CourierCollectionFlow({ assignments, releases, service, load, bi
     {stage.kind === 'done' && <Text accessibilityLiveRegion="polite" style={styles.action}>
       Đã khớp biên nhận thu hộ cho cả đơn. Chưa xác nhận nộp quỹ.
     </Text>}
+    {stage.kind === 'done' && stage.receipt && <CollectionReference receipt={stage.receipt} />}
     {stage.kind === 'unknown' && <Text accessibilityRole="alert" style={styles.text}>
       Chưa xác minh được kết quả. Không thu lại tiền. Quay lại danh sách và kiểm tra biên nhận đang chờ.
     </Text>}

@@ -2,24 +2,26 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { courierTheme } from '../../components/courierTheme';
 import { CourierApiError, type CourierSite } from '../../platform/api/courierNativeApi';
-import type { CourierDeliveryAssignmentService } from './courierDeliveryAssignmentService';
+import type { CourierDeliveryAssignmentService, MatchedCollection } from './courierDeliveryAssignmentService';
+import { cashTime } from './courierRemittanceSelection';
 
 type Pending = Awaited<ReturnType<CourierDeliveryAssignmentService['pendingCod']>>;
 type Inspection = { busy: boolean; pending?: Pending };
 type Status = { kind: 'idle' } | { kind: 'ready'; pending: Pending } | { kind: 'checking' }
-  | { kind: 'paused'; pending: Pending; matched: number; unresolved: number }
-  | { kind: 'error'; message: string } | { kind: 'matched'; count: number };
+  | { kind: 'paused'; pending: Pending; receipts: readonly MatchedCollection[]; unresolved: number }
+  | { kind: 'error'; message: string; receipts?: readonly MatchedCollection[] }
+  | { kind: 'matched'; receipts: readonly MatchedCollection[] };
 
 function statusMessage(state: Exclude<Status, { kind: 'idle' }>) {
   switch (state.kind) {
     case 'ready': return `Còn ${state.pending.count} lệnh chưa rõ kết quả. Chỉ tra biên nhận, không thu thêm tiền.`;
     case 'paused': {
-      const matched = state.matched ? `Đã khớp ${state.matched} biên nhận. ` : '';
+      const matched = state.receipts.length ? `Đã khớp ${state.receipts.length} biên nhận. ` : '';
       return `${matched}${state.unresolved} lệnh chưa xác minh. Không thu lại tiền.`;
     }
     case 'error': return state.message;
     case 'checking': return 'Đang đối chiếu biên nhận…';
-    case 'matched': return `Đã khớp ${state.count} biên nhận thu hộ. Không thu lại tiền.`;
+    case 'matched': return `Đã khớp ${state.receipts.length} biên nhận thu hộ. Không thu lại tiền.`;
   }
 }
 
@@ -31,7 +33,15 @@ function explain(error: unknown) {
   return 'Chưa thể đối chiếu hết biên nhận. Không thu lại tiền. Hãy kiểm tra kết nối và thử lại.';
 }
 
-/** Displays only the pending count at this Station. Never resumes collection on mount or focus. */
+export function CollectionReference({ receipt }: { receipt: MatchedCollection }) {
+  return <View>
+    <Text style={styles.title}>Mã khoản thu</Text>
+    <Text style={styles.message}>{receipt.collectionId}</Text>
+    <Text style={styles.message}>Giờ thu {cashTime(receipt.collectedAt)} · Giờ Việt Nam</Text>
+  </View>;
+}
+
+/** Only the pending count is available until the Courier explicitly verifies receipts. */
 export function CourierCodRecovery({ service, courierId, station }: {
   service: CourierDeliveryAssignmentService; courierId: string; station: CourierSite;
 }) {
@@ -88,15 +98,15 @@ export function CourierCodRecovery({ service, courierId, station }: {
     setState({ kind: 'checking' });
     try {
       inFlight.current = pending.check(() => active.current === scope);
-      const { matched, unresolved, next } = await inFlight.current;
+      const { receipts, unresolved, next } = await inFlight.current;
       if (active.current !== scope) return;
       if (next) {
         scope.busy = false;
         scope.pending = next;
-        setState({ kind: 'paused', pending: next, matched, unresolved });
-      } else if (unresolved === 0) setState({ kind: 'matched', count: matched });
-      else setState({ kind: 'error', message: matched
-        ? `Đã khớp ${matched} biên nhận. Còn ${unresolved} lệnh chưa rõ kết quả. Không thu lại tiền.`
+        setState({ kind: 'paused', pending: next, receipts, unresolved });
+      } else if (unresolved === 0) setState({ kind: 'matched', receipts });
+      else setState({ kind: 'error', receipts, message: receipts.length
+        ? `Đã khớp ${receipts.length} biên nhận. Còn ${unresolved} lệnh chưa rõ kết quả. Không thu lại tiền.`
         : 'Chưa xác minh được biên nhận. Giữ nguyên lệnh và không thu lại tiền.' });
     } catch (error) {
       if (active.current === scope) setState({ kind: 'error', message: explain(error) });
@@ -114,6 +124,8 @@ export function CourierCodRecovery({ service, courierId, station }: {
     <Text style={styles.message} accessibilityLiveRegion="polite">
       {statusMessage(state)}
     </Text>
+    {'receipts' in state && state.receipts?.map(receipt =>
+      <CollectionReference key={receipt.collectionId} receipt={receipt} />)}
     {action && <Pressable accessibilityRole="button" accessibilityLabel={action + ' tại ' + station.name}
       style={styles.action} onPress={() => {
         if (state.kind === 'ready' || state.kind === 'paused') void check(state.pending);

@@ -36,9 +36,10 @@ function consistentHistory(previous: History, next: History) {
     });
 }
 
+export type MatchedCollection = Readonly<{ collectionId: string; collectedAt: string }>;
 type CodReceiptBatch = {
   count: number;
-  check(active: () => boolean): Promise<{ matched: number; unresolved: number; next?: CodReceiptBatch }>;
+  check(active: () => boolean): Promise<{ receipts: readonly MatchedCollection[]; unresolved: number; next?: CodReceiptBatch }>;
 };
 
 function scope(snapshot: CourierAuthSnapshot): string {
@@ -580,10 +581,10 @@ export class CourierDeliveryAssignmentService {
     const owner = { courierId, siteId, origin };
     const pending = await this.codStore.pending(owner);
     current();
-    const batch = (start: number, priorMatches: number): CodReceiptBatch => ({
+    const batch = (start: number, prior: readonly MatchedCollection[]): CodReceiptBatch => ({
       count: pending.length - start,
       check: async active => {
-        let matched = priorMatches;
+        const receipts = [...prior];
         for (let index = start; index < pending.length; index++) {
           current();
           if (!active()) break;
@@ -592,21 +593,21 @@ export class CourierDeliveryAssignmentService {
             const result = await this.lookupCod(owner, item.shipmentId, item.fingerprint, active);
             current();
             if (result.state !== 'MATCHED') throw new CourierApiError({ status: 409, code: 'COD_RECEIPT_REQUIRED' });
-            matched++;
+            receipts.push({ collectionId: result.collectionId, collectedAt: result.collectedAt });
           } catch (error) {
             current();
             // Neither a missing route nor an unavailable source establishes absence.
             // Only an explicit new action may inspect the untouched suffix of this exact snapshot.
             if (!(error instanceof CourierApiError && error.fromHttpResponse
               && (error.status === 404 || error.status === 503))) throw error;
-            const next = index + 1 < pending.length ? batch(index + 1, matched) : undefined;
-            return { matched, unresolved: index + 1 - matched, next };
+            const next = index + 1 < pending.length ? batch(index + 1, receipts) : undefined;
+            return { receipts, unresolved: index + 1 - receipts.length, next };
           }
         }
-        return { matched, unresolved: pending.length - matched };
+        return { receipts, unresolved: pending.length - receipts.length };
       },
     });
-    return batch(0, 0);
+    return batch(0, []);
   }
 
   // Explicit lookup only. A closed assignment may be absent from the current load list.
