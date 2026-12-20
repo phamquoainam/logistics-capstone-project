@@ -166,10 +166,10 @@ public final class JdbcStationParcelRoutingReads implements StationParcelRouting
         return row;
     }
 
-    private record Booked(String tariffVersion, String datasetVersion, String originCode,
+    record Booked(String tariffVersion, String datasetVersion, String originCode,
                           String destinationCode, String classification, String dropOffCode) {}
 
-    private static Booked snapshot(UUID quote, String raw) {
+    static Booked snapshot(UUID quote, String raw) {
         try {
             JsonNode root = JSON.readTree(raw);
             if (root == null || !root.isObject() || quote == null || quote.equals(new UUID(0,0))

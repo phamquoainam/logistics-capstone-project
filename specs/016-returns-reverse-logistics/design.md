@@ -193,9 +193,16 @@ cho mỗi kiện. Chỉ TRUE mới được kiểm tiếp biên nhận, movement
 
 Theo [quyết định của Nam](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7881644956),
 giữ đúng loại dịch vụ đã đặt. Trong bản ghép cô lập, gọi
-[JdbcBusinessReturnService.withCurrent](../../app/backend/src/test/java/com/elogistic/backend/orders/internal/infrastructure/JdbcBusinessReturnService.java)
+[JdbcBusinessReturnService.withBookedRoute](../../app/backend/src/test/java/com/elogistic/backend/orders/internal/infrastructure/JdbcBusinessReturnService.java)
 với cùng Access, Selection và nguồn HistoricalTariffServices trên cùng DataSource
-của T14. Callback nhận View còn hiệu lực và mã dịch vụ gốc. Orders đối chiếu
+của T14. Callback nhận View còn hiệu lực và `BookedRoute` gồm Selection đã xác minh
+(quyết định v2, Shipment, tập kiện), serviceCode, datasetVersion, originCode và
+destinationCode theo đúng chiều đặt ban đầu. Đối chiếu Selection với
+`view.requireCurrent(holder, selection)` trong callback. Orders kiểm lại dữ liệu
+đến commit. Bản sao kết quả không cấp quyền lập chuyến. Chữ ký `withCurrent`
+cũ chỉ cung cấp mã dịch vụ. Dùng `withBookedRoute` khi ghép Network để có đủ
+dữ liệu theo [yêu cầu của Hoàng](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7881718394).
+Orders đối chiếu
 quyết định v2, tập kiện, Booking, biên nhận, kho, Preparation, Quote và phiên bản
 biểu phí bất biến. Không định giá lại hoặc đảo chiều dữ liệu báo giá.
 

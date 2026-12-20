@@ -13,8 +13,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-/** C only. The original service constrains a separate reverse Network decision.
- * Neither the outbound coverage tuple nor the original price leaves Orders. */
+/** C only. Immutable outbound areas constrain a separate reverse Network decision.
+ * No price or outward coverage authorization leaves Orders. */
 public final class JdbcBusinessReturnService {
     private final DataSource source;
     private final JdbcTemplate jdbc;
@@ -32,6 +32,20 @@ public final class JdbcBusinessReturnService {
 
     public <T> T withCurrent(ReturnRoutingReads.Access access, Selection selection,
                              BiFunction<ReturnRoutingReads.View,String,T> work) {
+        return withBookedRoute(access, selection, (view, booked) -> work.apply(view, booked.serviceCode()));
+    }
+
+    public record BookedRoute(Selection selection, String serviceCode, String datasetVersion,
+                              String originCode, String destinationCode) {
+        @Override public String toString() { return "BookedRoute[redacted]"; }
+    }
+
+    record Source(JdbcStationParcelRoutingReads.Booked snapshot, BookedRoute booked) {
+        @Override public String toString() { return "ReturnServiceSource[redacted]"; }
+    }
+
+    public <T> T withBookedRoute(ReturnRoutingReads.Access access, Selection selection,
+                                 BiFunction<ReturnRoutingReads.View,BookedRoute,T> work) {
         return routing.withCurrent(access, selection, view -> {
             var resource = TransactionSynchronizationManager.getResource(source);
             var route = view.requireCurrent(resource, selection);
@@ -43,15 +57,16 @@ public final class JdbcBusinessReturnService {
                     if (!service.equals(read(resource, route))) throw unavailable();
                 }
             });
-            return work.apply(view, service.serviceCode());
+            return work.apply(view, service.booked());
         });
     }
 
-    private HistoricalTariffServices.Service read(Object resource, Route route) {
+    private Source read(Object resource, Route route) {
         if (!(route.origin() instanceof DropOff point)) throw unavailable();
         var selected = route.selection();
-        var versions = jdbc.query("""
-                SELECT s.quote_snapshot->>'tariffVersion'
+        var snapshots = jdbc.query("""
+                SELECT jsonb_build_object('id',s.quote_snapshot->'id',
+                         'tariffVersion',s.quote_snapshot->'tariffVersion','route',s.quote_snapshot->'route')::text
                 FROM orders.pilot_shipment s
                 JOIN orders.organization_booking_receipt b
                   ON b.target_id=s.id AND b.organization_id=s.organization_id AND b.facility_id=s.facility_id
@@ -70,8 +85,17 @@ public final class JdbcBusinessReturnService {
                 """, (r,n) -> r.getString(1), selected.authorization().id(), selected.authorization().version(),
                 point.originalStation().id(), point.originalStation().version(), selected.shipmentId(),
                 route.preparation().id(), route.preparation().version(), route.quoteId());
-        if (versions.size()!=1) throw unavailable();
-        return resolve(tariffs, resource, source, versions.getFirst());
+        if (snapshots.size()!=1) throw unavailable();
+        return project(resource, route, snapshots.getFirst());
+    }
+
+    Source project(Object resource, Route route, String raw) {
+        var selected = route.selection();
+        if (!(route.origin() instanceof DropOff) || selected.authorization().version()!=2) throw unavailable();
+        var snapshot = JdbcStationParcelRoutingReads.snapshot(route.quoteId(), raw);
+        var service = resolve(tariffs, resource, source, snapshot.tariffVersion());
+        return new Source(snapshot, new BookedRoute(selected, service.serviceCode(), snapshot.datasetVersion(),
+                snapshot.originCode(), snapshot.destinationCode()));
     }
 
     static HistoricalTariffServices.Service resolve(HistoricalTariffServices tariffs, Object resource,
