@@ -1,6 +1,7 @@
 package com.elogistic.backend.finance.internal.infrastructure;
 
 import com.elogistic.backend.finance.api.FreightAdjustmentAccess;
+import com.elogistic.backend.finance.api.CodSettlementAccess;
 import com.elogistic.backend.finance.api.FreightAdjustmentAccess.Action;
 import com.elogistic.backend.finance.api.FreightAdjustmentAccess.Assignment;
 import com.elogistic.backend.finance.api.FreightAdjustmentAccess.Binding;
@@ -29,6 +30,7 @@ final class JdbcFreightDeductionApproval {
     private final DataSource source;
     private final JdbcTemplate jdbc;
     private final Balances balances;
+    private final IndependentReview independent;
     private final SettlementStatement.Results results;
 
     /** Sole Finance source for new Business COD TEST cohorts. Under the same transaction it
@@ -40,6 +42,13 @@ final class JdbcFreightDeductionApproval {
      * aliases. Unknown coverage is unavailable, including when no payments were found. */
     interface Balances {
         Balance locked(Object resource, Binding document, Review review);
+    }
+
+    /** Identity pins the underlying people and the finite duty through commit. No key until PAYOUT. */
+    @FunctionalInterface
+    interface IndependentReview {
+        void requireCurrent(Object resource, UUID organization, Checks checks,
+                            Optional<CodSettlementAccess.Assignment> payer);
     }
 
     record Review(UUID sourceReceipt, long revision) {
@@ -104,8 +113,10 @@ final class JdbcFreightDeductionApproval {
         @Override public String toString() { return "FreightApproval[redacted]"; }
     }
 
-    JdbcFreightDeductionApproval(DataSource source,String environment,SettlementStatement.Results results,Balances balances) {
+    JdbcFreightDeductionApproval(DataSource source,String environment,SettlementStatement.Results results,
+                                 IndependentReview independent,Balances balances) {
         if (!"TEST".equals(environment)) throw unavailable();
+        this.independent=Objects.requireNonNull(independent);
         this.results=Objects.requireNonNull(results);
         this.source=Objects.requireNonNull(source);
         this.balances=Objects.requireNonNull(balances);
@@ -150,6 +161,8 @@ final class JdbcFreightDeductionApproval {
                 || !balance.review().equals(review) || !balance.quote().equals(original.quote())
                 || balance.chargeVnd()!=original.bookedVnd()) throw unavailable();
         var eligible=eligible(balance,duty.actorId());
+        independent.requireCurrent(holder,balance.organization(),balance.checks(),Optional.empty());
+        bound.run();
         verifyHistory(balance);
         authorize.run();
         var receipt=new Receipt(UUID.randomUUID(),review.revision(),balance.requestedVnd());

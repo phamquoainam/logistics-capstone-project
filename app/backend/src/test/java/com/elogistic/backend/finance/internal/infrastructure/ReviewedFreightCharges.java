@@ -7,6 +7,7 @@ import com.elogistic.backend.finance.internal.domain.SettlementCalculation.Deduc
 import com.elogistic.backend.finance.internal.domain.SettlementCalculation.Deductions;
 import com.elogistic.backend.finance.internal.domain.SettlementCalculation.Period;
 import com.elogistic.backend.finance.internal.infrastructure.JdbcFreightDeductionApproval.Balances;
+import com.elogistic.backend.finance.internal.infrastructure.JdbcFreightDeductionApproval.IndependentReview;
 import com.elogistic.backend.finance.internal.infrastructure.JdbcFreightDeductionApproval.Review;
 import java.util.List;
 import java.util.Objects;
@@ -27,12 +28,38 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  */
 @TestConfiguration(proxyBeanMethods = false)
 public final class ReviewedFreightCharges implements JdbcSettlementApproval.Charges {
+    /** Test composition boundary. Neither the financial documents nor their contents leave Finance. */
+    public record Participants(UUID organization, UUID controlReviewer, UUID balanceReviewer, UUID collector,
+                               UUID submitter, UUID cashier, UUID closer, UUID deductionApprover, UUID payer,
+                               UUID assignmentId, long version) {
+        @Override public String toString() { return "Participants[redacted]"; }
+    }
+
+    @FunctionalInterface
+    public interface PayoutReview {
+        void requireCurrent(Object holder, Participants roles,
+                            java.util.Optional<com.elogistic.backend.finance.api.CodSettlementAccess.Assignment> payer);
+    }
+
+    static IndependentReview bind(PayoutReview identity) {
+        Objects.requireNonNull(identity);
+        return (holder,organization,checks,payer) -> {
+            var r=checks.roster();
+            identity.requireCurrent(holder,new Participants(organization,checks.controlReviewer(),checks.balanceReviewer(),
+                    r.collector(),r.submitter(),r.cashier(),r.closer(),r.deductionApprover(),r.payer(),
+                    r.payoutAssignment(),r.payoutVersion()),payer);
+        };
+    }
+
     private final DataSource source;
     private final Balances balances;
+    private final IndependentReview independent;
     private final JdbcTemplate jdbc;
 
-    public ReviewedFreightCharges(DataSource source, Environment env, List<Balances> candidates) {
-        if (!SettlementTestConfiguration.enabled(env) || candidates.size()!=1) throw unavailable();
+    public ReviewedFreightCharges(DataSource source, Environment env, List<Balances> candidates,
+                                  List<PayoutReview> reviewers) {
+        if (!SettlementTestConfiguration.enabled(env) || candidates.size()!=1 || reviewers.size()!=1) throw unavailable();
+        independent=bind(reviewers.getFirst());
         this.source=Objects.requireNonNull(source);
         balances=Objects.requireNonNull(candidates.getFirst());
         jdbc=new JdbcTemplate(source);
@@ -40,7 +67,7 @@ public final class ReviewedFreightCharges implements JdbcSettlementApproval.Char
     }
 
     @Bean JdbcFreightDeductionApproval freightApproval(JdbcSimulatedPayoutReceipts receipts) {
-        return new JdbcFreightDeductionApproval(source,"TEST",receipts,balances);
+        return new JdbcFreightDeductionApproval(source,"TEST",receipts,independent,balances);
     }
 
     @Override public Deductions current(Object resource, Period period, UUID reservedBy,
@@ -89,6 +116,8 @@ public final class ReviewedFreightCharges implements JdbcSettlementApproval.Char
         var obligation=period.matched().iterator().next().obligation();
         JdbcFreightDeductionApproval.requireChecks(jdbc,balance,obligation,approval.actor());
         payer.ifPresent(issued -> balance.checks().roster().requirePayer(issued,org));
+        independent.requireCurrent(holder,org,balance.checks(),payer);
+        bound.run();
         var line=new Deduction(org,balance.obligation(),approval.receipt(),balance.review().revision(),
                 balance.requestedVnd(),balance.chargeVnd(),balance.paidVnd(),balance.deductedVnd(),
                 balance.control(),Allocation.UNALLOCATED);
