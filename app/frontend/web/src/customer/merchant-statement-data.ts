@@ -76,7 +76,9 @@ export async function statementOnDate(
   if (!row) return null;
   const detail = statementDetail(await read({ settlementId: row.settlement }), organization, row.settlement);
   const current = detail.summary;
-  // Payment can advance between the two reads. The closed period and its amounts cannot.
+  // The journal has one payout attempt. A resolved result cannot change or regress.
+  if (current.payment !== row.payment && row.payment !== 'APPROVED'
+      && !(row.payment === 'AWAITING_RESULT' && (current.payment === 'PAID' || current.payment === 'FAILED'))) malformed();
   if (current.businessDate !== businessDate || current.grossVnd !== row.grossVnd
       || current.deductionsVnd !== row.deductionsVnd || current.netVnd !== row.netVnd) malformed();
   return detail;

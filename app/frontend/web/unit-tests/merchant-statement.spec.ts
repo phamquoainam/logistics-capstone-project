@@ -63,6 +63,20 @@ test('binds both reads to the selected date and immutable totals while allowing 
   await expect(load({ ...detail, summary: { ...header, businessDate: '2026-12-17' } })).rejects.toThrow('RESPONSE_INVALID');
   await expect(load({ ...detail, summary: { ...header, grossVnd: '54000', netVnd: '51000' },
     shipments: [{ ...shipment, amountVnd: '54000' }] })).rejects.toThrow('RESPONSE_INVALID');
+  const outcomes = {
+    APPROVED: ['APPROVED', 'AWAITING_RESULT', 'FAILED', 'PAID'],
+    AWAITING_RESULT: ['AWAITING_RESULT', 'FAILED', 'PAID'],
+    FAILED: ['FAILED'],
+    PAID: ['PAID'],
+  };
+  for (const [prior, allowed] of Object.entries(outcomes)) {
+    for (const payment of Object.keys(outcomes)) {
+      const result = statementOnDate(async selector => 'businessDate' in selector
+        ? [{ ...header, payment: prior }] : { ...detail, summary: { ...header, payment } }, organization, businessDate);
+      if (allowed.includes(payment)) expect((await result)?.summary.payment).toBe(payment);
+      else await expect(result).rejects.toThrow('RESPONSE_INVALID');
+    }
+  }
   calls.length = 0;
   const empty = async (selector: unknown) => { calls.push(selector); return []; };
   await expect(statementOnDate(empty, organization, '2026-02-29')).rejects.toThrow('VALIDATION_FAILED');
