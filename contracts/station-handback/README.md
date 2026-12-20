@@ -1208,3 +1208,58 @@ authority were revoked. Fresh access failed and the owned cluster stopped.
   PG18 log SHA-256 `D398395F34A33D41CA0B9E82F51CDFD1CA3915A1AFB9E1A18F7BE97FFF1F4B01`.
 - Both runs used the Courier service. Android on the same cohort and
   the later Return decision still need separate evidence.
+
+## T14 approval receipt after Station handback (isolated TEST)
+
+V95.20 adds only the boolean mode `T14_RECEIPT_DUTY` to the existing
+`dispatch.station_handback_read`. Apply it after Orders V95.19 in an
+isolated TEST fixture. Keep `T14_CURRENT` restricted to an open request
+and `T14_PLAN` restricted to the independently assigned planner.
+
+In `ReturnApprovals.Receipts.receipt`, bind the original v1 command and
+its UUID key. At every `ReceiptAccess.requireReceiptDuty` call, including
+before commit, verify the admitted OPS actor and original connection holder.
+Use the same data source at READ COMMITTED with the actor, session and
+auth version from Identity. Pass TEST, a null Station and exactly
+`{"actionId":"<request UUID>","revision":1}` to the duty mode. Require
+true before returning that actor's duty. No client supplies the actor.
+Orders alone matches the original actor, key, request digest, committed
+APPROVED v2 and receipt. An empty result remains unresolved. Do not repeat
+the approval, infer eligibility or authorize a trip from this boolean.
+
+The isolated Business regression used a new organization, one facility and
+two parcels. The temporary organization-wide facility grants ended before
+Booking. The V38 coverage check applied only from that Booking onward.
+The Customer entered REQUESTED v1 through the session guard in a servlet
+test. Edge over HTTPS recovered two scans on the same Station handback.
+PostgreSQL verified the two held parcels and the common receipt. The
+decision denied an unavailable eligibility source, then committed APPROVED
+v2 using the current Business source. The closed v1 was no longer selectable.
+Recovery returned the same receipt for the original key and nothing for a
+different key. Revoked duty was denied.
+
+The first planner session failed before entering SQL after two scope changes.
+The fixture revoked its temporary scopes and stopped. Log SHA-256
+`27A3CAD1B9940F2EFD9942A3780A5245672973491C04F0D6A963925994F2F420`.
+
+A separate run with a fresh planner login confirmed the old session was
+invalid. The fixture then attempted to re-enter the request context after
+the admission callback. The transaction failed at commit. Permissions were
+revoked and the cluster stopped. Log SHA-256
+`C11A3EF9D250DF48A61209B3C58747FCFFD73ED12AF6B7896FE934AE7FA33C53`.
+
+On the final fresh fixture the planner checked the OPS context inside
+the admission callback. Identity kept its own commit guard. The test
+rechecked the same connection holder and the SQL proof at commit with the
+captured actor, session and security version. The independent planner passed
+for exactly two accepted parcels. Missing duty, an incomplete set and
+revoked duty were denied. A fresh JVM read the original Station receipt.
+New sessions lost access after withdrawal. Both clerks, the Courier and
+Business fixture lost their temporary scopes and the PG18 cluster stopped.
+Log SHA-256 `46850F1B54414C149B4E726BD564074A54D91BACA4D39CE4863220B18BB7B05B`.
+
+This verifies preflight only. Both parcels stayed at the Station. No reverse
+trip, sender handover, refund, Android acceptance or shared activation
+was performed. The isolated driver used Customer `661607db`, approval
+`996b4a37`, receipt `822a82d8` and V94 blob `65ccf859` with V94.1
+from `c74443b8`.
