@@ -1,0 +1,31 @@
+.counter-desk { max-width:1120px; padding:clamp(16px,3vw,36px); }
+.so-portal:has(> .counter-desk) { min-height:auto; }
+.counter-desk .so-heading { gap:12px; }
+.counter-desk .so-heading h1 { margin:0; }
+.counter-desk > ol { display:flex; flex-wrap:wrap; gap:10px 24px; margin:0 0 24px; padding:0; list-style:none; }
+.counter-desk > ol li { display:flex; align-items:center; gap:7px; color:#53637a; font-weight:600; }
+.counter-desk > ol span { display:grid; place-items:center; border-radius:50%; border:1px solid #8d9db2; width:26px; height:26px; }
+.counter-desk > ol .finished span { background:var(--pw-navy); border-color:var(--pw-navy); color:white; }
+.counter-desk > ol [aria-current] { color:var(--pw-navy); }
+.counter-desk > ol [aria-current] span { background:var(--pw-orange); color:#132841; border-color:var(--pw-orange); }
+.counter-layout { display:grid; grid-template-columns:minmax(0,1.8fr) minmax(245px,1fr); align-items:start; gap:20px; }
+.counter-layout .pw-panel { background:white; border:1px solid var(--pw-border); border-radius:12px; min-width:0; overflow-wrap:anywhere; }
+.counter-layout h2 { margin:0 0 16px; font-size:21px; line-height:1.4; }
+.counter-layout fieldset { border:0; padding:0; margin:0; min-width:0; }
+.counter-layout label { display:grid; gap:6px; font-weight:600; margin:16px 0; }
+.counter-desk .counter-layout label.so-check { display:flex; flex-direction:row; gap:10px; align-items:flex-start; min-height:44px; margin:6px 0; padding:10px 0; cursor:pointer; }
+.counter-layout .so-check input { margin:2px 0 0; accent-color:var(--pw-navy); }
+.counter-layout input:not([type=checkbox]),.counter-layout select { display:block; width:100%; min-width:0; min-height:44px; padding:10px 12px; border:1px solid #91a3ba; color:var(--pw-navy); background:white; border-radius:7px; }
+.counter-layout :is(button,a) { min-height:44px; }
+.counter-layout :focus-visible { outline:3px solid #1861bb; outline-offset:3px; }
+.counter-layout dt { color:#53637a; font-size:13px; }
+.counter-layout dd { margin:3px 0 14px; font-weight:650; font-variant-numeric:tabular-nums; }
+.counter-layout aside ol { padding-left:20px; font-size:13px; }
+.counter-layout aside li { padding:8px 0; border-top:1px solid var(--pw-border); word-break:break-all; }
+.counter-layout [role=status]:not(:empty) { margin-top:14px; }
+@media (max-width:820px) {
+  .counter-layout { grid-template-columns:minmax(0,1fr); gap:0; }
+  .counter-desk .so-heading { flex-wrap:wrap; }
+  .counter-desk > ol { gap:8px 14px; font-size:13px; }
+  .counter-layout .pw-panel { padding:18px; }
+}

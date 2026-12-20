@@ -54,6 +54,11 @@ final class StationInventoryScopePostgresCases {
                     if(permission.equals("STATION_INVENTORY_READ")){
                         try(var own=sessions.loginIdentity(new IdentitySessionCommands.Login("inventory-scope@example.invalid",password,UUID.randomUUID()))){
                             var a=own.access();var admission=new JdbcOperationalStaffAdmission(source,t->new CustomerAccessVerifier.Claim(a.sessionId(),a.accountId(),a.authVersion(),a.issuedAt(),a.expiresAt()),(r,s)->{},Clock.systemUTC());
+                            // At this point the real account has SITE_READ and STATION_INTAKE only.
+                            // Neither implies authority to record freight. Exercise isolated duties on the same session.
+                            com.elogistic.backend.workflow.internal.CounterFreightProofChecks.verify(
+                                    source, admission, work -> admission.execute("verified-test-ops", UUID.randomUUID(), work),
+                                    a.accountId(), site);
                             assertEquals(StationInventory.Code.AUTHORITY_REQUIRED,assertThrows(StationInventory.Failure.class,()->admission.execute("verified-test-ops",UUID.randomUUID(),c->inventory.read(access(admission,c),site,v->v.list(null,null,25)))).code());
                         }
                     }

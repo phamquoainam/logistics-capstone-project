@@ -33,6 +33,12 @@ public class ProductionOperationsConfiguration {
             ||!"NONE".equalsIgnoreCase(environment.getProperty("server.forward-headers-strategy","NONE")))throw new IllegalStateException("STAFF_LOCAL_TEST_ISOLATION_REQUIRED");
         return true;
     }
+    // Called only after the OPS profile, rollout and physical environment have been verified.
+    static boolean stationCounterEnabled(Environment environment, String current) {
+        return "TEST".equals(current)
+                && Set.of(environment.getActiveProfiles()).contains("test")
+                && "true".equals(environment.getProperty("shipping.pilot.station-counter-enabled", "false"));
+    }
     private static IdentityCommandFailure invalid(){return new IdentityCommandFailure(IdentityCommandFailure.Code.SESSION_INVALID);}
     private static ProductionOperationsComposition.Services disabled(){
         var admission=new OperationalStaffAdmission(){
@@ -57,7 +63,8 @@ public class ProductionOperationsConfiguration {
             for(byte[] key:verifiers.values())if(Arrays.equals(limiter,key))throw new IllegalArgumentException();
             for(byte[] key:encryptors.values())if(Arrays.equals(limiter,key))throw new IllegalArgumentException();
             var protection=new InvitationProtection(verifiers,environment.getRequiredProperty("customer.security.current-proof-key"),encryptors,environment.getRequiredProperty("customer.security.current-encryption-key"));
-            return ProductionOperationsComposition.create(source,tokens,protection,new JdbcIdentityRateLimiter(source,limiter),ProductionCustomerConfiguration.customerTransport(environment,clock),environment.getRequiredProperty("customer.security.origin"),current,clock,available);
+            return ProductionOperationsComposition.create(source,tokens,protection,new JdbcIdentityRateLimiter(source,limiter),ProductionCustomerConfiguration.customerTransport(environment,clock),environment.getRequiredProperty("customer.security.origin"),current,clock,available,
+                    stationCounterEnabled(environment, current));
         }catch(Exception unavailable){throw new IllegalStateException("STAFF_RUNTIME_CONFIGURATION_INVALID");}
         finally{verifiers.values().forEach(k->Arrays.fill(k,(byte)0));encryptors.values().forEach(k->Arrays.fill(k,(byte)0));if(limiter!=null)Arrays.fill(limiter,(byte)0);}
     }

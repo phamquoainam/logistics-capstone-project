@@ -606,6 +606,38 @@ REQUIRED[IDENTITY_GRANTS] += ORGANIZATION_SUPPORT_PG_REQUIRED
 ORGANIZATION_SUPPORT_MIGRATION_REQUIRED = ['organizationSupportV35PreservesV34DataChecksumsAndTeamCeilings']
 CUSTOMER_MIGRATION_PG_REQUIRED += ORGANIZATION_SUPPORT_MIGRATION_REQUIRED
 REQUIRED[IDENTITY_MIGRATION] += ORGANIZATION_SUPPORT_MIGRATION_REQUIRED
+REQUIRED[BASE + 'finance.internal.domain.SimulatedFreightEntriesTests'] = [
+    'cashAndOutstandingRefundBalanceAtOneStation',
+    'bindsBothSidesToTheSameObligationShipmentQuoteAndAmount',
+    'rejectsSelfExecutionForeignReceiptAndStaleOrMissingApproval',
+    'rejectsMissingWrongOrExhaustedFreightEvidence',
+]
+REQUIRED[BASE + 'workflow.internal.CounterStationInputTests'] = [
+    'normalizedContactAndRotatedKeyPreserveTheOriginalProof',
+    'bindsRevisionOperatorStationRouteAndService',
+    'bindsExplicitNullsContactsAndOrderedParcelDetails',
+    'onlyVerifiedStandardGoodsProjectToAnonymousPricingFacts',
+    'noCounterReadsOrQuotesOutsideTheirOriginalTestTransaction',
+    'rejectsPartnerCodMissingProofAndInvalidInputs',
+]
+REQUIRED[BASE + 'workflow.internal.CounterIntakeDocumentsTests'] = [
+    'dispatchMatchesBothLocationsAndRejectsPartialScansAgainstTheOfficialLoad',
+    'dispatchChecksConsentAndActorBeforeAnyDocumentRead',
+    'dispatchRejectsChangedClerkDuringReceiptLookupBeforeReadingScans',
+    'dispatchRejectsPaymentFromAnotherOperationWithoutReadingScans',
+    'readsStationAndPartnerDocumentsAfterQuoteExpiryWithoutRepricing',
+    'rejectsMissingDuplicateAndForeignBookingParcels',
+    'deniesAnotherPartnerAssignmentOperatorOrUnsupportedBookingBeforeQuoteLookup',
+    'failsBeforePaymentForUnconsumedExpiredOrRepricedQuote',
+    'refusesForeignOriginalKeyPointRevisionAmountOrImpossibleReceiptTime',
+    'missingReceiptOrUncheckedProviderNeverPermitsProjection',
+    'admissionIsBoundToOriginalThreadResourceAndOneOwnerRead',
+    'revokedBeforeReadDuringMissingPaymentOrDuringProjectionAborts',
+    'collectsOnlyAgainstConfirmedStationBookingAndConsumedQuote',
+    'blocksPartnerWrongAmountMissingConsentAndForeignConsumptionBeforeCollection',
+    'collectionFailsClosedOnChangedCommandResourceOrRevocation',
+    'uncertainOrMismatchedCashCanOnlyBeRecoveredWithTheOriginalKey',
+]
 REQUIRED[BASE + 'orders.internal.domain.SupportCasePolicyTests'] = [
     'normalizationPreservesVietnameseAndPersonalCompatibility', 'merchantNeverAcquiresCarrierLifecycleAuthority',
     'personalCategoriesDoNotExpandWithOrganizationContract', 'organizationSupportCannotBeEnabledByDefaultOrInProduction']
@@ -807,6 +839,7 @@ BASELINE_PG_INSERTIONS = [
     ('adminNotificationsCurrentEventReplayReassignmentAndReadPurity', [
         'biaOwnershipSchemaBindsCarrierEventsToCanonicalOwners',
         'nwsV44DedicatedOperationsSchemaAndAudience',
+        'stationCounterOrdersRequiresCurrentVerifiedRevision',
         'nwsOperationsInvitationAndAudienceIsolation',
         'nwsNetworkOperatorReceiptAndRuntimeAclAreBound',
         'nwsOperationsOutboxFailureRetryAndCancellationArePurposeBound',
@@ -1201,6 +1234,7 @@ REQUIRED[BASE + 'workflow.internal.LinehaulPlanningWorkflowTests'] = ['missingCo
     'routedCourierDetailUsesWholeExpectedSetInBoundedOrdersBatches',
     'routedCourierDisabledTruncatedAndForeignLabelsStayUnavailable']
 REQUIRED[BASE + 'identity.internal.web.ProductionOperationalGuardTests'] = [
+    'counterRequiresExplicitTestAdmissionForExactlyEightPosts',
     'acceptedPlanningRoutesUseNativeAdmissionAndClearRequestAndSecurityContext',
     'unapprovedTransportOtherPortalAndUnsupportedVerbsCannotReachController',
     'disabledMissingBearerAndRevokedNativeSessionRemainDenied',
@@ -1770,6 +1804,8 @@ REQUIRED[BASE + 'orders.internal.infrastructure.PublicShipmentTrackingTests'] = 
     'publicCredentialNeverDecodesInternalOrLegacyIdentifiers',
     'disabledUnjoinedAndWritableTransactionsCannotReadPublicProjection',
     'referenceDisclosureRequiresExistingOwnerOrBusinessScopeAndRechecks',
+    'unapprovedOwnersNeverDiscloseGeneratedReferencesOrReachPublicMilestones',
+    'ownerReferenceCannotCrossPersonalAndBusinessEvenWhenHandlingReturns',
     'repeatedReadCannotGenerateReferenceEventCustodyOrFinancialEffects',
     'deliveryVersionPublishesOnlyWholeSetCoarseFactAndPreservesLegacyVersions',
     'deliveryVersionRejectsDuplicateNonfinalAndUnavailableFactsWithoutChangingKnownReferenceBehavior',
@@ -1944,6 +1980,21 @@ STATION_RELEASE_CONTRACT_REQUIRED[BASE + 'dispatch.api.ReleasedDeliveryAssignmen
     'issuedProofRejectsAnotherThreadAndEscapedCallbackBeforeAnyNewQuery',
 ]
 REQUIRED.update(STATION_RELEASE_CONTRACT_REQUIRED)
+REQUIRED[BASE + 'dispatch.internal.application.CounterIntakeReviewTests'] = [
+    'independentlyMatchesBothStaffedCountersWithoutCreatingAGuestOrChargingAgain',
+    'foreignPointOrganizationOrReplacedAssignmentStopsBeforeAnyEvidenceRead',
+    'missingPartnerBindingOrExpiredStationNeverFallsBackToTheCarrier',
+    'missingConsentOrContactAndReusedVerificationNeverReachBookingOrPayment',
+    'rejectCodUnverifiedGoodsAndInvalidBookingBeforeReadingCash',
+    'quoteMustBeConsumedForThisTransactionCounterShipmentAndAmount',
+    'missingOrConflictingCashReceiptStopsBeforePhysicalReview',
+    'requireAllAndOnlyTheBookedParcelBindings',
+    'revocationWhileLookingUpMissingCashHidesThePaymentResult',
+    'missingRepeatedAndEscapedProjectionsCannotAuthorizeAnotherParcelRead',
+    'workerThreadCannotReuseTheIssuingThreadsProjection',
+    'changedTransactionAndRevocationAbortEvenWithMatchingPayment',
+]
+
 STATION_RELEASE_ADAPTER_REQUIRED = {
     'com.elogistic.backend.dispatch.internal.StationDeliveryReleaseConfigurationTests': ['defaultOffDeniesReadWriteAndRecoveryBeforeAnyConnectionOrNativeAccess', 'requestedOnRequiresEveryAcceptedPolicyAndNeverProduction', 'livePolicyOrEnvironmentLossCannotReachTheDatabase'],
     'com.elogistic.backend.workflow.internal.web.StationDeliveryReleaseHttpTests': ['opsScanDelegatesExactBindingWithinOriginalNativeContextAndExpiresAccess', 'courierConfirmationUsesOwnAudienceAndCannotRepresentCompletedCustody', 'malformedForgedDuplicateTrailingAndOversizedBodiesNeverReachCommands', 'originalKeyAndStrongNumericIfMatchAreRequiredAndUnambiguous', 'readPathsUseSeparateOriginalAudiencesAndRejectBodiesOrQueryAuthority', 'deniedAdmissionPrecedesParsingAndUnavailableNeverBecomesSuccessfulEmpty']
