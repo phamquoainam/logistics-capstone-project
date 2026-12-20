@@ -1,5 +1,18 @@
 # Handoff contracts & dependency scheduling
 
+<a id="minimum-v1"></a>
+## Hợp đồng tối thiểu cho [v1.0](README.md#release-v1)
+
+| Nguồn và consumer | Điều kiện sử dụng |
+|---|---|
+| Orders → CUR-07, OPS-11 | Xác minh Failed Attempt, Assignment, Release, holder, trạm được chỉ định và quyết định có phiên bản theo [CUS-07](03-nam/CUS-07.md#release-v1). Dispatch cấp phân công mới. Operations chỉ chuyển custody qua receipt thật. |
+| CUS-07, CUR-07 → OPS-11 | [T14](../../specs/016-returns-reverse-logistics/spec.md#t14-return) xác định đích, người nhận, hold và biên nhận từng kiện. Tách trả trạm, bàn giao hoàn và QC. |
+| FIN-02 → FIN-03/04/05 | [DEC-19](../../specs/019-cod-reconciliation-merchant-settlement/spec.md#dec19-settlement) giữ từng chứng từ thu, nộp, kiểm đếm, đối soát và chi độc lập. Chỉ trừ nghĩa vụ đủ điều kiện theo [DEC-09](../../specs/018-billing-ledger-fees-invoices/spec.md#dec09-refund) và DEC-19. |
+| FIN-01, phần cần từ FIN-06 → FIN-04/05 | Giữ cước, chứng từ, khấu trừ hợp lệ, lịch sử và nghiệp vụ hoàn cước, điều chỉnh có quyền, lý do, liên kết gốc theo FR-F04. Không yêu cầu toàn bộ công nợ trước khi đối soát. Không sửa kỳ đóng hoặc coi UNPAID là doanh thu. |
+| SUP-01, CUS-05 → SUP-02.a và Return | Giữ intake, evidence, đọc đúng scope và liên kết tranh chấp cần thiết. Ticket, yêu cầu hoàn và Claim có thẩm quyền riêng. Không cần quyết định bồi thường để chuyển kiện theo Return hợp lệ. |
+| INT-01 và Network → các portal | Giữ API nội bộ, event, tích hợp hiện hữu, phân quyền và cách ly R10, Partner, site, tổ chức. Không dùng machine credential bên ngoài làm điều kiện cho API nội bộ. Quầy J3 dùng nguồn Network thật. |
+| CUR-08 → Pickup, Delivery, POD, COD | Lưu thao tác cần recovery, tra trạng thái và chứng từ trước retry với key gốc. Kiểm lại actor, quyền, phiên bản và binding. Không ghi thành công offline khi chưa xác nhận. |
+
 Các interface ở mức logic, cần bind OpenAPI/schema thật trước khi triển khai. Một nguồn sự thật cho Shipment, Custody, Assignment, Tracking, Ledger; không tự nhân bản engine. Dependency là output kỹ thuật/nghiệp vụ, không phải approval chain.
 
 ## Ranh giới contract tối thiểu
@@ -12,7 +25,7 @@ Các interface ở mức logic, cần bind OpenAPI/schema thật trước khi tr
 | Custody | OPS-02 | OPS-03/07/08/09/10/11, Courier | holder, exact set, actor, proof, version, idempotency |
 | Sealed Manifest/Transfer | OPS-06/07 | CUR-06, OPS-08 | manifest/version, exact set, route, seal, origin/dest, assignment |
 | Dispatch Ready | OPS-09 | DSP-01, CUR-03 | actual receive, hold, eligible set, scope, version |
-| Pickup Request | CUS-06 | DSP-02, CUR-05, OPS-10 | request, time window, exact set, origin |
+| Pickup Request | CUS-06 | DSP-02, CUR-05, OPS-10 | [M5.1 Pickup LOCAL/TEST](../../specs/010-pickup-dispatch-execution/design.md#m51-pickup-local-test-policy): current request/version, exact Booking/Shipment/Parcel binding, điểm lấy, slot có timezone và Coverage/Station decision refs. |
 | Tracking events | Network/Courier | CUS-05 | event ID, type, source, timestamp, visibility, no fake milestone |
 | Money facts | FIN-01–06 | Customer/Merchant, Ops, Courier | exact obligations, receipt, collection/remittance/reconcile/settlement states |
 
@@ -44,7 +57,7 @@ Mỗi increment mở dependency khi output đã có thực (code + contract + re
 
 Pricing M0: [Owner Nam decision2026-12-01](../decisions/shipping-policy-v1-owner-packet.md#m0-pricing-amendment--owner-nam-accepted-2026-12-01) is effective. R28 draft/publish within current granted scope; R29 proposal only; preserve R25/RBAC/SoD. Published tariff values are immutable and UTC effective-dated. New Quotes use the effective version; an unexpired issued Quote retains its historical snapshot with owner, current entitlement, eligibility, draft/contract and TTL checks. Guest estimates expose public data only, cannot be consumed for Booking, and do not reveal Merchant rates. LOCAL/TEST D1/D3/four routes is pilot scope, not a permanent product restriction.
 
-Actual dependency: current Identity SYSTEM admission supports IAM management and dedicated Admin read purposes, not a scoped R28 publisher. Nam must not use `ADMIN_FINANCE_READ`, Customer sessions or a client role label as publication authority. Hoàng owns the genuine IAM capability/provision/revocation producer; absence blocks actual R28 publication acceptance, not historical Quote validation or public-estimate preparation. No new administrative review/approval package is required.
+[PRC-01.a](README.md#prc-01) đã có [Identity admission theo phạm vi](../../app/backend/src/main/java/com/elogistic/backend/identity/api/pricing/PricingPublicationAdmission.java) và bằng chứng công bố R28. Dùng đúng phiên và quyền còn hiệu lực cho từng thao tác. Không dùng `ADMIN_FINANCE_READ`, phiên Customer hoặc [mã R của gói demo](../portal/role-scenarios.md) để công bố giá. Không suy quyền hiện tại từ bằng chứng cũ.
 
 Finance01…06 thuộc Nam; Triết cung cấp Courier collection/POD/fee-trigger facts,
 không ghi thẳng Finance tables hoặc tự tạo payment receipt. OPS-07/08 Trip/Network

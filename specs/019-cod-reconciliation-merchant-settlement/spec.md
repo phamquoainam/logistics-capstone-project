@@ -1,5 +1,7 @@
 # Spec 019 — cod-reconciliation-merchant-settlement
 
+Đối chiếu [FIN-05](../../docs/tasks/03-nam/FIN-05.md#release-v1) và [Spec030](../030-capstone-e2e-hardening-release/spec.md#release-v1) khi nghiệm thu v1.0. Các yêu cầu dưới đây giữ mục tiêu đầy đủ và lịch sử của spec.
+
 Alias lịch sử logical `L019`. CANONICAL_TARGET / NOT_STARTED / BLOCKED_FOR_IMPLEMENTATION. Owner accountable: `finance`; từng BC giữ DML owner riêng.
 
 ## Outcome và boundary
@@ -10,7 +12,32 @@ Workflow: Delivered+collected+confirmed remitted→reconcile→simulated payout;
 
 Hard minimum contracts: L017, L018. Consumer/soft: none. Hard là dependency chức năng tối thiểu đã chứng minh, không buộc cả spec upstream accepted. Soft không cho phép fake missing facts.
 
-Blockers trước first use: DEC-19; D-V3-04. [Decision register](../../docs/reconciliation/v3/decisions.md).
+Ngoài chính sách DEC-19 dưới đây, giữ các điều kiện D-V3-04 chưa được duyệt. [Decision register](../../docs/reconciliation/v3/decisions.md).
+
+<a id="dec19-settlement"></a>
+## DEC-19 — Đối soát và quyết toán COD
+
+Nam duyệt ngày 17/12/2026 cho LOCAL/TEST, FIN-03 đến FIN-05 trong v1.0. Chỉ chi mô phỏng. Dùng sổ và chứng từ gốc, không mở thêm quyền, ngân hàng, tín dụng hay công nợ nâng cao.
+
+**Chốt ngày.** Lưu thời gian có thẩm quyền theo UTC. Cấu hình múi giờ nghiệp vụ `Asia/Ho_Chi_Minh`. Kỳ D tính từ 00:00 ngày D đến trước 00:00 ngày D+1. Đúng nửa đêm thuộc kỳ sau. Không phụ thuộc múi giờ máy chủ, thiết bị hoặc DB. Mọi mốc bắt buộc phải đủ trước chốt. Khoản ghi nhận muộn hoặc chưa đủ điều kiện chuyển sang kỳ đủ điều kiện kế tiếp, giữ giờ sự kiện, giờ ghi nhận và lịch sử xử lý.
+
+**Từng khoản phải có đủ** giao thành công và POD của toàn bộ kiện, biên nhận thu đúng đủ nghĩa vụ, nộp quỹ hợp lệ, Cashier độc lập kiểm đếm đủ và đối soát khớp. Kiểm đúng Merchant, Organization, tiền tệ, chưa quyết toán và không còn chênh lệch, tranh chấp, hold hoặc restriction chặn chi. Trạng thái vận đơn, POD riêng lẻ và khai báo của Courier không xác lập đã nộp, khớp hoặc chi.
+
+Thiếu, thừa, nộp nhầm, sai chứng từ hoặc sai Merchant phải có hồ sơ truy vết trong báo cáo và hàng đợi ngoại lệ. Bảo toàn nghĩa vụ, không ghi thừa thành doanh thu, xóa thiếu hay tự bù trừ. Chỉ đưa lại sau xử lý hợp lệ. Không chặn các khoản độc lập nếu thiếu căn cứ hold toàn Merchant.
+
+**Thực trả = tổng COD đủ điều kiện − khoản khấu trừ còn phải thu đã duyệt.** Tính VND nguyên chính xác. Mỗi khoản trừ phải có chứng từ hoặc nghĩa vụ hợp lệ, đúng phạm vi, được phép và duyệt, chưa trả hoặc khấu trừ, không bị tranh chấp, hủy hay đảo. Không trừ lại cước trả trước, tự tính phí hoàn hoặc thêm hoa hồng. Áp dụng [FR-F04](../018-billing-ledger-fees-invoices/spec.md#dec09-refund).
+
+| Thực trả | Xử lý |
+|---|---|
+| Dương | Cho phép quy trình duyệt và chi mô phỏng khi đủ điều kiện. Hai tài khoản tác nghiệp phải đại diện hai người độc lập. Kiểm actor, quyền, tổ chức, tài nguyên và thu hồi tại thao tác, kể cả khi đổi vai trò hoặc phiên. |
+| Bằng 0 | Chỉ hoàn tất đối soát khi phân bổ đúng và đủ chứng từ. Không tạo giao dịch chi 0. |
+| Âm | Chặn chi, chuyển Finance xác minh. Không tự ghi nợ hay chi âm. |
+
+Chống trùng khoản COD, khấu trừ, tạo kỳ, đóng kỳ và chi khi có cạnh tranh hoặc replay. Bảo đảm rollback và audit. Yêu cầu hoặc phê duyệt chưa phải chi thành công. Nếu chưa rõ kết quả, tra giao dịch và chứng từ gốc trước retry, không tạo khoản thay thế. Chỉ xác nhận chi thành công theo bằng chứng có thẩm quyền và state machine. Giữ bất biến snapshot kỳ đóng, dòng tiền, khoản trừ và tham chiếu. Sai sót xử lý bằng điều chỉnh hoặc đảo có liên kết ở kỳ mở tiếp theo, không hồi tố hay tự mở lại.
+
+Finance Portal cần danh sách đủ điều kiện, chênh lệch, chi tiết kỳ, duyệt, chi và lịch sử. Merchant Statement chỉ hiển thị trong Organization còn quyền đọc, gồm mã quyết toán, kỳ, Merchant, tổng COD, từng vận đơn, khoản trừ và tham chiếu, thực trả, trạng thái chi, lịch sử, biên nhận được phép và phần loại hoặc chờ được công bố. Không lộ dữ liệu nội bộ hay của tổ chức khác.
+
+Nghiệm thu FIN-02 → FIN-05 trên cùng dữ liệu khi tương thích qua Web, Mobile, HTTPS và PostgreSQL. Kiểm nhiều vận đơn, nhiều Merchant, nhiều kiện, đúng nửa đêm, ghi nhận muộn, thiếu POD hoặc biên nhận, nộp một phần, thiếu/thừa, tranh chấp và hold. Kiểm ba dấu số dư, chống trừ và chi trùng, cước trả trước, đóng đồng thời, sai quyền hoặc một người tự duyệt và chi, thu hồi quyền, lỗi và mất phản hồi, kỳ đóng, rollback, reload và restart.
 
 ## Requirements và acceptance từng BC
 

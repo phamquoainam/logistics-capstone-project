@@ -14,5 +14,31 @@ class ProductionCourierConfigurationTests{
         assertThrows(IllegalStateException.class,()->ProductionCourierConfiguration.enabled(valid().withProperty("server.forward-headers-strategy","NATIVE")));
         assertTrue(ProductionCourierConfiguration.enabled(valid()));assertTrue(ProductionCourierConfiguration.enabled(valid().withProperty("identity.courier-native.environment","LOCAL")));
     }
+    @Test void shortExpiryRequiresIsolatedCourierHttpsTestHost() {
+        assertEquals(java.time.Duration.ofHours(8),ProductionCourierConfiguration.sessionLifetime(valid()));
+        assertEquals(java.time.Duration.ofHours(8),ProductionCourierConfiguration.sessionLifetime(
+            valid().withProperty("identity.courier-native.environment","LOCAL")));
+        assertEquals(java.time.Duration.ofSeconds(120),ProductionCourierConfiguration.sessionLifetime(expiry()));
+        for (var entry : java.util.Map.of(
+                "identity.courier-native.environment","LOCAL", "identity.courier-native.enabled","false",
+                "server.address","0.0.0.0", "server.ssl.enabled","false", "identity.operations.enabled","true",
+                "dispatch.network-write.enabled","true", "shipping.pilot.enabled","true", "customer.rollout","PUBLIC").entrySet()) {
+            assertThrows(IllegalStateException.class,()->ProductionCourierConfiguration.sessionLifetime(
+                expiry().withProperty(entry.getKey(),entry.getValue())));
+        }
+        for (String key : ProductionCourierConfiguration.AUTH_ONLY_DISABLED_FEATURES) {
+            assertThrows(IllegalStateException.class, () -> ProductionCourierConfiguration.sessionLifetime(
+                expiry().withProperty(key,"true")), key);
+        }
+        var extra = expiry();
+        extra.addActiveProfile("shared");
+        assertThrows(IllegalStateException.class,()->ProductionCourierConfiguration.sessionLifetime(extra));
+    }
+    private MockEnvironment expiry() {
+        var env = valid().withProperty("server.address","127.0.0.1").withProperty("server.ssl.enabled","true");
+        for (String key : ProductionCourierConfiguration.AUTH_ONLY_DISABLED_FEATURES) env.setProperty(key, "false");
+        env.addActiveProfile("courier-auth-only-expiry");
+        return env;
+    }
     private MockEnvironment valid(){var env=new MockEnvironment().withProperty("identity.courier-native.enabled","true").withProperty("identity.courier-native.environment","TEST").withProperty("customer.rollout","SANDBOX");env.setActiveProfiles("customer","identity","postgres");return env;}
 }

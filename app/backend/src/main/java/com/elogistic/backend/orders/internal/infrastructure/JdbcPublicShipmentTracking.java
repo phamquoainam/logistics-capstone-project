@@ -88,24 +88,27 @@ public final class JdbcPublicShipmentTracking implements PublicShipmentTracking 
         return holder;
     }
     @Override public View lookup(String reference,RetainedMilestones retained){
-        return retained(reference,retained,false);
+        return retained(reference,retained,2);
     }
     @Override public View lookupLifecycle(String reference,RetainedMilestones retained){
-        return retained(reference,retained,true);
+        return retained(reference,retained,3);
     }
-    private View retained(String reference,RetainedMilestones retained,boolean lifecycle){
+    @Override public View lookupDelivery(String reference,RetainedMilestones retained){return retained(reference,retained,4);}
+    private View retained(String reference,RetainedMilestones retained,int version){
+        boolean lifecycle=version>=3,delivery=version==4;
         // Existing V1 validation/unknown-reference behavior precedes any source
         // lookup. Its repeatable-read foundation behavior remains unchanged.
         View before=lookup(reference);var physical=retainedPhysical();var connection=physical.getConnection();
         if(before.progress()==Progress.BOOKED)return before;
         Objects.requireNonNull(retained);var scope=binding(reference);
         var added=retained.read(physical,scope.shipmentId(),scope.parcelIds(),before.milestones().getLast().occurredAt());
-        var allowed=lifecycle?Set.of(MilestoneType.HANDOVER_RECORDED,MilestoneType.DEPARTURE_RECORDED,MilestoneType.ARRIVAL_RECORDED,MilestoneType.RECEIVING_RECORDED):Set.of(MilestoneType.HANDOVER_RECORDED);
-        if(added==null||added.size()>(lifecycle?4:1)||added.stream().anyMatch(m->m==null||!allowed.contains(m.type())||m.occurredAt()==null||m.occurredAt().isBefore(before.milestones().getLast().occurredAt()))
+        var allowed=delivery?Set.of(MilestoneType.HANDOVER_RECORDED,MilestoneType.DEPARTURE_RECORDED,MilestoneType.ARRIVAL_RECORDED,MilestoneType.RECEIVING_RECORDED,MilestoneType.DELIVERY_CONFIRMED):lifecycle?Set.of(MilestoneType.HANDOVER_RECORDED,MilestoneType.DEPARTURE_RECORDED,MilestoneType.ARRIVAL_RECORDED,MilestoneType.RECEIVING_RECORDED):Set.of(MilestoneType.HANDOVER_RECORDED);
+        if(added==null||added.size()>(delivery?5:lifecycle?4:1)||added.stream().anyMatch(m->m==null||!allowed.contains(m.type())||m.occurredAt()==null||m.occurredAt().isBefore(before.milestones().getLast().occurredAt()))
             ||added.stream().map(Milestone::type).distinct().count()!=added.size()
+            ||delivery&&added.stream().anyMatch(m->m.type()==MilestoneType.DELIVERY_CONFIRMED)&&added.getLast().type()!=MilestoneType.DELIVERY_CONFIRMED
             ||retainedPhysical()!=physical||physical.getConnection()!=connection||!scope.equals(binding(reference))||!before.equals(lookup(reference)))throw new Failure(Code.PUBLIC_TRACKING_UNAVAILABLE);
         if(added.isEmpty())return before;
         var milestones=new ArrayList<>(before.milestones());milestones.addAll(added);
-        return new View(lifecycle?"PUBLIC_TRACKING_3":"PUBLIC_TRACKING_2",lifecycle?Progress.MOVEMENT_RECORDED:Progress.HANDOVER_RECORDED,milestones,true);
+        return new View("PUBLIC_TRACKING_"+version,delivery&&added.getLast().type()==MilestoneType.DELIVERY_CONFIRMED?Progress.DELIVERED:lifecycle?Progress.MOVEMENT_RECORDED:Progress.HANDOVER_RECORDED,milestones,before.simulation());
     }
 }

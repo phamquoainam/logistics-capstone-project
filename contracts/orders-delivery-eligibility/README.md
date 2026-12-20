@@ -149,3 +149,20 @@ Operations Access in these cases are explicit fixtures. No real Browser or named
 19443 native Operations acceptance, PRODUCER_READY or
 M3/M4 DONE is claimed yet. Required CI, legal merge, current native consumer,
 fresh genuine Personal/Business runtime and post-merge verification remain.
+
+### Current Reroute Trip caller
+
+`readForTrip(StationParcelRoutingReads.TripAccess,Binding,projection)` is the
+additive exact-Parcel source read for a genuine Reroute Trip whose holder may now
+be a Courier. See the [canonical protocol](../../specs/006-order-shipment-parcel-contract/design.md#orders-trip-restriction-read).
+It reuses existing `View`, source/revision/policy/dispositions and shared advisory
+lock. Legacy providers fail unavailable. Do not bridge through a no-op held proof;
+the original held reader and availability attestation remain separate and intact.
+Same writable physical READ_COMMITTED transaction/resource/thread/Connection,
+pre/post issued current Trip binding and private source/policy commit checks are
+mandatory. Dispatch retains its private Trip/authority/holder guards through
+commit; Orders must not reuse an expired public callback then. Complete Seal-set
+composition and ordered locks remain the consumer responsibility. No new source
+facts, schema/ACL/policy/permission/HTTP/writer/target authority is introduced.
+Genuine issued-Trip/PG/Reroute consumer verification is still required; boundary
+fixtures alone do not prove physical acceptance or full producer readiness.

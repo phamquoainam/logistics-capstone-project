@@ -1,0 +1,2167 @@
+{
+  "format_version": 2,
+  "namespace": "argopost-network-v2",
+  "mode": "PLAN_ONLY",
+  "sites": [
+    {
+      "id": "VT-H",
+      "name": "Hub Vũng Tàu",
+      "region": "Nam",
+      "kind": "HUB",
+      "capabilities": [
+        "RECEIVE",
+        "SORT",
+        "MANIFEST",
+        "TRANSFER"
+      ]
+    },
+    {
+      "id": "VT-1",
+      "name": "Bưu cục Bãi Trước",
+      "region": "Nam",
+      "kind": "STATION",
+      "hub": "VT-H",
+      "area": "AREA-VT-1",
+      "capabilities": [
+        "INTAKE",
+        "PICKUP",
+        "RECEIVE",
+        "SORT",
+        "TRANSFER",
+        "DELIVERY",
+        "RETURN"
+      ]
+    },
+    {
+      "id": "VT-2",
+      "name": "Bưu cục Chí Linh",
+      "region": "Nam",
+      "kind": "STATION",
+      "hub": "VT-H",
+      "area": "AREA-VT-2",
+      "capabilities": [
+        "INTAKE",
+        "PICKUP",
+        "RECEIVE",
+        "SORT",
+        "TRANSFER",
+        "DELIVERY",
+        "RETURN"
+      ]
+    },
+    {
+      "id": "VT-P",
+      "name": "Đại lý Biển Xanh",
+      "region": "Nam",
+      "kind": "PARTNER",
+      "partner_org": "PARTNER-VT",
+      "station": "VT-1",
+      "capabilities": [
+        "WALK_IN",
+        "HANDOFF"
+      ]
+    },
+    {
+      "id": "SG-H",
+      "name": "Hub TP.HCM",
+      "region": "Nam",
+      "kind": "HUB",
+      "capabilities": [
+        "RECEIVE",
+        "SORT",
+        "MANIFEST",
+        "TRANSFER"
+      ]
+    },
+    {
+      "id": "SG-1",
+      "name": "Bưu cục Tân Bình",
+      "region": "Nam",
+      "kind": "STATION",
+      "hub": "SG-H",
+      "area": "AREA-SG-1",
+      "capabilities": [
+        "INTAKE",
+        "PICKUP",
+        "RECEIVE",
+        "SORT",
+        "TRANSFER",
+        "DELIVERY",
+        "RETURN"
+      ]
+    },
+    {
+      "id": "SG-2",
+      "name": "Bưu cục Thủ Đức",
+      "region": "Nam",
+      "kind": "STATION",
+      "hub": "SG-H",
+      "area": "AREA-SG-2",
+      "capabilities": [
+        "INTAKE",
+        "PICKUP",
+        "RECEIVE",
+        "SORT",
+        "TRANSFER",
+        "DELIVERY",
+        "RETURN"
+      ]
+    },
+    {
+      "id": "SG-P",
+      "name": "Đại lý Cánh Sen",
+      "region": "Nam",
+      "kind": "PARTNER",
+      "partner_org": "PARTNER-SG",
+      "station": "SG-1",
+      "capabilities": [
+        "WALK_IN",
+        "HANDOFF"
+      ]
+    },
+    {
+      "id": "CT-H",
+      "name": "Hub Cần Thơ",
+      "region": "Nam",
+      "kind": "HUB",
+      "capabilities": [
+        "RECEIVE",
+        "SORT",
+        "MANIFEST",
+        "TRANSFER"
+      ]
+    },
+    {
+      "id": "CT-1",
+      "name": "Bưu cục Ninh Kiều",
+      "region": "Nam",
+      "kind": "STATION",
+      "hub": "CT-H",
+      "area": "AREA-CT-1",
+      "capabilities": [
+        "INTAKE",
+        "PICKUP",
+        "RECEIVE",
+        "SORT",
+        "TRANSFER",
+        "DELIVERY",
+        "RETURN"
+      ]
+    },
+    {
+      "id": "CT-2",
+      "name": "Bưu cục Cái Răng",
+      "region": "Nam",
+      "kind": "STATION",
+      "hub": "CT-H",
+      "area": "AREA-CT-2",
+      "capabilities": [
+        "INTAKE",
+        "PICKUP",
+        "RECEIVE",
+        "SORT",
+        "TRANSFER",
+        "DELIVERY",
+        "RETURN"
+      ]
+    },
+    {
+      "id": "CT-P",
+      "name": "Đại lý Sông Hậu",
+      "region": "Nam",
+      "kind": "PARTNER",
+      "partner_org": "PARTNER-CT",
+      "station": "CT-1",
+      "capabilities": [
+        "WALK_IN",
+        "HANDOFF"
+      ]
+    },
+    {
+      "id": "DN-H",
+      "name": "Hub Đà Nẵng",
+      "region": "Trung",
+      "kind": "HUB",
+      "capabilities": [
+        "RECEIVE",
+        "SORT",
+        "MANIFEST",
+        "TRANSFER"
+      ]
+    },
+    {
+      "id": "DN-1",
+      "name": "Bưu cục Hải Châu",
+      "region": "Trung",
+      "kind": "STATION",
+      "hub": "DN-H",
+      "area": "AREA-DN-1",
+      "capabilities": [
+        "INTAKE",
+        "PICKUP",
+        "RECEIVE",
+        "SORT",
+        "TRANSFER",
+        "DELIVERY",
+        "RETURN"
+      ]
+    },
+    {
+      "id": "DN-2",
+      "name": "Bưu cục Sơn Trà",
+      "region": "Trung",
+      "kind": "STATION",
+      "hub": "DN-H",
+      "area": "AREA-DN-2",
+      "capabilities": [
+        "INTAKE",
+        "PICKUP",
+        "RECEIVE",
+        "SORT",
+        "TRANSFER",
+        "DELIVERY",
+        "RETURN"
+      ]
+    },
+    {
+      "id": "DN-P",
+      "name": "Đại lý Bình Minh",
+      "region": "Trung",
+      "kind": "PARTNER",
+      "partner_org": "PARTNER-DN",
+      "station": "DN-1",
+      "capabilities": [
+        "WALK_IN",
+        "HANDOFF"
+      ]
+    },
+    {
+      "id": "HN-H",
+      "name": "Hub Hà Nội",
+      "region": "Bắc",
+      "kind": "HUB",
+      "capabilities": [
+        "RECEIVE",
+        "SORT",
+        "MANIFEST",
+        "TRANSFER"
+      ]
+    },
+    {
+      "id": "HN-1",
+      "name": "Bưu cục Cầu Giấy",
+      "region": "Bắc",
+      "kind": "STATION",
+      "hub": "HN-H",
+      "area": "AREA-HN-1",
+      "capabilities": [
+        "INTAKE",
+        "PICKUP",
+        "RECEIVE",
+        "SORT",
+        "TRANSFER",
+        "DELIVERY",
+        "RETURN"
+      ]
+    },
+    {
+      "id": "HN-2",
+      "name": "Bưu cục Long Biên",
+      "region": "Bắc",
+      "kind": "STATION",
+      "hub": "HN-H",
+      "area": "AREA-HN-2",
+      "capabilities": [
+        "INTAKE",
+        "PICKUP",
+        "RECEIVE",
+        "SORT",
+        "TRANSFER",
+        "DELIVERY",
+        "RETURN"
+      ]
+    },
+    {
+      "id": "HN-P",
+      "name": "Đại lý Bắc Hà",
+      "region": "Bắc",
+      "kind": "PARTNER",
+      "partner_org": "PARTNER-HN",
+      "station": "HN-1",
+      "capabilities": [
+        "WALK_IN",
+        "HANDOFF"
+      ]
+    },
+    {
+      "id": "HP-H",
+      "name": "Hub Hải Phòng",
+      "region": "Bắc",
+      "kind": "HUB",
+      "capabilities": [
+        "RECEIVE",
+        "SORT",
+        "MANIFEST",
+        "TRANSFER"
+      ]
+    },
+    {
+      "id": "HP-1",
+      "name": "Bưu cục Lê Chân",
+      "region": "Bắc",
+      "kind": "STATION",
+      "hub": "HP-H",
+      "area": "AREA-HP-1",
+      "capabilities": [
+        "INTAKE",
+        "PICKUP",
+        "RECEIVE",
+        "SORT",
+        "TRANSFER",
+        "DELIVERY",
+        "RETURN"
+      ]
+    },
+    {
+      "id": "HP-2",
+      "name": "Bưu cục Hải An",
+      "region": "Bắc",
+      "kind": "STATION",
+      "hub": "HP-H",
+      "area": "AREA-HP-2",
+      "capabilities": [
+        "INTAKE",
+        "PICKUP",
+        "RECEIVE",
+        "SORT",
+        "TRANSFER",
+        "DELIVERY",
+        "RETURN"
+      ]
+    },
+    {
+      "id": "HP-P",
+      "name": "Đại lý Cửa Biển",
+      "region": "Bắc",
+      "kind": "PARTNER",
+      "partner_org": "PARTNER-HP",
+      "station": "HP-1",
+      "capabilities": [
+        "WALK_IN",
+        "HANDOFF"
+      ]
+    }
+  ],
+  "links": [
+    {
+      "id": "VT-1_VT-2_ROAD",
+      "origin": "VT-1",
+      "destination": "VT-2",
+      "mode": "ROAD"
+    },
+    {
+      "id": "SG-1_SG-2_ROAD",
+      "origin": "SG-1",
+      "destination": "SG-2",
+      "mode": "ROAD"
+    },
+    {
+      "id": "CT-1_CT-2_ROAD",
+      "origin": "CT-1",
+      "destination": "CT-2",
+      "mode": "ROAD"
+    },
+    {
+      "id": "DN-1_DN-2_ROAD",
+      "origin": "DN-1",
+      "destination": "DN-2",
+      "mode": "ROAD"
+    },
+    {
+      "id": "HN-1_HN-2_ROAD",
+      "origin": "HN-1",
+      "destination": "HN-2",
+      "mode": "ROAD"
+    },
+    {
+      "id": "HP-1_HP-2_ROAD",
+      "origin": "HP-1",
+      "destination": "HP-2",
+      "mode": "ROAD"
+    },
+    {
+      "id": "VT-2_VT-H_ROAD",
+      "origin": "VT-2",
+      "destination": "VT-H",
+      "mode": "ROAD"
+    },
+    {
+      "id": "VT-H_VT-1_ROAD",
+      "origin": "VT-H",
+      "destination": "VT-1",
+      "mode": "ROAD"
+    },
+    {
+      "id": "SG-2_SG-H_ROAD",
+      "origin": "SG-2",
+      "destination": "SG-H",
+      "mode": "ROAD"
+    },
+    {
+      "id": "SG-H_SG-1_ROAD",
+      "origin": "SG-H",
+      "destination": "SG-1",
+      "mode": "ROAD"
+    },
+    {
+      "id": "CT-2_CT-H_ROAD",
+      "origin": "CT-2",
+      "destination": "CT-H",
+      "mode": "ROAD"
+    },
+    {
+      "id": "CT-H_CT-1_ROAD",
+      "origin": "CT-H",
+      "destination": "CT-1",
+      "mode": "ROAD"
+    },
+    {
+      "id": "DN-2_DN-H_ROAD",
+      "origin": "DN-2",
+      "destination": "DN-H",
+      "mode": "ROAD"
+    },
+    {
+      "id": "DN-H_DN-1_ROAD",
+      "origin": "DN-H",
+      "destination": "DN-1",
+      "mode": "ROAD"
+    },
+    {
+      "id": "HN-2_HN-H_ROAD",
+      "origin": "HN-2",
+      "destination": "HN-H",
+      "mode": "ROAD"
+    },
+    {
+      "id": "HN-H_HN-1_ROAD",
+      "origin": "HN-H",
+      "destination": "HN-1",
+      "mode": "ROAD"
+    },
+    {
+      "id": "HP-2_HP-H_ROAD",
+      "origin": "HP-2",
+      "destination": "HP-H",
+      "mode": "ROAD"
+    },
+    {
+      "id": "HP-H_HP-1_ROAD",
+      "origin": "HP-H",
+      "destination": "HP-1",
+      "mode": "ROAD"
+    },
+    {
+      "id": "VT-1_VT-H_ROAD",
+      "origin": "VT-1",
+      "destination": "VT-H",
+      "mode": "ROAD"
+    },
+    {
+      "id": "VT-H_SG-H_ROAD",
+      "origin": "VT-H",
+      "destination": "SG-H",
+      "mode": "ROAD"
+    },
+    {
+      "id": "SG-H_SG-2_ROAD",
+      "origin": "SG-H",
+      "destination": "SG-2",
+      "mode": "ROAD"
+    },
+    {
+      "id": "VT-H_CT-H_ROAD",
+      "origin": "VT-H",
+      "destination": "CT-H",
+      "mode": "ROAD"
+    },
+    {
+      "id": "CT-H_CT-2_ROAD",
+      "origin": "CT-H",
+      "destination": "CT-2",
+      "mode": "ROAD"
+    },
+    {
+      "id": "VT-H_DN-H_ROAD",
+      "origin": "VT-H",
+      "destination": "DN-H",
+      "mode": "ROAD"
+    },
+    {
+      "id": "DN-H_DN-2_ROAD",
+      "origin": "DN-H",
+      "destination": "DN-2",
+      "mode": "ROAD"
+    },
+    {
+      "id": "VT-H_HN-H_ROAD",
+      "origin": "VT-H",
+      "destination": "HN-H",
+      "mode": "ROAD"
+    },
+    {
+      "id": "HN-H_HN-2_ROAD",
+      "origin": "HN-H",
+      "destination": "HN-2",
+      "mode": "ROAD"
+    },
+    {
+      "id": "VT-H_HP-H_ROAD",
+      "origin": "VT-H",
+      "destination": "HP-H",
+      "mode": "ROAD"
+    },
+    {
+      "id": "HP-H_HP-2_ROAD",
+      "origin": "HP-H",
+      "destination": "HP-2",
+      "mode": "ROAD"
+    },
+    {
+      "id": "SG-1_SG-H_ROAD",
+      "origin": "SG-1",
+      "destination": "SG-H",
+      "mode": "ROAD"
+    },
+    {
+      "id": "SG-H_VT-H_ROAD",
+      "origin": "SG-H",
+      "destination": "VT-H",
+      "mode": "ROAD"
+    },
+    {
+      "id": "VT-H_VT-2_ROAD",
+      "origin": "VT-H",
+      "destination": "VT-2",
+      "mode": "ROAD"
+    },
+    {
+      "id": "SG-H_CT-H_ROAD",
+      "origin": "SG-H",
+      "destination": "CT-H",
+      "mode": "ROAD"
+    },
+    {
+      "id": "SG-H_DN-H_ROAD",
+      "origin": "SG-H",
+      "destination": "DN-H",
+      "mode": "ROAD"
+    },
+    {
+      "id": "SG-H_HN-H_ROAD",
+      "origin": "SG-H",
+      "destination": "HN-H",
+      "mode": "ROAD"
+    },
+    {
+      "id": "SG-H_HP-H_ROAD",
+      "origin": "SG-H",
+      "destination": "HP-H",
+      "mode": "ROAD"
+    },
+    {
+      "id": "CT-1_CT-H_ROAD",
+      "origin": "CT-1",
+      "destination": "CT-H",
+      "mode": "ROAD"
+    },
+    {
+      "id": "CT-H_VT-H_ROAD",
+      "origin": "CT-H",
+      "destination": "VT-H",
+      "mode": "ROAD"
+    },
+    {
+      "id": "CT-H_SG-H_ROAD",
+      "origin": "CT-H",
+      "destination": "SG-H",
+      "mode": "ROAD"
+    },
+    {
+      "id": "CT-H_DN-H_ROAD",
+      "origin": "CT-H",
+      "destination": "DN-H",
+      "mode": "ROAD"
+    },
+    {
+      "id": "CT-H_HN-H_ROAD",
+      "origin": "CT-H",
+      "destination": "HN-H",
+      "mode": "ROAD"
+    },
+    {
+      "id": "CT-H_HP-H_ROAD",
+      "origin": "CT-H",
+      "destination": "HP-H",
+      "mode": "ROAD"
+    },
+    {
+      "id": "DN-1_DN-H_ROAD",
+      "origin": "DN-1",
+      "destination": "DN-H",
+      "mode": "ROAD"
+    },
+    {
+      "id": "DN-H_VT-H_ROAD",
+      "origin": "DN-H",
+      "destination": "VT-H",
+      "mode": "ROAD"
+    },
+    {
+      "id": "DN-H_SG-H_ROAD",
+      "origin": "DN-H",
+      "destination": "SG-H",
+      "mode": "ROAD"
+    },
+    {
+      "id": "DN-H_CT-H_ROAD",
+      "origin": "DN-H",
+      "destination": "CT-H",
+      "mode": "ROAD"
+    },
+    {
+      "id": "DN-H_HN-H_ROAD",
+      "origin": "DN-H",
+      "destination": "HN-H",
+      "mode": "ROAD"
+    },
+    {
+      "id": "DN-H_HP-H_ROAD",
+      "origin": "DN-H",
+      "destination": "HP-H",
+      "mode": "ROAD"
+    },
+    {
+      "id": "HN-1_HN-H_ROAD",
+      "origin": "HN-1",
+      "destination": "HN-H",
+      "mode": "ROAD"
+    },
+    {
+      "id": "HN-H_VT-H_ROAD",
+      "origin": "HN-H",
+      "destination": "VT-H",
+      "mode": "ROAD"
+    },
+    {
+      "id": "HN-H_SG-H_ROAD",
+      "origin": "HN-H",
+      "destination": "SG-H",
+      "mode": "ROAD"
+    },
+    {
+      "id": "HN-H_CT-H_ROAD",
+      "origin": "HN-H",
+      "destination": "CT-H",
+      "mode": "ROAD"
+    },
+    {
+      "id": "HN-H_DN-H_ROAD",
+      "origin": "HN-H",
+      "destination": "DN-H",
+      "mode": "ROAD"
+    },
+    {
+      "id": "HN-H_HP-H_ROAD",
+      "origin": "HN-H",
+      "destination": "HP-H",
+      "mode": "ROAD"
+    },
+    {
+      "id": "HP-1_HP-H_ROAD",
+      "origin": "HP-1",
+      "destination": "HP-H",
+      "mode": "ROAD"
+    },
+    {
+      "id": "HP-H_VT-H_ROAD",
+      "origin": "HP-H",
+      "destination": "VT-H",
+      "mode": "ROAD"
+    },
+    {
+      "id": "HP-H_SG-H_ROAD",
+      "origin": "HP-H",
+      "destination": "SG-H",
+      "mode": "ROAD"
+    },
+    {
+      "id": "HP-H_CT-H_ROAD",
+      "origin": "HP-H",
+      "destination": "CT-H",
+      "mode": "ROAD"
+    },
+    {
+      "id": "HP-H_DN-H_ROAD",
+      "origin": "HP-H",
+      "destination": "DN-H",
+      "mode": "ROAD"
+    },
+    {
+      "id": "HP-H_HN-H_ROAD",
+      "origin": "HP-H",
+      "destination": "HN-H",
+      "mode": "ROAD"
+    },
+    {
+      "id": "SG-H_DN-H_AIR",
+      "origin": "SG-H",
+      "destination": "DN-H",
+      "mode": "AIR"
+    },
+    {
+      "id": "SG-H_HN-H_AIR",
+      "origin": "SG-H",
+      "destination": "HN-H",
+      "mode": "AIR"
+    },
+    {
+      "id": "DN-H_SG-H_AIR",
+      "origin": "DN-H",
+      "destination": "SG-H",
+      "mode": "AIR"
+    },
+    {
+      "id": "DN-H_HN-H_AIR",
+      "origin": "DN-H",
+      "destination": "HN-H",
+      "mode": "AIR"
+    },
+    {
+      "id": "HN-H_SG-H_AIR",
+      "origin": "HN-H",
+      "destination": "SG-H",
+      "mode": "AIR"
+    },
+    {
+      "id": "HN-H_DN-H_AIR",
+      "origin": "HN-H",
+      "destination": "DN-H",
+      "mode": "AIR"
+    },
+    {
+      "id": "SG-H_DN-H_RAIL",
+      "origin": "SG-H",
+      "destination": "DN-H",
+      "mode": "RAIL"
+    },
+    {
+      "id": "SG-H_HN-H_RAIL",
+      "origin": "SG-H",
+      "destination": "HN-H",
+      "mode": "RAIL"
+    },
+    {
+      "id": "DN-H_SG-H_RAIL",
+      "origin": "DN-H",
+      "destination": "SG-H",
+      "mode": "RAIL"
+    },
+    {
+      "id": "DN-H_HN-H_RAIL",
+      "origin": "DN-H",
+      "destination": "HN-H",
+      "mode": "RAIL"
+    },
+    {
+      "id": "HN-H_SG-H_RAIL",
+      "origin": "HN-H",
+      "destination": "SG-H",
+      "mode": "RAIL"
+    },
+    {
+      "id": "HN-H_DN-H_RAIL",
+      "origin": "HN-H",
+      "destination": "DN-H",
+      "mode": "RAIL"
+    }
+  ],
+  "routes": [
+    {
+      "id": "RT-01",
+      "area_from": "AREA-VT-1",
+      "area_to": "AREA-VT-2",
+      "zone": "LOCAL",
+      "stops": [
+        "VT-1",
+        "VT-2"
+      ],
+      "link_ids": [
+        "VT-1_VT-2_ROAD"
+      ],
+      "services": [
+        "ECO",
+        "STD",
+        "EXP",
+        "BULK",
+        "CITY"
+      ]
+    },
+    {
+      "id": "RT-02",
+      "area_from": "AREA-SG-1",
+      "area_to": "AREA-SG-2",
+      "zone": "LOCAL",
+      "stops": [
+        "SG-1",
+        "SG-2"
+      ],
+      "link_ids": [
+        "SG-1_SG-2_ROAD"
+      ],
+      "services": [
+        "ECO",
+        "STD",
+        "EXP",
+        "BULK",
+        "CITY"
+      ]
+    },
+    {
+      "id": "RT-03",
+      "area_from": "AREA-CT-1",
+      "area_to": "AREA-CT-2",
+      "zone": "LOCAL",
+      "stops": [
+        "CT-1",
+        "CT-2"
+      ],
+      "link_ids": [
+        "CT-1_CT-2_ROAD"
+      ],
+      "services": [
+        "ECO",
+        "STD",
+        "EXP",
+        "BULK",
+        "CITY"
+      ]
+    },
+    {
+      "id": "RT-04",
+      "area_from": "AREA-DN-1",
+      "area_to": "AREA-DN-2",
+      "zone": "LOCAL",
+      "stops": [
+        "DN-1",
+        "DN-2"
+      ],
+      "link_ids": [
+        "DN-1_DN-2_ROAD"
+      ],
+      "services": [
+        "ECO",
+        "STD",
+        "EXP",
+        "BULK",
+        "CITY"
+      ]
+    },
+    {
+      "id": "RT-05",
+      "area_from": "AREA-HN-1",
+      "area_to": "AREA-HN-2",
+      "zone": "LOCAL",
+      "stops": [
+        "HN-1",
+        "HN-2"
+      ],
+      "link_ids": [
+        "HN-1_HN-2_ROAD"
+      ],
+      "services": [
+        "ECO",
+        "STD",
+        "EXP",
+        "BULK",
+        "CITY"
+      ]
+    },
+    {
+      "id": "RT-06",
+      "area_from": "AREA-HP-1",
+      "area_to": "AREA-HP-2",
+      "zone": "LOCAL",
+      "stops": [
+        "HP-1",
+        "HP-2"
+      ],
+      "link_ids": [
+        "HP-1_HP-2_ROAD"
+      ],
+      "services": [
+        "ECO",
+        "STD",
+        "EXP",
+        "BULK",
+        "CITY"
+      ]
+    },
+    {
+      "id": "RT-07",
+      "area_from": "AREA-VT-2",
+      "area_to": "AREA-VT-1",
+      "zone": "LOCAL",
+      "stops": [
+        "VT-2",
+        "VT-H",
+        "VT-1"
+      ],
+      "link_ids": [
+        "VT-2_VT-H_ROAD",
+        "VT-H_VT-1_ROAD"
+      ],
+      "services": [
+        "ECO",
+        "STD",
+        "EXP",
+        "BULK"
+      ]
+    },
+    {
+      "id": "RT-08",
+      "area_from": "AREA-SG-2",
+      "area_to": "AREA-SG-1",
+      "zone": "LOCAL",
+      "stops": [
+        "SG-2",
+        "SG-H",
+        "SG-1"
+      ],
+      "link_ids": [
+        "SG-2_SG-H_ROAD",
+        "SG-H_SG-1_ROAD"
+      ],
+      "services": [
+        "ECO",
+        "STD",
+        "EXP",
+        "BULK"
+      ]
+    },
+    {
+      "id": "RT-09",
+      "area_from": "AREA-CT-2",
+      "area_to": "AREA-CT-1",
+      "zone": "LOCAL",
+      "stops": [
+        "CT-2",
+        "CT-H",
+        "CT-1"
+      ],
+      "link_ids": [
+        "CT-2_CT-H_ROAD",
+        "CT-H_CT-1_ROAD"
+      ],
+      "services": [
+        "ECO",
+        "STD",
+        "EXP",
+        "BULK"
+      ]
+    },
+    {
+      "id": "RT-10",
+      "area_from": "AREA-DN-2",
+      "area_to": "AREA-DN-1",
+      "zone": "LOCAL",
+      "stops": [
+        "DN-2",
+        "DN-H",
+        "DN-1"
+      ],
+      "link_ids": [
+        "DN-2_DN-H_ROAD",
+        "DN-H_DN-1_ROAD"
+      ],
+      "services": [
+        "ECO",
+        "STD",
+        "EXP",
+        "BULK"
+      ]
+    },
+    {
+      "id": "RT-11",
+      "area_from": "AREA-HN-2",
+      "area_to": "AREA-HN-1",
+      "zone": "LOCAL",
+      "stops": [
+        "HN-2",
+        "HN-H",
+        "HN-1"
+      ],
+      "link_ids": [
+        "HN-2_HN-H_ROAD",
+        "HN-H_HN-1_ROAD"
+      ],
+      "services": [
+        "ECO",
+        "STD",
+        "EXP",
+        "BULK"
+      ]
+    },
+    {
+      "id": "RT-12",
+      "area_from": "AREA-HP-2",
+      "area_to": "AREA-HP-1",
+      "zone": "LOCAL",
+      "stops": [
+        "HP-2",
+        "HP-H",
+        "HP-1"
+      ],
+      "link_ids": [
+        "HP-2_HP-H_ROAD",
+        "HP-H_HP-1_ROAD"
+      ],
+      "services": [
+        "ECO",
+        "STD",
+        "EXP",
+        "BULK"
+      ]
+    },
+    {
+      "id": "RT-13",
+      "area_from": "AREA-VT-1",
+      "area_to": "AREA-SG-2",
+      "zone": "REGIONAL",
+      "stops": [
+        "VT-1",
+        "VT-H",
+        "SG-H",
+        "SG-2"
+      ],
+      "link_ids": [
+        "VT-1_VT-H_ROAD",
+        "VT-H_SG-H_ROAD",
+        "SG-H_SG-2_ROAD"
+      ],
+      "services": [
+        "ECO",
+        "STD",
+        "EXP",
+        "BULK"
+      ]
+    },
+    {
+      "id": "RT-14",
+      "area_from": "AREA-VT-1",
+      "area_to": "AREA-CT-2",
+      "zone": "REGIONAL",
+      "stops": [
+        "VT-1",
+        "VT-H",
+        "CT-H",
+        "CT-2"
+      ],
+      "link_ids": [
+        "VT-1_VT-H_ROAD",
+        "VT-H_CT-H_ROAD",
+        "CT-H_CT-2_ROAD"
+      ],
+      "services": [
+        "ECO",
+        "STD",
+        "EXP",
+        "BULK"
+      ]
+    },
+    {
+      "id": "RT-15",
+      "area_from": "AREA-VT-1",
+      "area_to": "AREA-DN-2",
+      "zone": "INTER",
+      "stops": [
+        "VT-1",
+        "VT-H",
+        "DN-H",
+        "DN-2"
+      ],
+      "link_ids": [
+        "VT-1_VT-H_ROAD",
+        "VT-H_DN-H_ROAD",
+        "DN-H_DN-2_ROAD"
+      ],
+      "services": [
+        "ECO",
+        "STD",
+        "EXP",
+        "BULK"
+      ]
+    },
+    {
+      "id": "RT-16",
+      "area_from": "AREA-VT-1",
+      "area_to": "AREA-HN-2",
+      "zone": "LONG",
+      "stops": [
+        "VT-1",
+        "VT-H",
+        "HN-H",
+        "HN-2"
+      ],
+      "link_ids": [
+        "VT-1_VT-H_ROAD",
+        "VT-H_HN-H_ROAD",
+        "HN-H_HN-2_ROAD"
+      ],
+      "services": [
+        "ECO",
+        "STD",
+        "EXP",
+        "BULK"
+      ]
+    },
+    {
+      "id": "RT-17",
+      "area_from": "AREA-VT-1",
+      "area_to": "AREA-HP-2",
+      "zone": "LONG",
+      "stops": [
+        "VT-1",
+        "VT-H",
+        "HP-H",
+        "HP-2"
+      ],
+      "link_ids": [
+        "VT-1_VT-H_ROAD",
+        "VT-H_HP-H_ROAD",
+        "HP-H_HP-2_ROAD"
+      ],
+      "services": [
+        "ECO",
+        "STD",
+        "EXP",
+        "BULK"
+      ]
+    },
+    {
+      "id": "RT-18",
+      "area_from": "AREA-SG-1",
+      "area_to": "AREA-VT-2",
+      "zone": "REGIONAL",
+      "stops": [
+        "SG-1",
+        "SG-H",
+        "VT-H",
+        "VT-2"
+      ],
+      "link_ids": [
+        "SG-1_SG-H_ROAD",
+        "SG-H_VT-H_ROAD",
+        "VT-H_VT-2_ROAD"
+      ],
+      "services": [
+        "ECO",
+        "STD",
+        "EXP",
+        "BULK"
+      ]
+    },
+    {
+      "id": "RT-19",
+      "area_from": "AREA-SG-1",
+      "area_to": "AREA-CT-2",
+      "zone": "REGIONAL",
+      "stops": [
+        "SG-1",
+        "SG-H",
+        "CT-H",
+        "CT-2"
+      ],
+      "link_ids": [
+        "SG-1_SG-H_ROAD",
+        "SG-H_CT-H_ROAD",
+        "CT-H_CT-2_ROAD"
+      ],
+      "services": [
+        "ECO",
+        "STD",
+        "EXP",
+        "BULK"
+      ]
+    },
+    {
+      "id": "RT-20",
+      "area_from": "AREA-SG-1",
+      "area_to": "AREA-DN-2",
+      "zone": "INTER",
+      "stops": [
+        "SG-1",
+        "SG-H",
+        "DN-H",
+        "DN-2"
+      ],
+      "link_ids": [
+        "SG-1_SG-H_ROAD",
+        "SG-H_DN-H_ROAD",
+        "DN-H_DN-2_ROAD"
+      ],
+      "services": [
+        "ECO",
+        "STD",
+        "EXP",
+        "BULK"
+      ]
+    },
+    {
+      "id": "RT-21",
+      "area_from": "AREA-SG-1",
+      "area_to": "AREA-HN-2",
+      "zone": "LONG",
+      "stops": [
+        "SG-1",
+        "SG-H",
+        "HN-H",
+        "HN-2"
+      ],
+      "link_ids": [
+        "SG-1_SG-H_ROAD",
+        "SG-H_HN-H_ROAD",
+        "HN-H_HN-2_ROAD"
+      ],
+      "services": [
+        "ECO",
+        "STD",
+        "EXP",
+        "BULK"
+      ]
+    },
+    {
+      "id": "RT-22",
+      "area_from": "AREA-SG-1",
+      "area_to": "AREA-HP-2",
+      "zone": "LONG",
+      "stops": [
+        "SG-1",
+        "SG-H",
+        "HP-H",
+        "HP-2"
+      ],
+      "link_ids": [
+        "SG-1_SG-H_ROAD",
+        "SG-H_HP-H_ROAD",
+        "HP-H_HP-2_ROAD"
+      ],
+      "services": [
+        "ECO",
+        "STD",
+        "EXP",
+        "BULK"
+      ]
+    },
+    {
+      "id": "RT-23",
+      "area_from": "AREA-CT-1",
+      "area_to": "AREA-VT-2",
+      "zone": "REGIONAL",
+      "stops": [
+        "CT-1",
+        "CT-H",
+        "VT-H",
+        "VT-2"
+      ],
+      "link_ids": [
+        "CT-1_CT-H_ROAD",
+        "CT-H_VT-H_ROAD",
+        "VT-H_VT-2_ROAD"
+      ],
+      "services": [
+        "ECO",
+        "STD",
+        "EXP",
+        "BULK"
+      ]
+    },
+    {
+      "id": "RT-24",
+      "area_from": "AREA-CT-1",
+      "area_to": "AREA-SG-2",
+      "zone": "REGIONAL",
+      "stops": [
+        "CT-1",
+        "CT-H",
+        "SG-H",
+        "SG-2"
+      ],
+      "link_ids": [
+        "CT-1_CT-H_ROAD",
+        "CT-H_SG-H_ROAD",
+        "SG-H_SG-2_ROAD"
+      ],
+      "services": [
+        "ECO",
+        "STD",
+        "EXP",
+        "BULK"
+      ]
+    },
+    {
+      "id": "RT-25",
+      "area_from": "AREA-CT-1",
+      "area_to": "AREA-DN-2",
+      "zone": "INTER",
+      "stops": [
+        "CT-1",
+        "CT-H",
+        "DN-H",
+        "DN-2"
+      ],
+      "link_ids": [
+        "CT-1_CT-H_ROAD",
+        "CT-H_DN-H_ROAD",
+        "DN-H_DN-2_ROAD"
+      ],
+      "services": [
+        "ECO",
+        "STD",
+        "EXP",
+        "BULK"
+      ]
+    },
+    {
+      "id": "RT-26",
+      "area_from": "AREA-CT-1",
+      "area_to": "AREA-HN-2",
+      "zone": "LONG",
+      "stops": [
+        "CT-1",
+        "CT-H",
+        "HN-H",
+        "HN-2"
+      ],
+      "link_ids": [
+        "CT-1_CT-H_ROAD",
+        "CT-H_HN-H_ROAD",
+        "HN-H_HN-2_ROAD"
+      ],
+      "services": [
+        "ECO",
+        "STD",
+        "EXP",
+        "BULK"
+      ]
+    },
+    {
+      "id": "RT-27",
+      "area_from": "AREA-CT-1",
+      "area_to": "AREA-HP-2",
+      "zone": "LONG",
+      "stops": [
+        "CT-1",
+        "CT-H",
+        "HP-H",
+        "HP-2"
+      ],
+      "link_ids": [
+        "CT-1_CT-H_ROAD",
+        "CT-H_HP-H_ROAD",
+        "HP-H_HP-2_ROAD"
+      ],
+      "services": [
+        "ECO",
+        "STD",
+        "EXP",
+        "BULK"
+      ]
+    },
+    {
+      "id": "RT-28",
+      "area_from": "AREA-DN-1",
+      "area_to": "AREA-VT-2",
+      "zone": "INTER",
+      "stops": [
+        "DN-1",
+        "DN-H",
+        "VT-H",
+        "VT-2"
+      ],
+      "link_ids": [
+        "DN-1_DN-H_ROAD",
+        "DN-H_VT-H_ROAD",
+        "VT-H_VT-2_ROAD"
+      ],
+      "services": [
+        "ECO",
+        "STD",
+        "EXP",
+        "BULK"
+      ]
+    },
+    {
+      "id": "RT-29",
+      "area_from": "AREA-DN-1",
+      "area_to": "AREA-SG-2",
+      "zone": "INTER",
+      "stops": [
+        "DN-1",
+        "DN-H",
+        "SG-H",
+        "SG-2"
+      ],
+      "link_ids": [
+        "DN-1_DN-H_ROAD",
+        "DN-H_SG-H_ROAD",
+        "SG-H_SG-2_ROAD"
+      ],
+      "services": [
+        "ECO",
+        "STD",
+        "EXP",
+        "BULK"
+      ]
+    },
+    {
+      "id": "RT-30",
+      "area_from": "AREA-DN-1",
+      "area_to": "AREA-CT-2",
+      "zone": "INTER",
+      "stops": [
+        "DN-1",
+        "DN-H",
+        "CT-H",
+        "CT-2"
+      ],
+      "link_ids": [
+        "DN-1_DN-H_ROAD",
+        "DN-H_CT-H_ROAD",
+        "CT-H_CT-2_ROAD"
+      ],
+      "services": [
+        "ECO",
+        "STD",
+        "EXP",
+        "BULK"
+      ]
+    },
+    {
+      "id": "RT-31",
+      "area_from": "AREA-DN-1",
+      "area_to": "AREA-HN-2",
+      "zone": "INTER",
+      "stops": [
+        "DN-1",
+        "DN-H",
+        "HN-H",
+        "HN-2"
+      ],
+      "link_ids": [
+        "DN-1_DN-H_ROAD",
+        "DN-H_HN-H_ROAD",
+        "HN-H_HN-2_ROAD"
+      ],
+      "services": [
+        "ECO",
+        "STD",
+        "EXP",
+        "BULK"
+      ]
+    },
+    {
+      "id": "RT-32",
+      "area_from": "AREA-DN-1",
+      "area_to": "AREA-HP-2",
+      "zone": "INTER",
+      "stops": [
+        "DN-1",
+        "DN-H",
+        "HP-H",
+        "HP-2"
+      ],
+      "link_ids": [
+        "DN-1_DN-H_ROAD",
+        "DN-H_HP-H_ROAD",
+        "HP-H_HP-2_ROAD"
+      ],
+      "services": [
+        "ECO",
+        "STD",
+        "EXP",
+        "BULK"
+      ]
+    },
+    {
+      "id": "RT-33",
+      "area_from": "AREA-HN-1",
+      "area_to": "AREA-VT-2",
+      "zone": "LONG",
+      "stops": [
+        "HN-1",
+        "HN-H",
+        "VT-H",
+        "VT-2"
+      ],
+      "link_ids": [
+        "HN-1_HN-H_ROAD",
+        "HN-H_VT-H_ROAD",
+        "VT-H_VT-2_ROAD"
+      ],
+      "services": [
+        "ECO",
+        "STD",
+        "EXP",
+        "BULK"
+      ]
+    },
+    {
+      "id": "RT-34",
+      "area_from": "AREA-HN-1",
+      "area_to": "AREA-SG-2",
+      "zone": "LONG",
+      "stops": [
+        "HN-1",
+        "HN-H",
+        "SG-H",
+        "SG-2"
+      ],
+      "link_ids": [
+        "HN-1_HN-H_ROAD",
+        "HN-H_SG-H_ROAD",
+        "SG-H_SG-2_ROAD"
+      ],
+      "services": [
+        "ECO",
+        "STD",
+        "EXP",
+        "BULK"
+      ]
+    },
+    {
+      "id": "RT-35",
+      "area_from": "AREA-HN-1",
+      "area_to": "AREA-CT-2",
+      "zone": "LONG",
+      "stops": [
+        "HN-1",
+        "HN-H",
+        "CT-H",
+        "CT-2"
+      ],
+      "link_ids": [
+        "HN-1_HN-H_ROAD",
+        "HN-H_CT-H_ROAD",
+        "CT-H_CT-2_ROAD"
+      ],
+      "services": [
+        "ECO",
+        "STD",
+        "EXP",
+        "BULK"
+      ]
+    },
+    {
+      "id": "RT-36",
+      "area_from": "AREA-HN-1",
+      "area_to": "AREA-DN-2",
+      "zone": "INTER",
+      "stops": [
+        "HN-1",
+        "HN-H",
+        "DN-H",
+        "DN-2"
+      ],
+      "link_ids": [
+        "HN-1_HN-H_ROAD",
+        "HN-H_DN-H_ROAD",
+        "DN-H_DN-2_ROAD"
+      ],
+      "services": [
+        "ECO",
+        "STD",
+        "EXP",
+        "BULK"
+      ]
+    },
+    {
+      "id": "RT-37",
+      "area_from": "AREA-HN-1",
+      "area_to": "AREA-HP-2",
+      "zone": "REGIONAL",
+      "stops": [
+        "HN-1",
+        "HN-H",
+        "HP-H",
+        "HP-2"
+      ],
+      "link_ids": [
+        "HN-1_HN-H_ROAD",
+        "HN-H_HP-H_ROAD",
+        "HP-H_HP-2_ROAD"
+      ],
+      "services": [
+        "ECO",
+        "STD",
+        "EXP",
+        "BULK"
+      ]
+    },
+    {
+      "id": "RT-38",
+      "area_from": "AREA-HP-1",
+      "area_to": "AREA-VT-2",
+      "zone": "LONG",
+      "stops": [
+        "HP-1",
+        "HP-H",
+        "VT-H",
+        "VT-2"
+      ],
+      "link_ids": [
+        "HP-1_HP-H_ROAD",
+        "HP-H_VT-H_ROAD",
+        "VT-H_VT-2_ROAD"
+      ],
+      "services": [
+        "ECO",
+        "STD",
+        "EXP",
+        "BULK"
+      ]
+    },
+    {
+      "id": "RT-39",
+      "area_from": "AREA-HP-1",
+      "area_to": "AREA-SG-2",
+      "zone": "LONG",
+      "stops": [
+        "HP-1",
+        "HP-H",
+        "SG-H",
+        "SG-2"
+      ],
+      "link_ids": [
+        "HP-1_HP-H_ROAD",
+        "HP-H_SG-H_ROAD",
+        "SG-H_SG-2_ROAD"
+      ],
+      "services": [
+        "ECO",
+        "STD",
+        "EXP",
+        "BULK"
+      ]
+    },
+    {
+      "id": "RT-40",
+      "area_from": "AREA-HP-1",
+      "area_to": "AREA-CT-2",
+      "zone": "LONG",
+      "stops": [
+        "HP-1",
+        "HP-H",
+        "CT-H",
+        "CT-2"
+      ],
+      "link_ids": [
+        "HP-1_HP-H_ROAD",
+        "HP-H_CT-H_ROAD",
+        "CT-H_CT-2_ROAD"
+      ],
+      "services": [
+        "ECO",
+        "STD",
+        "EXP",
+        "BULK"
+      ]
+    },
+    {
+      "id": "RT-41",
+      "area_from": "AREA-HP-1",
+      "area_to": "AREA-DN-2",
+      "zone": "INTER",
+      "stops": [
+        "HP-1",
+        "HP-H",
+        "DN-H",
+        "DN-2"
+      ],
+      "link_ids": [
+        "HP-1_HP-H_ROAD",
+        "HP-H_DN-H_ROAD",
+        "DN-H_DN-2_ROAD"
+      ],
+      "services": [
+        "ECO",
+        "STD",
+        "EXP",
+        "BULK"
+      ]
+    },
+    {
+      "id": "RT-42",
+      "area_from": "AREA-HP-1",
+      "area_to": "AREA-HN-2",
+      "zone": "REGIONAL",
+      "stops": [
+        "HP-1",
+        "HP-H",
+        "HN-H",
+        "HN-2"
+      ],
+      "link_ids": [
+        "HP-1_HP-H_ROAD",
+        "HP-H_HN-H_ROAD",
+        "HN-H_HN-2_ROAD"
+      ],
+      "services": [
+        "ECO",
+        "STD",
+        "EXP",
+        "BULK"
+      ]
+    },
+    {
+      "id": "RT-43",
+      "area_from": "AREA-VT-1",
+      "area_to": "AREA-DN-2",
+      "zone": "INTER",
+      "stops": [
+        "VT-1",
+        "VT-H",
+        "SG-H",
+        "DN-H",
+        "DN-2"
+      ],
+      "link_ids": [
+        "VT-1_VT-H_ROAD",
+        "VT-H_SG-H_ROAD",
+        "SG-H_DN-H_ROAD",
+        "DN-H_DN-2_ROAD"
+      ],
+      "services": [
+        "ECO",
+        "STD",
+        "EXP",
+        "BULK"
+      ]
+    },
+    {
+      "id": "RT-44",
+      "area_from": "AREA-DN-1",
+      "area_to": "AREA-VT-2",
+      "zone": "INTER",
+      "stops": [
+        "DN-1",
+        "DN-H",
+        "SG-H",
+        "VT-H",
+        "VT-2"
+      ],
+      "link_ids": [
+        "DN-1_DN-H_ROAD",
+        "DN-H_SG-H_ROAD",
+        "SG-H_VT-H_ROAD",
+        "VT-H_VT-2_ROAD"
+      ],
+      "services": [
+        "ECO",
+        "STD",
+        "EXP",
+        "BULK"
+      ]
+    },
+    {
+      "id": "RT-45",
+      "area_from": "AREA-CT-1",
+      "area_to": "AREA-HN-2",
+      "zone": "LONG",
+      "stops": [
+        "CT-1",
+        "CT-H",
+        "SG-H",
+        "HN-H",
+        "HN-2"
+      ],
+      "link_ids": [
+        "CT-1_CT-H_ROAD",
+        "CT-H_SG-H_ROAD",
+        "SG-H_HN-H_ROAD",
+        "HN-H_HN-2_ROAD"
+      ],
+      "services": [
+        "ECO",
+        "STD",
+        "EXP",
+        "BULK"
+      ]
+    },
+    {
+      "id": "RT-46",
+      "area_from": "AREA-HN-1",
+      "area_to": "AREA-CT-2",
+      "zone": "LONG",
+      "stops": [
+        "HN-1",
+        "HN-H",
+        "SG-H",
+        "CT-H",
+        "CT-2"
+      ],
+      "link_ids": [
+        "HN-1_HN-H_ROAD",
+        "HN-H_SG-H_ROAD",
+        "SG-H_CT-H_ROAD",
+        "CT-H_CT-2_ROAD"
+      ],
+      "services": [
+        "ECO",
+        "STD",
+        "EXP",
+        "BULK"
+      ]
+    },
+    {
+      "id": "RT-47",
+      "area_from": "AREA-SG-1",
+      "area_to": "AREA-HN-2",
+      "zone": "LONG",
+      "stops": [
+        "SG-1",
+        "SG-H",
+        "DN-H",
+        "HN-H",
+        "HN-2"
+      ],
+      "link_ids": [
+        "SG-1_SG-H_ROAD",
+        "SG-H_DN-H_ROAD",
+        "DN-H_HN-H_ROAD",
+        "HN-H_HN-2_ROAD"
+      ],
+      "services": [
+        "ECO",
+        "STD",
+        "EXP",
+        "BULK"
+      ]
+    },
+    {
+      "id": "RT-48",
+      "area_from": "AREA-HN-1",
+      "area_to": "AREA-SG-2",
+      "zone": "LONG",
+      "stops": [
+        "HN-1",
+        "HN-H",
+        "DN-H",
+        "SG-H",
+        "SG-2"
+      ],
+      "link_ids": [
+        "HN-1_HN-H_ROAD",
+        "HN-H_DN-H_ROAD",
+        "DN-H_SG-H_ROAD",
+        "SG-H_SG-2_ROAD"
+      ],
+      "services": [
+        "ECO",
+        "STD",
+        "EXP",
+        "BULK"
+      ]
+    },
+    {
+      "id": "RT-49",
+      "area_from": "AREA-DN-1",
+      "area_to": "AREA-HP-2",
+      "zone": "INTER",
+      "stops": [
+        "DN-1",
+        "DN-H",
+        "HN-H",
+        "HP-H",
+        "HP-2"
+      ],
+      "link_ids": [
+        "DN-1_DN-H_ROAD",
+        "DN-H_HN-H_ROAD",
+        "HN-H_HP-H_ROAD",
+        "HP-H_HP-2_ROAD"
+      ],
+      "services": [
+        "ECO",
+        "STD",
+        "EXP",
+        "BULK"
+      ]
+    },
+    {
+      "id": "RT-50",
+      "area_from": "AREA-HP-1",
+      "area_to": "AREA-DN-2",
+      "zone": "INTER",
+      "stops": [
+        "HP-1",
+        "HP-H",
+        "HN-H",
+        "DN-H",
+        "DN-2"
+      ],
+      "link_ids": [
+        "HP-1_HP-H_ROAD",
+        "HP-H_HN-H_ROAD",
+        "HN-H_DN-H_ROAD",
+        "DN-H_DN-2_ROAD"
+      ],
+      "services": [
+        "ECO",
+        "STD",
+        "EXP",
+        "BULK"
+      ]
+    },
+    {
+      "id": "RT-51",
+      "area_from": "AREA-SG-1",
+      "area_to": "AREA-DN-2",
+      "zone": "INTER",
+      "stops": [
+        "SG-1",
+        "SG-H",
+        "DN-H",
+        "DN-2"
+      ],
+      "link_ids": [
+        "SG-1_SG-H_ROAD",
+        "SG-H_DN-H_AIR",
+        "DN-H_DN-2_ROAD"
+      ],
+      "services": [
+        "AIR"
+      ]
+    },
+    {
+      "id": "RT-52",
+      "area_from": "AREA-SG-1",
+      "area_to": "AREA-HN-2",
+      "zone": "LONG",
+      "stops": [
+        "SG-1",
+        "SG-H",
+        "HN-H",
+        "HN-2"
+      ],
+      "link_ids": [
+        "SG-1_SG-H_ROAD",
+        "SG-H_HN-H_AIR",
+        "HN-H_HN-2_ROAD"
+      ],
+      "services": [
+        "AIR"
+      ]
+    },
+    {
+      "id": "RT-53",
+      "area_from": "AREA-DN-1",
+      "area_to": "AREA-SG-2",
+      "zone": "INTER",
+      "stops": [
+        "DN-1",
+        "DN-H",
+        "SG-H",
+        "SG-2"
+      ],
+      "link_ids": [
+        "DN-1_DN-H_ROAD",
+        "DN-H_SG-H_AIR",
+        "SG-H_SG-2_ROAD"
+      ],
+      "services": [
+        "AIR"
+      ]
+    },
+    {
+      "id": "RT-54",
+      "area_from": "AREA-DN-1",
+      "area_to": "AREA-HN-2",
+      "zone": "INTER",
+      "stops": [
+        "DN-1",
+        "DN-H",
+        "HN-H",
+        "HN-2"
+      ],
+      "link_ids": [
+        "DN-1_DN-H_ROAD",
+        "DN-H_HN-H_AIR",
+        "HN-H_HN-2_ROAD"
+      ],
+      "services": [
+        "AIR"
+      ]
+    },
+    {
+      "id": "RT-55",
+      "area_from": "AREA-HN-1",
+      "area_to": "AREA-SG-2",
+      "zone": "LONG",
+      "stops": [
+        "HN-1",
+        "HN-H",
+        "SG-H",
+        "SG-2"
+      ],
+      "link_ids": [
+        "HN-1_HN-H_ROAD",
+        "HN-H_SG-H_AIR",
+        "SG-H_SG-2_ROAD"
+      ],
+      "services": [
+        "AIR"
+      ]
+    },
+    {
+      "id": "RT-56",
+      "area_from": "AREA-HN-1",
+      "area_to": "AREA-DN-2",
+      "zone": "INTER",
+      "stops": [
+        "HN-1",
+        "HN-H",
+        "DN-H",
+        "DN-2"
+      ],
+      "link_ids": [
+        "HN-1_HN-H_ROAD",
+        "HN-H_DN-H_AIR",
+        "DN-H_DN-2_ROAD"
+      ],
+      "services": [
+        "AIR"
+      ]
+    },
+    {
+      "id": "RT-57",
+      "area_from": "AREA-SG-1",
+      "area_to": "AREA-DN-2",
+      "zone": "INTER",
+      "stops": [
+        "SG-1",
+        "SG-H",
+        "DN-H",
+        "DN-2"
+      ],
+      "link_ids": [
+        "SG-1_SG-H_ROAD",
+        "SG-H_DN-H_RAIL",
+        "DN-H_DN-2_ROAD"
+      ],
+      "services": [
+        "RAIL"
+      ]
+    },
+    {
+      "id": "RT-58",
+      "area_from": "AREA-SG-1",
+      "area_to": "AREA-HN-2",
+      "zone": "LONG",
+      "stops": [
+        "SG-1",
+        "SG-H",
+        "HN-H",
+        "HN-2"
+      ],
+      "link_ids": [
+        "SG-1_SG-H_ROAD",
+        "SG-H_HN-H_RAIL",
+        "HN-H_HN-2_ROAD"
+      ],
+      "services": [
+        "RAIL"
+      ]
+    },
+    {
+      "id": "RT-59",
+      "area_from": "AREA-DN-1",
+      "area_to": "AREA-SG-2",
+      "zone": "INTER",
+      "stops": [
+        "DN-1",
+        "DN-H",
+        "SG-H",
+        "SG-2"
+      ],
+      "link_ids": [
+        "DN-1_DN-H_ROAD",
+        "DN-H_SG-H_RAIL",
+        "SG-H_SG-2_ROAD"
+      ],
+      "services": [
+        "RAIL"
+      ]
+    },
+    {
+      "id": "RT-60",
+      "area_from": "AREA-DN-1",
+      "area_to": "AREA-HN-2",
+      "zone": "INTER",
+      "stops": [
+        "DN-1",
+        "DN-H",
+        "HN-H",
+        "HN-2"
+      ],
+      "link_ids": [
+        "DN-1_DN-H_ROAD",
+        "DN-H_HN-H_RAIL",
+        "HN-H_HN-2_ROAD"
+      ],
+      "services": [
+        "RAIL"
+      ]
+    },
+    {
+      "id": "RT-61",
+      "area_from": "AREA-HN-1",
+      "area_to": "AREA-SG-2",
+      "zone": "LONG",
+      "stops": [
+        "HN-1",
+        "HN-H",
+        "SG-H",
+        "SG-2"
+      ],
+      "link_ids": [
+        "HN-1_HN-H_ROAD",
+        "HN-H_SG-H_RAIL",
+        "SG-H_SG-2_ROAD"
+      ],
+      "services": [
+        "RAIL"
+      ]
+    },
+    {
+      "id": "RT-62",
+      "area_from": "AREA-HN-1",
+      "area_to": "AREA-DN-2",
+      "zone": "INTER",
+      "stops": [
+        "HN-1",
+        "HN-H",
+        "DN-H",
+        "DN-2"
+      ],
+      "link_ids": [
+        "HN-1_HN-H_ROAD",
+        "HN-H_DN-H_RAIL",
+        "DN-H_DN-2_ROAD"
+      ],
+      "services": [
+        "RAIL"
+      ]
+    }
+  ]
+}

@@ -1,5 +1,7 @@
 # Spec 021 — claims-investigation-compensation
 
+Đối chiếu [SUP-02](../../docs/tasks/03-nam/SUP-02.md#release-v1) và [Spec030](../030-capstone-e2e-hardening-release/spec.md#release-v1) khi nghiệm thu v1.0. Các yêu cầu dưới đây giữ mục tiêu đầy đủ và lịch sử của spec.
+
 Alias lịch sử logical `L021`. CANONICAL_TARGET / NOT_STARTED / BLOCKED_FOR_IMPLEMENTATION. Owner accountable: `orders`; từng BC giữ DML owner riêng.
 
 ## Outcome và boundary
