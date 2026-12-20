@@ -54,7 +54,14 @@ BEGIN
     IF NOT EXISTS (SELECT FROM finance.cod_obligation o WHERE o.id=NEW.obligation_id
           AND o.organization_id=NEW.organization_id AND o.shipment_id=NEW.shipment_id
           AND o.environment='TEST' AND o.policy_version='BUSINESS_COD_CASH_V1' AND o.currency='VND'
-          AND (NEW.kind<>'COVERAGE' OR o.xmin=pg_current_xact_id()::xid)) THEN
+          AND (NEW.kind<>'COVERAGE' OR o.xmin=pg_current_xact_id()::xid)
+          AND (NEW.kind<>'BALANCE' OR EXISTS (
+              SELECT FROM finance.pilot_shipping_obligation f
+              WHERE f.shipment_id=o.shipment_id AND f.organization_id=o.organization_id
+                AND f.quote_id=o.quote_id AND f.owner_type='BUSINESS' AND f.currency='VND'
+                AND f.amount_vnd=NEW.charge_vnd AND f.payer='SENDER'
+                AND f.policy_version='BR13-BUSINESS-LOCAL-01' AND f.method='CASH_ON_HANDOVER'
+                AND f.xmin<>pg_current_xact_id()::xid))) THEN
         RAISE EXCEPTION 'COD_REVIEW_BINDING' USING ERRCODE='23514';
     END IF;
     SELECT * INTO prior FROM finance.cod_review_evidence WHERE obligation_id=NEW.obligation_id

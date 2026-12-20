@@ -111,24 +111,33 @@ final class JdbcCodReviewEvidence implements JdbcControlRevisions.Evidence {
             access.requireDistinct(holder,b,proof.roster().actors());
             if (!transactions.bound(holder,connection) || !actor.equals(access.requireCurrent(holder,b))
                     || !transactions.bound(holder,connection)) throw new SecurityException();
-            var existing=jdbc.query("""
-                SELECT id,revision,source_id,source_version,organization_id,case_id,case_version
-                FROM finance.cod_review_evidence WHERE actor_id=? AND original_key=?
-                """,(r,n)-> {
-                    if (!command.evidence().equals(r.getObject(3)) || command.evidenceVersion()!=r.getLong(4)
-                            || !b.scopeId().equals(r.getObject(5)) || !b.caseId().equals(r.getObject(6))
-                            || b.revision()!=r.getLong(7)) throw new Conflict();
-                    return new Receipt(r.getObject(1,UUID.class),r.getLong(2));
-                },actor.actorId(),b.originalKey());
+            Runnable authorize=()->{
+                if (!transactions.bound(holder,connection)
+                        || !proof.equals(source.verified(holder,b,command.evidence(),command.evidenceVersion()))
+                        || !transactions.bound(holder,connection) || !actor.equals(access.requireCurrent(holder,b))
+                        || !transactions.bound(holder,connection)) throw new SecurityException();
+            };
             Receipt result;
-            if (existing.isEmpty()) {
-                if (b.operation()!=CodCaseAccess.Operation.CONFIRM) throw new Unavailable();
-                result=append(proof,actor);
-            } else result=existing.getFirst();
-            requireLive(holder,proof,result);
-            if (!proof.equals(source.verified(holder,b,command.evidence(),command.evidenceVersion()))
-                    || !transactions.bound(holder,connection) || !actor.equals(access.requireCurrent(holder,b))
-                    || !transactions.bound(holder,connection)) throw new SecurityException();
+            try {
+                var existing=jdbc.query("""
+                    SELECT id,revision,source_id,source_version,organization_id,case_id,case_version
+                    FROM finance.cod_review_evidence WHERE actor_id=? AND original_key=?
+                    """,(r,n)-> {
+                        if (!command.evidence().equals(r.getObject(3)) || command.evidenceVersion()!=r.getLong(4)
+                                || !b.scopeId().equals(r.getObject(5)) || !b.caseId().equals(r.getObject(6))
+                                || b.revision()!=r.getLong(7)) throw new Conflict();
+                        return new Receipt(r.getObject(1,UUID.class),r.getLong(2));
+                    },actor.actorId(),b.originalKey());
+                if (existing.isEmpty()) {
+                    if (b.operation()!=CodCaseAccess.Operation.CONFIRM) throw new Unavailable();
+                    result=append(proof,actor);
+                } else result=existing.getFirst();
+                requireLive(holder,proof,result);
+            } catch (Conflict | Unavailable denied) {
+                authorize.run();
+                throw denied;
+            }
+            authorize.run();
             return result;
         } catch (RuntimeException | Error ex) { holder.setRollbackOnly(); throw ex; }
     }

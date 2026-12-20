@@ -184,6 +184,22 @@ public final class CodReviewEvidencePostgresCases {
         });
         assertEquals(1,count());
         var first=record(control,reviewer,key,Operation.CONFIRM);
+        var changed=review(Kind.CONTROL,1,"b",reviewer);
+        assertThrows(com.elogistic.backend.finance.api.CodReconciliationReceipts.Conflict.class,
+                ()->record(changed,reviewer,key,Operation.CONFIRM));
+        var revoked=new CodCaseAccess() {
+            int checks;
+            public Assignment requireCurrent(Object resource,Binding b) {
+                if (++checks==3) throw new SecurityException();
+                return new Assignment(reviewer,assignment,1,b);
+            }
+            public void requireDistinct(Object resource,Binding b,List<UUID> participants) {
+                assertEquals(roster.actors(),participants);
+            }
+        };
+        assertThrows(SecurityException.class,()->tx.executeWithoutResult(t->store().record(
+                revoked,command(changed,Operation.RECEIPT,key))));
+        assertEquals(3,revoked.checks);
         assertEquals(first,record(control,reviewer,key,Operation.RECEIPT));
         assertEquals(first,record(control,reviewer,key,Operation.CONFIRM));
         var wrong=id();
