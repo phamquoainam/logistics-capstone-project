@@ -2,11 +2,11 @@ package com.elogistic.backend.orders.internal.infrastructure;
 
 import com.elogistic.backend.orders.api.CustomerReturnRequests.Access;
 import com.elogistic.backend.orders.api.PreIntakeCancellations;
+import com.elogistic.backend.orders.api.CustomerCancellations;
 import com.elogistic.backend.orders.api.CustomerReturnRequests.Requester;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.sql.Connection;
-import java.time.Instant;
 import java.util.*;
 import java.util.function.BooleanSupplier;
 import javax.sql.DataSource;
@@ -15,19 +15,8 @@ import org.springframework.jdbc.datasource.ConnectionHolder;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-/** D only. Construct explicitly on the isolated V95.21 pilot. No HTTP binding or money movement. */
-public final class JdbcPreIntakeCancellations implements PreIntakeCancellations {
-    public record Command(UUID shipment, List<UUID> parcels, UUID originalKey) {
-        public Command {
-            Objects.requireNonNull(shipment);
-            Objects.requireNonNull(originalKey);
-            parcels=ordered(parcels);
-        }
-        @Override public String toString() { return "Cancellation[redacted]"; }
-    }
-    public record Receipt(UUID id, Instant recordedAt) {
-        @Override public String toString() { return "CancellationReceipt[redacted]"; }
-    }
+/** D only. Construct explicitly on the isolated V95.21 pilot. No money movement. */
+public final class JdbcPreIntakeCancellations implements PreIntakeCancellations, CustomerCancellations {
     private final DataSource source;
     private final JdbcTemplate jdbc;
     private final BooleanSupplier enabled;
@@ -43,7 +32,7 @@ public final class JdbcPreIntakeCancellations implements PreIntakeCancellations 
     /** Called by the authorized Intake owner before any physical write. Never authorizes Intake. */
     @Override public void requireNotCancelled(Object resource, UUID shipment, List<UUID> parcels) {
         requireTransaction(resource);
-        lockAndCheck(shipment,ordered(parcels));
+        lockAndCheck(shipment,CustomerCancellations.ordered(parcels));
         if (cancelled(shipment)) throw new IllegalStateException("SHIPMENT_CANCELLED");
         requireTransaction(resource);
     }
@@ -98,6 +87,10 @@ public final class JdbcPreIntakeCancellations implements PreIntakeCancellations 
             // The final action check can reject after both the revision and its items were staged.
             // A caller mapping that exception must never commit those rows.
             holder.setRollbackOnly();
+            if (failure instanceof org.springframework.dao.DataAccessException db
+                    && db.getMostSpecificCause() instanceof java.sql.SQLException sql
+                    && "23514".equals(sql.getSQLState()) && sql.getMessage()!=null
+                    && sql.getMessage().contains("CANCEL_NOT_ELIGIBLE")) throw new Ineligible(db);
             throw failure;
         }
     }
@@ -112,13 +105,14 @@ public final class JdbcPreIntakeCancellations implements PreIntakeCancellations 
             jdbc.execute("SELECT pg_advisory_xact_lock(730022,1)");
             jdbc.execute("SELECT pg_advisory_xact_lock(730035,1)");
         }
-        lockAndCheck(command.shipment(),command.parcels());
+        // Check the immutable Booking scope before comparing any caller-supplied parcel set.
         if (!Boolean.TRUE.equals(jdbc.queryForObject("""
                 SELECT EXISTS (SELECT FROM orders.pilot_shipment s WHERE s.id=?
                     AND ((? AND s.owner_type='PERSONAL' AND s.owner_id=?)
                     OR (s.owner_type='BUSINESS' AND s.organization_id=? AND s.facility_id=?)))
                 """,Boolean.class,command.shipment(),who.organization()==null,who.account(),
-                who.organization(),who.facility()))) throw unavailable();
+                who.organization(),who.facility()))) throw new NotVisible();
+        lockAndCheck(command.shipment(),command.parcels());
         var digest=digest(who,command);
         var prior=jdbc.query("""
                 SELECT revision_id,recorded_at,kind,decision,shipment_id,content_digest,
@@ -189,12 +183,6 @@ public final class JdbcPreIntakeCancellations implements PreIntakeCancellations 
             if (c.getAutoCommit() || c.isReadOnly() || c.getTransactionIsolation()!=Connection.TRANSACTION_READ_COMMITTED)
                 throw unavailable();
         } catch (java.sql.SQLException e) { throw unavailable(); }
-    }
-
-    private static List<UUID> ordered(List<UUID> input) {
-        var ids=List.copyOf(input);
-        if (ids.isEmpty() || ids.size()!=new HashSet<>(ids).size()) throw unavailable();
-        return ids.stream().sorted(Comparator.comparing(UUID::toString)).toList();
     }
 
     private static byte[] digest(Requester who, Command command) {

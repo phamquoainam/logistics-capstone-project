@@ -291,7 +291,25 @@ chính khác thì dừng để xác minh lịch sử thu. Không tự sửa cư�
 Khi `cancel` bị từ chối, Orders buộc giao dịch gốc rollback kể cả khi bên gọi
 bắt lỗi sau khi ghi tạm quyết định và các kiện. Kiểm thử PostgreSQL cô lập
 đã ghép [cả hai thứ tự hủy và Intake](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7879899889).
-Chưa bật API. Còn kiểm giao diện khách hàng và Station trên bản ghép được phép.
+
+Trong bộ thử cô lập, `CustomerCancellationHttp` chỉ được đăng ký khi bật
+`pre-intake-test` cùng Customer, Identity và PostgreSQL trong TEST/SANDBOX.
+Không đưa controller vào artifact chạy chung. Dùng POST qua HTTPS cùng Origin,
+phiên Customer hiện hành, CSRF và đúng một `Idempotency-Key` UUID.
+
+| Chủ đơn | Đường dẫn hủy | JSON |
+| --- | --- | --- |
+| Personal | `/api/v1/customer/shipments/{shipment}/cancellation` | `parcelIds` |
+| Business | `/api/v1/merchant-organizations/{organization}/shipments/{shipment}/cancellation` | `parcelIds`, `facilityId` |
+
+Gửi đủ UUID kiện, không trùng. Không nhận query hoặc trường khác. Tra cứu bằng
+POST thêm `/receipt` sau cùng đường dẫn, giữ khóa và nội dung gốc. Cả hai trả
+200 với đúng `id`, `recordedAt` của quyết định đã lưu và `Cache-Control: no-store`.
+Tra cứu 204 chưa thấy biên nhận, không tự gửi lại lệnh. Kiểm lại quyền cho cả
+hai thao tác. Trả 404 như nhau khi không tìm thấy đơn hoặc đơn ngoài phạm vi
+Booking. Sau 409 cần đọc lại trước khi xử lý, không suy ra hủy thành công.
+Khi nguồn chưa sẵn sàng hoặc mất phản hồi, giữ khóa để tra lại. Còn nghiệm thu
+Customer Web và Station trên cùng đơn qua HTTPS.
 
 ## Quy tắc chung và evidence
 

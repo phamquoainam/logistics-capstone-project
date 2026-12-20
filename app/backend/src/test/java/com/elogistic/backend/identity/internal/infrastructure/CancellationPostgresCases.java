@@ -6,8 +6,9 @@ import com.elogistic.backend.identity.api.customer.CustomerRequestContext;
 import com.elogistic.backend.merchant.internal.infrastructure.JdbcBusinessWorkspaces;
 import com.elogistic.backend.workflow.internal.CustomerShipmentActionAdmission;
 import com.elogistic.backend.orders.internal.infrastructure.JdbcPreIntakeCancellations;
-import com.elogistic.backend.orders.internal.infrastructure.JdbcPreIntakeCancellations.Command;
-import com.elogistic.backend.orders.internal.infrastructure.JdbcPreIntakeCancellations.Receipt;
+import com.elogistic.backend.orders.api.CustomerCancellations.Command;
+import com.elogistic.backend.orders.api.CustomerCancellations.Ineligible;
+import com.elogistic.backend.orders.api.CustomerCancellations.Receipt;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -40,8 +41,10 @@ final class CancellationPostgresCases {
         new CancellationPostgresCases(source,admission).exercise(historical,fresh,late);
     }
 
+    interface BusinessHttp { void check(Command command, boolean revoked) throws Exception; }
+
     static void verifyBusiness(DataSource source, CustomerAdmission admission, UUID org, UUID site,
-                               UUID wrongSite, UUID shipment, Callable<Boolean> revoke) throws Exception {
+                               UUID wrongSite, UUID shipment, Callable<Boolean> revoke, BusinessHttp http) throws Exception {
         var check=new CancellationPostgresCases(source,admission);
         var actions=new CustomerShipmentActionAdmission(source,admission,new JdbcBusinessWorkspaces(source,true,"TEST"));
         var command=check.command(shipment);
@@ -57,16 +60,15 @@ final class CancellationPostgresCases {
         assertThrows(IllegalStateException.class,()->actions.execute(session(),null,null,shipment,
                 (proof,activity)->writer.cancel(proof,command)));
         check.intakeCheck(command);
-        var saved=actions.execute(session(),org,site,shipment,(proof,activity)->{
-            var result=writer.cancel(proof,command);
-            activity.run();
-            return result;
-        });
+        http.check(original,false);
+        var saved=actions.execute(session(),org,site,shipment,
+                (proof,activity)->writer.receipt(proof,original)).orElseThrow();
         assertEquals(saved,actions.execute(session(),org,site,shipment,
-                (proof,activity)->writer.receipt(proof,original)).orElseThrow());
+                (proof,activity)->writer.cancel(proof,command)));
         assertThrows(IllegalStateException.class,()->actions.execute(session(),org,wrongSite,shipment,
                 (proof,activity)->writer.receipt(proof,original)));
         assertTrue(revoke.call());
+        http.check(original,true);
         assertThrows(SecurityException.class,()->actions.execute(session(),org,site,shipment,
                 (proof,activity)->writer.receipt(proof,original)));
         assertThrows(SecurityException.class,()->actions.execute(session(),org,site,shipment,
@@ -84,13 +86,20 @@ final class CancellationPostgresCases {
         var check=new CancellationPostgresCases(source,admission);
         var actions=new CustomerShipmentActionAdmission(source,admission,new JdbcBusinessWorkspaces(source,true,"TEST"));
         var command=check.command(shipment);
-        var rejected=assertThrows(org.springframework.dao.DataAccessException.class,()->
+        var rejected=assertThrows(Ineligible.class,()->
                 actions.execute(session(),org,site,shipment,(proof,activity)->check.writer.cancel(proof,command)));
-        assertTrue(rejected.getMostSpecificCause().getMessage().contains("CANCEL_NOT_ELIGIBLE"));
+        requireRejectedByDatabase(rejected);
         assertTrue(actions.execute(session(),org,site,shipment,
                 (proof,activity)->check.writer.receipt(proof,command)).isEmpty());
         assertEquals(0,check.jdbc.queryForObject("SELECT count(*) FROM orders.shipment_action_revision WHERE shipment_id=?",
                 Integer.class,shipment));
+    }
+
+    private static void requireRejectedByDatabase(Ineligible failure) {
+        var error=assertInstanceOf(org.springframework.dao.DataAccessException.class,failure.getCause());
+        var sql=assertInstanceOf(java.sql.SQLException.class,error.getMostSpecificCause());
+        assertEquals("23514",sql.getSQLState());
+        assertTrue(sql.getMessage().contains("CANCEL_NOT_ELIGIBLE"));
     }
 
     private static CustomerRequestContext.Request session() {
@@ -145,8 +154,7 @@ final class CancellationPostgresCases {
             }
             assertEquals(200,intake.get(10,TimeUnit.SECONDS));
             var rejected=assertThrows(ExecutionException.class,()->cancellation.get(10,TimeUnit.SECONDS));
-            var error=assertInstanceOf(org.springframework.dao.DataAccessException.class,rejected.getCause());
-            assertTrue(error.getMostSpecificCause().getMessage().contains("CANCEL_NOT_ELIGIBLE"));
+            requireRejectedByDatabase(assertInstanceOf(Ineligible.class,rejected.getCause()));
         }
         assertEquals(1,check.jdbc.queryForObject("SELECT count(*) FROM dispatch.pilot_intake_acceptance WHERE shipment_id=?",Integer.class,shipment));
         assertEquals(request.parcels(),check.jdbc.queryForList(
@@ -271,8 +279,7 @@ final class CancellationPostgresCases {
         assertThrows(IllegalStateException.class,()->intakeCheck(new Command(fresh,accepted.parcels(),UUID.randomUUID())));
         assertThrows(IllegalStateException.class,()->new Command(fresh,
                 List.of(cancel.parcels().getFirst(),cancel.parcels().getFirst()),UUID.randomUUID()));
-        var rejected=assertThrows(org.springframework.dao.DataAccessException.class,()->cancel(accepted,()->{}));
-        assertTrue(rejected.getMostSpecificCause().getMessage().contains("CANCEL_NOT_ELIGIBLE"));
+        requireRejectedByDatabase(assertThrows(Ineligible.class,()->cancel(accepted,()->{})));
         caughtDenialMustAbort(cancel);
         var staged=new AtomicBoolean();
         assertThrows(IllegalStateException.class,()->cancel(cancel,()->{
