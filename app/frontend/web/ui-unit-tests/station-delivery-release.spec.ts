@@ -534,3 +534,30 @@ test('a saved handover cannot reopen or switch movement on reread', async ({ pag
   await expect(panel.getByText(state.writes[2].key, { exact: true })).toBeVisible();
   expect(state.writes).toHaveLength(3);
 });
+
+test('reopened completed load stays read-only even if a later GET regresses', async ({ page }) => {
+  const { state } = await fixture(page);
+  const panel = page.getByRole('region', { name: 'Bàn giao cho Courier', exact: true });
+  const reload = panel.getByRole('button', { name: 'Đọc lại bàn giao', exact: true });
+  const completed = panel.getByRole('table', { name: 'Kiện đã bàn giao (2)' });
+  state.courierConfirmed = state.complete = true;
+  await reload.click();
+  await expect(completed).toBeVisible();
+  const movement = state.movementId;
+  state.complete = false;
+  await reload.click();
+  await expect(reload).toBeEnabled();
+  await expect(panel.getByLabel('Quét hoặc nhập mã kiện')).toHaveCount(0);
+  await expect(panel.getByRole('alert')).toContainText('chưa khớp');
+  state.complete = true;
+  state.movementId = state.actor;
+  await reload.click();
+  await expect(reload).toBeEnabled();
+  await expect(panel.getByRole('alert')).toContainText('chưa khớp');
+  await expect(completed).toHaveCount(0);
+  state.movementId = movement;
+  await reload.click();
+  await expect(completed).toBeVisible();
+  await expect(panel.getByText('Mã biên nhận', { exact: true })).toHaveCount(0);
+  expect(state.writes).toHaveLength(0);
+});
