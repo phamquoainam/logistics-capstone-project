@@ -156,6 +156,8 @@ function ParcelCompletion({service,load,binding,onClose,captureFactory=createExp
   const focused = useRef(true);
   const foreground = useRef(AppState.currentState === 'active');
   const draftTurn = useRef<object | null>(null);
+  const cameraStart = useRef<{ requesting: boolean } | null>(null);
+  const [askingPermission, setAskingPermission] = useState(false);
   useEffect(() => () => { draftTurn.current = null; }, [draftScope]);
   const revealActions = () => revealPod?.(panel);
   const [detail,setDetail]=useState<CourierCompletionDetail|null>(null),[pending,setPending]=useState<PendingCourierCompletion|null>(null),[busy,setBusy]=useState(true),[error,setError]=useState(''),[camera,setCamera]=useState(false),[ready,setReady]=useState(false),[checked,setChecked]=useState(false),[photo,setPhoto]=useState<CapturedPodPhoto|null>(null),[sequence,setSequence]=useState(0);
@@ -176,7 +178,13 @@ function ParcelCompletion({service,load,binding,onClose,captureFactory=createExp
     setDraft(null);
   }
   useEffect(() => {
-    function interrupt() { hideAddress(); closeDraft(); }
+    function interrupt() {
+      // The system permission prompt itself can cause blur. A background
+      // transition always retires the tap, even if access is granted later.
+      if (!foreground.current || !cameraStart.current?.requesting) cameraStart.current = null;
+      hideAddress();
+      closeDraft();
+    }
     const visibility = AppState.addEventListener('change', state => {
       foreground.current = state === 'active';
       if (!foreground.current) interrupt();
@@ -184,7 +192,7 @@ function ParcelCompletion({service,load,binding,onClose,captureFactory=createExp
     // Android can obscure the Activity without changing AppState.
     const blur = AppState.addEventListener('blur', () => { focused.current = false; interrupt(); });
     const focus = AppState.addEventListener('focus', () => { focused.current = true; });
-    return () => { addressTurn.current = null; visibility.remove(); blur.remove(); focus.remove(); };
+    return () => { cameraStart.current = null; addressTurn.current = null; visibility.remove(); blur.remove(); focus.remove(); };
   }, [service, load, binding]);
   const [failedStage, setFailedStage] = useState<PendingCourierCompletion | null>(null);
   const [cleanupPending, setCleanupPending] = useState(false);
@@ -265,7 +273,12 @@ function ParcelCompletion({service,load,binding,onClose,captureFactory=createExp
   }
   async function startDelivery() {
     // A parcel can stay open while access, the accepted POD or the pending request changes.
+    if (running.current || !focused.current || !foreground.current) return;
+    const turn = { requesting: false };
+    cameraStart.current = turn;
     const fresh = await run(() => service.detail(load, binding));
+    if (cameraStart.current !== turn) return;
+    cameraStart.current = null;
     if (live.current && fresh?.state === 'NONE' && !fresh.acceptedPodId) await openCamera();
   }
   async function openFailureDraft(offer: FailureReview) {
@@ -306,11 +319,20 @@ function ParcelCompletion({service,load,binding,onClose,captureFactory=createExp
     setChecked(false);
   }
   async function openCamera() {
+    if (running.current || !focused.current || !foreground.current) return;
     // Keep an existing preview valid while permission for a retake is pending.
     const turn = captureTurn.current ??= {};
+    const start = { requesting: !permission?.granted };
+    cameraStart.current = start;
     try {
-      const allowed = permission?.granted || (await requestPermission()).granted;
-      if (!live.current || captureTurn.current !== turn) return;
+      if (start.requesting) {
+        running.current = true;
+        setBusy(true);
+        setAskingPermission(true);
+        setError('');
+      }
+      const allowed = !start.requesting || (await requestPermission()).granted;
+      if (!live.current || captureTurn.current !== turn || cameraStart.current !== start) return;
       if (!allowed) { setError('Cần quyền camera để chụp ảnh giao hàng.'); return; }
       setError('');
       if (!clearLocalPhoto()) return;
@@ -319,7 +341,15 @@ function ParcelCompletion({service,load,binding,onClose,captureFactory=createExp
       setReady(false);
       setCamera(true);
     }
-    catch(failure){if(live.current && captureTurn.current === turn)setError(message(failure));}
+    catch (failure) {
+      if (live.current && captureTurn.current === turn && cameraStart.current === start) setError(message(failure));
+    } finally {
+      if (cameraStart.current === start) cameraStart.current = null;
+      if (start.requesting) {
+        running.current = false;
+        if (live.current) { setAskingPermission(false); setBusy(false); }
+      }
+    }
   }
   async function takePhoto() {
     const turn = captureTurn.current;
@@ -372,7 +402,9 @@ function ParcelCompletion({service,load,binding,onClose,captureFactory=createExp
   return <View ref={panel} collapsable={false} style={styles.section} testID="courier-delivery-completion">
     <Pressable accessibilityRole="button" disabled={busy} style={styles.button} onPress={onClose}><Text style={styles.action}>Quay lại danh sách kiện</Text></Pressable>
     <Text accessibilityRole="header" style={styles.heading}>Chi tiết kiện</Text><Text selectable style={styles.text}>{barcode}</Text>
-    {busy&&<ActivityIndicator accessibilityLabel="Đang kiểm tra trạng thái kiện" color={courierTheme.colors.action} testID="delivery-completion-loading"/>}
+    {askingPermission
+      ? <Text accessibilityLiveRegion="polite" style={styles.text} testID="delivery-pod-permission">Đang chờ quyền camera…</Text>
+      : busy && <ActivityIndicator accessibilityLabel="Đang kiểm tra trạng thái kiện" color={courierTheme.colors.action} testID="delivery-completion-loading"/>}
     {error?<Text accessibilityRole="alert" style={styles.error}>{error}</Text>:null}
     {codEvidence && !capturing && <View style={styles.destination}>
       <Text style={styles.heading}>Thu hộ cả đơn · {codEvidence.total} kiện</Text>

@@ -9,7 +9,12 @@ import type { CourierDeliveryLoad } from '../src/features/delivery/courierDelive
 import { CapturedPodPhoto, CourierPodPhotoCapture } from '../src/features/delivery/courierPodPhoto';
 import { CourierApiError } from '../src/platform/api/courierNativeApi';
 
-jest.mock('expo-camera',()=>{const native=jest.requireActual('react-native') as typeof import('react-native');return{CameraView:native.View,useCameraPermissions:()=>[{granted:true},async()=>({granted:true})]};});
+const mockPermission = jest.fn(async () => ({ granted: true }));
+let mockGranted = true;
+const initialState = AppState.currentState;
+beforeEach(() => { AppState.currentState = 'active'; });
+afterEach(() => { AppState.currentState = initialState; });
+jest.mock('expo-camera',()=>{const native=jest.requireActual('react-native') as typeof import('react-native');return{CameraView:native.View,useCameraPermissions:()=>[{granted:mockGranted},mockPermission]};});
 const ACCOUNT='11111111-1111-4111-8111-111111111111',SITE='22222222-2222-4222-8222-222222222222',ASSIGNMENT='33333333-3333-4333-8333-333333333333',SHIPMENT='55555555-5555-4555-8555-555555555555',POD='66666666-6666-4666-8666-666666666666';
 function fixture(count=1){
  const items=Array.from({length:count},(_,n)=>({binding:{parcelId:`00000000-0000-4000-8000-${String(n+1).padStart(12,'0')}`,shipmentId:SHIPMENT},custodyVersion:5}));
@@ -22,10 +27,78 @@ function fixture(count=1){
  return{load,binding,service,typed,capture,captureFactory:()=>capture as unknown as CourierPodPhotoCapture};
 }
 
+describe('POD camera entry', () => {
+  const listeners = jest.mocked(AppState.addEventListener);
+  beforeEach(() => {
+    mockGranted = false;
+    mockPermission.mockReset().mockResolvedValue({ granted: true });
+    listeners.mockClear();
+  });
+  afterEach(() => { mockGranted = true; });
+
+  async function openParcel() {
+    const f = fixture(2);
+    const ui = await render(<CourierDeliveryCompletionPanel service={f.typed} load={f.load} binding={f.binding}
+      onClose={jest.fn()} captureFactory={f.captureFactory}
+      codEvidence={{ due: '125.000 VND', total: 2, otherMissing: 1, refresh: jest.fn() }} />);
+    const start = await ui.findByText('Mở camera chụp ảnh POD');
+    const event = (name: 'blur' | 'focus' | 'change') => listeners.mock.calls.find(([type]) => type === name)![1];
+    return { ...f, ui, start, event };
+  }
+
+  it.each([true, false])('requests permission once while Android is deciding (granted=%s)', async granted => {
+    const { ui, start, service, event } = await openParcel();
+    let finish!: () => void;
+    mockPermission.mockImplementation(() => new Promise(resolve => { finish = () => resolve({ granted }); }));
+    const press = ui.getByRole('button', { name: /Mở camera chụp ảnh POD/ }).props.onClick;
+    await fireEvent.press(start);
+    await act(async () => { press(); });
+    expect(mockPermission).toHaveBeenCalledTimes(1);
+    expect(service.detail).toHaveBeenCalledTimes(2);
+    expect(ui.getByTestId('delivery-pod-permission')).toBeOnTheScreen();
+    expect(ui.queryByTestId('delivery-pod-camera')).toBeNull();
+    await act(async () => { event('blur')('active'); event('focus')('active'); finish(); });
+    expect(ui.queryByTestId('delivery-pod-permission')).toBeNull();
+    if (granted) expect(ui.getByTestId('delivery-pod-camera')).toBeOnTheScreen();
+    else expect(ui.getByText('Cần quyền camera để chụp ảnh giao hàng.')).toBeOnTheScreen();
+    expect(service.sendPhoto).not.toHaveBeenCalled();
+  });
+
+  it('requires a new tap after going into the background while waiting for permission', async () => {
+    const { ui, start, event, service } = await openParcel();
+    let finish!: () => void;
+    mockPermission.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve({ granted: true }); }));
+    await fireEvent.press(start);
+    await act(async () => { event('change')('background'); event('change')('active'); finish(); });
+    expect(ui.queryByTestId('delivery-pod-camera')).toBeNull();
+    expect(ui.queryByTestId('delivery-pod-permission')).toBeNull();
+    expect(mockPermission).toHaveBeenCalledTimes(1);
+    mockGranted = true;
+    await fireEvent.press(ui.getByText('Bắt đầu giao'));
+    expect(ui.getByTestId('delivery-pod-camera')).toBeOnTheScreen();
+    expect(service.detail).toHaveBeenCalledTimes(3);
+    expect(service.sendPhoto).not.toHaveBeenCalled();
+  });
+
+  it.each(['blur', 'background'])('retires an unfinished parcel check across %s before asking for camera access', async cause => {
+    const { ui, start, service, event } = await openParcel();
+    const original = await service.detail.mock.results[0].value;
+    let finish!: () => void;
+    service.detail.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve(original); }));
+    await fireEvent.press(start);
+    await act(async () => {
+      if (cause === 'blur') { event('blur')('active'); event('focus')('active'); }
+      else { event('change')('background'); event('change')('active'); }
+      finish();
+    });
+    expect(mockPermission).not.toHaveBeenCalled();
+    expect(ui.queryByTestId('delivery-pod-camera')).toBeNull();
+    expect(ui.getByText('Bắt đầu giao')).toBeOnTheScreen();
+    expect(service.sendPhoto).not.toHaveBeenCalled();
+  });
+});
+
 describe('CUR-07 local failure review', () => {
-  const initialState = AppState.currentState;
-  beforeEach(() => { AppState.currentState = 'active'; });
-  afterEach(() => { AppState.currentState = initialState; });
 
   function reviewFixture() {
     const f = fixture(2);

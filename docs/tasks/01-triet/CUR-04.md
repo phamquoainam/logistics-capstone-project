@@ -939,6 +939,25 @@ Identity, Station và mở ca dùng fixture trong bộ thử. Chưa kiểm chọ
 xuyên luồng và phục hồi trên APK qua HTTPS. Không thêm chức năng nộp tiền,
 lưu lệnh trên đĩa hoặc tự gửi lại. Trạng thái FIN-03 vẫn mở.
 
+### 7.45. Mở camera sau khi kiểm tra lại kiện
+
+20/12 · LOCAL/TEST SOURCE/TEST · [Bốn ca hồi quy](../../../app/frontend/mobile/__tests__/CourierCompletionPanel.test.tsx)
+tái hiện hai lỗi. Bấm lần nữa khi đang chờ Android cho phép camera gây
+hai yêu cầu quyền. Mất tiêu điểm rồi quay lại khi đang đọc kiện vẫn kích
+hoạt yêu cầu cũ. Chưa xác định được hai lỗi này có xảy ra ở lượt 167.
+
+[Màn hình POD](../../../app/frontend/mobile/src/features/delivery/CourierDeliveryCompletionPanel.tsx)
+chỉ cho một yêu cầu quyền tại một thời điểm. Nếu app vào nền, Courier
+phải chủ động mở lại. Hộp thoại quyền có thể che màn hình trong lúc chờ.
+[Bộ đọc](../../../scripts/runtime/cod_device.py) trả `POD_PERMISSION_PENDING`
+khi thấy thông báo chờ trên đúng phân công. Tín hiệu này chưa chứng minh
+Android hiện hộp thoại, cấp quyền, mở camera hay ghi ảnh.
+
+Đạt 46/46 ca màn hình POD trong 770/770 Jest Mobile. TypeScript, ESLint,
+74/74 ca Python, 3/3 ca cấu hình Node và xuất Hermes mặc định đạt.
+Cần đối chiếu trên APK của lô E với thời gian từng bước từ lần chạm,
+quyền, nút chụp, xem trước tới hai POD được máy chủ chấp nhận.
+
 ### 7.44. Đối chiếu mã khoản từ FIN-02 khi chọn khoản nộp ở FIN-03
 
 20/12 · LOCAL/TEST SOURCE/TEST · Triết đã duyệt hiển thị mã khoản thu và

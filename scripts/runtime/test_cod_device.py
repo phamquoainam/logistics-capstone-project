@@ -87,6 +87,16 @@ class Frames(TestCase):
         with self.assertRaises(ValueError):
             cod.observe(tree, PAIR, "camera")
 
+    def test_waiting_for_permission_is_not_an_unanswered_start_or_grant(self):
+        tree, panel = photo()
+        node(panel, text="Mở camera chụp ảnh POD")
+        node(panel, "delivery-pod-permission", "Đang chờ quyền camera…")
+        self.assertEqual(cod.observe(tree, PAIR, "camera"), "POD_PERMISSION_PENDING")
+        with self.assertRaises(ValueError):
+            cod.observe(tree, PAIR, "before1")
+        with self.assertRaises(ValueError):
+            cod.observe(tree, PAIR, "after1")
+
     def test_camera_errors_override_the_retry_button(self):
         for message, expected in [
             ("Cần quyền camera để chụp ảnh giao hàng.", "POD_CAMERA_DENIED"),

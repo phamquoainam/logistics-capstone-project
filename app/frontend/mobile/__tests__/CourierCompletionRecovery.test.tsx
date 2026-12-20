@@ -10,6 +10,7 @@ import type { CourierAuthSnapshot } from '../src/features/auth/courierAuthSessio
 import type { CourierDeliveryLoad } from '../src/features/delivery/courierDeliveryAssignments';
 import * as SecureStore from 'expo-secure-store';
 import React from 'react';
+import { AppState } from 'react-native';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { CourierDeliveryCompletionPanel } from '../src/features/delivery/CourierDeliveryCompletionPanel';
 import { CourierDeliveryAssignmentsPanel } from '../src/features/delivery/CourierDeliveryAssignmentsPanel';
@@ -18,6 +19,8 @@ import { CourierDeliveryAssignmentService } from '../src/features/delivery/couri
 jest.mock('expo-camera',()=>{const native=jest.requireActual('react-native') as typeof import('react-native');return{CameraView:native.View,useCameraPermissions:()=>[{granted:mockCameraAllowed},async()=>({granted:mockCameraAllowed})]};});
 
 let mockCameraAllowed = false;
+const initialAppState = AppState.currentState;
+afterEach(() => { AppState.currentState = initialAppState; });
 const mockSecure = new Map<string,string>();
 jest.mock('expo-secure-store',()=>({isAvailableAsync:jest.fn(async()=>true),getItemAsync:jest.fn(async(key:string)=>mockSecure.get(key)??null),setItemAsync:jest.fn(async(key:string,value:string)=>{mockSecure.set(key,value);}),deleteItemAsync:jest.fn(async(key:string)=>{mockSecure.delete(key);}),WHEN_UNLOCKED_THIS_DEVICE_ONLY:'DEVICE_ONLY'}));
 const ACCOUNT='11111111-1111-4111-8111-111111111111',SITE='22222222-2222-4222-8222-222222222222',ASSIGNMENT='33333333-3333-4333-8333-333333333333',PARCEL='44444444-4444-4444-8444-444444444444',SHIPMENT='55555555-5555-4555-8555-555555555555',POD='66666666-6666-4666-8666-666666666666',OP='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -353,6 +356,7 @@ it('rejects a different completion key before clearing the journal or sending th
 
 async function draftPanel() {
   mockCameraAllowed = true;
+  AppState.currentState = 'active';
   const f = fixture();
   const preview = { ...f.photo, previewUri: () => 'file:///private/cache/pod.jpg' };
   const capture = { clear: jest.fn(), capture: jest.fn(async () => preview) };

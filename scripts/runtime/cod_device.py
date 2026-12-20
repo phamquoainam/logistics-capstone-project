@@ -47,6 +47,8 @@ def validate(pair):
 
 
 def camera_state(panel):
+    if nodes(panel, "delivery-pod-permission"):
+        return "POD_PERMISSION_PENDING"
     if nodes(panel, "delivery-completion-loading"):
         return "POD_REFRESH_VISIBLE"
     visible = [n for n in panel.iter("node") if n.get("class") != "android.widget.EditText"]
@@ -113,7 +115,7 @@ def observe(tree, pair, step):
         load = panels[0]
         if step == "camera":
             return camera_state(load)
-        require(not nodes(load, "delivery-completion-loading"))
+        require(not nodes(load, "delivery-completion-loading") and not nodes(load, "delivery-pod-permission"))
     texts = [n.get("text", "") for n in load.iter("node")
              if n.get("class") != "android.widget.EditText" and n.get("enabled") == "true"]
     if step == "release":
