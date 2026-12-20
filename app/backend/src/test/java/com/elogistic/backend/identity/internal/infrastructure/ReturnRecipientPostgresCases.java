@@ -66,6 +66,35 @@ final class ReturnRecipientPostgresCases {
             // An appointment without its own approved Business decision must fail even for the fixture owner.
             assertThrows(SecurityException.class,()->ReturnRecipientFixture.issue(owner,scope,Instant.now().plusSeconds(90)));
             assertThrows(SecurityException.class,()->ReturnRecipientFixture.revoke(owner,randomUUID()));
+            // A missing row cannot establish a mandate. Exercise the real lock in both
+            // orders without inventing an approval, appointment or receipt.
+            var jdbc=new org.springframework.jdbc.core.JdbcTemplate(data);
+            var blocked=assertThrows(org.springframework.dao.DataAccessException.class,()->tx.execute(status->{
+                jdbc.execute("SET LOCAL lock_timeout='350ms'");
+                reader.requireCurrent(TransactionSynchronizationManager.getResource(data),scope);
+                return null;
+            }));
+            assertEquals("55P03",assertInstanceOf(SQLException.class,blocked.getMostSpecificCause()).getSQLState());
+            owner.rollback();
+
+            try (var s=owner.createStatement()) {
+                s.execute("SET LOCAL ROLE "+db.owner());
+                s.execute("SET LOCAL lock_timeout='350ms'");
+            }
+            tx.executeWithoutResult(status->{
+                var resource=TransactionSynchronizationManager.getResource(data);
+                assertThrows(SecurityException.class,()->reader.requireCurrent(resource,scope));
+                // The reader's transaction still owns the Merchant lock until rollback.
+                var conflict=assertThrows(SQLException.class,()->ReturnRecipientFixture.revoke(owner,randomUUID()));
+                assertEquals("55P03",conflict.getSQLState());
+                status.setRollbackOnly();
+            });
+            owner.rollback();
+            try (var s=owner.createStatement()) {
+                s.execute("SET LOCAL ROLE "+db.owner());
+                s.execute("SET LOCAL lock_timeout='350ms'");
+            }
+            assertThrows(SecurityException.class,()->ReturnRecipientFixture.revoke(owner,randomUUID()));
             owner.rollback();
         }
     }
