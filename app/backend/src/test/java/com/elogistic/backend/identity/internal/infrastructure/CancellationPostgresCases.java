@@ -124,6 +124,60 @@ final class CancellationPostgresCases {
         });
     }
 
+    static void verifyIntakeWins(DataSource source, CustomerAdmission admission, UUID shipment,
+                                 Callable<Integer> accept) throws Exception {
+        var check=new CancellationPostgresCases(source,admission);
+        var request=check.command(shipment);
+        // Station holds the Identity lock while waiting for Intake. Cancellation queues behind Station.
+        try (var pool=Executors.newFixedThreadPool(2); var gate=source.getConnection();
+             var statement=gate.createStatement()) {
+            gate.setAutoCommit(false);
+            Future<Integer> intake;
+            Future<Receipt> cancellation;
+            try {
+                statement.execute("SELECT pg_advisory_xact_lock(730021,1)");
+                intake=pool.submit(accept);
+                awaitBlockedWriter(statement,false);
+                cancellation=pool.submit(()->check.cancel(request,()->fail("late cancellation staged")));
+                awaitBlockedWriter(statement,true);
+            } finally {
+                gate.rollback();
+            }
+            assertEquals(200,intake.get(10,TimeUnit.SECONDS));
+            var rejected=assertThrows(ExecutionException.class,()->cancellation.get(10,TimeUnit.SECONDS));
+            var error=assertInstanceOf(org.springframework.dao.DataAccessException.class,rejected.getCause());
+            assertTrue(error.getMostSpecificCause().getMessage().contains("CANCEL_NOT_ELIGIBLE"));
+        }
+        assertEquals(1,check.jdbc.queryForObject("SELECT count(*) FROM dispatch.pilot_intake_acceptance WHERE shipment_id=?",Integer.class,shipment));
+        assertEquals(request.parcels(),check.jdbc.queryForList(
+                "SELECT parcel_id FROM dispatch.pilot_custody WHERE shipment_id=? ORDER BY parcel_id",UUID.class,shipment));
+        assertEquals(0,check.jdbc.queryForObject("SELECT count(*) FROM orders.shipment_action_revision WHERE shipment_id=?",Integer.class,shipment));
+    }
+
+    private static void awaitBlockedWriter(java.sql.Statement monitor,boolean cancellation) throws Exception {
+        long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(2);
+        while (System.nanoTime()<deadline) {
+            try (var rows=monitor.executeQuery("""
+                    SELECT EXISTS (
+                        SELECT FROM pg_locks intake
+                        WHERE intake.locktype='advisory' AND NOT intake.granted
+                          AND intake.database=(SELECT oid FROM pg_database WHERE datname=current_database())
+                          AND intake.classid=730021 AND intake.objid=1 AND intake.objsubid=2
+                          AND pg_backend_pid()=ANY(pg_blocking_pids(intake.pid))
+                          AND (NOT %s OR EXISTS (
+                              SELECT FROM pg_locks customer
+                              WHERE customer.locktype='advisory' AND NOT customer.granted
+                                AND customer.database=intake.database AND customer.objsubid=1
+                                AND customer.classid=x'4944454e'::int AND customer.objid=x'54495459'::int
+                                AND intake.pid=ANY(pg_blocking_pids(customer.pid)))))
+                    """.formatted(cancellation))) {
+                if(rows.next() && rows.getBoolean(1)) return;
+            }
+            Thread.sleep(10);
+        }
+        fail(cancellation ? "Cancellation was not waiting for Station identity" : "Station did not reach Intake lock");
+    }
+
     private void exercise(UUID historical, UUID fresh, UUID late) throws Exception {
         var cancel=command(fresh);
         var accepted=command(late);

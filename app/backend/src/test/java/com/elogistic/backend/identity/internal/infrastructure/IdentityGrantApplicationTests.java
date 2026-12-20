@@ -239,13 +239,15 @@ class IdentityGrantApplicationTests {
         var clerk=addressOtherBrowser(mvc);
         intakeAssignment(mvc,clerk,"SIM-DROP-A1");
         var scans=intakeScans(mvc,clerk,intakeBarcodes(mvc,owner,late));
-        assertEquals(200,intakeAccept(mvc,clerk,late,scans,UUID.randomUUID(),"\"i0\"").getStatus());
-        var before=restrictionBusinessDigest();
         var source=outboxDataSource();
+        Map<String,String> before;
         try (var login=customerSessions(Instant.now()).loginIdentity(
                 new com.elogistic.backend.identity.api.IdentitySessionCommands.Login(
                         CUSTOMER_EMAIL,SESSION_PASSWORD,UUID.randomUUID()))) {
             var admission=customerAdmission(source,login.access(),Clock.systemUTC());
+            CancellationPostgresCases.verifyIntakeWins(source,admission,UUID.fromString(late),
+                    ()->intakeAccept(mvc,clerk,late,scans,UUID.randomUUID(),"\"i0\"").getStatus());
+            before=restrictionBusinessDigest();
             CancellationPostgresCases.verify(source,admission,historical,candidate,UUID.fromString(late));
             CancellationPostgresCases.verifyBusiness(source,admission,org,site,other,business,()->{
                 businessCommand(UUID.randomUUID(),"REVOKE",org,A,"OWNER","'shipment.actions.manage'");
