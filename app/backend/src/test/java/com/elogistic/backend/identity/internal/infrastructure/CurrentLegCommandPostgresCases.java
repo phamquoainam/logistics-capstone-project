@@ -192,12 +192,34 @@ final class CurrentLegCommandPostgresCases {
             var arrived=ca.execute("scoped-next-leg-courier",UUID.randomUUID(),c->receiving.transportCommand(c,UUID.randomUUID(),LinehaulTransport.Operation.ARRIVE,new LinehaulTransport.Command(tripId,departed.workspace().trip().version())));
             assertNextLegActivity(source, grant);
             long arrivalVersion=arrived.workspace().trip().version();
-            ops.execute("scoped-issued-ops",UUID.randomUUID(),c->receiving.receivingCommand(c,destination,UUID.randomUUID(),LinehaulReceiving.Operation.SCAN,new LinehaulReceiving.Command(tripId,arrivalVersion,new LinehaulReceiving.Scan(LinehaulReceiving.ScanKind.SEAL,sealed.manifest().seal().id().toString()),null,null)));
+            UUID sealKey=UUID.randomUUID();
+            ops.execute("scoped-issued-ops",UUID.randomUUID(),c->receiving.receivingCommand(c,destination,sealKey,LinehaulReceiving.Operation.SCAN,new LinehaulReceiving.Command(tripId,arrivalVersion,new LinehaulReceiving.Scan(LinehaulReceiving.ScanKind.SEAL,sealed.manifest().seal().id().toString()),null,null)));
             for(var label:labels)ops.execute("scoped-issued-ops",UUID.randomUUID(),c->receiving.receivingCommand(c,destination,UUID.randomUUID(),LinehaulReceiving.Operation.SCAN,new LinehaulReceiving.Command(tripId,arrivalVersion,new LinehaulReceiving.Scan(LinehaulReceiving.ScanKind.PARCEL,label.barcode()),null,null)));
             var observed=ops.execute("scoped-issued-ops",UUID.randomUUID(),c->receiving.receivingDetail(c,destination,tripId));
             var scanIds=observed.scans().stream().map(LinehaulReceiving.ObservedScan::id).sorted().toList();
-            var received=ops.execute("scoped-issued-ops",UUID.randomUUID(),c->receiving.receivingCommand(c,destination,UUID.randomUUID(),LinehaulReceiving.Operation.CONFIRM,new LinehaulReceiving.Command(tripId,arrivalVersion,null,scanIds,null)));
+            UUID confirmKey=UUID.randomUUID();
+            var received=ops.execute("scoped-issued-ops",UUID.randomUUID(),c->receiving.receivingCommand(c,destination,confirmKey,LinehaulReceiving.Operation.CONFIRM,new LinehaulReceiving.Command(tripId,arrivalVersion,null,scanIds,null)));
             assertEquals("RECEIVED",received.workspace().trip().state());assertEquals(labels.stream().map(StationParcelReads.Label::parcelId).toList(),received.workspace().destinationHeldParcelIds());
+            if(releaseVariant==2) {
+                // Exercise the new read on a genuine two-parcel leg before the existing release regression.
+                var before=StationReleaseNativePostgresCases.scalar(fixture,"SELECT count(*) FROM dispatch.station_command_receipt");
+                var recovered=NativeCodStation.recoverFinal(receiving,ops,staff,destination,tripId,confirmKey,labels);
+                assertEquals(received.workspace().receivingReceipts().getFirst(),recovered);
+                var wrongLabel=new StationParcelReads.Label(labels.getFirst().parcelId(),
+                        labels.getFirst().shipmentId(),labels.getLast().barcode());
+                var wrongPair=List.of(new StationParcelReads.Label(labels.getLast().parcelId(),
+                        labels.getLast().shipmentId(),labels.getFirst().barcode()),wrongLabel);
+                for(var invalid:List.<org.junit.jupiter.api.function.Executable>of(
+                    ()->NativeCodStation.recoverFinal(receiving,ops,staff,destination,tripId,sealKey,labels),
+                    ()->NativeCodStation.recoverFinal(receiving,ops,staff,destination,UUID.randomUUID(),confirmKey,labels),
+                    ()->NativeCodStation.recoverFinal(receiving,ops,driver,destination,tripId,confirmKey,labels),
+                    ()->NativeCodStation.recoverFinal(receiving,ops,staff,destination,tripId,confirmKey,wrongPair)))
+                    assertEquals("E_CURRENT_RECEIVING_PAIR_REQUIRED",assertThrows(IllegalStateException.class,invalid).getMessage());
+                assertEquals(recovered,NativeCodStation.recoverFinal(
+                        receiving,ops,staff,destination,tripId,confirmKey,labels.reversed()));
+                assertEquals(before,StationReleaseNativePostgresCases.scalar(fixture,
+                        "SELECT count(*) FROM dispatch.station_command_receipt"));
+            }
             var inventory=new StationInventoryQueries(ops,new JdbcStationInventory(source,Clock.systemUTC(),true,"TEST"),parcels);
             assertEquals(0,ops.execute("scoped-issued-ops",UUID.randomUUID(),c->inventory.list(c,hub,null,null,25)).total());
             assertEquals(labels.size(),ops.execute("scoped-issued-ops",UUID.randomUUID(),c->inventory.list(c,destination,null,null,25)).total());

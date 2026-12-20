@@ -4,7 +4,9 @@ import com.elogistic.backend.dispatch.api.DeliveryAssignments;
 import com.elogistic.backend.dispatch.api.DestinationDeliveryFacts;
 import com.elogistic.backend.orders.api.StationParcelReads.Binding;
 import com.elogistic.backend.dispatch.api.StationDeliveryRelease.*;
+import com.elogistic.backend.dispatch.api.LinehaulReceiving;
 import com.elogistic.backend.dispatch.api.LinehaulReceiving.ReceivingReceipt;
+import com.elogistic.backend.workflow.internal.LinehaulReceivingWorkflow;
 import com.elogistic.backend.orders.api.StationParcelReads.Label;
 import com.elogistic.backend.orders.internal.infrastructure.PilotLabelRenderer;
 import java.time.Instant;
@@ -136,6 +138,41 @@ final class NativeCodStation {
     }
 
     Instant bound(Instant until) { return NativeCodCohortProof.deadline(until,original); }
+
+    // Normal final leg only. The original command proves the receipt, not current custody.
+    // Both issued reads recheck their own source on this same Ops transaction at commit.
+    static ReceivingReceipt recoverFinal(LinehaulReceivingWorkflow flow,JdbcOperationalStaffAdmission ops,
+            UUID staff,UUID site,UUID trip,UUID confirmationKey,List<Label> labels) {
+        var shipment=NativeCodCohortProof.shipment(labels);
+        return ops.execute("scoped-issued-ops",UUID.randomUUID(),ctx->{
+            require(staff.equals(ctx.actor().accountId()));
+            var recovered=flow.receivingRecover(ctx,site,confirmationKey);
+            var proof=recovered.receipt();
+            require(proof.replayed() && confirmationKey.equals(proof.operationId()) && trip.equals(proof.targetId())
+                    && "RECEIVING_CONFIRM".equals(proof.operation()) && "COMMITTED".equals(proof.outcome()));
+            var recorded=recovered.workspace();
+            var current=flow.receivingDetail(ctx,site,trip);
+            require(site.equals(current.destinationSiteId()) && site.equals(recorded.destinationSiteId())
+                    && trip.equals(current.trip().id()) && "RECEIVED".equals(current.trip().state())
+                    && current.trip().version()==proof.committedVersion() && current.trip().equals(recorded.trip())
+                    && current.arrival().equals(recorded.arrival()) && !current.canConfirm()
+                    && current.reconciliation().remainingParcelIds().isEmpty()
+                    && current.reconciliation().discrepancies().isEmpty()
+                    && current.receivingReceipts().size()==1
+                    && current.receivingReceipts().equals(recorded.receivingReceipts()));
+            NativeCodCohortProof.requirePair(labels,current.destinationHeldParcelIds());
+            NativeCodCohortProof.requirePair(labels,current.trip().items().stream().map(i->i.parcelId()).toList());
+            for(var item:current.trip().items()) {
+                require(shipment.equals(item.shipmentId()) && labels.stream().anyMatch(label->
+                        label.parcelId().equals(item.parcelId()) && label.barcode().equals(item.barcode())));
+            }
+            var receipt=current.receivingReceipts().getFirst();
+            require(receipt.tripVersion()==proof.committedVersion() && receipt.arrivalId().equals(current.arrival().id())
+                    && receipt.items().stream().allMatch(i->shipment.equals(i.shipmentId())));
+            NativeCodCohortProof.requirePair(labels,receipt.items().stream().map(i->i.parcelId()).toList());
+            return receipt;
+        });
+    }
 
     // Rebuild only from the original receiving receipt. Never create when recovery misses.
     static DeliveryAssignments.Create originalCreate(ReceivingReceipt receipt,List<Label> labels,UUID courier) {

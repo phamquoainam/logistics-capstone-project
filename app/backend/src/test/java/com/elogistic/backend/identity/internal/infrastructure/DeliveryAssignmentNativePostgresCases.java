@@ -142,7 +142,7 @@ final class DeliveryAssignmentNativePostgresCases {
     }
     /** Isolated E from the final receiving receipt. No new grant, second Courier or command fallback. */
     static NativeCodCohortProof.Receipt deliverCodAfterReceiving(AdminOnboardingPostgresFixture fixture,
-            DataSource source, UUID site, UUID trip, LinehaulReceiving.ReceivingReceipt receiving,
+            DataSource source, UUID site, UUID trip, UUID receivingConfirmationKey,
             List<StationParcelReads.Label> pair, NativeCodCohortProof.Original original,
             UUID staff, JdbcOperationalStaffAdmission ops, CourierNativeHttpsHost.Credentials dispatcher,
             UUID courier, JdbcCourierAdmission driver, CourierNativeHttpsHost.Credentials mobile,
@@ -151,9 +151,7 @@ final class DeliveryAssignmentNativePostgresCases {
         // The caller owns the two existing sessions. Consume one prepared device handle, even on failure.
         try (prepared) {
             var labels=List.copyOf(pair);
-            var station=new NativeCodStation(source,ops,new JdbcDestinationDeliveryFacts(source,true,"TEST"),
-                    staff,site,trip,receiving,labels,original);
-            var until=station.bound(deadline);
+            var until=NativeCodCohortProof.deadline(deadline,original);
             var scanner=System.getProperty("test.pod.real-av-port","");
             NativeCodCohortProof.requireDevice(collection,null,Boolean.getBoolean("test.pod.full-application"),scanner);
             assertTrue(scanner.matches("[1-9][0-9]{0,4}") && Integer.parseInt(scanner)<=65535);
@@ -169,6 +167,11 @@ final class DeliveryAssignmentNativePostgresCases {
             prepared.requirePreparedJar(jar,until);
             NativeCodCohortProof.requireUnassigned(source,labels,original,
                     CourierCompletionWriterPostgresCases.unrelated(fixture));
+            var workflow=new LinehaulReceivingWorkflow(ops,driver,new JdbcLinehaulTransport(source,true,"TEST"),
+                    new JdbcLinehaulReceiving(source,true,"TEST"),new JdbcStationParcelReads(source,true));
+            var receiving=NativeCodStation.recoverFinal(workflow,ops,staff,site,trip,receivingConfirmationKey,labels);
+            var station=new NativeCodStation(source,ops,new JdbcDestinationDeliveryFacts(source,true,"TEST"),
+                    staff,site,trip,receiving,labels,original);
             var create=NativeCodStation.originalCreate(receiving,labels,courier);
             driver.execute("assignment-courier",UUID.randomUUID(),c->{
                 assertEquals(courier,c.actor().accountId());
