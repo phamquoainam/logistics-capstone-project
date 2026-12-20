@@ -141,6 +141,55 @@ interface ParcelProps {
   captureFactory?: typeof createExpoPodPhotoCapture;
   revealPod?: (panel: React.RefObject<View | null>) => void;
 }
+
+// Collection mode admits pending work only. An explicit status read must never
+// mount a command, open a camera, consume a journal or infer that cash was paid.
+export function CourierDeliveryResult({ service, load, binding, onClose }: Pick<ParcelProps, 'service' | 'load' | 'binding' | 'onClose'>) {
+  const [result, setResult] = useState<{ service: typeof service; load: typeof load; binding: typeof binding;
+    detail?: CourierCompletionDetail; error?: string }>();
+  const { detail, error } = result?.service === service && result.load === load && result.binding === binding ? result : {};
+  useEffect(() => {
+    let active = true;
+    const source = { service, load, binding };
+    const interrupt = () => {
+      active = false;
+      setResult({ ...source, error: 'Đã đóng kết quả. Quay lại danh sách để kiểm tra lại.' });
+    };
+    const blur = AppState.addEventListener('blur', interrupt);
+    const change = AppState.addEventListener('change', state => { if (state !== 'active') interrupt(); });
+    async function read() {
+      if (AppState.currentState !== 'active') return interrupt();
+      try {
+        const value = await service.detail(load, binding);
+        if (active) setResult({ ...source, detail: value });
+      } catch (failure) {
+        if (!active) return;
+        let problem = 'Chưa thể xác minh kết quả giao. Quay lại danh sách và thử lại.';
+        if (failure instanceof CourierApiError) {
+          if (failure.status === 403) problem = 'Bạn không còn quyền xem kết quả giao kiện này.';
+          else if ([401, 404, 409, 412].includes(failure.status)) problem = message(failure);
+        }
+        setResult({ ...source, error: problem });
+      }
+    }
+    void read();
+    return () => { active = false; blur.remove(); change.remove(); };
+  }, [service, load, binding]);
+  const label = load.labels.find(item => item.parcelId === binding.parcelId && item.shipmentId === binding.shipmentId);
+  return <View style={styles.section}>
+    <Text accessibilityRole="header" style={styles.heading}>Kết quả giao hàng</Text>
+    <Text selectable style={styles.text}>{label?.barcode}</Text>
+    {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text>
+      : detail ? <View accessibilityLiveRegion="polite">
+        <Text style={styles.text}>{fact(detail)}</Text>
+        {detail.state === 'DELIVERED' && detail.acceptedPodId && <Text style={styles.text}>Đã xác nhận ảnh POD.</Text>}
+      </View> : <ActivityIndicator accessibilityLabel="Đang kiểm tra kết quả giao" color={courierTheme.colors.action} />}
+    <Pressable accessibilityRole="button" style={styles.button} onPress={onClose}>
+      <Text style={styles.action}>Quay lại danh sách kiện</Text>
+    </Pressable>
+  </View>;
+}
+
 /** One selected Parcel replaces the release scanner, keeping only one camera mounted. */
 export function CourierDeliveryCompletionPanel(props: ParcelProps | { cod: CodReviewSource; onClose(): void }) {
   // COD is shipment-wide. Never mount single-parcel completion or its recovery for this selection.

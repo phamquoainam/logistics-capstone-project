@@ -1,7 +1,7 @@
 import { CourierCollectionFlow } from './CourierCollectionFlow';
 import { CourierCodRecovery } from './CourierCodRecovery';
 import type { CourierDeliveryCompletionService } from './courierDeliveryCompletionService';
-import { CourierDeliveryCompletionPanel, CourierDeliveryCompletionRecovery } from './CourierDeliveryCompletionPanel';
+import { CourierDeliveryCompletionPanel, CourierDeliveryCompletionRecovery, CourierDeliveryResult } from './CourierDeliveryCompletionPanel';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { courierTheme } from '../../components/courierTheme';
@@ -69,7 +69,8 @@ function AssignmentPanel({ accountId, service, releaseService, completionService
   const [detailError, setDetailError] = useState<string | null>(null);
   const [detailBusy, setDetailBusy] = useState(false);
   const [visible, setVisible] = useState(25);
-  const [selectedParcel, setSelectedParcel] = useState<string | null>(null);
+  const [selection, setSelectedParcel] = useState<string | { result: string } | null>(null);
+  const selectedParcel = typeof selection === 'string' ? selection : selection?.result;
   const listRequest = useRef(0), detailRequest = useRef(0);
 
   const readPage = useCallback(async (after?: string) => {
@@ -163,6 +164,7 @@ function AssignmentPanel({ accountId, service, releaseService, completionService
         <Text style={styles.caption}>Cập nhật {new Date(detail.assignment.updatedAt).toLocaleString('vi-VN')}</Text>
         {completionService && selectedParcel && detail.assignment.items.filter(item => item.binding.parcelId === selectedParcel).map(({ binding }) => {
           const props = { service: completionService, load: detail, binding, onClose: () => setSelectedParcel(null), revealPod };
+          if (typeof selection !== 'string') return <CourierDeliveryResult key={selectedParcel} {...props} />;
           return service?.routesCollections
             ? <CourierCollectionFlow key={selectedParcel} {...props} assignments={service} releases={releaseService}
                 onOpenParcel={setSelectedParcel} />
@@ -173,6 +175,10 @@ function AssignmentPanel({ accountId, service, releaseService, completionService
           {completionService && <Pressable accessibilityRole="button" style={styles.button}
             onPress={() => setSelectedParcel(label.parcelId)}>
             <Text style={styles.buttonText}>Xem chi tiết kiện {index + 1}</Text>
+          </Pressable>}
+          {completionService && service?.routesCollections && <Pressable accessibilityRole="button" style={styles.button}
+            onPress={() => setSelectedParcel({ result: label.parcelId })}>
+            <Text style={styles.buttonText}>Xem kết quả giao kiện {index + 1}</Text>
           </Pressable>}
         </View>)}
         {!selectedParcel && visible < detail.labels.length ? <Pressable accessibilityRole="button" style={styles.button}
