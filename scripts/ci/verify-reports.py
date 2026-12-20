@@ -1386,6 +1386,9 @@ REQUIRED[DESTINATION_CURRENT_DELIVERY] = [
 
 
 REQUIRED[BASE + 'workflow.internal.DestinationDeliveryEligibilityWorkflowTests'] = [
+    'codAcrossCursorChecksSameSiteProofWithoutExposingSibling',
+    'missingOrConflictingOffPageSiblingNeverEntersPool',
+    'financeLossCannotFallBackToNonCodRestrictions',
     'onlyCompleteClearPredicatesProduceEligibleWithoutAnotherPhysicalRead',
     'assignmentAndTerminalBlockersAreBothRetained',
     'initialHubDiscrepancyAndEveryOrdersBlockerCannotEnterThePool',
@@ -1923,6 +1926,9 @@ STATION_RELEASE_CONTRACT_REQUIRED = { BASE + 'dispatch.api.StationDeliveryReleas
     'invalidOrOverflowingReferenceAndForeignLocatorsAreRejected',
 ] }
 STATION_RELEASE_WORKFLOW_REQUIRED = { BASE + 'workflow.internal.StationDeliveryReleaseCommandsTests': [
+    'releaseRequiresEveryParcelOfCodShipment',
+    'fullCodReleaseRechecksObligationAndTerminalBeforeWrite',
+    'codFinanceAndTerminalFailuresPreventCustodyChange',
     'fullTwoHundredAndOneLoadUsesOriginalPortsAndClosesHeldViewsBeforeMutation',
     'nativeCourierUsesOwnAssignmentReaderWithoutImpersonatingOps',
     'originalInputRecoveryReturnsReceiptWithoutRepeatingSourceWork',
@@ -2024,6 +2030,7 @@ REQUIRED[BASE + 'orders.internal.infrastructure.CourierDeliveryCompletionAdmissi
 ]
 
 REQUIRED[IDENTITY_GRANTS] += [
+    'cashierRemittanceRejectsDuplicateClaimsAndLateCounts',
     "courierCompletionPersistsFreshPersonalAfterGenuineRelease",
     "courierCompletionPersistsFreshBusinessAfterGenuineRelease",
     "courierCompletionNativeHttpsPersonalConsumerUsesOriginalReleasedRecords",
@@ -2340,7 +2347,6 @@ REQUIRED[BASE + 'identity.internal.ProductionFinanceChargesConfigurationTests'] 
     'cashierOpeningNeedsSeparateExplicitTestOptIn',
 ]
 REQUIRED[BASE + 'identity.internal.infrastructure.IdentityGrantApplicationTests'] += [
-    'cashierRemittanceRejectsDuplicateClaimsAndLateCounts',
     'checkUpgradeOnOriginalCodBooking',
     'settlementFreightFresh',
     'settlementFreightUpgrade',
@@ -2493,21 +2499,11 @@ REQUIRED[BASE + 'workflow.internal.DeliveryAssignmentGroupsTests'] = [
     'requiresFreshEvidenceForLookupAndEverySelectedParcel',
     'stationMismatchOrTerminalDeliveryPreventsCommand',
 ]
-REQUIRED[BASE + 'workflow.internal.DestinationDeliveryEligibilityWorkflowTests'] += [
-    'codAcrossCursorChecksSameSiteProofWithoutExposingSibling',
-    'financeLossCannotFallBackToNonCodRestrictions',
-    'missingOrConflictingOffPageSiblingNeverEntersPool',
-]
 REQUIRED[BASE + 'workflow.internal.IsolatedHolderAdmissionTests'] = [
     'bothRoutesAreBoundToTheCurrentStationAndOriginalKey',
 ]
 REQUIRED[BASE + 'workflow.internal.ReconciliationDeliveryBridgeTests'] = [
     'forwardsOnlyExactReceiptMembersAndUsesTheLaterTerminalPosting',
-]
-REQUIRED[BASE + 'workflow.internal.StationDeliveryReleaseCommandsTests'] += [
-    'codFinanceAndTerminalFailuresPreventCustodyChange',
-    'fullCodReleaseRechecksObligationAndTerminalBeforeWrite',
-    'releaseRequiresEveryParcelOfCodShipment',
 ]
 REQUIRED[BASE + 'workflow.internal.web.CashierAssignmentHttpTests'] = [
     'assignmentRecoversOnlyWithOriginalCommand',
