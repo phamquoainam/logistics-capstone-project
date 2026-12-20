@@ -503,9 +503,16 @@ tách nhiệm vụ, phiên bản và phân bổ hiện hành đến commit.
 
 Bản đọc chi tiết phải kiểm tra `BusinessWorkspaces.Scope` trước và sau khi đọc.
 Chỉ nhận đúng tổ chức, membership và phiên bản quyền ban đầu. Kiểm
-`permits("cod.statement.read", null)` cho toàn tổ chức. V35 hiện giới hạn
-`member_grant_permission_check` và danh mục của `JdbcBusinessWorkspaces`
-chưa chứa quyền này. Kiểm thử dùng binding TEST cô lập, chưa cấp quyền thật.
+`permits("cod.statement.read", null)` cho toàn tổ chức. Theo
+[FIN05-STATEMENT-SCOPE-TEST-1](https://github.com/phamquoainam/logistics-capstone-project/pull/231#issuecomment-7888959064),
+chỉ bộ thử PostgreSQL cô lập nạp thêm [V98.6](../../../app/backend/src/test/resources/merchant-statement-migration/V98_6__merchant_statement_read_scope.sql).
+Migration chỉ mở rộng điều kiện kiểm tra của V35 cho phạm vi ORGANIZATION
+với `facility_id` rỗng. Không thay ACL, quyền mặc định hay giới hạn vai trò.
+Chủ fixture TEST cấp và thu hồi riêng trên membership đang có `dashboard.read`,
+ghi phiên bản, biên nhận và audit dưới cùng khóa với bên đọc.
+`JdbcBusinessWorkspaces` chỉ nhận quyền này trong TEST. Sau thu hồi, cùng
+phiên vẫn đọc được dashboard nhưng không còn quyền sao kê. Chưa bật trên
+môi trường dùng chung.
 
 Finance chiếu dòng vận đơn và tham chiếu khoản trừ được phép từ phân bổ đã chốt.
 Chỉ hiển thị đã chi khi biên nhận thành công khớp đúng lệnh và quyết toán.

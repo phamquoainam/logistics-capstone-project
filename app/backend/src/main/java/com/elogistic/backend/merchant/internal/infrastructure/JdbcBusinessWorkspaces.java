@@ -11,6 +11,13 @@ public final class JdbcBusinessWorkspaces implements BusinessWorkspaces {
     private String originPredicate(){return Boolean.TRUE.equals(jdbc.queryForObject("SELECT to_regprocedure('merchant.application_origin_admitted(uuid)') IS NOT NULL",Boolean.class))?"merchant.application_origin_admitted(o.id)":"o.admission_origin='LOCAL_OPERATOR_PROVISIONED'";}
     private final DataSource source; private final JdbcTemplate jdbc; private final boolean enabled; private final String environment;
     private static final Set<String> PERMISSIONS=Set.of("dashboard.read","dashboard.finance.read","dashboard.staff.read","shipment.draft.read","shipment.draft.write","shipment.import","shipment.template.manage","shipment.prepare","shipment.quote","shipment.book","shipment.label.read","shipment.handover.read","shipment.handover.manage","facility.read","facility.manage","defaults.manage","shipment.export","shipment.export.pii","shipment.assign","shipment.reports.read","shipment.finance.read","contacts.read","contacts.write","contacts.import","contacts.export","shipment.actions.manage","shipment.actions.respond","team.read","team.invite","team.access.manage","team.membership.manage","team.audit.read","support.read","support.write","support.assign","support.reports.read","support.notifications.manage");
+    private static final String STATEMENT_READ = "cod.statement.read";
+
+    private boolean recognized(String permission) {
+        return PERMISSIONS.contains(permission)
+                || ("TEST".equals(environment) && STATEMENT_READ.equals(permission));
+    }
+
     public JdbcBusinessWorkspaces(DataSource source,boolean enabled,String environment){this.source=source;this.jdbc=new JdbcTemplate(source);this.enabled=enabled;this.environment=environment;}
     public static void requireSchema(DataSource source){
         try(var c=source.getConnection();var s=c.createStatement();var r=s.executeQuery("""
@@ -48,7 +55,7 @@ public final class JdbcBusinessWorkspaces implements BusinessWorkspaces {
             """.formatted(origin),(r,n)->{
                 var array=r.getArray("permissions"); List<String> permissions;
                 try{permissions=Arrays.stream((Object[])array.getArray()).map(Object::toString).toList();}finally{array.free();}
-                if(!PERMISSIONS.containsAll(permissions))throw new Failure("BUSINESS_CONTEXT_UNAVAILABLE");
+                if(!permissions.stream().allMatch(this::recognized))throw new Failure("BUSINESS_CONTEXT_UNAVAILABLE");
                 return new Row(new Context(r.getObject("id",UUID.class),r.getString("display_name"),r.getObject("membership_id",UUID.class),r.getString("role"),permissions,r.getLong("authority_version")),r.getObject("owner_account",UUID.class));
             },access.accountId(),environment,org,org);
     }
@@ -66,7 +73,8 @@ public final class JdbcBusinessWorkspaces implements BusinessWorkspaces {
             public void requireCurrent(){a.requireCurrent();if(!current[0])throw new Failure("BUSINESS_CONTEXT_UNAVAILABLE");}
             public void requireInitialOwner(){requireCurrent();if(!a.accountId().equals(found.getFirst().owner))throw new Failure("BUSINESS_CONTEXT_UNAVAILABLE");}
             public boolean permits(String permission,UUID facility){
-                requireCurrent();if(!PERMISSIONS.contains(permission))return false;
+                requireCurrent();
+                if (!recognized(permission) || (STATEMENT_READ.equals(permission) && facility != null)) return false;
                 if(context.permissions().contains(permission))return true;
                 return facility!=null&&facilities(permission).contains(facility);
             }

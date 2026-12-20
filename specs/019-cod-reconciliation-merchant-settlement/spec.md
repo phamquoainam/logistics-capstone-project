@@ -42,6 +42,12 @@ Ghi riêng kết quả kiểm soát tranh chấp, giữ tiền và hạn chế c
 kết quả đối chứng số dư cước của FIN-05. Mỗi kết quả có chứng từ và phiên bản
 riêng. Không dùng một kết quả thay cho kết quả kia.
 
+Chỉ nhận lô E mới đã ràng buộc với một nguồn Finance duy nhất ngay từ
+Booking. Nguồn phải bao phủ cả lệnh giữ tiền và các hạn chế liên quan,
+gắn đúng tổ chức, vận đơn, nghĩa vụ và kỳ. Không áp hồi tố cho lô cũ.
+Trạng thái `UNPAID` ban đầu và kết quả tìm kiếm rỗng không chứng minh
+lịch sử đầy đủ hoặc số cước có thể trừ.
+
 Nguồn Finance phải chứng minh đủ lịch sử thu, điều chỉnh, khấu trừ và tranh
 chấp. Không suy ra số dư từ UNPAID hoặc truy vấn rỗng. Phải xác minh người
 đối chứng khác người thu, nộp, đếm, chốt kỳ, duyệt trừ cước và chi theo
