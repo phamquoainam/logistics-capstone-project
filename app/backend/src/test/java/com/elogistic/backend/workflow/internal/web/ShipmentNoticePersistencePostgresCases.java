@@ -83,7 +83,16 @@ public final class ShipmentNoticePersistencePostgresCases {
             assertTrue(f.jdbc.queryForObject("SELECT ((?::jsonb->'tables')-?::text) <@ ((?::jsonb->'tables')-?::text) "
                     +"AND (?::jsonb->'functions') <@ (?::jsonb->'functions') "
                     +"AND (?::jsonb->'tables'->?::text->0)=(?::jsonb->'tables'->?::text->0)",Boolean.class,
-                    old,custody,current,custody,old,current,old,custody,current,custody));
+                    old,custody,current,custody,old,current,old,custody,current,custody),()->
+                    f.jdbc.queryForObject("""
+                        SELECT jsonb_build_object(
+                          'tables',(SELECT jsonb_agg(coalesce(c.oid::regclass::text,e.key))
+                            FROM jsonb_each(?::jsonb->'tables') e LEFT JOIN pg_class c ON c.oid=e.key::oid
+                            WHERE (?::jsonb->'tables'->e.key) IS DISTINCT FROM e.value),
+                          'functions',(SELECT jsonb_agg(coalesce(p.oid::regprocedure::text,e.key))
+                            FROM jsonb_each(?::jsonb->'functions') e LEFT JOIN pg_proc p ON p.oid=e.key::oid
+                            WHERE (?::jsonb->'functions'->e.key) IS DISTINCT FROM e.value))::text
+                        """,String.class,old,current,old,current));
             assertTrue(f.jdbc.queryForObject("""
                 SELECT NOT has_table_privilege(current_user,'dispatch.pilot_custody','SELECT')
                   AND NOT has_table_privilege(current_user,'dispatch.pilot_custody','INSERT')
