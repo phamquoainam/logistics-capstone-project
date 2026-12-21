@@ -1462,3 +1462,20 @@ hàng kế bên, thiếu Release, sai movement và nguồn chưa rõ. Cây kiể
 được tạo lại từ mô tả đã lọc. Còn Nam đối chiếu trực tiếp snapshot và hai
 tệp Mobile của bản ghép E. Kết quả RELEASE_VISIBLE chỉ xác nhận giao diện.
 Biên nhận máy chủ và custody từng kiện vẫn cần đọc lại trên cùng lô.
+
+<a id="e301"></a>
+### E301 · Đối chiếu các marker Android của lần Release
+
+Theo [snapshot đã lọc của Nam](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7912199683),
+Android đặt cả marker expanded, header, load và workspace thành các sibling.
+Observer đọc nhánh này khi bốn marker duy nhất có chung parent, header và
+expanded khớp ID phân công đầy đủ. Marker load, workspace và expanded phải rỗng.
+Header và load nằm trong expanded, workspace trong load, thông báo Release
+và movement nằm trong workspace. Chỉ lấy đúng hai dòng trạng thái cùng parent.
+Mất marker, nhiều phân công, movement khác hoặc tọa độ không khớp bị chặn.
+
+Cây dựng từ đúng mô tả gồm 30 child đã lỗi trước sửa. Sau sửa, 91/91 ca
+observer và driver đạt. Bao gồm cấu trúc nested cũ, các ca thiếu marker,
+trùng marker cùng tọa độ, sai ID đầy đủ, movement ở hàng bên và ngoài vùng.
+Nam còn cần kiểm trên snapshot riêng của APK E. Kết quả vẫn là
+RELEASE_VISIBLE ở mức giao diện, cần biên nhận và custody từ host/PostgreSQL.

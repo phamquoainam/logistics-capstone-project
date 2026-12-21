@@ -363,6 +363,75 @@ class Frames(TestCase):
         with self.assertRaises(ValueError):
             cod.observe(tree, PAIR, "release")
 
+    def test_actual_android_flat_release_requires_all_same_parent_witnesses(self):
+        def actual():
+            tree, load = screen()
+            row = tree[0]
+            expanded = node(row, "delivery-expanded-" + PAIR["assignmentId"])
+            expanded.set("bounds", "[81,581][999,2060]")
+            row[0].set("bounds", "[81,605][999,823]")
+            load.set("bounds", "[81,822][999,2060]")
+            workspace = node(row, "delivery-release-workspace")
+            workspace.set("bounds", "[81,1076][999,1233]")
+            complete = node(row, text="Đã hoàn tất bàn giao tại Station.")
+            complete.set("bounds", "[81,1127][999,1180]")
+            movement = node(row, text="Mã bàn giao: " + PAIR["movementId"])
+            movement.set("bounds", "[81,1180][999,1233]")
+            for i in range(24):
+                node(row, text="Detail " + str(i))
+            self.assertEqual(len(row), 30)
+            return tree, load, expanded, workspace, complete, movement
+        tree, *_ = actual()
+        self.assertEqual(cod.observe(tree, PAIR, "release"), "RELEASE_VISIBLE")
+        for defect in ("wrong-expanded", "wrong-header", "duplicate-expanded", "duplicate-workspace",
+                       "duplicate-header", "duplicate-load", "missing-expanded", "missing-workspace",
+                       "missing-header", "missing-bounds", "disabled", "outside", "bad-container",
+                       "neighbor", "foreign-same-bounds", "duplicate-state", "wrong-movement",
+                       "foreign-workspace", "workspace-descendant", "non-leaf-expanded"):
+            with self.subTest(defect=defect):
+                tree, load, expanded, workspace, complete, movement = actual()
+                row = tree[0]
+                if defect == "wrong-expanded":
+                    expanded.set("resource-id", "delivery-expanded-" + uid(9))
+                elif defect == "wrong-header":
+                    row[0].set("resource-id", "delivery-assignment-" + uid(9))
+                elif defect.startswith("duplicate-"):
+                    kind = defect.removeprefix("duplicate-")
+                    if kind == "state":
+                        node(row, text=complete.get("text")).set("bounds", complete.get("bounds"))
+                    else:
+                        original = {"expanded": expanded, "workspace": workspace, "header": row[0], "load": load}[kind]
+                        node(row, cod.key(original)).set("bounds", original.get("bounds"))
+                elif defect.startswith("missing-"):
+                    kind = defect.removeprefix("missing-")
+                    if kind == "bounds":
+                        movement.attrib.pop("bounds")
+                    else:
+                        row.remove({"expanded": expanded, "workspace": workspace, "header": row[0]}[kind])
+                elif defect == "disabled":
+                    workspace.set("enabled", "false")
+                elif defect == "outside":
+                    movement.set("bounds", "[81,1240][999,1290]")
+                elif defect == "bad-container":
+                    load.set("bounds", "[81,822][999,1200]")
+                elif defect in ("neighbor", "foreign-same-bounds"):
+                    neighbor = node(row, "delivery-expanded-" + uid(9))
+                    neighbor.set("bounds", expanded.get("bounds"))
+                    if defect == "neighbor":
+                        row.remove(movement)
+                        neighbor.append(movement)
+                elif defect == "wrong-movement":
+                    movement.set("text", "Mã bàn giao: " + uid(9))
+                elif defect == "foreign-workspace":
+                    workspace.set("resource-id", "other-workspace")
+                elif defect == "workspace-descendant":
+                    row.remove(workspace)
+                    load.append(workspace)
+                elif defect == "non-leaf-expanded":
+                    node(expanded, text="Other row")
+                with self.assertRaises(ValueError):
+                    cod.observe(tree, PAIR, "release")
+
     def test_original_pair_in_actor_order(self):
         for step in cod.PHOTOS:
             tree, panel = photo(int(step[-1])-1, step.startswith("after"))

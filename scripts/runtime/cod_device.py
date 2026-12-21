@@ -126,6 +126,44 @@ def visible_texts(panel):
             if n.get("class") != "android.widget.EditText" and n.get("enabled") == "true"]
 
 
+
+def flattened_release_texts(row, load, headers, expanded, assignment):
+    """Require the four same-parent Android markers before reading flattened text."""
+    require(headers == ["delivery-assignment-" + assignment])
+    require(len(expanded) == 1 and key(expanded[0]) == "delivery-expanded-" + assignment)
+    workspaces = nodes(row, "delivery-release-workspace")
+    require(len(workspaces) == 1)
+    workspace = workspaces[0]
+    header = [n for n in row if key(n) == headers[0]]
+    require(len(header) == 1)
+    markers = (expanded[0], header[0], load, workspace)
+    require(all(n in list(row) and n.get("enabled") == "true" for n in markers))
+    require(all(len(n) == 0 for n in (expanded[0], load, workspace)))
+
+    def bounds(n):
+        match = re.fullmatch(r"\[(\d+),(\d+)]\[(\d+),(\d+)]", n.get("bounds", ""))
+        require(match is not None)
+        left, top, right, bottom = map(int, match.groups())
+        require(left < right and top < bottom)
+        return left, top, right, bottom
+
+    def contains(outer, inner):
+        return outer[0] <= inner[0] < inner[2] <= outer[2] and outer[1] <= inner[1] < inner[3] <= outer[3]
+
+    expanded_bounds, _, load_bounds, workspace_bounds = map(bounds, markers)
+    require(contains(expanded_bounds, bounds(header[0])))
+    require(contains(expanded_bounds, load_bounds) and contains(load_bounds, workspace_bounds))
+    texts = []
+    for n in row.iter("node"):
+        text = n.get("text", "")
+        if text == "Đã hoàn tất bàn giao tại Station." or text.startswith("Mã bàn giao:"):
+            require(n in list(row) and n.get("enabled") == "true"
+                    and n.get("class") != "android.widget.EditText"
+                    and contains(workspace_bounds, bounds(n)))
+            texts.append(text)
+    return texts
+
+
 def check_reference(texts, reference):
     require(reference is not None and texts.count("Mã khoản thu") == 1)
     code, clock, date = reference
@@ -190,8 +228,12 @@ def observe(tree, pair, step, reference=None):
         row_headers = [key(n) for n in row.iter("node") if key(n).startswith("delivery-assignment-")]
         expanded_rows = [n for n in row.iter("node") if key(n).startswith("delivery-expanded-")]
         require(row_headers == headers)
-        require(expanded_rows == ([row] if key(row).startswith("delivery-expanded-") else []))
-        texts = visible_texts(row)
+        if (expanded_rows and expanded_rows != [row]
+                or len(load) == 0 and nodes(row, "delivery-release-workspace")):
+            texts = flattened_release_texts(row, load, headers, expanded_rows, pair["assignmentId"])
+        else:
+            require(expanded_rows == ([row] if key(row).startswith("delivery-expanded-") else []))
+            texts = visible_texts(row)
         require(texts.count("Đã hoàn tất bàn giao tại Station.") == 1)
         require([t for t in texts if t.startswith("Mã bàn giao:")] == ["Mã bàn giao: " + pair["movementId"]])
         return "RELEASE_VISIBLE"
