@@ -76,8 +76,30 @@ public final class ShipmentNoticePersistencePostgresCases {
             String memberships=f.jdbc.queryForObject("SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY r.roleid,r.member)::text,'[]') FROM pg_auth_members r",String.class);
             assertEquals(ReviewedMigrationBaseline.pendingAfter("62"),f.db.flyway("latest",f.REALM).migrate().migrationsExecuted);
             assertEquals(before,facts(f));
-            // Every pre-existing object keeps its exact owner/ACL/security config.
-            assertTrue(f.jdbc.queryForObject("SELECT (?::jsonb->'tables') <@ (?::jsonb->'tables') AND (?::jsonb->'functions') <@ (?::jsonb->'functions')",Boolean.class,old,snapshot(f),old,snapshot(f)));
+            // Preserve every old owner/function and table ACL, except V90's
+            // explicitly approved narrowing of custody to exact legacy columns.
+            String current=snapshot(f),custody=f.jdbc.queryForObject(
+                    "SELECT 'dispatch.pilot_custody'::regclass::oid::text",String.class);
+            assertTrue(f.jdbc.queryForObject("SELECT ((?::jsonb->'tables')-?::text) <@ ((?::jsonb->'tables')-?::text) "
+                    +"AND (?::jsonb->'functions') <@ (?::jsonb->'functions') "
+                    +"AND (?::jsonb->'tables'->?::text->0)=(?::jsonb->'tables'->?::text->0)",Boolean.class,
+                    old,custody,current,custody,old,current,old,custody,current,custody));
+            assertTrue(f.jdbc.queryForObject("""
+                SELECT NOT has_table_privilege(current_user,'dispatch.pilot_custody','SELECT')
+                  AND NOT has_table_privilege(current_user,'dispatch.pilot_custody','INSERT')
+                  AND (SELECT bool_and(has_column_privilege(current_user,'dispatch.pilot_custody',c,'SELECT'))
+                    FROM unnest(ARRAY['acceptance_id','parcel_id','scan_id','shipment_id','station_code','actor_id',
+                      'occurred_at','current_holder_kind','current_site_code','current_courier_id','custody_version',
+                      'current_movement_id']) c)
+                  AND (SELECT bool_and(has_column_privilege(current_user,'dispatch.pilot_custody',c,'INSERT')=
+                    (c=ANY(ARRAY['acceptance_id','parcel_id','scan_id','shipment_id','station_code','actor_id','occurred_at'])))
+                    FROM unnest(ARRAY['acceptance_id','parcel_id','scan_id','shipment_id','station_code','actor_id',
+                      'occurred_at','current_holder_kind','current_site_code','current_courier_id','custody_version',
+                      'current_movement_id']) c)
+                  AND (SELECT bool_and(NOT has_column_privilege(current_user,'dispatch.pilot_custody',c,'SELECT')
+                    AND NOT has_column_privilege(current_user,'dispatch.pilot_custody',c,'INSERT'))
+                    FROM unnest(ARRAY['pickup_proof_id','pickup_scan_id']) c)
+                """,Boolean.class));
             assertEquals(roles,f.jdbc.queryForObject("SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY r.oid)::text,'[]') FROM pg_roles r",String.class));
             assertEquals(memberships,f.jdbc.queryForObject("SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY r.roleid,r.member)::text,'[]') FROM pg_auth_members r",String.class));
             for(String permission:List.of("SELECT","INSERT"))assertTrue(f.jdbc.queryForObject("SELECT has_table_privilege(current_user,'notification.shipment_notice',?)",Boolean.class,permission));
