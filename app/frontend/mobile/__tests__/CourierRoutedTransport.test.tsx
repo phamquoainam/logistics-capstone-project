@@ -426,6 +426,23 @@ describe('Courier route-aware transport contract', () => {
     expect(fixture.pending()).toMatchObject({ accountId: account, tripId, idempotencyKey: operationKey });
   });
 
+  test('retains a pending arrival until the original receipt proves a distinct arrival event', async () => {
+    const fixture = await setup();
+    fixture.disconnect();
+    await expect(fixture.service.arrive(account, tripId, '"i4"', routeReference)).rejects.toThrow('disconnect');
+    const receipt = { operationId: operationKey, targetId: tripId, operation: 'TRANSPORT_ARRIVE',
+      committedVersion: 5, outcome: 'COMMITTED', replayed: true };
+    fixture.fetcher.mockResolvedValueOnce(response({
+      workspace: { ...arrived, arrival: { ...arrived.arrival!, id: departureId } }, receipt,
+    }));
+    await expect(fixture.service.reconcilePending(account)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+    expect(fixture.pending()).toMatchObject({ kind: 'ARRIVE', tripId, idempotencyKey: operationKey });
+    fixture.fetcher.mockResolvedValueOnce(response({ workspace: arrived, receipt }));
+    await expect(fixture.service.reconcilePending(account)).resolves.toBe(true);
+    expect(fixture.pending()).toBeNull();
+    expect(fixture.arrivals()).toHaveLength(1);
+  });
+
   test('offers the active trip before received history without removing historical rows', async () => {
     const { service, fetcher } = await setup();
     const { seal, items, provenance, ...summary } = current.trip;

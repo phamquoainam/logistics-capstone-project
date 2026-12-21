@@ -218,7 +218,7 @@ export function parseCourierRoutedTransportWorkspace(value: unknown, tripId: str
   const departure = parseEvent(workspace.departure, 'DEPART', trip, handoverId);
   const arrival = parseEvent(workspace.arrival, 'ARRIVE', trip, handoverId);
   if (Boolean(departure) !== (phase >= 2) || Boolean(arrival) !== (phase >= 3)
-      || (arrival && (!departure || arrival.departureEventId !== departure.id
+      || (arrival && (!departure || arrival.id === departure.id || arrival.departureEventId !== departure.id
         || arrival.tripVersion <= departure.tripVersion || Date.parse(arrival.occurredAt) < Date.parse(departure.occurredAt)))) invalid();
   const effectiveRoute = parseCourierEffectiveRoute(workspace.effectiveRoute, trip);
   function phaseRoute(value: unknown, event: CourierLinehaulTransportEvent | null, state: 'IN_TRANSIT' | 'ARRIVED') {
