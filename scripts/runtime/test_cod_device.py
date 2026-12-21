@@ -496,7 +496,7 @@ class Frames(TestCase):
                         cod.observe(tree, PAIR, cod.RESULTS[1 - cod.RESULTS.index(step)])
 
                 for defect in ("wrong-assignment", "missing-marker", "foreign-same-bounds",
-                               "duplicate-load", "outside-load", "missing-bounds"):
+                               "duplicate-load", "outside-load", "missing-bounds", "escaping-descendant"):
                     changed = deepcopy(tree)
                     row = changed[0]
                     bound = cod.nodes(row, "delivery-expanded-" + PAIR["assignmentId"])[0]
@@ -511,6 +511,14 @@ class Frames(TestCase):
                         node(row, "delivery-full-load").set("bounds", full.get("bounds"))
                     elif defect == "outside-load":
                         full.set("bounds", "[81,822][999,950]")
+                    elif defect == "escaping-descendant":
+                        target = next(n for n in row if n.get("text", "").startswith(
+                            ("AP-P-", "Đã khớp biên nhận", "Số tiền phải thu", "Xác nhận giao đủ")))
+                        row.remove(target)
+                        wrapper = node(row)
+                        wrapper.set("bounds", "[90,1000][980,1100]")
+                        wrapper.append(target)
+                        target.set("bounds", "[90,2300][980,2400]")
                     else:
                         full.attrib.pop("bounds")
                     with self.assertRaises(ValueError):

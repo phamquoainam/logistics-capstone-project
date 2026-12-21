@@ -199,6 +199,7 @@ def flattened_content(row, load, headers, assignment, labels, parcel_panel):
             continue
         # Text outside the proven assignment/panel cannot supply this step's state.
         if contains_bounds(region, node_bounds(child)):
+            require(all(contains_bounds(region, node_bounds(n)) for n in child.iter("node")))
             projected.append(deepcopy(child))
     if parcel_panel:
         barcodes = [t for t in visible_texts(projected) if t.startswith("AP-P-")]
