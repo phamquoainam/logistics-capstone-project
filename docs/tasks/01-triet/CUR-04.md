@@ -1499,3 +1499,30 @@ kết quả cây nested trước đó, gồm kiểm sai VND, collection referenc
 sai kiện, marker cùng bounds, thiếu panel và node ở ngoài vùng.
 Chưa có snapshot POD hoặc COD thực tế để xác minh bố cục này trên APK.
 Đây là hỗ trợ SOURCE/TEST, biên nhận và custody vẫn do host/PostgreSQL đối chiếu.
+
+
+<a id="e311"></a>
+### E311 · Giữ đúng phân công khi header bị cuộn khỏi XML
+
+Đã tích hợp contribution [e17758f1 của Nam](https://github.com/phamquoainam/logistics-capstone-project/commit/e17758f1d95812e5a6206fa8ea8e30869c64f981)
+vào branch PR144. Chỉ các bước nội dung POD/COD phẳng được đọc khi header
+không còn trong frame, với đúng một marker expanded chứa ID phân công
+đầy đủ, cùng parent với load và panel, bounds hợp lệ. Header nếu còn phải
+đúng ID. Thiếu, trùng, sai, vô hiệu hoặc lồng marker vẫn bị chặn. Không dùng
+trạng thái của frame cũ. Assignment và Station Release giữ luật header cũ;
+các điều kiện tiền, mã khoản thu, thời gian và từng kiện không đổi.
+
+Triết tái hiện 11 lỗi trên source E303 cũ khi chạy các ca bị cắt header.
+Sau ghép, 92/92 ca Python observer/Pickup đạt, gồm header còn hoặc mất và
+các ca từ chối. Hash SHA256 của blob LF là
+45B9DD4409554D0A09B7DD5B46D6F589DA9F739C9EAFF9BBF035B9A910D49741
+cho observer và
+FE241D73219673EA3CC340C0BB9D7E7F985105C579B1B7D78FB2CA66878CF4E5
+cho tests. Bản CRLF có hash khác, nội dung LF đã đối chiếu khớp.
+
+[Nam](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7915653904)
+đã kiểm thêm snapshot Release thật đã lưu, tổng 93/93 tại máy Nam.
+[Hoàng E1522](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7915811948)
+đã kiểm cấu trúc cuộn cùng journal Station tổng hợp. Những kết quả này
+chỉ chứng minh SOURCE/TEST. Còn XML POD/COD thực tế, biên nhận máy chủ,
+custody và Android xuyên suốt trên cùng lô được duyệt; không mở lại E đã đóng.
