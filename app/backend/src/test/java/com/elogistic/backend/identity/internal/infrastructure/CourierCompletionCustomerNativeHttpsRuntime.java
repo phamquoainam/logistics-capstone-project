@@ -205,7 +205,6 @@ final class CourierCompletionCustomerNativeHttpsRuntime {
                 }
 
             }
-            }
             assertThrows(IllegalStateException.class,issued::requireCurrent,"A closed Host is never reusable Native authority");
             if (device != null) {
                 assertEquals(observed.get(), NativeCodCohortProof.verify(source,reference,labels,original,release));
@@ -222,7 +221,12 @@ final class CourierCompletionCustomerNativeHttpsRuntime {
             verifyDeliveredOutsideStation(fixture,reference,labels);
             verifyCustomer(source,labels);
             assertEquals(baseline,CourierCompletionWriterPostgresCases.unrelated(fixture));
+            if(device instanceof NativeCollectionOnly e){
+                e.afterHost(original,observed.get(),baseline);
+                assertEquals(observed.get(),NativeCodCohortProof.verify(source,reference,labels,original,release));
+            }
             return observed.get();
+            }
         }
     }
     // Read only the original request's outcome. A non-200 response must never trigger a replay.

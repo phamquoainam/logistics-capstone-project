@@ -23,10 +23,24 @@ final class NativeCodFinalLease implements AutoCloseable {
     private final Authority authority;
     private final List<Grant> issued=new ArrayList<>(5);
     private boolean consumed;
+    private boolean remittance;
+    private boolean revoked;
+    private boolean completed;
+    private boolean handedOff;
     NativeCodFinalLease(Authority authority){this.authority=authority;}
 
     static NativeCodFinalLease forFixture(AdminOnboardingPostgresFixture fixture,DataSource source,
                                            CurrentLegCommandPostgresCases.Scope scope) {
+        return create(fixture,source,scope,false);
+    }
+
+    static NativeCodFinalLease forCashier(AdminOnboardingPostgresFixture fixture,DataSource source,
+                                         CurrentLegCommandPostgresCases.Scope scope) {
+        return create(fixture,source,scope,true);
+    }
+
+    private static NativeCodFinalLease create(AdminOnboardingPostgresFixture fixture,DataSource source,
+                                             CurrentLegCommandPostgresCases.Scope scope,boolean cashier) {
         if (TransactionSynchronizationManager.isActualTransactionActive()
                 || !Boolean.TRUE.equals(new JdbcTemplate(source).queryForObject("""
                     SELECT current_database() ~ '^argopost_admin_uat_[a-f0-9]{12}$'
@@ -34,9 +48,11 @@ final class NativeCodFinalLease implements AutoCloseable {
                       AND identity.local_staff_environment_matches('TEST')
                     """,Boolean.class))) throw denied();
         var admin=scope.administration();
-        var workforce=new JdbcWorkforceCommands(source,admin,fixture.protection(),()->false,false,false,true);
-        var sites=new JdbcWorkforceSiteAssignments(source,false,false,true);
-        return new NativeCodFinalLease(new Authority() {
+        var workforce=cashier ? JdbcWorkforceCommands.forCashierShift(source,admin,fixture.protection())
+                : new JdbcWorkforceCommands(source,admin,fixture.protection(),()->false,false,false,true);
+        var sites=cashier ? JdbcWorkforceSiteAssignments.forCashierShift(source)
+                : new JdbcWorkforceSiteAssignments(source,false,false,true);
+        var lease=new NativeCodFinalLease(new Authority() {
             public Grant grant(Binding b,Instant until) {
                 return LinehaulPlanningCommandPostgresCases.grant(source,scope.request(),b.account(),b.site(),
                         b.permission(),until,admin,workforce,sites);
@@ -44,7 +60,7 @@ final class NativeCodFinalLease implements AutoCloseable {
             public Grant revoke(Grant g) {
                 Grant revoked=admin.execute(scope.request(),g.accountId(),c->{
                     var input=new WorkforceCommands.ScopeMutation(g.accountId(),g.version(),"REVOKE_SITE",
-                            null,g.id(),null,null,null,"Close isolated E final delivery");
+                            null,g.id(),null,null,null,cashier?"Close isolated E remittance":"Close isolated E final delivery");
                     var plan=workforce.prepareScope(c,UUID.randomUUID(),input);
                     return sites.revoke(StationSortingCommandPostgresCases.grantAccess(c,plan),g.version());
                 });
@@ -55,18 +71,37 @@ final class NativeCodFinalLease implements AutoCloseable {
                 return revoked;
             }
         });
+        lease.remittance=cashier;
+        return lease;
     }
 
     void open(UUID staff,UUID driver,UUID site,Instant originalDeadline) {
-        if(consumed) throw denied();
+        if(consumed || remittance) throw denied();
         consumed=true;
         var until=originalDeadline.truncatedTo(ChronoUnit.MICROS);
         if(staff==null || driver==null || site==null || staff.equals(driver)
                 || List.of(staff,driver,site).contains(new UUID(0,0))
                 || !Instant.now().isBefore(until) || until.isAfter(Instant.now().plusSeconds(900))) throw denied();
-        for(var b:List.of(new Binding(staff,site,"DELIVERY_RELEASE"),
+        issue(List.of(new Binding(staff,site,"DELIVERY_RELEASE"),
                 new Binding(driver,site,"DELIVERY_LOAD_CONFIRM"),new Binding(driver,site,"DELIVERY_CONFIRM"),
-                new Binding(driver,site,"COD_COLLECTION_READ"),new Binding(driver,site,"COD_COLLECTION_CONFIRM"))) {
+                new Binding(driver,site,"COD_COLLECTION_READ"),new Binding(driver,site,"COD_COLLECTION_CONFIRM")),until);
+    }
+
+    boolean closedAndVerified(){ return revoked; }
+
+    synchronized void requireDeliveryHandoff() {
+        if(!revoked || remittance || handedOff)throw denied();
+        handedOff=true;
+    }
+
+    void openCashier(NativeCodRemittance.Proof proof) {
+        if(consumed || !remittance || proof==null)throw denied();
+        consumed=true;
+        issue(proof.consume(),proof.end());
+    }
+
+    private void issue(List<Binding> plan, Instant until) {
+        for(var b:plan) {
             if(!Instant.now().isBefore(until)) throw denied();
             var g=authority.grant(b,until);
             if(g==null || g.id()==null || !b.equals(new Binding(g.accountId(),g.siteId(),g.permission()))
@@ -76,6 +111,7 @@ final class NativeCodFinalLease implements AutoCloseable {
                     || g.effectiveFrom()==null || g.effectiveFrom().isAfter(Instant.now())
                     || !Instant.now().isBefore(until)) throw denied();
         }
+        completed=true;
     }
 
     @Override public void close() {
@@ -92,6 +128,7 @@ final class NativeCodFinalLease implements AutoCloseable {
                 failure.addSuppressed(e);
             }
         }
+        if(completed && failure==null && issued.size()==(remittance?6:5))revoked=true;
         issued.clear();
         if(failure!=null)throw failure;
     }

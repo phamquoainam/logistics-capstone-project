@@ -12,6 +12,16 @@ import tools.jackson.databind.json.JsonMapper;
 final class NativeCollectionOnly implements NativeCodCohortProof.CollectionDevice {
     private static final JsonMapper JSON=JsonMapper.builder().build();
     private boolean used;
+    private NativeCounterDesk desk;
+    synchronized void bind(NativeCounterDesk value) {
+        if(used || desk!=null)throw NativeCodRemittance.denied();
+        desk=Objects.requireNonNull(value);
+    }
+    synchronized void afterHost(NativeCodCohortProof.Original cod,NativeCodCohortProof.Receipt receipt,
+                                Map<String,String> baseline)throws Exception {
+        if(!used || desk==null)throw NativeCodRemittance.denied();
+        desk.complete(cod,receipt,baseline);
+    }
 
     @Override public synchronized void collect(CourierNativeHttpsHost host, NativeCodCohortProof.Pair pair,
             Supplier<NativeCodCohortProof.CollectionReference> readReceipt) throws Exception {

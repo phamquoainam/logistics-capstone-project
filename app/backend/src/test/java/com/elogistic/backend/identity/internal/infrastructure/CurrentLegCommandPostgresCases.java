@@ -101,6 +101,7 @@ final class CurrentLegCommandPostgresCases {
                         NativeCodCohortProof.requireUnassigned(source,labels,cod,CourierCompletionWriterPostgresCases.unrelated(fixture));
                         try(var lease=NativeCodFinalLease.forFixture(fixture,source,scope)){
                             lease.open(staff,driver,destination,until);
+                            collection.bind(new NativeCounterDesk(fixture,source,scope,lease,staff,driver,destination,dispatcher));
                             return DeliveryAssignmentNativePostgresCases.deliverCodAfterReceiving(fixture,source,
                                     destination,trip,key,labels,cod,staff,ops,dispatcher,driver,courier,mobile,
                                     until,prepared,observer,collection);

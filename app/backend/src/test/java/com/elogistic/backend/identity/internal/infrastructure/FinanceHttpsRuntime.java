@@ -72,6 +72,57 @@ final class FinanceHttpsRuntime {
         com.elogistic.backend.workflow.internal.web.CourierRemittanceSubmissionHttp.class})
     static class RemittanceHost {}
 
+    @TestConfiguration(proxyBeanMethods=false)
+    @Import({RemittanceHost.class,
+        com.elogistic.backend.identity.internal.ProductionOperationsConfiguration.class,
+        com.elogistic.backend.workflow.internal.CashierOpeningConfiguration.class,
+        com.elogistic.backend.workflow.internal.CashierCountConfiguration.class,
+        com.elogistic.backend.workflow.internal.CashierClosingConfiguration.class,
+        com.elogistic.backend.workflow.internal.web.CashierAssignmentHttp.class,
+        com.elogistic.backend.workflow.internal.web.CashierOpeningHttp.class,
+        com.elogistic.backend.workflow.internal.web.CashierCountHttp.class,
+        com.elogistic.backend.workflow.internal.web.CashierClosingHttp.class})
+    static class Counter implements org.springframework.web.servlet.config.annotation.WebMvcConfigurer {
+        @Override public void addViewControllers(org.springframework.web.servlet.config.annotation.ViewControllerRegistry registry){
+            for(var path:List.of("/ops/login","/ops/station","/ops/cashier-shifts","/finance/cashier"))
+                registry.addViewController(path).setViewName("forward:/index.html");
+        }
+        @org.springframework.context.annotation.Bean
+        com.elogistic.backend.workflow.internal.CashierAssignmentWorkflow shiftAssignment(
+                com.elogistic.backend.identity.api.staff.OperationalStaffAdmission managers,
+                com.elogistic.backend.identity.api.finance.CashierAdmission.Journal cashiers,
+                com.elogistic.backend.dispatch.api.CashierShiftStations stations,
+                IsolatedCashierShiftPeople people,
+                com.elogistic.backend.workflow.internal.RemittanceWorkflow remittance){
+            var shifts=new com.elogistic.backend.workflow.internal.CashierShiftWorkflow(
+                    managers,cashiers,stations,people,remittance);
+            return new com.elogistic.backend.workflow.internal.StationCashierAssignmentWorkflow(shifts);
+        }
+    }
+
+    static org.springframework.context.ConfigurableApplicationContext counterHost(
+            DataSource source, IsolatedCashierShiftPeople people, Map<String,Object> properties) {
+        if(!"127.0.0.1".equals(properties.get("server.address")) || !Boolean.TRUE.equals(properties.get("server.ssl.enabled"))
+                || !"TEST".equals(properties.get("shipping.pilot.environment"))
+                || !Boolean.FALSE.equals(properties.get("spring.flyway.enabled"))
+                || !Boolean.TRUE.equals(new JdbcTemplate(source).queryForObject("""
+                SELECT current_database() ~ '^argopost_admin_uat_[a-f0-9]{12}$'
+                  AND current_user ~ '^runtime_[a-f0-9]{32}$' AND identity.local_staff_environment_matches('TEST')
+                """,Boolean.class)))throw NativeCodRemittance.denied();
+        remittanceSettings(properties);
+        for(var name:List.of("assignment","opening","count","closing"))
+            properties.put("shipping.pilot.cashier-"+name+"-enabled",true);
+        var env=new StandardServletEnvironment();
+        env.getPropertySources().remove("systemEnvironment");
+        env.getPropertySources().addFirst(new MapPropertySource("private-counter",properties));
+        env.setActiveProfiles("identity","postgres","customer","test");
+        return new SpringApplicationBuilder(Counter.class).environment(env).logStartupInfo(false)
+                .initializers(c->{
+                    c.getBeanFactory().registerSingleton("dataSource",source);
+                    c.getBeanFactory().registerSingleton("testShiftPeople",people);
+                }).run();
+    }
+
     private static void remittanceSettings(Map<String,Object> p) {
         String prefix="shipping.pilot.";
         p.put(prefix+"environment","TEST");
@@ -143,15 +194,7 @@ final class FinanceHttpsRuntime {
             assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM finance."+table,Integer.class),table);
     }
 
-    static void run(DataSource source,AdminOnboardingPostgresFixture fixture,String rootPassword,boolean remittance)throws Exception{
-        Path parent=Path.of(Objects.requireNonNull(System.getenv("TASK_C_PRIVATE_DIRECTORY"))).toRealPath();
-        Path dir=Files.createDirectory(parent.resolve("finance-https-"+UUID.randomUUID()));
-        String storePassword=PostgresTestcontainersSupport.password();var cert=AdminBrowserRuntime.certificate(dir,storePassword);
-        var trust=KeyStore.getInstance(KeyStore.getDefaultType());trust.load(null,null);trust.setCertificateEntry("owned-finance",cert);
-        var manager=TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());manager.init(trust);
-        var tls=SSLContext.getInstance("TLS");tls.init(null,manager.getTrustManagers(),new SecureRandom());
-        int port;try(var listener=new java.net.ServerSocket()){listener.bind(new InetSocketAddress("127.0.0.1",0));port=listener.getLocalPort();}
-        String origin="https://127.0.0.1:"+port;
+    static Map<String,Object> settings(AdminOnboardingPostgresFixture fixture, Path dir, String storePassword, int port, String origin, CustomerSmtpTestInbox inbox)throws Exception{
         var properties=new HashMap<String,Object>();
         properties.put("server.address","127.0.0.1");properties.put("server.port",port);properties.put("server.ssl.enabled",true);
         properties.put("server.ssl.key-store",dir.resolve("server.p12").toUri().toString());properties.put("server.ssl.key-store-type","PKCS12");properties.put("server.ssl.key-store-password",storePassword);properties.put("server.forward-headers-strategy","NONE");
@@ -162,9 +205,56 @@ final class FinanceHttpsRuntime {
         properties.put("customer.security.issuer","https://staff.example.invalid");properties.put("customer.security.audience","customer-browser");properties.put("customer.security.current-kid","staff-test");properties.put("customer.security.jwk-set",PricingHttpsRuntime.jwk(staff,"staff-test"));properties.put("customer.security.origin",origin);properties.put("customer.security.limiter-hmac",Base64.getEncoder().encodeToString(Base64.getUrlDecoder().decode(PostgresTestcontainersSupport.password())));properties.putAll(fixture.runtimeSettings());
         properties.put("identity.admin-dashboard.enabled",true);properties.put("identity.admin-dashboard.environment","TEST");properties.put("customer.rollout","SANDBOX");properties.put("identity.workforce-management.enabled",true);properties.put("shipping.pilot.environment","TEST");
         for(String purpose:List.of("staff","operations","courier-native","finance-charges")){properties.put("identity."+purpose+".enabled",true);properties.put("identity."+purpose+".environment","TEST");}
+        properties.put("customer.smtp.mode","TEST_LOOPBACK");properties.put("customer.smtp.host","127.0.0.1");properties.put("customer.smtp.port",inbox.port());properties.put("customer.smtp.sender","finance-http-sender@example.invalid");properties.put("customer.smtp.approved-sender-domains","example.invalid");
+        return properties;
+    }
+    static void run(DataSource source,AdminOnboardingPostgresFixture fixture,String rootPassword,boolean remittance)throws Exception{
+        run(source,fixture,rootPassword,remittance,false);
+    }
+    static void checkEmptyCounter(DataSource source,AdminOnboardingPostgresFixture fixture)throws Exception {
+        run(source,fixture,null,true,true);
+    }
+    private static void run(DataSource source,AdminOnboardingPostgresFixture fixture,String rootPassword,
+                            boolean remittance,boolean readiness)throws Exception{
+        Path parent=Path.of(Objects.requireNonNull(System.getenv("TASK_C_PRIVATE_DIRECTORY"))).toRealPath();
+        Path dir=Files.createDirectory(parent.resolve("finance-https-"+UUID.randomUUID()));
+        String storePassword=PostgresTestcontainersSupport.password();var cert=AdminBrowserRuntime.certificate(dir,storePassword);
+        var trust=KeyStore.getInstance(KeyStore.getDefaultType());trust.load(null,null);trust.setCertificateEntry("owned-finance",cert);
+        var manager=TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());manager.init(trust);
+        var tls=SSLContext.getInstance("TLS");tls.init(null,manager.getTrustManagers(),new SecureRandom());
+        int port;try(var listener=new java.net.ServerSocket()){listener.bind(new InetSocketAddress("127.0.0.1",0));port=listener.getLocalPort();}
+        String origin="https://127.0.0.1:"+port;
         try(var inbox=new CustomerSmtpTestInbox(1,false,false,250,null,120000)){
-            properties.put("customer.smtp.mode","TEST_LOOPBACK");properties.put("customer.smtp.host","127.0.0.1");properties.put("customer.smtp.port",inbox.port());properties.put("customer.smtp.sender","finance-http-sender@example.invalid");properties.put("customer.smtp.approved-sender-domains","example.invalid");
+            var properties=settings(fixture,dir,storePassword,port,origin,inbox);
             var env=new StandardServletEnvironment();env.getPropertySources().remove("systemEnvironment");env.getPropertySources().addFirst(new MapPropertySource("owned-finance-https",properties));env.setActiveProfiles("identity","postgres","customer");
+            if(readiness) {
+                UUID sentinel=UUID.randomUUID();
+                boolean browserReady="PREFLIGHT_ONLY".equals(System.getenv("E_COUNTER_CHECK"));
+                if(browserReady)NativeCounterWeb.serve(properties,NativeCounterWeb.bind(dir,sentinel,"TEST isolated Final"));
+                try(var host=counterHost(source,new IsolatedCashierShiftPeople(source),properties);
+                    var browser=new WorkforceHttpsRuntime.Client(origin,tls,true)){
+                    var routes=host.getBean("requestMappingHandlerMapping",
+                        org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping.class)
+                        .getHandlerMethods();
+                    var controllers=routes.values().stream().map(m->m.getBeanType().getSimpleName())
+                            .collect(java.util.stream.Collectors.toSet());
+                    for(String name:List.of("CashierAssignment","CashierOpening","CashierCount","CashierClosing",
+                            "CashierJournal","CourierRemittanceReceipt","CourierRemittanceSelection","CourierRemittanceSubmission"))
+                        assertTrue(controllers.contains(name+"Http"),name);
+                    var response=browser.call("POST","/api/v1/ops/sites/"+UUID.randomUUID()+"/cashier-shifts/candidates",
+                            Map.of(),null,true,Map.of());
+                    assertTrue(Set.of(401,403).contains(response.statusCode()),"Missing authorization must deny "+response.statusCode());
+                    if(browserReady){
+                        var limit=Instant.now().plusSeconds(55);
+                        NativeCounterWeb.browser(Map.of("origin",origin,"site",sentinel.toString(),
+                                "limit",limit.toString(),"certificate",dir.resolve("server-cert.pem").toString()),()->{
+                            if(!host.isActive()||!Instant.now().isBefore(limit))throw NativeCodRemittance.denied();
+                        });
+                        System.out.println("TEST_COUNTER_UNAUTHENTICATED_BROWSER_FORMS_ONLY");
+                    }
+                }
+                return;
+            }
             if(remittance){
                 remittanceSettings(properties);
                 env.addActiveProfile("test");

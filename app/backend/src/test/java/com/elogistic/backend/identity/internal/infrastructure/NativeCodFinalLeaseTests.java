@@ -8,6 +8,31 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class NativeCodFinalLeaseTests {
+    @Test void noSecondFinanceAccountOrIncompleteSearch(){
+        var existing=new com.elogistic.backend.identity.api.WorkforceQueries.StaffRecord(UUID.randomUUID(),
+                "desk","masked",com.elogistic.backend.identity.api.WorkforceCommands.Purpose.FINANCE,"ACTIVE",1);
+        NativeCounterDesk.noPriorCashier(new com.elogistic.backend.identity.api.WorkforceQueries.Page(List.of(),null));
+        assertThrows(IllegalStateException.class,()->NativeCounterDesk.noPriorCashier(null));
+        assertThrows(IllegalStateException.class,()->NativeCounterDesk.noPriorCashier(
+                new com.elogistic.backend.identity.api.WorkforceQueries.Page(List.of(),"more")));
+        assertThrows(IllegalStateException.class,()->NativeCounterDesk.noPriorCashier(
+                new com.elogistic.backend.identity.api.WorkforceQueries.Page(List.of(existing),null)));
+    }
+
+    @Test void onlyExpectedSixCounterWritesAndNoNewFinancialTables(){
+        var before=Map.of("commercial:finance.cod_collection","fixed");
+        var after=new HashMap<>(before);
+        for(var name:NativeCounterDesk.COUNTER_TABLES)after.put("commercial:finance."+name,"EMPTY");
+        NativeCounterDesk.verifyDelta(before,after,false);
+        assertThrows(IllegalStateException.class,()->NativeCounterDesk.verifyDelta(before,after,true));
+        after.replaceAll((k,v)->v.equals("EMPTY")&&!k.contains("pending_holder")?"1".repeat(32):v);
+        NativeCounterDesk.verifyDelta(before,after,true);
+        after.put("commercial:finance.cod_collection","other");
+        assertThrows(IllegalStateException.class,()->NativeCounterDesk.verifyDelta(before,after,true));
+        after.putAll(before);
+        after.put("commercial:finance.cod_settlement","EMPTY");
+        assertThrows(IllegalStateException.class,()->NativeCounterDesk.verifyDelta(before,after,true));
+    }
     private final UUID ops=UUID.randomUUID(),driver=UUID.randomUUID(),site=UUID.randomUUID();
     private final Instant until=Instant.now().plusSeconds(300).truncatedTo(ChronoUnit.MICROS);
 
@@ -31,6 +56,36 @@ class NativeCodFinalLeaseTests {
         }
     }
 
+    @Test void remittanceUsesOnlySixAtFinalAndCannotSubstituteCashierOrCourier(){
+        var clerk=UUID.randomUUID();
+        var plan=NativeCodRemittance.plan(ops,driver,clerk,site);
+        assertEquals(List.of("COD_CASHIER_ASSIGN","COD_REMITTANCE_READ","COD_REMITTANCE_SUBMIT",
+                "COD_CASHIER_READ","COD_CASHIER_COUNT","COD_CASHIER_CLOSE"),
+                plan.stream().map(NativeCodFinalLease.Binding::permission).toList());
+        assertEquals(List.of(ops,driver,driver,clerk,clerk,clerk),plan.stream().map(NativeCodFinalLease.Binding::account).toList());
+        assertTrue(plan.stream().allMatch(b->site.equals(b.site())));
+        for(var id:Arrays.asList(ops,driver,site,new UUID(0,0),null))
+            assertThrows(IllegalStateException.class,()->NativeCodRemittance.plan(ops,driver,id,site));
+        assertThrows(IllegalStateException.class,()->NativeCodRemittance.plan(ops,ops,clerk,site));
+    }
+    @Test void grantHandoffOnceAndOnlyAfterAllRevocations(){
+        var p=new Probe();
+        var lease=new NativeCodFinalLease(p);
+        lease.open(ops,driver,site,until);
+        assertThrows(IllegalStateException.class,lease::requireDeliveryHandoff);
+        lease.close();
+        lease.requireDeliveryHandoff();
+        assertThrows(IllegalStateException.class,lease::requireDeliveryHandoff);
+        for(int i=1;i<=5;i++){
+            var bad=new Probe();bad.failClose=i;
+            var denied=new NativeCodFinalLease(bad);
+            denied.open(ops,driver,site,until);
+            assertThrows(IllegalStateException.class,denied::close);
+            denied.close();
+            assertThrows(IllegalStateException.class,denied::requireDeliveryHandoff);
+            assertEquals(5,bad.closed.size());
+        }
+    }
     @Test void onlyFiveAtOriginalFinalAndExpiryEvenOnObserverFailure(){
         var p=new Probe();
         var lease=new NativeCodFinalLease(p);

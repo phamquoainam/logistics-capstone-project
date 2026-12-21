@@ -20,6 +20,11 @@ final class NativeCodFinalAcceptance {
     }
 
     @Test void originalPairThroughNativeCollection() throws Exception {
+        assertEquals("PRESENT_E_FIN02_FIN03",System.getenv("E_MANUAL_OPERATOR"));
+        assertNull(System.getenv("E_COUNTER_CHECK"));
+        NativeCounterWeb.validated("E_COUNTER_OPERATOR");
+        NativeCounterWeb.validated("E_COUNTER_INDEX");
+        assertTrue(System.getenv("E_COUNTER_ASSETS_SHA256").matches("[a-fA-F0-9]{64}"));
         String path=System.getProperty("test.pod.native-host-prepared","");
         assertFalse(path.isBlank());
         var controller=Path.of(System.getenv("CUR06_NATIVE_CONTROLLER")).toRealPath();

@@ -51,6 +51,9 @@ public final class CourierNativeHttpsPreparation implements AutoCloseable {
                 CurrentLegCommandPostgresCases.Scope.class,LinehaulReceivingCommandPostgresCases.class,
                 NativeLoadOnly.class,NativeCollectionOnly.class,NativeCodFinalAcceptance.class,
                 NativeCodFinalLease.class,NativeCodFinalLease.Binding.class,NativeCodFinalLease.Authority.class,
+                NativeCodRemittance.class,NativeCodRemittance.Proof.class,
+                NativeCounterDesk.class,NativeCounterWeb.class,FinanceHttpsRuntime.class,FinanceHttpsRuntime.Counter.class,
+                IsolatedCashierShiftPeople.class,IsolatedCashierShiftPeople.Membership.class,
                 Class.forName(NativeCodFinalLease.class.getName()+"$1"),
                 com.elogistic.backend.workflow.internal.BusinessCodBrowserConfiguration.class,
                 CourierCompletionWriterPostgresCases.class, StationReleaseNativePostgresCases.class)){

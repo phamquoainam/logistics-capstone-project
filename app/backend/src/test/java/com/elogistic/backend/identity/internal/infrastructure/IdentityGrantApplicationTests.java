@@ -5104,6 +5104,32 @@ class IdentityGrantApplicationTests {
         }
     }
 
+    @Test void emptyRemittanceHandoffCannotCreateAuthority() throws Exception {
+        var realm=UUID.randomUUID();
+        try(var isolated=new AdminOnboardingPostgresFixture(POSTGRES,realm)){
+            var db=isolated.database();
+            db.flyway("91",realm).migrate();
+            isolated.staffOperator();
+            NativeCodRemittance.schema(db,realm);
+            var jdbc=new org.springframework.jdbc.core.JdbcTemplate(
+                    new org.springframework.jdbc.datasource.DriverManagerDataSource(db.url(),db.runtime(),db.runtimePassword()));
+            var now=java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+            var cod=new NativeCodCohortProof.Original(UUID.randomUUID(),UUID.randomUUID(),345678,now,now.plusSeconds(30));
+            var candidate=new NativeCodCohortProof.Receipt(UUID.randomUUID(),now);
+            assertFalse(NativeCodRemittance.receiptMatches(jdbc,candidate,UUID.randomUUID(),UUID.randomUUID(),cod,cod.until()));
+            assertFalse(NativeCodRemittance.clean(jdbc,UUID.randomUUID(),UUID.randomUUID(),UUID.randomUUID(),cod.until()));
+            assertFalse(NativeCodRemittance.settledAtCounter(jdbc,UUID.randomUUID(),UUID.randomUUID(),
+                    UUID.randomUUID(),UUID.randomUUID(),candidate.collectionId(),cod.amountVnd(),cod.until()));
+            FinanceHttpsRuntime.checkEmptyCounter(jdbc.getDataSource(),isolated);
+            assertTrue(NativeCounterDesk.observed(jdbc,UUID.randomUUID()).values().stream()
+                    .allMatch(value->Long.valueOf(0).equals(value)));
+            assertThrows(org.springframework.dao.EmptyResultDataAccessException.class,
+                    ()->NativeCounterDesk.references(jdbc,candidate.collectionId()));
+            assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM finance.cod_cashier_shift_revision",Integer.class));
+            assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM dispatch.operational_site_assignment",Integer.class));
+        }
+    }
+
     @Test void settlementFreightFresh() throws Exception { SettlementFreightPostgresCases.verify(POSTGRES,false); }
     @Test void settlementFreightUpgrade() throws Exception { SettlementFreightPostgresCases.verify(POSTGRES,true); }
 }
