@@ -126,8 +126,24 @@ case "$mode" in
     ;;
 esac
 code=0
+# Build the same-checkout Main artifact for automatic COD assignment tests.
+# This is preparation only; every mandatory test still runs in clean verify.
+if [[ "$mode" == postgres ]]; then
+  phase_started=$SECONDS
+  if bash ./mvnw "${args[@]}" -DskipTests clean package > "$private/main-artifact.log" 2>&1; then
+    cp -- target/backend-0.0.1-SNAPSHOT.jar "$private/backend-main.jar"
+    args+=(-Dtest.pod.full-application=true "-Dtest.pod.full-application-jar=$private/backend-main.jar")
+  else
+    code=$?
+  fi
+  printf 'CI_PHASE_TIMING phase=MAIN_ARTIFACT elapsed_seconds=%d exit_code=%d\n' "$((SECONDS - phase_started))" "$code"
+fi
 phase_started=$SECONDS
-if bash ./mvnw "${args[@]}" clean verify > "$private/maven.log" 2>&1; then code=0; else code=$?; fi
+if [[ "$code" == 0 ]]; then
+  if bash ./mvnw "${args[@]}" clean verify > "$private/maven.log" 2>&1; then code=0; else code=$?; fi
+else
+  : > "$private/maven.log"
+fi
 printf 'CI_PHASE_TIMING phase=MAVEN_CLEAN_VERIFY elapsed_seconds=%d exit_code=%d\n' "$((SECONDS - phase_started))" "$code"
 phase_started=$SECONDS
 # MockMvc failure diagnostics can contain bearer tokens. Never stream or upload raw logs/XML.
@@ -136,10 +152,11 @@ if [[ -n "$partition" ]]; then
     --source target/surefire-reports --output "$public" --maven-exit "$code"; then code=1; fi
 elif ! python3 "$root/scripts/ci/verify-reports.py" --source target/surefire-reports \
   --output "$public" --mode "$mode" --maven-exit "$code"; then code=1; fi
-if ! python3 - "$private/maven.log" <<'PY'
+if ! python3 - "$private" <<'PY'
 import os, sys
 from pathlib import Path
-log = Path(sys.argv[1]).read_text(encoding='utf-8', errors='replace')
+log = '\n'.join(path.read_text(encoding='utf-8', errors='replace')
+                for path in Path(sys.argv[1]).glob('*.log'))
 leak = any(value and value in log for key, value in os.environ.items()
            if key.startswith('PG_TEST_') and 'PASSWORD' in key)
 print('Temporary database credential log audit: ' + ('FAIL' if leak else 'PASS'))
@@ -154,7 +171,7 @@ spec = importlib.util.spec_from_file_location('reports', sys.argv[1])
 reports = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(reports)
 private, public = Path(sys.argv[2]), Path(sys.argv[3])
-paths = [private / 'maven.log', *Path('target/surefire-reports').glob('*'), *public.glob('*')]
+paths = [*private.glob('*.log'), *Path('target/surefire-reports').glob('*'), *public.glob('*')]
 ok = reports.audit_task_c_credentials(private / 'task-c-secrets.txt', paths)
 print('Generated Testcontainers credential privacy audit: ' + ('PASS' if ok else 'FAIL'))
 if sys.argv[4] == 'identity':

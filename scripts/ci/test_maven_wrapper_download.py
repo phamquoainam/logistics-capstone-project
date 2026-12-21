@@ -217,6 +217,72 @@ shutil.copyfile(os.environ['FIXTURE_TGZ' if sys.argv[-2].endswith('.tar.gz') els
         self.assertNotIn('synthetic-secret', result.stdout + result.stderr)
 
 
+
+@unittest.skipUnless(os.name == 'posix' and shutil.which('bash'), 'Requires the POSIX CI shell')
+class MainArtifactPreparationTests(unittest.TestCase):
+    def execute(self, mode='postgres', package_exit=0, verify_exit=0):
+        source = (ROOT / 'scripts/ci/run-backend.sh').read_text(encoding='utf-8')
+        script = source.split('code=0\n# Build the same-checkout Main artifact', 1)[1]
+        script = 'code=0\n# Build the same-checkout Main artifact' + script.split(
+            "printf 'CI_PHASE_TIMING phase=MAVEN_CLEAN_VERIFY", 1)[0]
+        with tempfile.TemporaryDirectory(prefix='main-artifact-') as directory:
+            root = Path(directory)
+            (root / 'private').mkdir()
+            (root / 'mvnw').write_text("""#!/usr/bin/env bash
+printf '%s\\n' "$*" >> calls
+case " $* " in
+  *" package "*)
+    [[ "$PACKAGE_EXIT" == 0 ]] || exit "$PACKAGE_EXIT"
+    mkdir -p target
+    printf 'same-checkout-main' > target/backend-0.0.1-SNAPSHOT.jar ;;
+  *" verify "*)
+    [[ " $* " != *" -DskipTests "* ]] || exit 91
+    rm -rf -- target
+    if [[ "$MODE" == postgres ]]; then
+      [[ -f private/backend-main.jar ]] || exit 92
+      [[ " $* " == *" -Dtest.pod.full-application=true "* ]] || exit 93
+      [[ " $* " == *" -Dtest.pod.full-application-jar=private/backend-main.jar "* ]] || exit 94
+    fi
+    exit "$VERIFY_EXIT" ;;
+  *) exit 95 ;;
+esac
+""", encoding='utf-8', newline='\n')
+            env = os.environ.copy()
+            env.update(MODE=mode, PACKAGE_EXIT=str(package_exit), VERIFY_EXIT=str(verify_exit))
+            prefix = 'set -euo pipefail\nmode="$MODE"\nprivate=private\nargs=(-B "-Dtest=original-selector")\n'
+            result = subprocess.run([shutil.which('bash'), '-c', prefix + script + '\nexit "$code"\n'],
+                                    cwd=root, env=env, capture_output=True, text=True, timeout=15)
+            calls = (root / 'calls').read_text().splitlines()
+            jar = (root / 'private/backend-main.jar')
+            return result, calls, jar.read_bytes() if jar.exists() else None
+
+    def test_packaged_same_checkout_artifact_survives_the_mandatory_clean_verify(self):
+        result, calls, jar = self.execute()
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(2, len(calls))
+        self.assertIn('-DskipTests clean package', calls[0])
+        self.assertNotIn('-DskipTests', calls[1])
+        self.assertTrue(calls[1].endswith('clean verify'))
+        self.assertTrue(all('-Dtest=original-selector' in call for call in calls))
+        self.assertEqual(b'same-checkout-main', jar)
+
+    def test_packaging_and_verification_failures_are_not_converted_to_success(self):
+        result, calls, jar = self.execute(package_exit=23)
+        self.assertEqual(23, result.returncode)
+        self.assertEqual(1, len(calls))
+        self.assertIsNone(jar)
+        result, calls, _ = self.execute(verify_exit=24)
+        self.assertEqual(24, result.returncode)
+        self.assertEqual(2, len(calls))
+
+    def test_other_backend_modes_run_only_full_clean_verify(self):
+        for mode in ('h2', 'architecture'):
+            result, calls, jar = self.execute(mode=mode)
+            self.assertEqual(0, result.returncode, result.stderr)
+            self.assertEqual(['-B -Dtest=original-selector clean verify'], calls)
+            self.assertIsNone(jar)
+
+
 class MavenBootstrapPrivacyTests(unittest.TestCase):
     def diagnostic(self, text):
         source = (ROOT / 'scripts/ci/run-backend.sh').read_text(encoding='utf-8')

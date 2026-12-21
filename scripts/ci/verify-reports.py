@@ -979,6 +979,7 @@ REQUIRED[BASE + 'identity.internal.infrastructure.NativeHttpsPreparationTests'] 
     'authOnlyHostKeepsOriginalDeadlineOwnerProcessAndClosureWithoutTripContext',
     'owningOpsFrontendKeepsBoundAssetsActualTlsRelayAndClosedWriteBoundary',
     'owningOpsFrontendRejectsStaleEntryBeforeStartupAndLaterBundleChanges',
+    'dispatchRequiresOriginalConsumedPreparedArtifactAndLiveDeadline',
 ]
 SHIPMENT_NOTICE_CONSUMER_UNIT_REQUIRED = {
     BASE + 'workflow.internal.RetainedShipmentNoticesTests': [
@@ -2350,7 +2351,11 @@ REQUIRED[BASE + 'identity.internal.ProductionFinanceChargesConfigurationTests'] 
 ]
 REQUIRED[BASE + 'identity.internal.infrastructure.IdentityGrantApplicationTests'] += [
     'isolatedReconciliationStorage',
+    'courierRemittanceAndCashierJournalUseDistinctCurrentSessions',
+    'businessCodThroughFinalAssignmentWithOriginalReceipt',
+    'businessCodBrowserBindsQuoteBookingAndIntake',
     'checkUpgradeOnOriginalCodBooking',
+    'emptyRemittanceHandoffCannotCreateAuthority',
     'settlementFreightFresh',
     'settlementFreightUpgrade',
 ]
@@ -2386,6 +2391,35 @@ REQUIRED[BASE + 'identity.internal.infrastructure.NativeCodStationTests'] = [
     'serializesOnlyWebBindingsInLabelOrderUsingActualVersions',
     'staleOrConflictingPhysicalProof',
     'wrongSiteVersionTripOrCode',
+    'readOnlyRecoveryNeverCommitsEvenWhenTheReceiptIsMissing',
+    'recoveryRequiresOriginalCreateAndBothReceivedVersionsBeforeDeviceAccess',
+    'onwardLegRejectsSameSiteBeforeOpeningSessions',
+    'onwardRejectsExpiredWrongShipmentOrSwappedLabelsAndClosesBeforeLogin',
+    'beforeDeviceRejectStaleCustodyAndPartialScansEvenWhenBothSidesAgree',
+]
+REQUIRED[BASE + 'workflow.internal.web.FinanceReviewIngressHttpTests'] = [
+    'metadataPublishesAndLooksUpThroughDifferentOwnerMethodsWithReferenceOnlyDisclosure',
+    'freightUsesOnlyTheAdmittedBindingAndOriginalReviewForApprovalAndRecovery',
+]
+REQUIRED[BASE + 'identity.internal.web.FinanceBrowserIssuerTests'] = [
+    'reviewAndFreightKeepDifferentResourceKindsKeysAndOriginalRequest',
+    'controlsRequireSeparateFiniteRecordAndOriginalReceiptIssuers',
+    'routesKeepOrganizationActionOriginalKeyAndCurrentBrowserRequest',
+]
+REQUIRED[BASE + 'identity.internal.infrastructure.NativeCodFinalLeaseTests'] = [
+    'reviewCoverageDoesNotSubstituteOrConflictWithTheOriginalCodPolicy',
+    'reviewStoreUsesTheSameDataSourceAcrossExplicitHostLifetimes',
+    'noSecondFinanceAccountOrIncompleteSearch',
+    'onlyExpectedSixCounterWritesAndNoNewFinancialTables',
+    'remittanceUsesOnlySixAtFinalAndCannotSubstituteCashierOrCourier',
+    'grantHandoffOnceAndOnlyAfterAllRevocations',
+    'receivingSessionsCannotBeReusedAfterDeliveryGrants',
+    'onlyFiveAtOriginalFinalAndExpiryEvenOnObserverFailure',
+    'partialProvisionClosesEveryConfirmedGrant',
+    'unknownRevokeStillClosesOthersWithoutResubmitting',
+    'wrongDeadlineNeverEntersConsumer',
+    'invalidActorSiteAndClockDeniedBeforeProvisioning',
+    'finalEntryRejectsUnqualifiedOrSharedTargets',
 ]
 REQUIRED[BASE + 'identity.internal.web.CashierJournalGuardTests'] = [
     'bothHolderPostsRequireAnExactStationAndOriginalKey',

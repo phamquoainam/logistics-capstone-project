@@ -83,6 +83,14 @@ bash ./mvnw -B -ntp -Dstyle.color=never \
 # H2/default: omit -Dtest. PostgreSQL: omit -Dtest, add -Ddemo.test.database=postgres.
 ```
 
+PostgreSQL lanes first package the Main JAR from that same checkout into the
+runner-private directory, outside target so the subsequent clean cannot remove
+it. The preparation skips test execution only for packaging; the mandatory
+clean verify then executes the complete lane with that artifact bound to the
+automatic COD assignment test. Packaging failure fails the gate. Both private
+Maven logs undergo the same credential audits; neither JAR nor raw logs are
+uploaded. No Android operator or business acceptance window runs in CI.
+
 Surefire inherited from Boot runs existing Jupiter `*Tests`; no Failsafe or new
 engine is required. The report guard requires every named production architecture
 test and every negative-fixture test, verifies counters, rejects duplicates,
