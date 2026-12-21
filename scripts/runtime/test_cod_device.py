@@ -291,6 +291,276 @@ class Frames(TestCase):
             with self.assertRaises(ValueError):
                 cod.observe(tree, {**PAIR, name: uid(9)}, step)
 
+    def test_flattened_release_uses_the_original_assignment_row(self):
+        for expanded in (False, True):
+            with self.subTest(expanded=expanded):
+                tree, load = screen()
+                row = tree[0]
+                if expanded:
+                    row.set("resource-id", "delivery-expanded-" + PAIR["assignmentId"])
+                for i in range(26):
+                    node(row, text="Detail " + str(i))
+                node(row, text="Đã hoàn tất bàn giao tại Station.")
+                node(row, text="Mã bàn giao: " + PAIR["movementId"])
+                self.assertEqual(len(row), 30)
+                self.assertEqual(len(load), 0)
+                if expanded:
+                    self.assertEqual(cod.observe(tree, PAIR, "release"), "RELEASE_VISIBLE")
+                else:
+                    with self.assertRaises(ValueError):
+                        cod.observe(tree, PAIR, "release")
+                for field in ("assignmentId", "movementId"):
+                    with self.assertRaises(ValueError):
+                        cod.observe(tree, {**PAIR, field: uid(9)}, "release")
+
+    def test_release_rejects_a_foreign_or_duplicate_assignment_inside_the_row(self):
+        for marker in ("delivery-assignment-", "delivery-expanded-"):
+            for identifier in (PAIR["assignmentId"], uid(9)):
+                with self.subTest(marker=marker, identifier=identifier):
+                    tree, load = screen()
+                    foreign = node(tree[0], marker + identifier)
+                    node(foreign, text="Đã hoàn tất bàn giao tại Station.")
+                    node(foreign, text="Mã bàn giao: " + PAIR["movementId"])
+                    with self.assertRaises(ValueError):
+                        cod.observe(tree, PAIR, "release")
+
+    def test_release_never_reads_a_neighboring_assignment_or_unbound_ancestor(self):
+        tree, load = screen()
+        selected = tree[0]
+        outer = Element("node", {"package": cod.PACKAGE, "enabled": "true"})
+        tree.remove(selected)
+        tree.append(outer)
+        outer.append(selected)
+        neighbor = node(outer, "delivery-expanded-" + uid(9))
+        node(neighbor, "delivery-assignment-" + uid(9))
+        node(neighbor, text="Đã hoàn tất bàn giao tại Station.")
+        node(neighbor, text="Mã bàn giao: " + PAIR["movementId"])
+        with self.assertRaises(ValueError):
+            cod.observe(tree, PAIR, "release")
+        outer.remove(neighbor)
+        node(outer, text="Đã hoàn tất bàn giao tại Station.")
+        node(outer, text="Mã bàn giao: " + PAIR["movementId"])
+        with self.assertRaises(ValueError):
+            cod.observe(tree, PAIR, "release")
+
+    def test_flattened_release_requires_one_complete_consistent_visible_state(self):
+        complete = "Đã hoàn tất bàn giao tại Station."
+        movement = "Mã bàn giao: " + PAIR["movementId"]
+        for texts in ((complete,), (movement,), (complete, movement, complete),
+                      (complete, movement, movement), (complete, movement, "Mã bàn giao: " + uid(9))):
+            tree, load = screen()
+            for text in texts:
+                node(tree[0], text=text)
+            with self.assertRaises(ValueError):
+                cod.observe(tree, PAIR, "release")
+        for attr, value in (("enabled", "false"), ("password", "true"), ("package", "foreign")):
+            tree, load = screen()
+            node(tree[0], text=complete)
+            row = node(tree[0], text=movement)
+            row.set(attr, value)
+            with self.assertRaises(ValueError):
+                cod.observe(tree, PAIR, "release")
+        tree, load = screen()
+        node(tree[0], text=complete)
+        node(tree[0], text=movement)
+        node(tree[0], "delivery-full-load")
+        with self.assertRaises(ValueError):
+            cod.observe(tree, PAIR, "release")
+
+    def test_actual_android_flat_release_requires_all_same_parent_witnesses(self):
+        def actual():
+            tree, load = screen()
+            row = tree[0]
+            expanded = node(row, "delivery-expanded-" + PAIR["assignmentId"])
+            expanded.set("bounds", "[81,581][999,2060]")
+            row[0].set("bounds", "[81,605][999,823]")
+            load.set("bounds", "[81,822][999,2060]")
+            workspace = node(row, "delivery-release-workspace")
+            workspace.set("bounds", "[81,1076][999,1233]")
+            complete = node(row, text="Đã hoàn tất bàn giao tại Station.")
+            complete.set("bounds", "[81,1127][999,1180]")
+            movement = node(row, text="Mã bàn giao: " + PAIR["movementId"])
+            movement.set("bounds", "[81,1180][999,1233]")
+            for i in range(24):
+                node(row, text="Detail " + str(i))
+            self.assertEqual(len(row), 30)
+            return tree, load, expanded, workspace, complete, movement
+        tree, *_ = actual()
+        self.assertEqual(cod.observe(tree, PAIR, "release"), "RELEASE_VISIBLE")
+        for defect in ("wrong-expanded", "wrong-header", "duplicate-expanded", "duplicate-workspace",
+                       "duplicate-header", "duplicate-load", "missing-expanded", "missing-workspace",
+                       "missing-header", "missing-bounds", "missing-both-witnesses", "disabled", "outside", "bad-container",
+                       "neighbor", "foreign-same-bounds", "duplicate-state", "wrong-movement",
+                       "foreign-workspace", "workspace-descendant", "non-leaf-expanded"):
+            with self.subTest(defect=defect):
+                tree, load, expanded, workspace, complete, movement = actual()
+                row = tree[0]
+                if defect == "wrong-expanded":
+                    expanded.set("resource-id", "delivery-expanded-" + uid(9))
+                elif defect == "wrong-header":
+                    row[0].set("resource-id", "delivery-assignment-" + uid(9))
+                elif defect.startswith("duplicate-"):
+                    kind = defect.removeprefix("duplicate-")
+                    if kind == "state":
+                        node(row, text=complete.get("text")).set("bounds", complete.get("bounds"))
+                    else:
+                        original = {"expanded": expanded, "workspace": workspace, "header": row[0], "load": load}[kind]
+                        node(row, cod.key(original)).set("bounds", original.get("bounds"))
+                elif defect == "missing-both-witnesses":
+                    row.remove(expanded)
+                    row.remove(workspace)
+                elif defect.startswith("missing-"):
+                    kind = defect.removeprefix("missing-")
+                    if kind == "bounds":
+                        movement.attrib.pop("bounds")
+                    else:
+                        row.remove({"expanded": expanded, "workspace": workspace, "header": row[0]}[kind])
+                elif defect == "disabled":
+                    workspace.set("enabled", "false")
+                elif defect == "outside":
+                    movement.set("bounds", "[81,1240][999,1290]")
+                elif defect == "bad-container":
+                    load.set("bounds", "[81,822][999,1200]")
+                elif defect in ("neighbor", "foreign-same-bounds"):
+                    neighbor = node(row, "delivery-expanded-" + uid(9))
+                    neighbor.set("bounds", expanded.get("bounds"))
+                    if defect == "neighbor":
+                        row.remove(movement)
+                        neighbor.append(movement)
+                elif defect == "wrong-movement":
+                    movement.set("text", "Mã bàn giao: " + uid(9))
+                elif defect == "foreign-workspace":
+                    workspace.set("resource-id", "other-workspace")
+                elif defect == "workspace-descendant":
+                    row.remove(workspace)
+                    load.append(workspace)
+                elif defect == "non-leaf-expanded":
+                    node(expanded, text="Other row")
+                with self.assertRaises(ValueError):
+                    cod.observe(tree, PAIR, "release")
+
+    def test_flattened_assignment_steps_keep_the_same_panel_and_business_checks(self):
+        from copy import deepcopy
+
+        def frame(step, clipped=False):
+            if step in cod.PHOTOS:
+                tree, panel = photo(int(step[-1]) - 1, step.startswith("after"))
+            elif step in cod.RESULTS:
+                tree, panel = result_screen(int(step[-1]) - 1)
+            elif step in ("receipt", "reference"):
+                tree, panel = reference_screen()
+            elif step == "camera":
+                tree, panel = photo()
+                node(panel, "delivery-pod-camera")
+            else:
+                tree, panel = cash_screen(REVIEW if step == "review" else CONFIRM)
+            reference = cod.reference_fields(COLLECTION, PAIR) if step == "reference" else None
+            expected = cod.observe(tree, PAIR, step, reference)
+            row = tree[0]
+            load = row[1]
+            expanded = node(row, "delivery-expanded-" + PAIR["assignmentId"])
+            expanded.set("bounds", "[81,581][999,2200]")
+            row[0].set("bounds", "[81,605][999,823]")
+            load.set("bounds", "[81,822][999,2200]")
+            if step in (*cod.PHOTOS, "camera"):
+                body = list(panel)
+                load.remove(panel)
+                row.append(panel)
+                panel.set("bounds", "[81,900][999,2100]")
+                for child in body:
+                    panel.remove(child)
+                    row.append(child)
+                    child.set("bounds", "[90,1000][980,1100]")
+            else:
+                body = list(load)
+                for child in body:
+                    load.remove(child)
+                    row.append(child)
+                    child.set("bounds", "[90,1000][980,1100]")
+            if clipped:
+                # Source-derived vertical clipping at the header's bottom edge.
+                # The current expanded Assignment ID and panel remain visible.
+                cut = 823
+                for child in list(row):
+                    if cod.node_bounds(child)[3] <= cut:
+                        row.remove(child)
+                        continue
+                    for current in child.iter("node"):
+                        x1, y1, x2, y2 = cod.node_bounds(current)
+                        current.set("bounds", f"[{x1},{max(0,y1-cut)}][{x2},{max(0,y2-cut)}]")
+            return tree, load, expanded, expected
+
+        steps = (*cod.PHOTOS, "camera", "review", "confirm", "receipt", "reference", *cod.RESULTS)
+        for step, clipped in ((s,c) for s in steps for c in (False,True)):
+            with self.subTest(step=step, clipped=clipped):
+                tree, load, expanded, expected = frame(step, clipped)
+                reference = cod.reference_fields(COLLECTION, PAIR) if step == "reference" else None
+                self.assertEqual(cod.observe(tree, PAIR, step, reference), expected)
+                if step in ("review", "confirm", *cod.PHOTOS):
+                    with self.assertRaises(ValueError):
+                        cod.observe(tree, {**PAIR, "expectedVnd": PAIR["expectedVnd"] + 1}, step, reference)
+                if step == "reference":
+                    with self.assertRaises(ValueError):
+                        cod.observe(tree, PAIR, step, (uid(9), *reference[1:]))
+                if step in cod.RESULTS:
+                    with self.assertRaises(ValueError):
+                        cod.observe(tree, PAIR, cod.RESULTS[1 - cod.RESULTS.index(step)])
+
+                for defect in ("wrong-assignment", "missing-marker", "duplicate-expanded", "foreign-expanded", "disabled-expanded", "nested-expanded", "foreign-same-bounds",
+                               "duplicate-load", "outside-load", "missing-bounds", "escaping-descendant"):
+                    changed = deepcopy(tree)
+                    row = changed[0]
+                    bound = cod.nodes(row, "delivery-expanded-" + PAIR["assignmentId"])[0]
+                    full = cod.nodes(row, "delivery-full-load")[0]
+                    if defect == "wrong-assignment":
+                        bound.set("resource-id", "delivery-expanded-" + uid(9))
+                    elif defect == "missing-marker":
+                        row.remove(bound)
+                    elif defect == "duplicate-expanded":
+                        node(row, "delivery-expanded-" + PAIR["assignmentId"]).set("bounds", bound.get("bounds"))
+                    elif defect == "foreign-expanded":
+                        node(row, "delivery-expanded-" + uid(9)).set("bounds", bound.get("bounds"))
+                    elif defect == "disabled-expanded":
+                        bound.set("enabled", "false")
+                    elif defect == "nested-expanded":
+                        row.remove(bound)
+                        node(row).append(bound)
+                    elif defect == "foreign-same-bounds":
+                        node(row, "delivery-assignment-" + uid(9)).set("bounds", bound.get("bounds"))
+                    elif defect == "duplicate-load":
+                        node(row, "delivery-full-load").set("bounds", full.get("bounds"))
+                    elif defect == "outside-load":
+                        full.set("bounds", "[81,822][999,950]")
+                    elif defect == "escaping-descendant":
+                        target = next(n for n in row if n.get("text", "").startswith(
+                            ("AP-P-", "Đã khớp biên nhận", "Số tiền phải thu", "Xác nhận giao đủ")))
+                        row.remove(target)
+                        wrapper = node(row)
+                        wrapper.set("bounds", "[90,1000][980,1100]")
+                        wrapper.append(target)
+                        target.set("bounds", "[90,2300][980,2400]")
+                    else:
+                        full.attrib.pop("bounds")
+                    with self.assertRaises(ValueError):
+                        cod.observe(changed, PAIR, step, reference)
+                if step in (*cod.PHOTOS, "camera"):
+                    for defect in ("missing-panel", "duplicate-panel", "outside-panel", "wrong-barcode"):
+                        changed = deepcopy(tree)
+                        row = changed[0]
+                        panel = cod.nodes(row, "courier-delivery-completion")[0]
+                        if defect == "missing-panel":
+                            row.remove(panel)
+                        elif defect == "duplicate-panel":
+                            node(row, "courier-delivery-completion").set("bounds", panel.get("bounds"))
+                        elif defect == "outside-panel":
+                            panel.set("bounds", "[81,900][999,950]")
+                        else:
+                            for child in row:
+                                if child.get("text", "").startswith("AP-P-"):
+                                    child.set("text", "AP-P-" + UUID(uid(99)).hex)
+                        with self.assertRaises(ValueError):
+                            cod.observe(changed, PAIR, step, reference)
+
     def test_original_pair_in_actor_order(self):
         for step in cod.PHOTOS:
             tree, panel = photo(int(step[-1])-1, step.startswith("after"))

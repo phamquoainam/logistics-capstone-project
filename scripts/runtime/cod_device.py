@@ -26,6 +26,7 @@ Evidence requires MainActivity focus before and after the frame. Only camera
 diagnostics report a focus change or unknown focus, both inconclusive.
 Busy media does not prove an upload.
 """
+from copy import deepcopy
 from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -126,6 +127,91 @@ def visible_texts(panel):
             if n.get("class") != "android.widget.EditText" and n.get("enabled") == "true"]
 
 
+
+def node_bounds(n):
+    match = re.fullmatch(r"\[(\d+),(\d+)]\[(\d+),(\d+)]", n.get("bounds", ""))
+    require(match is not None)
+    left, top, right, bottom = map(int, match.groups())
+    require(left < right and top < bottom)
+    return left, top, right, bottom
+
+def contains_bounds(outer, inner):
+    return outer[0] <= inner[0] < inner[2] <= outer[2] and outer[1] <= inner[1] < inner[3] <= outer[3]
+
+
+def flattened_release_texts(row, load, headers, expanded, assignment):
+    """Require the four same-parent Android markers before reading flattened text."""
+    require(headers == ["delivery-assignment-" + assignment])
+    require(len(expanded) == 1 and key(expanded[0]) == "delivery-expanded-" + assignment)
+    workspaces = nodes(row, "delivery-release-workspace")
+    require(len(workspaces) == 1)
+    workspace = workspaces[0]
+    header = [n for n in row if key(n) == headers[0]]
+    require(len(header) == 1)
+    markers = (expanded[0], header[0], load, workspace)
+    require(all(n in list(row) and n.get("enabled") == "true" for n in markers))
+    require(all(len(n) == 0 for n in (expanded[0], load, workspace)))
+
+    expanded_bounds, _, load_bounds, workspace_bounds = map(node_bounds, markers)
+    require(contains_bounds(expanded_bounds, node_bounds(header[0])))
+    require(contains_bounds(expanded_bounds, load_bounds) and contains_bounds(load_bounds, workspace_bounds))
+    texts = []
+    for n in row.iter("node"):
+        text = n.get("text", "")
+        if text == "Đã hoàn tất bàn giao tại Station." or text.startswith("Mã bàn giao:"):
+            require(n in list(row) and n.get("enabled") == "true"
+                    and n.get("class") != "android.widget.EditText"
+                    and contains_bounds(workspace_bounds, node_bounds(n)))
+            texts.append(text)
+    return texts
+
+
+
+def flattened_content(row, load, headers, assignment, labels, parcel_panel):
+    """Project only siblings inside the uniquely bound Android assignment region."""
+    from xml.etree.ElementTree import Element
+
+    expected = "delivery-assignment-" + assignment
+    require(headers in ([], [expected]))
+    require([key(n) for n in row.iter("node") if key(n).startswith("delivery-assignment-")] == headers)
+    expanded = [n for n in row.iter("node") if key(n).startswith("delivery-expanded-")]
+    require(len(expanded) == 1 and key(expanded[0]) == "delivery-expanded-" + assignment)
+    header = [n for n in row if key(n) == expected]
+    require(len(header) == len(headers))
+    markers = (expanded[0], load, *header)
+    require(all(n in list(row) and n.get("enabled") == "true" for n in markers))
+    require(len(expanded[0]) == len(load) == 0)
+    outer, load_box = node_bounds(expanded[0]), node_bounds(load)
+    require(contains_bounds(outer, load_box))
+    if header:
+        require(contains_bounds(outer, node_bounds(header[0])))
+    panel = load
+    if parcel_panel:
+        panels = nodes(row, "courier-delivery-completion")
+        require(len(panels) == 1)
+        panel = panels[0]
+        require(panel in list(row) and len(panel) == 0 and panel.get("enabled") == "true")
+        require(contains_bounds(load_box, node_bounds(panel)))
+    else:
+        require(not nodes(row, "courier-delivery-completion"))
+    region = node_bounds(panel)
+    projected = Element("node", panel.attrib)
+    for child in row:
+        if child in markers or child is panel:
+            continue
+        # Text outside the proven assignment/panel cannot supply this step's state.
+        if contains_bounds(region, node_bounds(child)):
+            require(all(contains_bounds(region, node_bounds(n)) for n in child.iter("node")))
+            projected.append(deepcopy(child))
+    if parcel_panel:
+        barcodes = [t for t in visible_texts(projected) if t.startswith("AP-P-")]
+        require(len(barcodes) == 1 and barcodes[0] in labels)
+        result = Element("node", load.attrib)
+        result.append(projected)
+        return result
+    return projected
+
+
 def check_reference(texts, reference):
     require(reference is not None and texts.count("Mã khoản thu") == 1)
     code, clock, date = reference
@@ -164,11 +250,18 @@ def observe(tree, pair, step, reference=None):
     if key(row).startswith("delivery-expanded-"):
         require(key(row) == "delivery-expanded-" + pair["assignmentId"])
     else:
-        require(headers)
+        # A clipped anonymous Android row is usable only for flattened content:
+        # flattened_content below independently requires the unique current
+        # expanded full Assignment ID and same-parent bounded load/panel.
+        # Assignment and Station Release retain their visible-header rules.
+        require(headers or step not in ("assignment", "release") and len(load) == 0)
     if headers:
         require(headers == ["delivery-assignment-" + pair["assignmentId"]])
     if step == "assignment":
         return "ASSIGNMENT_VISIBLE"
+    if step != "release" and len(load) == 0:
+        load = flattened_content(row, load, headers, pair["assignmentId"], labels,
+                                 step == "camera" or step in PHOTOS)
     if step == "camera" or step in PHOTOS:
         panels = nodes(load, "courier-delivery-completion")
         if step == "camera" and not panels:
@@ -186,6 +279,16 @@ def observe(tree, pair, step, reference=None):
         require(state == "POD_PANEL_ONLY" or step.startswith("before") and state == "POD_START_STILL_VISIBLE")
     texts = visible_texts(load)
     if step == "release":
+        # Android can flatten the load's text into its already bound assignment row.
+        row_headers = [key(n) for n in row.iter("node") if key(n).startswith("delivery-assignment-")]
+        expanded_rows = [n for n in row.iter("node") if key(n).startswith("delivery-expanded-")]
+        require(row_headers == headers)
+        if (expanded_rows and expanded_rows != [row]
+                or len(load) == 0 and not key(row).startswith("delivery-expanded-")):
+            texts = flattened_release_texts(row, load, headers, expanded_rows, pair["assignmentId"])
+        else:
+            require(expanded_rows == ([row] if key(row).startswith("delivery-expanded-") else []))
+            texts = visible_texts(row)
         require(texts.count("Đã hoàn tất bàn giao tại Station.") == 1)
         require([t for t in texts if t.startswith("Mã bàn giao:")] == ["Mã bàn giao: " + pair["movementId"]])
         return "RELEASE_VISIBLE"
