@@ -835,6 +835,23 @@ class StationHandbackReviewTests {
         assertEquals(1, recordedChecks);
     }
 
+    @Test void expiredSuccessorRejectsCourierConfirmationBeforeExpiryEvenWhenReadLater() {
+        orders.current = expiredApproval();
+        live = row -> new Committed(row.original(), true, new Confirmation(confirmationId,
+                row.confirmed().request(), driver, first.minusNanos(1_000)));
+        assertEquals(UNAVAILABLE, check(next, orders.current, Map.of(), true, false));
+        assertEquals(0, physicalReads);
+    }
+
+    @Test void expiredSuccessorPermitsCourierConfirmationAtExpiry() {
+        orders.current = expiredApproval();
+        live = row -> new Committed(row.original(), true, new Confirmation(confirmationId,
+                row.confirmed().request(), driver, first));
+        assertEquals(EXACT_SET, check(next, orders.current, Map.of(), true, false));
+        assertEquals(1, physicalReads);
+    }
+
+
     @Test void expiredApprovalNeverSubstitutesTheOriginalAssignmentOrASecondFailure() {
         orders.current = expiredApproval();
         assertEquals(UNAVAILABLE, check(original, orders.current, Map.of(), true, false));

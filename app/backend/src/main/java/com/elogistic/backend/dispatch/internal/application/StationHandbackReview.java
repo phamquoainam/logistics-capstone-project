@@ -15,6 +15,7 @@ import com.elogistic.backend.orders.api.FailedDeliveryReads.AttemptEvidence;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.Release;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.Revision;
 import com.elogistic.backend.orders.api.StationParcelReads.Binding;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
@@ -315,7 +316,8 @@ public final class StationHandbackReview {
             if (designated.expired().isPresent()) {
                 var proof = labels.requireExpiredSuccessor(resource, selection.items().getFirst());
                 if (!designated.expired().get().equals(proof)
-                        || retained.failedAt().isAfter(confirmation.confirmedAt())) return Result.UNAVAILABLE;
+                        || Duration.between(retained.failedAt(), confirmation.confirmedAt())
+                                .compareTo(DeliveryReattemptLink.WINDOW) < 0) return Result.UNAVAILABLE;
             } else if (!matches(item, release, retained, confirmation)) return Result.UNAVAILABLE;
             var failedRelease = retained.failure().release();
             access.requireCurrent(resource, failedRelease);

@@ -2028,6 +2028,8 @@ REQUIRED[BASE + 'dispatch.internal.application.StationHandbackReviewTests'] = [
     'unavailableOrExplicitNoFailureNeverAllowsReceivingEvenWithAnOldProof',
     'aPriorApprovalOrFailureAfterTheCourierConfirmationCannotStartAHandback',
     'expiredApprovalReadsOriginalFailureAndKeepsSuccessorInCustody',
+    'expiredSuccessorRejectsCourierConfirmationBeforeExpiryEvenWhenReadLater',
+    'expiredSuccessorPermitsCourierConfirmationAtExpiry',
     'expiredApprovalNeverSubstitutesTheOriginalAssignmentOrASecondFailure',
     'expiredApprovalNeedsTheSameFailureAndApprovalThroughTheHolderRead',
     'secondFailureRequiresTheRealLinkAndOriginalTwoSidedRelease',
