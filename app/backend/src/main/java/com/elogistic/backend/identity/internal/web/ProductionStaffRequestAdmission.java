@@ -20,7 +20,7 @@ import java.util.UUID;
 /** Staff-only request scope; never enters Customer ThreadLocal or accepts Customer cookies. */
 public final class ProductionStaffRequestAdmission implements CustomerRequestAdmission,StaffRequestContext {
     enum FinanceAction { READ, PREVIEW, CLOSE, SETTLEMENT, SETTLEMENT_HISTORY, SETTLEMENT_RECEIPT, SETTLEMENT_PREPARE,
-        SETTLEMENT_APPROVE, SETTLEMENT_PAYOUT }
+        SETTLEMENT_APPROVE, SETTLEMENT_PAYOUT, CONTROL_RECORD, CONTROL_RECEIPT }
     private record BoundFinance(UUID organization, FinanceAction action, UUID originalKey) {}
     private record State(Request request, UUID session, HttpServletRequest http, Runnable recheck, BoundFinance finance) {}
 
@@ -35,6 +35,8 @@ public final class ProductionStaffRequestAdmission implements CustomerRequestAdm
             case "/reconciliation/receipt", "/reconciliation/history", "/reconciliation/exceptions" -> FinanceAction.READ;
             case "/reconciliation/preview" -> FinanceAction.PREVIEW;
             case "/reconciliation/close" -> FinanceAction.CLOSE;
+            case "/reconciliation/controls/record" -> FinanceAction.CONTROL_RECORD;
+            case "/reconciliation/controls/receipt" -> FinanceAction.CONTROL_RECEIPT;
             case "/settlements/preview" -> FinanceAction.SETTLEMENT;
             case "/settlements/history" -> FinanceAction.SETTLEMENT_HISTORY;
             case "/settlements/receipt" -> FinanceAction.SETTLEMENT_RECEIPT;
@@ -61,7 +63,7 @@ public final class ProductionStaffRequestAdmission implements CustomerRequestAdm
                     || !Objects.equals(original, originalKey(http, keyed))) throw invalid();
         };
         check.run();
-        // A receipt is a READ. Its original HTTP key remains pinned by the recheck above.
+        // A settlement receipt is a READ. Control recovery retains its own action and key.
         var proof = switch (action) {
             case SETTLEMENT_HISTORY, SETTLEMENT_RECEIPT -> FinanceAction.SETTLEMENT;
             default -> action;
@@ -71,7 +73,8 @@ public final class ProductionStaffRequestAdmission implements CustomerRequestAdm
     }
 
     private static boolean command(FinanceAction action) {
-        return action == FinanceAction.CLOSE || action == FinanceAction.SETTLEMENT_PREPARE
+        return action == FinanceAction.CONTROL_RECORD || action == FinanceAction.CONTROL_RECEIPT
+                || action == FinanceAction.CLOSE || action == FinanceAction.SETTLEMENT_PREPARE
                 || action == FinanceAction.SETTLEMENT_APPROVE || action == FinanceAction.SETTLEMENT_PAYOUT;
     }
 

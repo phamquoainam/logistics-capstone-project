@@ -103,7 +103,7 @@ public final class ProductionFinanceChargesComposition {
         return create(source, tokens, protection, limiter, transport, origin, environment, clock, available,
                 journalEnabled, countEnabled, openingEnabled, closingEnabled, holderEnabled, reconciliationReadEnabled,
                 previewEnabled, closeEnabled, settlementPreviewEnabled, settlementHistoryEnabled,
-                settlementReceiptEnabled, settlementPrepareEnabled, () -> false, () -> false);
+                settlementReceiptEnabled, settlementPrepareEnabled, () -> false, () -> false, () -> false);
     }
 
     public static Services create(DataSource source, ProductionAccessTokens tokens, InvitationProtection protection,
@@ -113,7 +113,8 @@ public final class ProductionFinanceChargesComposition {
             BooleanSupplier reconciliationReadEnabled, BooleanSupplier previewEnabled, BooleanSupplier closeEnabled,
             BooleanSupplier settlementPreviewEnabled, BooleanSupplier settlementHistoryEnabled,
             BooleanSupplier settlementReceiptEnabled, BooleanSupplier settlementPrepareEnabled,
-            BooleanSupplier settlementApproveEnabled, BooleanSupplier settlementPayoutEnabled) {
+            BooleanSupplier settlementApproveEnabled, BooleanSupplier settlementPayoutEnabled,
+            BooleanSupplier controlsEnabled) {
         var browser=new JdbcIdentityBrowserState(source,IdentitySessionStorage.FINANCE);
         var sessionAdmission=new ProductionSessionAdmission(browser,limiter,false,"FINANCE:");
         var sessions=IdentitySessions.staff(new JdbcIdentitySessionStore(source,IdentitySessionStorage.FINANCE),new ProtectedSessionCredentials(),sessionAdmission,clock);
@@ -180,7 +181,7 @@ public final class ProductionFinanceChargesComposition {
                 || closeEnabled.getAsBoolean() || settlementPreviewEnabled.getAsBoolean()
                 || settlementHistoryEnabled.getAsBoolean() || settlementReceiptEnabled.getAsBoolean()
                 || settlementPrepareEnabled.getAsBoolean() || settlementApproveEnabled.getAsBoolean()
-                || settlementPayoutEnabled.getAsBoolean())) {
+                || settlementPayoutEnabled.getAsBoolean() || controlsEnabled.getAsBoolean())) {
             reconciliation = JdbcFinanceChargesAdmission.cashier(source, verifier, (request, session) -> {
                 if (!available.getAsBoolean())
                     throw new FinanceChargesAdmission.Failure(FinanceChargesAdmission.Code.AUTHORITY_REQUIRED);
@@ -190,7 +191,7 @@ public final class ProductionFinanceChargesComposition {
         var guard = new ProductionFinanceChargesGuard(tokens,requestAdmission,admission,admission::authenticate,
                 auth,activation,browser,limiter,origin,environment,available,journalEnabled,journal,count,opening,closing,holder,reconciliation,
                 reconciliationReadEnabled, previewEnabled, closeEnabled, settlementPreviewEnabled, settlementHistoryEnabled,
-                settlementReceiptEnabled, settlementPrepareEnabled, settlementApproveEnabled, settlementPayoutEnabled);
+                settlementReceiptEnabled, settlementPrepareEnabled, settlementApproveEnabled, settlementPayoutEnabled, controlsEnabled);
         return new Services(admission, requestAdmission, guard,
                 StaffInvitationDeliveryWorker.finance(outbox,transport,available), journal, count, opening, closing, holder);
     }

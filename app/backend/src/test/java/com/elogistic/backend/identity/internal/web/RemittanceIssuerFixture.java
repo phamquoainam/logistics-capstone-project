@@ -8,6 +8,7 @@ import com.elogistic.backend.workflow.internal.StationCashierAssignmentWorkflow;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import com.elogistic.backend.finance.api.CodReconciliationAccess;
+import com.elogistic.backend.finance.api.CodCaseAccess;
 import com.elogistic.backend.finance.api.RemittanceAccess;
 import com.elogistic.backend.finance.api.FreightAdjustmentAccess;
 import com.elogistic.backend.finance.api.CodSettlementAccess;
@@ -46,6 +47,20 @@ public final class RemittanceIssuerFixture {
         <T> T settle(IsolatedReconciliationIssuer issuer, CodSettlementAccess.Operation operation,
                      Function<CodSettlementAccess,T> work) throws Exception;
         <T> T execute(RemittanceAccess.Action operation, RemittanceWorkflow.Work<T> work) throws Exception;
+    }
+
+    public static <T> T browserControl(ProductionFinanceChargesGuard guard, IsolatedReconciliationIssuer issuer,
+            com.elogistic.backend.identity.api.staff.StaffRequestContext.Request request,
+            CodCaseAccess.Binding binding, Function<CodCaseAccess,T> work) {
+        if (binding == null || binding.action() != CodCaseAccess.Action.COD_CONTROL_RECORD || work == null)
+            throw new SecurityException();
+        var route = switch (binding.operation()) {
+            case CONFIRM -> ProductionStaffRequestAdmission.FinanceAction.CONTROL_RECORD;
+            case RECEIPT -> ProductionStaffRequestAdmission.FinanceAction.CONTROL_RECEIPT;
+            default -> throw new SecurityException();
+        };
+        return guard.organizationFinance(request, binding.scopeId(), route, binding.originalKey(),
+                session -> issuer.issueCase(session, binding, work));
     }
 
     @FunctionalInterface

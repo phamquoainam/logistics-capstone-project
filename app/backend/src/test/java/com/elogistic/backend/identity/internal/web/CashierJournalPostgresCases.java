@@ -2,6 +2,7 @@ package com.elogistic.backend.identity.internal.web;
 
 import com.elogistic.backend.dispatch.internal.infrastructure.JdbcStationReceivingScope;
 import com.elogistic.backend.finance.api.RemittanceAccess.Action;
+import com.elogistic.backend.finance.api.CodCaseAccess;
 import com.elogistic.backend.finance.api.CodSettlementAccess;
 import com.elogistic.backend.finance.api.CodReconciliationAccess;
 import com.elogistic.backend.identity.api.staff.CourierAdmission;
@@ -50,6 +51,7 @@ public final class CashierJournalPostgresCases {
     private final AtomicBoolean prepare = new AtomicBoolean();
     private final AtomicBoolean approve = new AtomicBoolean();
     private final AtomicBoolean payout = new AtomicBoolean();
+    private final AtomicBoolean controls = new AtomicBoolean();
     private final ProductionFinanceChargesComposition.Services services;
     private final RemittanceWorkflow workflow;
     private final DataSource source;
@@ -84,7 +86,7 @@ public final class CashierJournalPostgresCases {
                 ORIGIN, "TEST", Clock.systemUTC(), () -> true, () -> !count && !opening && !closing && !holder && !reconciliation && enabled.get(),
                 () -> count && enabled.get(), () -> opening && enabled.get(), () -> closing && enabled.get(),
                 () -> holder && enabled.get(), () -> reconciliation && enabled.get(),
-                preview::get, close::get, settlement::get, history::get, receipt::get, prepare::get, approve::get, payout::get);
+                preview::get, close::get, settlement::get, history::get, receipt::get, prepare::get, approve::get, payout::get, controls::get);
         workflow = count || opening || closing || holder || reconciliation ? null : new RemittanceWorkflow(mock(CourierAdmission.class), services.journal(),
                 JdbcStationReceivingScope.remittanceStations(source, enabled::get));
     }
@@ -509,10 +511,76 @@ public final class CashierJournalPostgresCases {
             }
             client.verifyOrganizationPosts(actor, realm, org);
             client.verifySettlementPosts(actor, realm, org);
+            client.verifyControlPosts(actor, realm, org);
         } finally {
             client.enabled.set(true);
             client.exchange(client.post(AUTH + "logout"), STOP, 204);
         }
+    }
+
+    private void verifyControlPosts(UUID actor, UUID realm, UUID org) throws Exception {
+        var participant = UUID.randomUUID();
+        var prefix = "/api/v1/finance-operations/organizations/" + org + "/reconciliation/controls/";
+        var action = CodCaseAccess.Action.COD_CONTROL_RECORD;
+        var key = UUID.randomUUID();
+        var caseId = UUID.randomUUID();
+        for (var operation : List.of(CodCaseAccess.Operation.CONFIRM, CodCaseAccess.Operation.RECEIPT)) {
+            boolean record = operation == CodCaseAccess.Operation.CONFIRM;
+            var binding = new CodCaseAccess.Binding(action, operation, org, caseId, 1, key);
+            var other = new CodCaseAccess.Binding(action, record ? CodCaseAccess.Operation.RECEIPT
+                    : CodCaseAccess.Operation.CONFIRM, org, caseId, 1, key);
+            for (String mode : List.of("off", "csrf", "missing_key", "ok", "no_read", "no_case",
+                    "wrong_version", "missing_people", "revoke", "disable")) {
+                controls.set(!mode.equals("off"));
+                var http = post(prefix + (record ? "record" : "receipt"));
+                http.addHeader("Authorization", "Bearer " + access);
+                if (!mode.equals("missing_key")) http.addHeader("Idempotency-Key", key.toString());
+                if (mode.equals("csrf")) http.removeHeader("X-CSRF-Token");
+                if (Set.of("off", "csrf", "missing_key").contains(mode)) {
+                    exchange(http, STOP, mode.equals("missing_key") ? 400 : 403);
+                    continue;
+                }
+                var issuer = new IsolatedReconciliationIssuer(source,
+                        Map.of(actor, UUID.randomUUID(), participant, UUID.randomUUID()));
+                var from = Instant.now().minusSeconds(1);
+                var until = from.plusSeconds(120);
+                if (!mode.equals("no_read"))
+                    issuer.append(new IsolatedReconciliationIssuer.Duty(UUID.randomUUID(), 1, realm, org, actor,
+                            from, until, Set.of(IsolatedReconciliationIssuer.Permission.COD_RECONCILIATION_READ), false));
+                var id = UUID.randomUUID();
+                if (!mode.equals("no_case")) {
+                    var assigned = mode.equals("wrong_version")
+                            ? new CodCaseAccess.Binding(action, operation, org, caseId, 2, key) : binding;
+                    issuer.assignCase(new IsolatedReconciliationIssuer.CaseDuty(realm,
+                            new CodCaseAccess.Assignment(actor, id, 1, assigned), from, until, Set.of(participant)));
+                }
+                var rolledBack = new AtomicBoolean();
+                exchange(http, (q, r) -> {
+                    var request = services.requests().current();
+                    var guard = services.guard();
+                    for (var wrong : List.of(other, new CodCaseAccess.Binding(action, operation, org, caseId, 1, UUID.randomUUID()),
+                            new CodCaseAccess.Binding(action, operation, UUID.randomUUID(), caseId, 1, key)))
+                        assertThrows(SecurityException.class, () ->
+                                RemittanceIssuerFixture.browserControl(guard, issuer, request, wrong, p -> fail()));
+                    RemittanceIssuerFixture.browserControl(guard, issuer, request, binding, proof -> {
+                        var resource = TransactionSynchronizationManager.getResource(source);
+                        assertEquals(actor, proof.requireCurrent(resource, binding).actorId());
+                        if (!mode.equals("missing_people")) proof.requireDistinct(resource, binding, List.of(participant));
+                        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                            public int getOrder() { return Integer.MIN_VALUE; }
+                            public void beforeCommit(boolean ignored) {
+                                if (mode.equals("revoke")) issuer.revokeCase(id, 1);
+                                if (mode.equals("disable")) controls.set(false);
+                            }
+                            public void afterCompletion(int status) { rolledBack.set(status == STATUS_ROLLED_BACK); }
+                        });
+                        return true;
+                    });
+                }, mode.equals("ok") ? 200 : 403);
+                assertEquals(Set.of("revoke", "disable", "missing_people").contains(mode), rolledBack.get(), mode);
+            }
+        }
+        controls.set(false);
     }
 
     private void verifyOrganizationPosts(UUID actor, UUID realm, UUID org) throws Exception {
