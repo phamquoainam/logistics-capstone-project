@@ -229,6 +229,12 @@ final class NetworkRegistryPostgresCases {
         try(var fixture=new AdminOnboardingPostgresFixture(container,realm,false)){
             var database=fixture.database();database.flyway(mode==ReceivingCase.REROUTE_APPROVAL?"79":mode==ReceivingCase.COMPLETION?"73":freshRestrictions?"latest":handover?"63":"latest",realm).migrate();fixture.staffOperator();
             if(codCoverage)com.elogistic.backend.finance.internal.infrastructure.CodReviewEvidencePostgresCases.migrate(database,realm,false);
+            if(Boolean.getBoolean("test.e.business-clock")){
+                if(!codAssignment)throw new IllegalStateException("E_CLOCK_ASSIGNMENT_ONLY");
+                var clockSchema=com.elogistic.backend.finance.internal.infrastructure.EFinanceBusinessClockPostgresCases.schema(database,realm);
+                assertEquals(1,clockSchema.migrate().migrationsExecuted);
+                clockSchema.validate();
+            }
             var direct=new DriverManagerDataSource(database.url(),database.runtime(),database.runtimePassword());
             var lifetime=codCoverage?runtimePool(direct,"owned-e-finance-lifetime"):null;
             try(lifetime){

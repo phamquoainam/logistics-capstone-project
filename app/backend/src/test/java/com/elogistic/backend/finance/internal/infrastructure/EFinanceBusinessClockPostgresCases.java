@@ -14,13 +14,16 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Real PostgreSQL schema/ACL/clock checks. No collection or successful E claim. */
 public final class EFinanceBusinessClockPostgresCases {
     private EFinanceBusinessClockPostgresCases() {}
-    public static void verify(Database db,UUID realm,DataSource source,UUID shipment) throws Exception {
-        var schema=Flyway.configure().configuration(CodReviewEvidencePostgresCases.schema(db,realm).getConfiguration())
+    public static Flyway schema(Database db,UUID realm) {
+        return Flyway.configure().configuration(CodReviewEvidencePostgresCases.schema(db,realm).getConfiguration())
             .locations("classpath:db/migration","classpath:remittance-workforce","classpath:cod-remittance-migration",
                 "classpath:cod-reconciliation-migration","classpath:cod-settlement-migration","classpath:counter-migration",
                 "classpath:settlement-freight-migration","classpath:settlement-payout-migration",
                 "classpath:merchant-statement-migration","classpath:cod-review-migration",
                 "classpath:e-business-clock-migration").target("98.9").load();
+    }
+    public static void verify(Database db,UUID realm,DataSource source,UUID shipment) throws Exception {
+        var schema=schema(db,realm);
         var checksums=Arrays.stream(schema.info().applied()).map(m->m.getChecksum()).toList();
         assertEquals(1,schema.migrate().migrationsExecuted);
         schema.validate();
