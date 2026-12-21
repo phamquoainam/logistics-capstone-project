@@ -1026,3 +1026,46 @@ for (const retained of [false, true]) test('audit clears expired policy rows ' +
   else await expect(page.getByRole('region', { name: 'Sự kiện kiểm toán Merchant' })).toHaveCount(0);
   expect(reads).toBe(retained ? 2 : 1);
 });
+
+for (const view of ['approvals', 'decisions']) for (const retained of [false, true]) {
+  test('work queue drops expired policy rows on ' + view + (retained ? ' and reloads remaining policies' : ' when the last grant ends'), async ({ page, context }) => {
+    const dashboard = view === 'decisions' ? await dashboardV2Rows(context) : null;
+    if (!dashboard) await governanceFixture(context);
+    const start = Date.now();
+    await page.clock.install({ time: new Date(start) });
+    const assignment = (n: number, seconds: number): Assignment => ({
+      id: '50000000-0000-4000-8000-00000000000' + n, scopeType: 'POLICY',
+      policyId: '30000000-0000-4000-8000-00000000000' + n, organizationId: null,
+      permissions: ['task.read', 'application.read'], version: 1, expiresAt: new Date(start + seconds * 1000).toISOString(),
+    });
+    const assignments = [assignment(1, 60)];
+    if (retained) assignments.push(assignment(2, 3600));
+    await context.route(origin + '/api/v1/admin/merchant-governance/context', route => route.fulfill({
+      json: { accountId: adminUser.id, realmId: '20000000-0000-4000-8000-000000000001', authorityVersion: 'a'.repeat(64), assignments },
+    }));
+    let reads = 0;
+    const applicationId = '40000000-0000-4000-8000-000000000001';
+    const item = { id: assignments[0].id, kind: 'MERCHANT_DECISION', applicationId, revision: 1, assignmentVersion: 1,
+      createdAt: new Date(start).toISOString(), dueAt: null, targetPath: '/admin/merchants/applications?applicationId=' + applicationId, allowedActions: ['APPROVE', 'REJECT'] };
+    await context.route(origin + '/api/v1/admin/work-items**', route => route.fulfill({
+      json: { items: ++reads === 1 ? [item] : [], page: 0, size: 20, hasNext: false },
+    }));
+    if (dashboard) {
+      const { schemaVersion, resourceScopeVersion } = adminV2Report();
+      const contentType = 'application/vnd.argopost.admin-dashboard.v2+json';
+      // Even when context still lists both policies, local expiration must drop the stale queue.
+      await context.route(origin + '/api/v1/admin/dashboard/context', route => {
+        if (route.request().headers().accept !== contentType) return route.fallback();
+        const resourceScopes = assignments.map(a => ({ kind: 'MERCHANT_POLICY', id: a.policyId, capabilities: a.permissions, version: resourceScopeVersion }));
+        return route.fulfill({ contentType, body: JSON.stringify({ ...adminContext(), schemaVersion, resourceScopeVersion, resourceScopes }) });
+      });
+      await page.goto(origin + '/admin?tab=decisions&from=' + dashboard.query.from + '&to=' + dashboard.query.to);
+    } else await page.goto(origin + '/admin/account?tab=approvals');
+    await expect(page.locator('tbody')).toContainText(applicationId);
+    await page.clock.fastForward(61000);
+    await expect(page.locator('tbody').filter({ hasText: applicationId })).toHaveCount(0);
+    if (retained) await expect.poll(() => reads).toBe(2);
+    else await expect(page.getByText(/^Chưa có quyền công việc/)).toBeVisible();
+    expect(reads).toBe(retained ? 2 : 1);
+  });
+}

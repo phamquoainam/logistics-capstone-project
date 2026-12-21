@@ -38,12 +38,12 @@ function Detail({ row, report, context, metric, close }: { row: Shipment; report
   return <ShipmentOversight row={row} report={legacy} metric={source.key} close={close} />;
 }
 type Listing = { key: string; applications?: ApplicationPageV2; shipments?: Shipment[]; hasNext: boolean };
-export default function DashboardV2View({ context }: { context: AdminContext }) {
+export default function DashboardV2View({ context, workPolicies }: { context: AdminContext; workPolicies: readonly (string | null)[] }) {
   const [params, setParams] = useSearchParams(), today = todayVietnam(), fromKey = params.get('from'), toKey = params.get('to'), grainKey = params.get('grain'), statusKey = params.get('shipmentStatus'), appKey = params.get('applicationState'), policyKey = params.get('policyId');
   const query = useMemo<QueryV2>(() => ({ from: fromKey ?? daysBefore(today, 29), to: toKey ?? today, grain: (grainKey ?? 'DAY') as QueryV2['grain'], shipmentStatus: statusKey as QueryV2['shipmentStatus'], regionId: null, applicationState: appKey, policyId: policyKey }), [fromKey, toKey, grainKey, statusKey, appKey, policyKey, today]);
   const [report, setReport] = useState<DashboardV2 | null>(null), [error, setError] = useState(''), [refresh, setRefresh] = useState(0), [loading, setLoading] = useState(true), [clock, setClock] = useState(Date.now);
   const [scope, setScope] = useState<ReturnType<typeof parseContextV2> | null>(null), [listing, setListing] = useState<Listing | null>(null), [rowError, setRowError] = useState(''), [rowLoading, setRowLoading] = useState(false), [selected, setSelected] = useState<Shipment | null>(null);
-  const canReadWork = scope?.resourceScopes.some(s => s.kind === 'MERCHANT_POLICY' && s.capabilities.includes('task.read') && s.capabilities.includes('application.read')) ?? false;
+  const canReadWork = scope?.resourceScopes.some(s => s.kind === 'MERCHANT_POLICY' && workPolicies.includes(s.id) && s.capabilities.includes('task.read') && s.capabilities.includes('application.read')) ?? false;
   const [from, setFrom] = useState(query.from), [to, setTo] = useState(query.to), queryKey = parametersV2(query).toString(), tab = params.get('tab') ?? 'overview';
   // Back and Forward change the applied period without remounting the filter form.
   useEffect(() => {

@@ -17,7 +17,7 @@ import PlatformConfiguration from './PlatformConfiguration';
 import AuthorityView from './AuthorityView';
 import { OperationalRisk, ServiceHealth } from './OverviewSources';
 import DashboardV2View from './DashboardV2';
-import { parseGovernanceContext, type Assignment } from './governance';
+import { parseGovernanceContext, type GovernanceContext } from './governance';
 import { canLinkAuditSource } from './audit-navigation';
 import { Link } from 'react-router-dom';
 
@@ -81,13 +81,20 @@ export default function AdminDashboard({ subject, logout, busy }: { subject: { i
   const valid = date(from) && date(to) && from <= to && to <= today && (Date.parse(to) - Date.parse(from)) / 86400000 < 366 && ['DAY', 'WEEK', 'MONTH'].includes(rawGrain) && (status === null || ['BOOKED', 'AT_STATION'].includes(status)) && [...params.keys()].every(k => ['from', 'to', 'grain', 'shipmentStatus', 'metric', 'page', 'tab'].includes(k)) && ['from', 'to', 'grain', 'shipmentStatus', 'metric', 'page', 'tab'].every(k => params.getAll(k).length <= 1);
   const [context, setContext] = useState<AdminContext | null>(null), [contextError, setContextError] = useState('');
   const [contextAttempt, setContextAttempt] = useState(0);
-  const [{ domainCapabilities: granted, assignments }, setDomain] = useState<{ domainCapabilities: string[]; assignments: Assignment[] }>({ domainCapabilities: [], assignments: [] });
+  const [domain, setDomain] = useState<GovernanceContext | null>(null);
   const [clock, setClock] = useState(Date.now);
-  const activeAudit = assignments.filter(a => a.permissions.includes('audit.read') && Date.parse(a.expiresAt) > clock);
-  const domainCapabilities = useMemo(() => activeAudit.length ? granted : granted.filter(permission => permission !== 'audit.read'), [activeAudit.length, granted]);
-  // Audit rows do not carry a policy ID. On expiry discard the whole page and let the server rescope it.
-  const nextExpiry = Math.min(...assignments.filter(a => a.permissions.some(p =>
-    p === 'audit.read' || p === 'application.read' || p === 'org.read')).map(a => Date.parse(a.expiresAt)).filter(at => at > clock));
+  const assignments = useMemo(() => domain?.assignments.filter(a => Date.parse(a.expiresAt) > clock) ?? [], [domain, clock]);
+  const activeAudit = assignments.filter(a => a.permissions.includes('audit.read'));
+  // A queue needs both reads on the same unexpired policy assignment.
+  const work = assignments.filter(a => a.scopeType === 'POLICY' && a.permissions.includes('task.read') && a.permissions.includes('application.read'));
+  const domainCapabilities = useMemo(() => {
+    const capabilities = new Set(assignments.flatMap(a => a.permissions));
+    if (!work.length) capabilities.delete('task.read');
+    return [...capabilities];
+  }, [assignments, work.length]);
+  const notificationScope = work.some(a => a.permissions.includes('application.review')) ? domain?.authorityVersion : undefined;
+  // A row can belong to a grant that just ended. Drop old pages before asking for the remaining scope.
+  const nextExpiry = Math.min(...assignments.map(a => Date.parse(a.expiresAt)));
   useEffect(() => {
     function tick() { setClock(Date.now()); }
     const timer = window.setTimeout(tick, Math.max(0, Math.min(30000, nextExpiry - Date.now())));
@@ -97,23 +104,17 @@ export default function AdminDashboard({ subject, logout, busy }: { subject: { i
       document.removeEventListener('visibilitychange', tick);
     };
   }, [clock, nextExpiry]);
-  const [notificationScope, setNotificationScope] = useState('');
   const [sourceMode, setSourceMode] = useState<'v1' | 'v2' | null>(null);
   const advanced = activeModule?.id === 'ADM-01' && sourceMode === 'v2';
   const moduleAllowed = !!context && canOpenModule(activeModule?.id ?? '', context.permissions, domainCapabilities);
   useEffect(() => {
-    let active = true;setDomain({ domainCapabilities: [], assignments: [] });setNotificationScope('');setSourceMode(null);
+    let active = true;setDomain(null);setSourceMode(null);
     if (context) void adminSession.read('governance-context', new URLSearchParams(), value => parseGovernanceContext(value, subject.id)).then(value => {
       if (!active) return;
-      // A queue needs both reads on one policy. Never assemble them across assignments.
-      const work = value.assignments.filter(a => a.scopeType === 'POLICY' && a.permissions.includes('task.read') && a.permissions.includes('application.read'));
-      const capabilities = new Set(value.assignments.flatMap(a => a.permissions));
-      if (!work.length) capabilities.delete('task.read');
       setClock(Date.now());
-      setDomain({ domainCapabilities: [...capabilities], assignments: value.assignments });
-      setNotificationScope(work.some(a => a.permissions.includes('application.review')) ? value.authorityVersion : '');
+      setDomain(value);
       setSourceMode('v2');
-    }).catch(() => { if (active) { setDomain({ domainCapabilities: [], assignments: [] });setSourceMode('v1'); } });
+    }).catch(() => { if (active) { setDomain(null);setSourceMode('v1'); } });
     return () => { active = false; };
   }, [context, subject.id]);
   const tab = activeModule?.id === 'ADM-11' ? 'finance' : activeModule?.id === 'ADM-14' ? 'platform' : activeModule?.id === 'ADM-08' ? 'overview' : params.get('tab') ?? 'overview';
@@ -168,7 +169,7 @@ export default function AdminDashboard({ subject, logout, busy }: { subject: { i
         {!context && !contextError && <p className="ap-loading" role="status">Đang kiểm tra quyền truy cập…</p>}
         {contextError && <section className="ap-panel ap-access-boundary" role="alert"><h2>{contextError === 'ACCESS_DENIED' ? 'Chưa có quyền xem dữ liệu điều hành' : 'Chưa tải được dữ liệu điều hành'}</h2><p>{contextError === 'ACCESS_DENIED' ? 'Quyền quản trị Identity hiện tại chưa bao gồm quyền đọc dữ liệu điều hành Carrier.' : problem(contextError)}</p><p>{contextError === 'ACCESS_DENIED' ? 'Không có dữ liệu Merchant, vận đơn hoặc tài chính nào được hiển thị. Liên hệ người phụ trách cấp quyền để được hướng dẫn.' : 'Bạn có thể thử tải lại hoặc tiếp tục các chức năng đang được cấp quyền.'}</p>{contextError !== 'ACCESS_DENIED' && <button className="ap-secondary" onClick={() => setContextAttempt(value => value + 1)}>Thử lại quyền truy cập</button>}{adminSession.hasIdentityManagement() && <Link className="ap-secondary" to="/admin/security/staff">Mở Nhân sự & Bảo mật</Link>}</section>}
         {context && !moduleAllowed && <ModuleDependency id={activeModule?.id} allowed={false} />}
-        {context && moduleAllowed && activeModule?.id === 'ADM-17' && <AdminWorkCenter context={context} capabilities={domainCapabilities} notificationScope={notificationScope} />}
+        {context && moduleAllowed && activeModule?.id === 'ADM-17' && <AdminWorkCenter key={work.length} context={context} capabilities={domainCapabilities} notificationScope={notificationScope} />}
         {context && moduleAllowed && activeModule?.id === 'ADM-13' && (params.size === 0 ? <PlatformConfiguration key={context.environment} environment={context.environment} /> : <SourceState state="FORBIDDEN" title="Tham số cấu hình không hợp lệ">Màn hình này không nhận key, tài khoản hoặc môi trường từ địa chỉ truy cập.</SourceState>)}
         {context && moduleAllowed && activeModule?.id === 'ADM-02' && <MerchantApplications accountId={subject.id} />}
         {context && moduleAllowed && activeModule?.id === 'ADM-05' && <CarrierSites />}
@@ -177,7 +178,9 @@ export default function AdminDashboard({ subject, logout, busy }: { subject: { i
         {context && moduleAllowed && activeModule?.id === 'ADM-18' && <AuthorityView accountId={subject.id} />}
         {context && moduleAllowed && activeModule?.id === 'ADM-14' && (params.size === 0 ? <ServiceHealth /> : <SourceState state="FORBIDDEN" title="Bộ lọc tình trạng dịch vụ không hợp lệ">Màn hình này kiểm tra nguồn API quản trị hiện hành, không nhận bộ lọc vận đơn hoặc tài khoản khác.</SourceState>)}
         {context && moduleAllowed && !supportedSurface && activeModule?.id !== 'ADM-05' && activeModule?.id !== 'ADM-13' && activeModule?.id !== 'ADM-14' && activeModule?.id !== 'ADM-17' && activeModule?.id !== 'ADM-02' && activeModule?.id !== 'ADM-03' && activeModule?.id !== 'ADM-16' && activeModule?.id !== 'ADM-18' && <ModuleDependency id={activeModule?.id} allowed />}
-        {context && moduleAllowed && advanced && <DashboardV2View context={context} />}
+        {context && moduleAllowed && advanced && <DashboardV2View
+          key={independent ? 'independent' : assignments.filter(a => a.scopeType === 'POLICY' && a.permissions.includes('application.read')).length}
+          context={context} workPolicies={work.map(a => a.policyId)} />}
         {context && moduleAllowed && supportedSurface && !advanced && sourceMode !== null && <>
           {activeModule?.id === 'ADM-01' && <DashboardTabs tabs={tabs} active={tab} select={id => id === 'platform' ? setParams({ tab: id }) : filters({ tab: id === 'overview' ? null : id })} />}
           <div id="admin-tab-panel" role={activeModule?.id === 'ADM-01' && tabAllowed ? 'tabpanel' : undefined} aria-labelledby={activeModule?.id === 'ADM-01' && tabAllowed ? 'admin-tab-' + tab : undefined} tabIndex={0}>
