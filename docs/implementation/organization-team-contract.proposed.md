@@ -13,6 +13,49 @@ for the Initial Owner of NamShop Demo. See the [deployment checkpoint](organizat
 for actual execution and pending write UAT; there is no general self-grant,
 Production, Owner-transfer or additional-role authorization.
 
+## MER03-FINANCE-INVITATION-TEST-1 — accepted isolated amendment
+
+Owner approved proposal SHA-256
+`ea8aaedc524230560aa5843b85f893548d64670e317c3e0dd11f42036a01cb40`
+on 21/12/2026. This amendment permits SOURCE/TEST in isolated PostgreSQL only,
+not activation on 19443/5743 or Production.
+
+An existing verified Owner may explicitly select only the financial reads that
+they currently hold: `dashboard.finance.read`, `shipment.finance.read` and
+`cod.statement.read`. The invited verified account accepts the existing Team
+invitation as technical membership `OPERATOR` (business scenario R08).
+Every financial grant is bound to the same Organization with null Facility.
+`dashboard.read` and existing read dependencies remain mandatory. No code is
+automatically granted by role, invitation, template or UI.
+
+- Application opt-in: `business.team.finance-invitation.enabled=true`, default
+  false, effective only with the existing Team/SANDBOX gates and TEST environment.
+  Without opt-in, new financial delegation and pending financial acceptance are
+  denied; authorized withdrawal/revocation remains available.
+- Isolated migration V98.8 follows the separately approved V98.6 statement-read
+  constraint. It changes only the bodies of `merchant.team_role_ceiling(TEXT)`
+  and `merchant.team_can_delegate(UUID,UUID,TEXT,TEXT,UUID)`. Existing function
+  identities, ownership, execution privileges, table/column ACL, constraints and
+  guards remain unchanged. Manager ceilings do not change; Managers cannot
+  onward-delegate these financial reads.
+- Existing `GET B/role-templates` supplies delegable metadata, never grants.
+  Under opt-in an Owner may request it with current `team.invite` or
+  `team.access.manage`; otherwise its existing `team.read` rule applies.
+  The editor also intersects the metadata with the Owner's current permissions.
+  Commands recheck current authority independently through commit.
+- Existing invitation, acceptance, access-change and membership-revoke commands
+  retain identity proof, expiration, locking, original-key replay, audit,
+  reauthentication and exact Organization isolation. No new HTTP route or
+  response field is introduced.
+- No additional IAM code, technical role, account provisioning, financial write,
+  PII export, DB object/ACL/EXECUTE, shared-target grant or runtime window is
+  authorized. Existing grants and historical records are not backfilled.
+
+The isolated migration and HTTP/provider tests prove bounded SOURCE/TEST behavior;
+intercepted Browser tests prove UI behavior. They do not close M5.4-02 or replace
+genuine integrated Merchant financial acceptance, required CI, protected merge
+and post-merge verification. Evidence belongs in the existing MER-03/FIN-05 PR.
+
 ## First delivery and authority
 
 OTA-02 uses the accepted GET `/api/v1/customer/business-contexts`: the current

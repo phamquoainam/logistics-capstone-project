@@ -2587,6 +2587,9 @@ class IdentityGrantApplicationTests {
         return customerHttpContext(time,transport,profile,pilotMode,teamEnabled,organizationSupportEnabled,false);
     }
     private org.springframework.web.context.support.AnnotationConfigWebApplicationContext customerHttpContext(Instant time,com.elogistic.backend.identity.internal.application.port.CustomerDeliveryTransport transport,boolean profile,String pilotMode,boolean teamEnabled,boolean organizationSupportEnabled,boolean restrictionSourceEnabled)throws Exception{
+        return customerHttpContext(time,transport,profile,pilotMode,teamEnabled,organizationSupportEnabled,restrictionSourceEnabled,false);
+    }
+    private org.springframework.web.context.support.AnnotationConfigWebApplicationContext customerHttpContext(Instant time,com.elogistic.backend.identity.internal.application.port.CustomerDeliveryTransport transport,boolean profile,String pilotMode,boolean teamEnabled,boolean organizationSupportEnabled,boolean restrictionSourceEnabled,boolean financeInvitationEnabled)throws Exception{
         Clock fixtureClock=liveStaffClock?Clock.systemUTC():Clock.fixed(time,ZoneOffset.UTC);
         boolean productionProfile=pilotMode.equals("TEST_WITH_PRODUCTION_PROFILE");String configuredMode=productionProfile?"TEST":pilotMode;
         HttpFixtureConfiguration.source=outboxDataSource();var source=HttpFixtureConfiguration.source;
@@ -2620,6 +2623,7 @@ class IdentityGrantApplicationTests {
             com.elogistic.backend.workflow.internal.FreshDeliveryBaselineWorkflow.class);
         context.register(HttpFixtureConfiguration.class,com.elogistic.backend.identity.internal.ProductionIdentityHttpConfiguration.class,com.elogistic.backend.identity.internal.ProductionCustomerWebConfiguration.class,com.elogistic.backend.identity.internal.web.ProductionIdentityReads.class,com.elogistic.backend.identity.internal.web.ProductionIdentityErrors.class);
         if(profile){
+            context.getEnvironment().getPropertySources().addFirst(new org.springframework.core.env.MapPropertySource("isolated-finance-invitation",Map.of("business.team.finance-invitation.enabled",financeInvitationEnabled)));
             context.getEnvironment().getPropertySources().addFirst(new org.springframework.core.env.MapPropertySource("isolated-profile-keys",Map.of("merchant.customer-profile.receipt-keys","{\"v1\":\""+Base64.getEncoder().encodeToString(keyBytes(76))+"\"}","merchant.customer-profile.current-receipt-key","v1","support.tickets.enabled","true","support.tickets.environment",configuredMode,"business.workspace.enabled","true","business.workspace.environment",configuredMode,"business.team.enabled",Boolean.toString(teamEnabled),"support.tickets.organization-enabled",Boolean.toString(organizationSupportEnabled))));
             context.addBeanFactoryPostProcessor(factory->{factory.registerSingleton("customerAdmission",services.customers());factory.registerSingleton("customerRequestContext",services.requests());factory.registerSingleton("customerMemberNames",new JdbcCustomerMemberNames(source,services.customers()));factory.registerSingleton("customerReauthentication",services.reauthentication());factory.registerSingleton("customerMembershipInvitations",services.memberships());});
             context.addBeanFactoryPostProcessor(factory->{factory.registerSingleton("claimPrivateEvidenceStore",claimStore!=null?claimStore:new com.elogistic.backend.platform.api.PrivateEvidenceStore(){public Blob put(java.io.InputStream in){throw new Unavailable();}public Content read(Blob b){throw new Unavailable();}});factory.registerSingleton("claimEvidenceScreening",claimScanner!=null?claimScanner:(com.elogistic.backend.platform.api.PrivateEvidenceScreening)(bytes,mime)->{throw new com.elogistic.backend.platform.api.PrivateEvidenceScreening.Unavailable();});});
@@ -4552,6 +4556,85 @@ class IdentityGrantApplicationTests {
             UUID initial=jdbc.queryForObject("SELECT initial_owner_membership_id FROM merchant.organization WHERE id=?",UUID.class,org);
             assertEquals(409,onboardingWrite(mvc,owner,"POST",base+"/members/"+initial+"/suspend",UUID.randomUUID(),"\"v1\"",input).getStatus());
         }
+    }
+    @Test void teamFinanceInvitationMigrationFreshAndUpgradePreserveExistingAuthority()throws Exception{
+        MerchantFinanceInvitationPostgresCases.upgrade(db,SCOPE);
+        var fresh=PostgresTestcontainersSupport.database(POSTGRES);
+        var migrator=MerchantFinanceInvitationPostgresCases.migrations(fresh,SCOPE,"98.8");
+        assertEquals(ReviewedMigrationBaseline.COUNT+2,migrator.migrate().migrationsExecuted);
+        migrator.validate();assertEquals(0,migrator.migrate().migrationsExecuted);
+    }
+    @Test void teamFinanceInvitationRequiresExplicitOwnerSelectionAndCurrentAuthority()throws Exception{
+        customerFixture(true);UUID org=id(9090);
+        businessShippingOwner(org);
+        businessCommand(UUID.randomUUID(),"GRANT",org,A,"OWNER","'dashboard.read','shipment.draft.read','dashboard.finance.read','shipment.finance.read','team.invite','team.read','team.membership.manage'");
+            String base=businessShippingBase(org)+"/team";
+            var input=new HashMap<String,Object>(teamInvitationBody());
+            var grants=List.of("dashboard.read","shipment.draft.read","dashboard.finance.read","shipment.finance.read","cod.statement.read")
+                .stream().map(permission->{var g=new HashMap<String,Object>();g.put("permission",permission);g.put("scope","ORGANIZATION");g.put("facilityId",null);return g;}).toList();
+            input.put("grants",grants);
+            // An enabled application still cannot substitute for the actual Owner-held permission.
+            try(var inbox=new CustomerSmtpTestInbox(0,false,false,250,null);
+                var c=customerHttpContext(PILOT_NOW,smtp(inbox,PILOT_NOW),true,"TEST",true,false,false,true)){
+                var mvc=httpMvc(c);var owner=profileBrowser(mvc);addressOtherBrowser(mvc);
+                assertEquals(403,onboardingWrite(mvc,owner,"POST",base+"/invitations",UUID.randomUUID(),null,input).getStatus());
+                assertEquals(0,scalar("SELECT count(*) FROM merchant.team_invitation"));
+            }
+            MerchantStatementScopePostgresCases.verifyWorkspace(db,outboxDataSource(),SCOPE,org,A,()->{
+                MerchantFinanceInvitationPostgresCases.amend(db,SCOPE);
+                try(var inbox=new CustomerSmtpTestInbox(1,false,false,250,null);
+                    var c=customerHttpContext(PILOT_NOW,smtp(inbox,PILOT_NOW),true,"TEST",true,false,false,true)){
+                var mvc=httpMvc(c);var owner=profileBrowser(mvc);var recipient=addressOtherLogin(mvc);
+                var templates=httpRead(mvc,base+"/role-templates",owner.access());
+                assertEquals(200,templates.getStatus(),this::safeOnboardingFailure);
+                assertTrue(templates.getContentAsString().contains("cod.statement.read"));
+                var wrongRole=new HashMap<>(input);wrongRole.put("role","MANAGER");
+                assertEquals(403,onboardingWrite(mvc,owner,"POST",base+"/invitations",UUID.randomUUID(),null,wrongRole).getStatus());
+                UUID issueKey=UUID.randomUUID();
+                var issued=onboardingWrite(mvc,owner,"POST",base+"/invitations",issueKey,null,input);
+                assertEquals(201,issued.getStatus(),this::safeOnboardingFailure);
+                assertEquals(issued.getContentAsString(),onboardingWrite(mvc,owner,"POST",base+"/invitations",issueKey,null,input).getContentAsString());
+                String invitation=intakeJson(issued).get("id").asString();
+                assertTrue(c.getBean(com.elogistic.backend.identity.internal.ProductionCustomerComposition.Services.class).delivery().runOne());
+                String proof=teamMailProof(inbox.messages().getFirst());
+                try(var disabled=customerHttpContext(PILOT_NOW,smtp(inbox,PILOT_NOW),true,"TEST",true)){
+                    assertEquals(400,onboardingWrite(httpMvc(disabled),owner,"POST",base+"/invitations",UUID.randomUUID(),null,input).getStatus());
+                }
+                String accept="/api/v1/customer/organization-invitations/"+invitation+"/accept";
+                assertEquals(422,onboardingWrite(mvc,owner,"POST",accept,UUID.randomUUID(),null,Map.of("proof",proof)).getStatus());
+                try(var disabled=customerHttpContext(PILOT_NOW,smtp(inbox,PILOT_NOW),true,"TEST",true)){
+                    assertEquals(422,onboardingWrite(httpMvc(disabled),recipient,"POST",accept,UUID.randomUUID(),null,Map.of("proof",proof)).getStatus());
+                }
+                UUID acceptKey=UUID.randomUUID();
+                assertEquals(List.of(200,200),adminRace(
+                    ()->onboardingWrite(mvc,recipient,"POST",accept,acceptKey,null,Map.of("proof",proof)).getStatus(),
+                    ()->onboardingWrite(mvc,recipient,"POST",accept,acceptKey,null,Map.of("proof",proof)).getStatus()));
+                var accepted=onboardingWrite(mvc,recipient,"POST",accept,acceptKey,null,Map.of("proof",proof));
+                String membership=intakeJson(accepted).get("membershipId").asString();
+                assertEquals(5,scalar("SELECT count(*) FROM merchant.member_grant WHERE membership_id='"+membership+"'"));
+                var contexts=httpRead(mvc,BUSINESS_CONTEXTS,recipient.access());
+                assertEquals(200,contexts.getStatus());assertTrue(contexts.getContentAsString().contains("cod.statement.read"));
+                assertEquals(200,httpRead(mvc,businessShippingBase(org)+"/shipping-finance",recipient.access()).getStatus());
+                assertEquals(404,httpRead(mvc,businessShippingBase(id(9091))+"/shipping-finance",recipient.access()).getStatus());
+                assertEquals(403,httpRead(mvc,base+"/role-templates",recipient.access()).getStatus());
+                assertEquals(403,onboardingWrite(mvc,recipient,"POST",base+"/invitations",UUID.randomUUID(),null,input).getStatus());
+                UUID revoke=UUID.randomUUID();var reason=Map.of("reason","Withdraw synthetic Finance access","reauthenticationProofId",recentProof(mvc,owner));
+                var revoked=onboardingWrite(mvc,owner,"POST",base+"/members/"+membership+"/revoke",revoke,"\"v1\"",reason);
+                assertEquals(200,revoked.getStatus(),this::safeOnboardingFailure);
+                assertEquals(revoked.getContentAsString(),onboardingWrite(mvc,owner,"POST",base+"/members/"+membership+"/revoke",revoke,"\"v1\"",reason).getContentAsString());
+                assertEquals(0,scalar("SELECT count(*) FROM merchant.member_grant WHERE membership_id='"+membership+"'"));
+                assertFalse(httpRead(mvc,BUSINESS_CONTEXTS,recipient.access()).getContentAsString().contains(org.toString()));
+                assertEquals(404,httpRead(mvc,businessShippingBase(org)+"/shipping-finance",recipient.access()).getStatus());
+                assertEquals(0,scalar("SELECT count(*) FROM finance.pilot_shipping_obligation"));
+                assertEquals(1,scalar("SELECT count(*) FROM merchant.team_audit WHERE organization_id='"+org+"' AND operation='ACCEPT'"));
+                assertEquals(1,scalar("SELECT count(*) FROM merchant.team_audit WHERE organization_id='"+org+"' AND operation='REVOKE_MEMBER'"));
+                assertEquals(201,onboardingWrite(mvc,owner,"POST",base+"/invitations",UUID.randomUUID(),null,input).getStatus());
+                }
+            });
+            // The existing owner-fixture helper revokes only the statement read on exit.
+            // Its authority-version change must invalidate the pending financial invitation.
+            assertEquals(1,scalar("SELECT count(*) FROM merchant.team_invitation WHERE organization_id='"+org+"' AND state='INVALIDATED'"));
+            assertEquals(0,scalar("SELECT count(*) FROM merchant.team_invitation WHERE organization_id='"+org+"' AND state='PENDING'"));
     }
     private Map<String,Object> teamInvitationBody(){var grant=new HashMap<String,Object>();grant.put("permission","dashboard.read");grant.put("scope","ORGANIZATION");grant.put("facilityId",null);return Map.of("email","address-other@example.invalid","role","OPERATOR","grants",List.of(grant),"reason","Synthetic team invitation");}
     private String teamMailProof(byte[] raw)throws Exception{

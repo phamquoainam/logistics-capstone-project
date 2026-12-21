@@ -19,7 +19,9 @@ public final class JdbcOrganizationTeam implements OrganizationTeam {
     private static final java.security.SecureRandom RANDOM=new java.security.SecureRandom();
     private String originPredicate(){return Boolean.TRUE.equals(jdbc.queryForObject("SELECT to_regprocedure('merchant.application_origin_admitted(uuid)') IS NOT NULL",Boolean.class))?"merchant.application_origin_admitted(o.id)":"o.admission_origin='LOCAL_OPERATOR_PROVISIONED'";}
     private final DataSource source;private final JdbcTemplate jdbc;private final boolean enabled;private final MerchantFingerprints fingerprints;private final Clock clock;
-    public JdbcOrganizationTeam(DataSource source,boolean enabled,MerchantFingerprints fingerprints,Clock clock){this.source=source;this.jdbc=new JdbcTemplate(source);this.enabled=enabled;this.fingerprints=fingerprints;this.clock=clock;}
+    private final boolean financeInvitationEnabled;
+    public JdbcOrganizationTeam(DataSource source,boolean enabled,MerchantFingerprints fingerprints,Clock clock){this(source,enabled,fingerprints,clock,false);}
+    public JdbcOrganizationTeam(DataSource source,boolean enabled,MerchantFingerprints fingerprints,Clock clock,boolean financeInvitationEnabled){this.source=source;this.jdbc=new JdbcTemplate(source);this.enabled=enabled;this.fingerprints=fingerprints;this.clock=clock;this.financeInvitationEnabled=enabled&&financeInvitationEnabled;}
     private void permit(Access a,String permission){
         a.requireCurrent();if(!enabled)throw fail("ORGANIZATION_TEAM_DISABLED");
         if(!TransactionSynchronizationManager.isActualTransactionActive()||!TransactionSynchronizationManager.hasResource(source))throw new IllegalStateException("TEAM_ADMISSION_REQUIRED");
@@ -57,7 +59,13 @@ public final class JdbcOrganizationTeam implements OrganizationTeam {
     }
     private MemberDetail detail(Access a,UUID id){var b=binding(a,id);var names=a.displayNames(Set.of(b.account));return new MemberDetail(b.id,name(names,b),b.role,b.state,b.authority,b.version,b.created,b.updated,grants(a,id));}
     @Override public MemberDetail member(Access a,UUID id){permit(a,"team.read");return detail(a,id);}
-    @Override public RoleTemplates roleTemplates(Access a){permit(a,"team.read");return new RoleTemplates(List.of("OWNER","MANAGER","OPERATOR").stream().map(r->new RoleTemplate(r,1,OrganizationTeamPolicy.allowed(r))).toList());}
+    @Override public RoleTemplates roleTemplates(Access a){
+        if(financeInvitationEnabled&&a.scope().context().role().equals("OWNER")
+                &&(a.scope().permits("team.invite",null)||a.scope().permits("team.access.manage",null)))
+            permit(a,a.scope().permits("team.invite",null)?"team.invite":"team.access.manage");
+        else permit(a,"team.read");
+        return new RoleTemplates(List.of("OWNER","MANAGER","OPERATOR").stream().map(r->new RoleTemplate(r,1,OrganizationTeamPolicy.delegable(r,financeInvitationEnabled))).toList());
+    }
     @Override public Set<UUID> references(Access a,UUID memberId){a.requireCurrent();if(!enabled)throw fail("ORGANIZATION_TEAM_DISABLED");if(!a.scope().permits("team.read",null)&&!a.scope().permits("team.access.manage",null)&&!a.scope().permits("team.membership.manage",null))throw fail("AUTHORITY_REQUIRED");return Set.of(binding(a,memberId).account);}
     private static String permission(String op){return switch(op){case "ACCESS"->"team.access.manage";case "SUSPEND","RESUME","REVOKE_MEMBER"->"team.membership.manage";case "INVITE","RESEND","REVOKE_INVITATION"->"team.invite";default->throw fail("VALIDATION_FAILED");};}
     private UUID org(Access a){return a.scope().context().organizationId();}
@@ -76,14 +84,14 @@ public final class JdbcOrganizationTeam implements OrganizationTeam {
         if(before.role.equals("OWNER"))throw fail("LAST_OWNER_PROTECTED");if(before.account.equals(a.actorAccountId()))throw fail("TEAM_DELEGATION_DENIED");return before;
     }
     @Override public MemberDetail updateAccess(Access a,UUID id,AccessInput in,long expected,UUID key){
-        var before=administrativeTarget(a,id,"ACCESS");if(in==null||in.reauthenticationProofId()==null||key==null)throw fail("VALIDATION_FAILED");String reason=OrganizationTeamPolicy.reason(in.reason());var grants=OrganizationTeamPolicy.grants(in.grants());
+        var before=administrativeTarget(a,id,"ACCESS");if(in==null||in.reauthenticationProofId()==null||key==null)throw fail("VALIDATION_FAILED");String reason=OrganizationTeamPolicy.reason(in.reason());var grants=OrganizationTeamPolicy.grants(in.grants(),financeInvitationEnabled);
         String payload=JSON.writeValueAsString(Arrays.asList(in.role(),grants,reason,in.reauthenticationProofId()));var prior=prior(a,"ACCESS",key);
         if(prior.isPresent()){match(a,prior.get(),"ACCESS",id,expected,payload);return detail(a,id);}
         if(before.version!=expected)throw fail("VERSION_MISMATCH");OrganizationTeamPolicy.transition(before.role,before.state,"ACCESS");
         if(!a.eligibleAccount(before.account))throw fail("TEAM_STATE_CONFLICT");
-        var previous=grants(a,id);if(previous.stream().anyMatch(g->!OrganizationTeamPolicy.delegable(before.role).contains(g.permission())))throw fail("TEAM_STATE_CONFLICT");
-        OrganizationTeamPolicy.delegation(a.scope().context().role(),before.role,previous,(p,f)->a.scope().permits(p,f));
-        OrganizationTeamPolicy.delegation(a.scope().context().role(),in.role(),grants,(p,f)->a.scope().permits(p,f));grants.forEach(g->a.scope().requireActiveFacility(g.facilityId()));
+        var previous=grants(a,id);if(previous.stream().anyMatch(g->!OrganizationTeamPolicy.delegable(before.role,financeInvitationEnabled).contains(g.permission())))throw fail("TEAM_STATE_CONFLICT");
+        OrganizationTeamPolicy.delegation(a.scope().context().role(),before.role,previous,(p,f)->a.scope().permits(p,f),financeInvitationEnabled);
+        OrganizationTeamPolicy.delegation(a.scope().context().role(),in.role(),grants,(p,f)->a.scope().permits(p,f),financeInvitationEnabled);grants.forEach(g->a.scope().requireActiveFacility(g.facilityId()));
         a.reauthenticate(in.reauthenticationProofId());Instant now=clock.instant().truncatedTo(ChronoUnit.MICROS);
         evidence(a,"ACCESS",key,id,false,expected+1,payload,expected,reason,now);
         jdbc.update("UPDATE merchant.membership SET role=?,authority_version=authority_version+1,version=version+1,updated_at=? WHERE id=? AND organization_id=? AND version=?",in.role(),Timestamp.from(now),id,org(a),expected);
@@ -121,10 +129,10 @@ public final class JdbcOrganizationTeam implements OrganizationTeam {
     private long policy(Access a){var rows=jdbc.query("SELECT version FROM merchant.team_policy WHERE organization_id=?",(r,n)->r.getLong(1),org(a));if(rows.size()!=1)throw fail("SERVICE_UNAVAILABLE");return rows.getFirst();}
     private byte[] token(){byte[] entropy=new byte[32];try{RANDOM.nextBytes(entropy);return Base64.getUrlEncoder().withoutPadding().encode(entropy);}finally{Arrays.fill(entropy,(byte)0);}}
     @Override public Invitation invite(Access a,InvitationInput in,UUID key){
-        permit(a,"team.invite");if(in==null||key==null||in.email()==null)throw fail("VALIDATION_FAILED");String reason=OrganizationTeamPolicy.reason(in.reason());var grants=OrganizationTeamPolicy.grants(in.grants());
+        permit(a,"team.invite");if(in==null||key==null||in.email()==null)throw fail("VALIDATION_FAILED");String reason=OrganizationTeamPolicy.reason(in.reason());var grants=OrganizationTeamPolicy.grants(in.grants(),financeInvitationEnabled);
         String payload=JSON.writeValueAsString(Arrays.asList(in.email(),in.role(),grants,reason));var previous=prior(a,"INVITE",key);
         if(previous.isPresent()){match(a,previous.get(),"INVITE",org(a),0,payload);return view(a,invitation(a,previous.get().receipt.targetId()));}
-        OrganizationTeamPolicy.delegation(a.scope().context().role(),in.role(),grants,(p,f)->a.scope().permits(p,f));grants.forEach(g->a.scope().requireActiveFacility(g.facilityId()));
+        OrganizationTeamPolicy.delegation(a.scope().context().role(),in.role(),grants,(p,f)->a.scope().permits(p,f),financeInvitationEnabled);grants.forEach(g->a.scope().requireActiveFacility(g.facilityId()));
         Instant now=clock.instant().truncatedTo(ChronoUnit.MICROS);byte[] digest=a.recipientDigest(in.email());
         try{var existing=jdbc.query("SELECT id,expires_at FROM merchant.team_invitation WHERE organization_id=? AND recipient_digest=? AND state='PENDING'",(r,n)->Map.entry(r.getObject(1,UUID.class),r.getTimestamp(2).toInstant()),org(a),digest);
             for(var old:existing){if(now.isBefore(old.getValue()))throw fail("TEAM_STATE_CONFLICT");a.revokeInvitationProof(old.getKey());jdbc.update("UPDATE merchant.team_invitation SET state='EXPIRED',version=version+1,updated_at=? WHERE id=?",Timestamp.from(now),old.getKey());}
@@ -149,7 +157,10 @@ public final class JdbcOrganizationTeam implements OrganizationTeam {
         permit(a,"team.invite");if(in==null||key==null)throw fail("VALIDATION_FAILED");String reason=OrganizationTeamPolicy.reason(in.reason()),op=resend?"RESEND":"REVOKE_INVITATION";var row=invitation(a,id);String payload=JSON.writeValueAsString(List.of(reason));var previous=prior(a,op,key);
         if(previous.isPresent()){match(a,previous.get(),op,id,expected,payload);return view(a,row);}if(row.version!=expected)throw fail("VERSION_MISMATCH");
         Instant now=clock.instant().truncatedTo(ChronoUnit.MICROS);if(!row.state.equals("PENDING")||!now.isBefore(row.expires)||row.authority!=binding(a,row.inviter).authority||row.policy!=policy(a))throw fail("TEAM_INVITATION_INVALID_OR_EXPIRED");
-        var grants=invitationGrants(id);OrganizationTeamPolicy.delegation(a.scope().context().role(),row.role,grants,(p,f)->a.scope().permits(p,f));
+        var grants=invitationGrants(id);
+        // Disabling new Finance delegation must not prevent an authorized withdrawal.
+        boolean financeValidation=financeInvitationEnabled||!resend&&grants.stream().anyMatch(g->OrganizationTeamPolicy.FINANCE_READ.contains(g.permission()));
+        OrganizationTeamPolicy.delegation(a.scope().context().role(),row.role,grants,(p,f)->a.scope().permits(p,f),financeValidation);
         if(resend){byte[] proof=token();try{
             // The sealed contact is never exposed to Merchant. Identity resolves it under current admission.
             var sealed=a.reenqueue(binding(a,row.inviter).account,id,row.proofVersion+1,row.contact,proof,now.plusSeconds(259200));
@@ -175,7 +186,9 @@ public final class JdbcOrganizationTeam implements OrganizationTeam {
         Instant now=clock.instant().truncatedTo(ChronoUnit.MICROS);
         if(!row.state.equals("PENDING")||!now.isBefore(row.expires)||row.authority!=row.currentAuthority||row.policy!=row.currentPolicy||!a.eligibleAccount(row.inviter)
           ||jdbc.queryForObject("SELECT merchant.team_permission(?,?, 'team.invite')",Boolean.class,row.org,row.inviter)!=Boolean.TRUE)throw fail("TEAM_INVITATION_INVALID_OR_EXPIRED");
-        var grants=invitationGrants(id);for(var g:grants){if(jdbc.queryForObject("SELECT merchant.team_can_delegate(?,?,?,?,?)",Boolean.class,row.org,row.inviter,row.role,g.permission(),g.facilityId())!=Boolean.TRUE
+        var grants=invitationGrants(id);
+        if(accept&&!financeInvitationEnabled&&grants.stream().anyMatch(g->OrganizationTeamPolicy.FINANCE_READ.contains(g.permission())))throw fail("TEAM_INVITATION_INVALID_OR_EXPIRED");
+        for(var g:grants){if(jdbc.queryForObject("SELECT merchant.team_can_delegate(?,?,?,?,?)",Boolean.class,row.org,row.inviter,row.role,g.permission(),g.facilityId())!=Boolean.TRUE
           ||g.facilityId()!=null&&jdbc.queryForObject("SELECT count(*) FROM merchant.facility WHERE id=? AND organization_id=? AND state='ACTIVE'",Integer.class,g.facilityId(),row.org)!=1)throw fail("TEAM_INVITATION_INVALID_OR_EXPIRED");}
         var current=jdbc.query("SELECT id FROM merchant.membership WHERE organization_id=? AND account_id=?",(r,n)->r.getObject(1,UUID.class),row.org,a.actorAccountId());
         if(accept&&!current.isEmpty())throw fail("MEMBERSHIP_ALREADY_EXISTS");

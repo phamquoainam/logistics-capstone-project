@@ -8420,3 +8420,27 @@ phải giữ nguyên phạm vi khi đọc lại.
   cùng kho loại trừ kiện của Operator. Sau thu hồi, kiểm tra mất quyền truy cập
   và không còn grant của thành viên. Giữ kiểm tra hồi quy và giới hạn phiên.
   Còn CI trên HEAD cuối, merge hợp lệ và hậu kiểm. MER-04 vẫn TESTING.
+
+<a id="mer03-finance-invitation-source-test"></a>
+### MER-03 — R08 explicit financial-read invitation, 21/12/2026
+
+Owner approved MER03-FINANCE-INVITATION-TEST-1, SHA-256
+ea8aaedc524230560aa5843b85f893548d64670e317c3e0dd11f42036a01cb40.
+The [accepted contract](../implementation/organization-team-contract.proposed.md#mer03-finance-invitation-test-1--accepted-isolated-amendment)
+binds the default-off Team application and isolated V98.8 amendment. No shared
+target, grant, Production or financial mutation is authorized.
+
+Bounded verification: 12 Java/PostgreSQL cases PASS (7 policy, fresh/upgrade and
+real HTTP/SMTP invitation acceptance/replay/revoke plus three existing Team
+regressions); 11 frontend policy/parser cases PASS; 24 existing intercepted Edge
+Team cases and one new Finance invitation case PASS; TypeScript, Customer build
+and ESLint PASS. Financial reads succeed for the accepted member's Organization,
+fail for another Organization and fail after membership revocation. Migration
+checks preserve function identities, ACL, ownership, constraints and existing
+grants. Test discovery inventory includes all five added Java cases.
+
+Evidence and exact source are handed off through the scoped PR and existing
+[FIN-05 thread](https://github.com/phamquoainam/logistics-capstone-project/pull/231).
+SOURCE/TEST and intercepted UI evidence do not complete M5.4-02: genuine integrated
+Merchant financial data, required final-head CI, protected merge and post-merge
+verification remain necessary. MER-03 remains TESTING.

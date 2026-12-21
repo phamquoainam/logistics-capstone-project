@@ -7,6 +7,35 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class OrganizationTeamPolicyTests {
     private final Grant base=new Grant("dashboard.read","ORGANIZATION",null);
+    private List<Grant> financeGrants(){return List.of(base,new Grant("shipment.draft.read","ORGANIZATION",null),
+            new Grant("dashboard.finance.read","ORGANIZATION",null),new Grant("shipment.finance.read","ORGANIZATION",null),
+            new Grant("cod.statement.read","ORGANIZATION",null));}
+    @Test void financeInvitationRequiresExplicitOptInAndOwnerHeldReads(){
+        var requested=financeGrants();
+        assertThrows(Failure.class,()->OrganizationTeamPolicy.delegation("OWNER","OPERATOR",requested,(p,f)->true));
+        assertDoesNotThrow(()->OrganizationTeamPolicy.delegation("OWNER","OPERATOR",requested,(p,f)->true,true));
+        for(String missing:OrganizationTeamPolicy.FINANCE_READ)
+            assertThrows(Failure.class,()->OrganizationTeamPolicy.delegation("OWNER","OPERATOR",requested,(p,f)->!p.equals(missing),true));
+        assertEquals(requested.size(),OrganizationTeamPolicy.grants(requested,true).size());
+        assertEquals(List.of(base),OrganizationTeamPolicy.grants(List.of(base),true));
+    }
+    @Test void financeCannotBeDelegatedByManagerOrToManagerOrFacility(){
+        assertThrows(Failure.class,()->OrganizationTeamPolicy.delegation("MANAGER","OPERATOR",financeGrants(),(p,f)->true,true));
+        assertThrows(Failure.class,()->OrganizationTeamPolicy.delegation("OWNER","MANAGER",financeGrants(),(p,f)->true,true));
+        for(String code:OrganizationTeamPolicy.FINANCE_READ){
+            var requested=List.of(base,new Grant("shipment.draft.read","ORGANIZATION",null),new Grant(code,"FACILITY",UUID.randomUUID()));
+            assertThrows(Failure.class,()->OrganizationTeamPolicy.delegation("OWNER","OPERATOR",requested,(p,f)->true,true));
+        }
+        assertThrows(Failure.class,()->OrganizationTeamPolicy.delegation("OWNER","OPERATOR",List.of(base,new Grant("shipment.export.pii","ORGANIZATION",null)),(p,f)->true,true));
+    }
+    @Test void financeTemplatesPreserveDefaultAndManagerCeilings(){
+        assertEquals(OrganizationTeamPolicy.allowed("OPERATOR"),OrganizationTeamPolicy.allowed("OPERATOR",false));
+        assertEquals(OrganizationTeamPolicy.allowed("MANAGER"),OrganizationTeamPolicy.allowed("MANAGER",true));
+        assertTrue(OrganizationTeamPolicy.allowed("OPERATOR",true).containsAll(OrganizationTeamPolicy.FINANCE_READ));
+        assertTrue(OrganizationTeamPolicy.allowed("OWNER",true).contains("cod.statement.read"));
+        assertFalse(OrganizationTeamPolicy.allowed("OPERATOR",true).contains("shipment.export.pii"));
+        assertFalse(OrganizationTeamPolicy.allowed("OPERATOR").contains("cod.statement.read"));
+    }
     @Test void templatesNeverGrantOrDelegateTeamFinanceOrPlatformByRole(){
         assertEquals(27,OrganizationTeamPolicy.delegable("OWNER").size());
         for(String role:List.of("MANAGER","OPERATOR"))for(String permission:List.of("team.read","team.invite","team.access.manage","shipment.finance.read","dashboard.finance.read","shipment.export.pii","STATION_INTAKE")){

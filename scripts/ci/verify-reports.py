@@ -567,7 +567,10 @@ REQUIRED[IDENTITY_MIGRATION] += CUSTOMER_MIGRATION_PG_REQUIRED
 # Owner-approved OTA V1: finite required inventory; focused evidence is not full acceptance.
 REQUIRED[BASE + 'merchant.internal.domain.OrganizationTeamPolicyTests'] = [
     'templatesNeverGrantOrDelegateTeamFinanceOrPlatformByRole', 'grantsAreExplicitAndEveryFacilityMustBeCovered',
-    'ownerAndTerminalRevokeAreProtectedAcrossAllTransitions', 'sensitiveInputDoesNotAppearInGeneratedToString']
+    'ownerAndTerminalRevokeAreProtectedAcrossAllTransitions', 'sensitiveInputDoesNotAppearInGeneratedToString',
+    'financeInvitationRequiresExplicitOptInAndOwnerHeldReads',
+    'financeCannotBeDelegatedByManagerOrToManagerOrFacility',
+    'financeTemplatesPreserveDefaultAndManagerCeilings']
 CUSTOMER_ADMISSION_UNIT_REQUIRED['merchant.internal.domain.OrganizationTeamPolicyTests'] = REQUIRED[BASE + 'merchant.internal.domain.OrganizationTeamPolicyTests']
 REQUIRED[BASE + 'identity.internal.infrastructure.CustomerProofProtectionTests'] += [
     'membershipProtectionBindsOrganizationRecipientTokenAndExactDeadline',
@@ -580,6 +583,8 @@ REQUIRED[IDENTITY_MIGRATION] += ORGANIZATION_TEAM_MIGRATION_REQUIRED
 ORGANIZATION_TEAM_PG_REQUIRED = [
     'teamOperatorGrantRemainsIndependentBoundedAuditedAndRuntimeDenied',
     'teamMembershipLifecycleReplaysConsumedProofAndPreservesOtherAccess',
+    'teamFinanceInvitationMigrationFreshAndUpgradePreserveExistingAuthority',
+    'teamFinanceInvitationRequiresExplicitOwnerSelectionAndCurrentAuthority',
     'teamInvitationRealOutboxResendAndAcceptanceReplaysWithoutDuplicateMembership',
     'teamOfflineAuthorityChangeInvalidatesInvitationAndProtectedDeliveryAtomically',
     'teamRuntimeDirectDmlCannotPromoteGrantForgeHistoryOrRemoveOwner',

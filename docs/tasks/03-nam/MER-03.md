@@ -46,6 +46,14 @@ Chỉ chặn công việc cần dependency thật. Xem [bảng handoff theo incr
 3. Cấu hình facility/pickup points.
 4. Thu hồi quyền và lưu audit.
 
+**R08 SOURCE/TEST amendment:** Owner approved
+MER03-FINANCE-INVITATION-TEST-1 (`ea8aaedc`), using the existing verified
+Owner → invitation → accepted OPERATOR membership workflow for exactly three
+explicit Organization-level financial reads. See the
+[accepted bounded contract](../../implementation/organization-team-contract.proposed.md#mer03-finance-invitation-test-1--accepted-isolated-amendment).
+Manager ceilings, default-off behavior and all current authorization remain in
+force. This does not authorize shared-target activation or complete M5.4-02.
+
 **Ràng buộc hành vi:** Token đúng identity/expiry; revoke có xác nhận; một membership hợp lệ theo policy.
 
 **Data invariants:** MerchantMembership, Invitation, role/scope mapping, Facility, audit; FK identity/org/site, unique active membership, token hash/expiry, concurrency lock.

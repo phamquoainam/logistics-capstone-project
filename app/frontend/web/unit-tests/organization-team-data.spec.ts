@@ -33,6 +33,17 @@ test('role catalog cannot introduce extra roles or platform permissions', () => 
   expect(() => teamRoleTemplates({ items: [...value.items, { ...value.items[0], role: 'WAREHOUSE' }] })).toThrow();
   expect(() => teamRoleTemplates({ items: value.items.map(r => ({ ...r, allowedPermissions: ['ROOT_ADMIN'] })) })).toThrow();
 });
+test('dedicated statement read remains Organization-only and unavailable to Manager templates', () => {
+  const grant = { permission: 'cod.statement.read', scope: 'ORGANIZATION', facilityId: null };
+  const detail = { ...row, role: 'OPERATOR', grants: [grant] };
+  expect(teamMember(detail, id).grants).toEqual([grant]);
+  expect(() => teamMember({ ...detail, grants: [{ ...grant, scope: 'FACILITY', facilityId: id }] }, id)).toThrow();
+  const value = { items: ['OWNER', 'MANAGER', 'OPERATOR'].map(role => ({
+    role, version: 1, allowedPermissions: role === 'MANAGER' ? ['dashboard.read'] : ['dashboard.read', 'cod.statement.read'],
+  })) };
+  expect(teamRoleTemplates(value).items[2].allowedPermissions).toContain('cod.statement.read');
+  expect(() => teamRoleTemplates({ items: value.items.map(r => ({ ...r, allowedPermissions: ['cod.statement.read'] })) })).toThrow();
+});
 test('invitation projection requires masked recipient, operational intent and exact page binding', () => {
   const invitation = { id, maskedEmail: 's***@example.invalid', role: 'OPERATOR', grants: [{ permission: 'dashboard.read', scope: 'ORGANIZATION', facilityId: null }], state: 'PENDING', version: 1, createdAt: '2026-11-17T00:00:00Z', expiresAt: '2026-11-20T00:00:00Z', deliveryState: 'QUEUED' };
   expect(teamInvitation(invitation).state).toBe('PENDING');
