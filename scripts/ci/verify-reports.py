@@ -583,15 +583,15 @@ REQUIRED[IDENTITY_MIGRATION] += ORGANIZATION_TEAM_MIGRATION_REQUIRED
 ORGANIZATION_TEAM_PG_REQUIRED = [
     'teamOperatorGrantRemainsIndependentBoundedAuditedAndRuntimeDenied',
     'teamMembershipLifecycleReplaysConsumedProofAndPreservesOtherAccess',
+    'teamFinanceInvitationMigrationFreshAndUpgradePreserveExistingAuthority',
+    'teamFinanceInvitationRequiresExplicitOwnerSelectionAndCurrentAuthority',
     'teamInvitationRealOutboxResendAndAcceptanceReplaysWithoutDuplicateMembership',
     'teamOfflineAuthorityChangeInvalidatesInvitationAndProtectedDeliveryAtomically',
     'teamRuntimeDirectDmlCannotPromoteGrantForgeHistoryOrRemoveOwner',
     'teamDeclineAndLateAuditFailurePreserveMembershipAndOutboxAtomicity',
     'teamManagerDelegationCannotPromoteFinanceOrEscapeWarehouseAndProductionIsDenied',
     'teamExactInvitationExpiryAndPolicyChangeCannotLeaveUsableProtectedProof',
-    'teamDirectoryUsesCurrentOrganizationPermissionAndDoesNotExposeCredentials',
-    'teamFinanceInvitationMigrationFreshAndUpgradePreserveExistingAuthority',
-    'teamFinanceInvitationRequiresExplicitOwnerSelectionAndCurrentAuthority']
+    'teamDirectoryUsesCurrentOrganizationPermissionAndDoesNotExposeCredentials']
 CUSTOMER_ADMISSION_PG_REQUIRED += ORGANIZATION_TEAM_PG_REQUIRED
 REQUIRED[IDENTITY_GRANTS] += ORGANIZATION_TEAM_PG_REQUIRED
 
