@@ -37,6 +37,69 @@ public final class RemittanceIssuerFixture {
     /** Server-selected routes for the existing isolated Finance browser host.
      * These adapters reuse the real filter's request/CSRF binding and the existing
      * finite Identity issuer; they create no duty, grant, transaction or session. */
+    /** Bind the existing HTTP controller ports once for an explicit TEST host.
+     * The caller supplies finite Identity issuers for each duty. This creates
+     * neither a duty nor a session, and uses the filter's original request. */
+    public record BrowserAdmissions(
+            com.elogistic.backend.workflow.internal.web.ReconciliationReceiptHttp.ReadAdmission reads,
+            com.elogistic.backend.workflow.internal.web.ReconciliationCloseHttp.CloseAdmission close,
+            com.elogistic.backend.workflow.internal.web.SettlementPreviewHttp.ReadAdmission settlements,
+            com.elogistic.backend.workflow.internal.web.SettlementPreparationHttp.Admission prepare,
+            com.elogistic.backend.workflow.internal.web.SettlementApprovalHttp.Admission approve,
+            com.elogistic.backend.workflow.internal.web.SettlementPayoutHttp.Admission payout) {}
+
+    public static BrowserAdmissions browserAdmissions(
+            com.elogistic.backend.identity.internal.ProductionFinanceChargesComposition.Services services,
+            IsolatedReconciliationIssuer reader, IsolatedReconciliationIssuer closer,
+            IsolatedReconciliationIssuer preparer, IsolatedReconciliationIssuer approver,
+            IsolatedReconciliationIssuer payer) {
+        if(services==null || !(services.requests() instanceof ProductionStaffRequestAdmission requests))
+            throw new SecurityException();
+        for(var issuer:new IsolatedReconciliationIssuer[]{reader,closer,preparer,approver,payer})
+            java.util.Objects.requireNonNull(issuer);
+        var guard=java.util.Objects.requireNonNull(services.guard());
+        var reads=new com.elogistic.backend.workflow.internal.web.ReconciliationReceiptHttp.ReadAdmission(){
+            public <T> T read(com.elogistic.backend.identity.api.staff.StaffRequestContext.Request request,
+                    UUID org,Function<CodReconciliationAccess,T> work){
+                if(requests.current()!=request)throw new SecurityException();
+                // Both controllers share this port. Select only the route already
+                // pinned by the real HTTP filter, without trying a second issuer.
+                var route=requests.matchesFinance(org,ProductionStaffRequestAdmission.FinanceAction.PREVIEW,null)
+                        ?ReconciliationRoute.PREVIEW:ReconciliationRoute.READ;
+                return browserReconciliation(guard,reader,request,route,org,null,work);
+            }
+        };
+        com.elogistic.backend.workflow.internal.web.ReconciliationCloseHttp.CloseAdmission close=
+                (request,org,key,work)->browserReconciliation(
+                        guard,closer,request,ReconciliationRoute.CLOSE,org,key,work);
+        var settlements=new com.elogistic.backend.workflow.internal.web.SettlementPreviewHttp.ReadAdmission(){
+            public <T> T read(com.elogistic.backend.identity.api.staff.StaffRequestContext.Request request,
+                    CodSettlementAccess.Operation operation,Function<CodSettlementAccess,T> work){
+                return browserSettlement(guard,reader,request,SettlementRoute.PREVIEW,operation,work);
+            }
+        };
+        var prepare=new com.elogistic.backend.workflow.internal.web.SettlementPreparationHttp.Admission(){
+            public <T> T prepare(com.elogistic.backend.identity.api.staff.StaffRequestContext.Request request,
+                    CodSettlementAccess.Operation operation,Function<CodSettlementAccess,T> work){
+                return browserSettlement(guard,preparer,request,SettlementRoute.PREPARE,operation,work);
+            }
+        };
+        var approve=new com.elogistic.backend.workflow.internal.web.SettlementApprovalHttp.Admission(){
+            public <T> T approve(com.elogistic.backend.identity.api.staff.StaffRequestContext.Request request,
+                    CodSettlementAccess.Operation operation,Function<CodSettlementAccess,T> work){
+                return browserSettlement(guard,approver,request,SettlementRoute.APPROVE,operation,work);
+            }
+        };
+        var payout=new com.elogistic.backend.workflow.internal.web.SettlementPayoutHttp.Admission(){
+            public <T> T payout(com.elogistic.backend.identity.api.staff.StaffRequestContext.Request request,
+                    CodSettlementAccess.Operation operation,Function<CodSettlementAccess,T> work){
+                return browserSettlement(guard,payer,request,SettlementRoute.PAYOUT,operation,work);
+            }
+        };
+        return new BrowserAdmissions(reads,close,settlements,prepare,approve,payout);
+    }
+
+
     public enum ReconciliationRoute { READ, PREVIEW, CLOSE }
     public enum SettlementRoute { PREVIEW, HISTORY, RECEIPT, PREPARE, APPROVE, PAYOUT }
 

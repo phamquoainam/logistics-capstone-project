@@ -56,13 +56,22 @@ class FinanceBrowserIssuerTests {
             try(var ignored=requests.enter(UUID.randomUUID(),"access",UUID.randomUUID(),http)){
                 assertTrue(requests.bindFinance(path,switches));
                 var request=requests.current();
+                var ports=RemittanceIssuerFixture.browserAdmissions(
+                    new com.elogistic.backend.identity.internal.ProductionFinanceChargesComposition.Services(
+                        mock(FinanceChargesAdmission.class),requests,guard,null),issuer,issuer,issuer,issuer,issuer);
                 if(suffix.startsWith("reconciliation/")){
                     var route=suffix.endsWith("/history")?RemittanceIssuerFixture.ReconciliationRoute.READ:
                         suffix.endsWith("/preview")?RemittanceIssuerFixture.ReconciliationRoute.PREVIEW:
                         RemittanceIssuerFixture.ReconciliationRoute.CLOSE;
                     UUID original=write?key:null;
-                    assertEquals("reconciliation-issued",RemittanceIssuerFixture.browserReconciliation(
-                        guard,issuer,request,route,org,original,a->{throw new AssertionError("dispatch only");}));
+                    if(write){
+                        var receipt=new com.elogistic.backend.finance.api.CodReconciliationReceipts.Receipt(
+                            UUID.randomUUID(),java.time.LocalDate.now(),java.time.Instant.now(),1,1);
+                        when(issuer.issue(eq(signed),any(),eq(org),any())).thenReturn(receipt);
+                        assertSame(receipt,ports.close().close(request,org,key,a->{throw new AssertionError("dispatch only");}));
+                    }else assertEquals("reconciliation-issued",ports.reads().read(request,org,a->{
+                        throw new AssertionError("dispatch only");
+                    }));
                     clearInvocations(issuer);
                     assertThrows(SecurityException.class,()->RemittanceIssuerFixture.browserReconciliation(
                         guard,issuer,request,route,UUID.randomUUID(),original,a->null));
@@ -77,8 +86,13 @@ class FinanceBrowserIssuerTests {
                         suffix.substring("settlements/".length()).toUpperCase(Locale.ROOT));
                     var action=write?CodSettlementAccess.Action.valueOf(route.name()):CodSettlementAccess.Action.READ;
                     var operation=new CodSettlementAccess.Operation(org,action,write?key:null);
-                    assertEquals("settlement-issued",RemittanceIssuerFixture.browserSettlement(
-                        guard,issuer,request,route,operation,a->{throw new AssertionError("dispatch only");}));
+                    String value=switch(route){
+                        case PREVIEW,HISTORY,RECEIPT -> ports.settlements().read(request,operation,a->null);
+                        case PREPARE -> ports.prepare().prepare(request,operation,a->null);
+                        case APPROVE -> ports.approve().approve(request,operation,a->null);
+                        case PAYOUT -> ports.payout().payout(request,operation,a->null);
+                    };
+                    assertEquals("settlement-issued",value);
                     clearInvocations(issuer);
                     var other=new CodSettlementAccess.Operation(UUID.randomUUID(),action,write?key:null);
                     assertThrows(SecurityException.class,()->RemittanceIssuerFixture.browserSettlement(
