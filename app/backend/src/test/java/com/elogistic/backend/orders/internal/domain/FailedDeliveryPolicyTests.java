@@ -24,6 +24,34 @@ import static java.util.UUID.randomUUID;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FailedDeliveryPolicyTests {
+    @Test void expiredSuccessorRetainsOneFailureAndDistinctHistoryWithoutChangingHolder() {
+        var root=randomUUID();
+        var original=new Item(release,attempt,new Revision(root,2));
+        var approved=new Revision(randomUUID(),3);
+        var history=new Revision(root,3);
+        var replacement=new Release(parcel,revision(),release.courierId(),release.movementId(),release.custodyVersion());
+        var item=new Item(replacement,attempt,history);
+        var proof=new HandbackRequestReads.ExpiredSuccessor(original,approved,item);
+        var decision=new Decision(approved,attempt,Kind.REATTEMPT_APPROVED);
+        var first=new Failed(release,new Source(history,new Policy("CUR-07","2026-12-15"),2),1,attempt,decision);
+        var facts=Map.of(parcel,evidence(first,Reason.RECIPIENT_ABSENT));
+        var designated=new Designation(revision(),revision(),parcel.shipmentId(),release.courierId(),List.of(item));
+        var current=new HandbackRequestReads.Current(designated,facts,java.util.Optional.of(proof));
+        assertEquals(proof,current.expired().orElseThrow());
+        assertEquals(1,current.evidence().get(parcel).failure().confirmedAttempts());
+        assertThrows(IllegalArgumentException.class,()->new HandbackRequestReads.Current(designated,facts));
+        var wrong=new HandbackRequestReads.ExpiredSuccessor(original,new Revision(randomUUID(),3),item);
+        assertThrows(IllegalArgumentException.class,()->new HandbackRequestReads.Current(designated,facts,java.util.Optional.of(wrong)));
+        for(var bad:List.of(release,new Release(parcel,revision(),randomUUID(),release.movementId(),2),
+                new Release(parcel,revision(),release.courierId(),randomUUID(),2),
+                new Release(parcel,revision(),release.courierId(),release.movementId(),3),
+                new Release(parcel,new Revision(randomUUID(),2),release.courierId(),release.movementId(),2)))
+            assertThrows(IllegalArgumentException.class,()->new HandbackRequestReads.ExpiredSuccessor(
+                    original,approved,new Item(bad,attempt,history)));
+        for(var bad:List.of(new Item(replacement,revision(),history),
+                new Item(replacement,attempt,new Revision(root,4)),new Item(replacement,attempt,new Revision(randomUUID(),3))))
+            assertThrows(IllegalArgumentException.class,()->new HandbackRequestReads.ExpiredSuccessor(original,approved,bad));
+    }
     @Test void successorWriteUsesFirstFailureEvenAfterEarlyApproval() {
         var first=Instant.parse("2026-12-20T15:00:00.123456Z");
         var approved=first.plusSeconds(120);

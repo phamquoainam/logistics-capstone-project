@@ -5126,6 +5126,11 @@ class IdentityGrantApplicationTests {
         }
     }
 
+    @Test void expiredSuccessorStoragePreservesOriginalKeysAndPrivileges() throws Exception {
+        FailedDeliveryStoragePostgresCases.expiredSuccessor(db,true);
+        FailedDeliveryStoragePostgresCases.expiredSuccessor(PostgresTestcontainersSupport.database(POSTGRES),false);
+    }
+
     @Test void failedDeliveryStorageFreshUpgradePreservesPrivilegesAndHistory() throws Exception {
         FailedDeliveryStoragePostgresCases.verify(POSTGRES, db);
     }

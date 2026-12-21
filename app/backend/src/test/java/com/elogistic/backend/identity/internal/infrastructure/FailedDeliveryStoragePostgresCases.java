@@ -17,6 +17,41 @@ final class FailedDeliveryStoragePostgresCases {
                 .locations("classpath:db/migration","classpath:failed-delivery-migration").load();
     }
 
+    static void expiredSuccessor(Database db,boolean upgrade) throws Exception {
+        if(upgrade) isolated(db).migrate();
+        var f=Flyway.configure().configuration(db.flyway("latest").getConfiguration())
+                .locations("classpath:db/migration","classpath:failed-delivery-migration",
+                        "classpath:expired-successor-migration").load();
+        var original=upgrade?history(isolated(db)):List.of();
+        int applied=f.migrate().migrationsExecuted;
+        if(upgrade)assertEquals(1,applied);
+        assertEquals(original,history(f).subList(0,original.size()));
+        assertEquals("95.26",f.info().current().getVersion().toString());
+        f.validate();
+        assertEquals(0,f.migrate().migrationsExecuted);
+        verifyInstalled(db);
+        try(var c=db.runtimeConnection();var s=c.createStatement()){
+            try(var rows=s.executeQuery("""
+                    SELECT count(*) FILTER (WHERE a.attgenerated='s' AND a.attname='legacy_request_id'),
+                           count(*) FILTER (WHERE a.attgenerated='' AND NOT a.attnotnull
+                             AND a.attname IN ('expired_approval_id','successor_assignment_id'))
+                    FROM pg_attribute a WHERE a.attrelid='orders.handback_request_item'::regclass
+                    AND a.atttypid='uuid'::regtype AND NOT a.attisdropped
+                    """)){
+                assertTrue(rows.next());assertEquals(1,rows.getInt(1));assertEquals(2,rows.getInt(2));
+            }
+            try(var rows=s.executeQuery("""
+                    SELECT count(*) FILTER (WHERE conrelid='orders.handback_request_item'::regclass
+                        AND confrelid='orders.failed_delivery_disposition'::regclass),
+                           count(*) FILTER (WHERE conrelid='orders.failed_delivery_disposition'::regclass
+                        AND confrelid='orders.handback_request_item'::regclass AND condeferred)
+                    FROM pg_constraint WHERE contype='f' AND convalidated
+                    """)){
+                assertTrue(rows.next());assertEquals(2,rows.getInt(1));assertEquals(1,rows.getInt(2));
+            }
+        }
+    }
+
     static void verify(PostgreSQLContainer container, Database db) throws Exception {
         var upgraded = upgrade(db);
         var fresh = PostgresTestcontainersSupport.database(container);

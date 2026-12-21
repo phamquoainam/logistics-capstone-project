@@ -285,6 +285,51 @@ public final class JdbcFailedDelivery implements FailedDeliveryCommands, FailedD
         return write(tx->request(tx,proof,key,input));
     }
 
+    @Override public Designation requestExpired(HandbackDesignationEvidence proof,UUID key,Expected expected) {
+        return write(tx->{
+            if(key==null || key.equals(new UUID(0,0)) || expected==null || proof==null)throw invalid();
+            var original=expected.release();
+            var binding=original.binding();
+            proof.requireCurrent(tx.resource);
+            ledger.lock(List.of(binding));
+            var before=current(binding);
+            before.require(expected);
+            tx.requireCommitted(Entry.APPROVAL,expected.attempt().id());
+            if(!(before.evidence().failure().disposition() instanceof Decision d))throw invalid();
+            var initial=ledger.expiredFirst(before,d.reference());
+            var site=proof.requireExpiredStation(tx.resource,initial,d.reference(),expected.history());
+            var item=new Item(site.effective(),expected.attempt(),expected.history());
+            var expired=new ExpiredSuccessor(initial,d.reference(),item);
+            proof.requireReceivingStation(tx.resource,site.station());
+            proof.requireCurrent(tx.resource);
+            var previous=jdbc.query("SELECT id,revision FROM orders.handback_request WHERE courier_id=? AND original_key=?",
+                    (r,n)->new Revision(r.getObject(1,UUID.class),r.getLong(2)),original.courierId(),key);
+            var request=previous.isEmpty()?new Revision(UUID.randomUUID(),1):previous.getFirst();
+            var selected=new Designation(request,site.station(),binding.shipmentId(),original.courierId(),List.of(item));
+            var locked=new Current(selected,Map.of(binding,before.evidence()),Optional.of(expired));
+            if(previous.isEmpty()){
+                jdbc.update("""
+                    INSERT INTO orders.handback_request(id,revision,original_key,shipment_id,courier_id,station_id,
+                       station_version,item_count) VALUES(?,1,?,?,?,?,?,1)
+                    """,request.id(),key,binding.shipmentId(),original.courierId(),site.station().id(),site.station().version());
+                jdbc.update("""
+                    INSERT INTO orders.handback_request_item(request_id,shipment_id,courier_id,parcel_id,attempt_id,
+                        source_id,expired_approval_id,successor_assignment_id) VALUES(?,?,?,?,?,?,?,?)
+                    """,request.id(),binding.shipmentId(),original.courierId(),binding.parcelId(),item.attempt().id(),
+                        item.history().id(),d.reference().id(),item.release().assignment().id());
+                tx.pending(Entry.HANDBACK,request.id());
+            } else {
+                tx.requireCommitted(Entry.HANDBACK,request.id());
+                if(!locked.equals(load(request)))throw new IllegalArgumentException("IDEMPOTENCY_CONFLICT");
+            }
+            proof.requireCurrent(tx.resource);
+            tx.retain(()->{
+                if(!before.equals(current(binding)) || !locked.equals(load(request)))throw invalid();
+            });
+            return selected;
+        });
+    }
+
     private Designation request(Scope tx,HandbackDesignationEvidence proof,UUID key,List<Expected> input) {
         proof.requireCurrent(tx.resource);
         var items=List.copyOf(input);
@@ -481,13 +526,18 @@ public final class JdbcFailedDelivery implements FailedDeliveryCommands, FailedD
     }
 
     private HandbackRequestReads.Result load(Revision request) {
-        record Row(Revision station,UUID courier,Binding binding,int count) {}
+        record Row(Revision station,UUID courier,Binding binding,int count,UUID approval,UUID successor,
+                   UUID attempt,UUID source) {}
         var rows=jdbc.query("""
-                SELECT r.station_id,r.station_version,r.courier_id,r.shipment_id,r.item_count,i.parcel_id
+                SELECT r.station_id,r.station_version,r.courier_id,r.shipment_id,r.item_count,i.parcel_id,
+                       (to_jsonb(i)->>'expired_approval_id')::uuid,(to_jsonb(i)->>'successor_assignment_id')::uuid,
+                       i.attempt_id,i.source_id
                 FROM orders.handback_request r JOIN orders.handback_request_item i ON i.request_id=r.id
                 WHERE r.id=? AND r.revision=? ORDER BY i.parcel_id
                 """,(r,n)->new Row(new Revision(r.getObject(1,UUID.class),r.getLong(2)),r.getObject(3,UUID.class),
-                new Binding(r.getObject(6,UUID.class),r.getObject(4,UUID.class)),r.getInt(5)),request.id(),request.version());
+                new Binding(r.getObject(6,UUID.class),r.getObject(4,UUID.class)),r.getInt(5),
+                r.getObject(7,UUID.class),r.getObject(8,UUID.class),r.getObject(9,UUID.class),r.getObject(10,UUID.class)),
+                request.id(),request.version());
         var missing=new HandbackRequestReads.Unavailable(DeliveryRestrictionReads.UnavailableReason.SOURCE_UNAVAILABLE);
         if (rows.isEmpty() || rows.size()!=rows.getFirst().count()) return missing;
         var head=rows.getFirst();
@@ -495,6 +545,19 @@ public final class JdbcFailedDelivery implements FailedDeliveryCommands, FailedD
         var retained=new HashMap<Binding,AttemptEvidence>();
         for (var row:rows) {
             var state=ledger.state(row.binding()).orElse(null);
+            if(row.approval()!=null || row.successor()!=null) {
+                if(state==null || rows.size()!=1 || row.approval()==null || row.successor()==null
+                        || !row.source().equals(state.source().history().id()))return missing;
+                var approval=new Revision(row.approval(),3);
+                var initial=ledger.expiredFirst(state,approval);
+                if(!row.attempt().equals(initial.attempt().id()))return missing;
+                var effective=new Release(row.binding(),new Revision(row.successor(),1),row.courier(),
+                        initial.release().movementId(),initial.release().custodyVersion());
+                var next=new Item(effective,initial.attempt(),state.source().history());
+                var designation=new Designation(request,row.station(),row.binding().shipmentId(),row.courier(),List.of(next));
+                return new Current(designation,Map.of(row.binding(),state.evidence()),
+                        Optional.of(new ExpiredSuccessor(initial,approval,next)));
+            }
             if (state==null || !request.id().equals(state.handback())) return missing;
             items.add(new HandbackRequestReads.Item(state.effective(),state.evidence().failure().attempt(),state.source().history()));
             retained.put(row.binding(),state.evidence());

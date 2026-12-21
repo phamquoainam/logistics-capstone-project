@@ -21,6 +21,19 @@ public interface HandbackDesignationEvidence {
      */
     Revision requireAssignedStation(Object resource, Release release, Revision attempt, Revision history);
 
+    record SuccessorStation(Revision station,Release effective) {
+        public SuccessorStation {
+            java.util.Objects.requireNonNull(station);
+            java.util.Objects.requireNonNull(effective);
+        }
+    }
+    /** BC-077 issuer resolves V94 under its own assignment/possession locks and retains checks through commit.
+     * No station or successor from the request. Original is the immutable first failure at history 2. */
+    default SuccessorStation requireExpiredStation(Object resource,HandbackRequestReads.Item original,
+                                                   Revision approval,Revision history) {
+        throw new IllegalStateException("EXPIRED_SUCCESSOR_UNAVAILABLE");
+    }
+
     /** Network must independently attest the same Station, active version and receiving capability. */
     void requireReceivingStation(Object resource, Revision station);
 }

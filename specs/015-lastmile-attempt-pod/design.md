@@ -414,10 +414,33 @@ hiện hành, phạm vi non-COD và liên kết vật lý phù hợp với lện
   mới được tạo quyết định. Không ghi log khóa, dữ liệu liên hệ hoặc POD. Bản
   sao dữ liệu không mang quyền. Không bật HTTP, bean, quyền hay migration mới.
 
+<a id="bc077-expired-successor"></a>
+**BC-077 · Giao lại đã duyệt nhưng hết hạn trước lần hai (B273, chỉ TEST).**
+Với đúng một kiện, gọi `FailedDeliveryCommands.requestExpired(proof,key,original)`
+trong giao dịch READ COMMITTED của workflow. `original` chứa Release gốc,
+attempt đầu và lịch sử đã duyệt v3. Orders khóa nguồn, kiểm đồng hồ PostgreSQL
+từ lúc thất bại đầu tiên (đủ 24 giờ kể cả đúng biên), quyết định v3 và các
+xung đột đến commit. `HandbackDesignationEvidence.requireExpiredStation`
+nhận resource gốc, Item của lần đầu (lịch sử v2), mã quyết định v3 và lịch sử
+v3. Dispatch phân giải duy nhất liên kết V94 dưới quyền BC-077 đang có hiệu lực,
+trả `SuccessorStation(station,effective)` với phân công kế nhiệm v1, cùng Courier,
+kiện, movement và phiên bản custody. Kiểm cả khả năng nhận của Network, giữ
+kiểm tra riêng đến commit. Chặn khi thiếu nguồn hoặc dùng quyền đã thu hồi.
+
+Chỉ nạp `expired-successor-migration` V95.26 trên DB TEST riêng của B sau V93
+và các migration tiền nhiệm của bản ghép. Không nạp cùng location V95.26
+thử nghiệm chiều hoàn C. Giữ nguyên quyết định duyệt, khóa item và chỉ ghi
+yêu cầu trả trạm. Khi `Current.expired()` có giá trị, gọi
+`view.requireExpiredSuccessor(resource,item)` để kiểm `original`, `approval`
+và `effective`. Nhánh này không có lần hai, không phát sinh lần xuất mới.
+Biên nhận đã ghi đi theo đường lịch sử bằng khóa gốc và quyền tra cứu hiện hành.
+Việc hết hạn hoặc lập yêu cầu không chuyển custody.
+
 <a id="bc077-undelivered"></a>
 **BC-077 · Kiểm trước khi Courier xác nhận trả trạm.** Trong nhánh khóa
 `VERIFIED_UNUSED`, tại callback `HandbackRequestReads.read` với đúng yêu cầu,
-gọi `view.requireUndelivered(resource, item)` trên từng dòng đã đối chiếu.
+với hai trường hợp không có `Current.expired()`, gọi
+`view.requireUndelivered(resource, item)` trên từng dòng đã đối chiếu.
 Orders kiểm phiên bản hiện hành, terminal NONE có nguồn, chưa có POD hoặc
 lần giao thành công và không có restriction chặn. Trả `current()` của lần
 thất bại đã chỉ định. Với lần đầu (lịch sử 3), `approval()` rỗng. Với lần thứ

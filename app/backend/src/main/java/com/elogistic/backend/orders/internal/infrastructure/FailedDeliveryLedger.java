@@ -89,8 +89,11 @@ final class FailedDeliveryLedger {
                 SELECT r.id,r.revision,r.item_count,(
                     SELECT count(*) FROM orders.handback_request_item i
                       JOIN orders.failed_delivery_source s ON s.id=i.source_id
-                      JOIN orders.failed_delivery_disposition d ON d.request_id=i.request_id
-                           AND d.source_id=s.id AND d.attempt_id=i.attempt_id AND d.kind='HANDBACK'
+                      JOIN orders.failed_delivery_disposition d ON d.source_id=s.id AND d.attempt_id=i.attempt_id
+                           AND ((d.request_id=i.request_id AND d.kind='HANDBACK')
+                             OR (s.environment='TEST' AND d.id=(to_jsonb(i)->>'expired_approval_id')::uuid
+                                 AND d.kind='REATTEMPT_APPROVED' AND d.revision=3
+                                 AND to_jsonb(i)->>'successor_assignment_id' IS NOT NULL))
                      WHERE i.request_id=r.id AND s.environment=? AND s.policy_reference=? AND s.policy_version=?
                 ) AS verified
                 FROM (SELECT id,revision,item_count FROM orders.handback_request
@@ -107,14 +110,22 @@ final class FailedDeliveryLedger {
         record Row(Revision station, UUID courier, UUID shipment, int count, HandbackRequestReads.Item item) {}
         var rows=jdbc.query("""
                 SELECT r.station_id,r.station_version,r.shipment_id,r.courier_id,r.item_count,
-                       i.parcel_id,i.source_id,i.attempt_id,a.assignment_id,a.assignment_version,
+                       i.parcel_id,i.source_id,i.attempt_id,
+                       CASE WHEN d.kind='HANDBACK' THEN a.assignment_id
+                         ELSE (to_jsonb(i)->>'successor_assignment_id')::uuid END assignment_id,
+                       CASE WHEN d.kind='HANDBACK' THEN a.assignment_version ELSE 1 END assignment_version,
                        s.movement_id,s.custody_version,d.revision
                   FROM orders.handback_request r
                   JOIN orders.handback_request_item i ON i.request_id=r.id
                   JOIN orders.failed_delivery_source s ON s.id=i.source_id
                   JOIN orders.failed_delivery_attempt a ON a.id=i.attempt_id AND a.source_id=s.id
-                  JOIN orders.failed_delivery_disposition d ON d.request_id=r.id AND d.source_id=s.id
-                       AND d.attempt_id=a.id AND d.attempt_history=a.history_version AND d.kind='HANDBACK'
+                  JOIN orders.failed_delivery_disposition d ON d.source_id=s.id
+                       AND d.attempt_id=a.id AND d.attempt_history=a.history_version
+                       AND ((d.kind='HANDBACK' AND d.request_id=r.id) OR
+                            (s.environment='TEST' AND d.kind='REATTEMPT_APPROVED' AND d.revision=3
+                             AND d.id=(to_jsonb(i)->>'expired_approval_id')::uuid AND a.attempt_number=1
+                             AND r.created_at>=a.failed_at+interval '24 hours'
+                             AND (to_jsonb(i)->>'successor_assignment_id')::uuid<>a.assignment_id))
                  WHERE r.id=? AND r.revision=? AND s.environment=?
                    AND s.policy_reference=? AND s.policy_version=?
                  ORDER BY i.parcel_id
@@ -133,6 +144,32 @@ final class FailedDeliveryLedger {
         var head=rows.getFirst();
         return new HandbackRequestReads.Designation(request,head.station(),head.shipment(),head.courier(),
                 rows.stream().map(Row::item).toList());
+    }
+
+    // Never infer expiration from the absence of a second attempt. Check the locked approval,
+    // the original PG clock and the absence of conflicting writes independently.
+    HandbackRequestReads.Item expiredFirst(State state,Revision approval) {
+        var evidence=state.evidence();
+        if(!"TEST".equals(environment) || evidence==null || !state.original().equals(state.effective())
+                || state.handback()!=null || evidence.failure().confirmedAttempts()!=1
+                || state.source().history().version()!=3
+                || !(evidence.failure().disposition() instanceof Decision d)
+                || !d.reference().equals(approval) || d.kind()!=Kind.REATTEMPT_APPROVED
+                || !Boolean.TRUE.equals(jdbc.queryForObject("""
+                    SELECT EXISTS(SELECT FROM orders.failed_delivery_attempt a
+                      JOIN orders.failed_delivery_disposition d ON d.attempt_id=a.id AND d.source_id=a.source_id
+                     WHERE a.id=? AND a.source_id=? AND a.attempt_number=1 AND a.history_version=2
+                       AND d.id=? AND d.attempt_history=2 AND d.revision=3 AND d.kind='REATTEMPT_APPROVED'
+                       AND d.decided_at>=a.failed_at AND d.decided_at<a.failed_at+interval '24 hours'
+                       AND clock_timestamp()>=a.failed_at+interval '24 hours'
+                       AND NOT EXISTS(SELECT FROM orders.failed_delivery_attempt b
+                                      WHERE b.source_id=a.source_id AND b.attempt_number=2)
+                       AND NOT EXISTS(SELECT FROM orders.delivery_pod_reservation p
+                                      WHERE p.parcel_id=a.parcel_id AND p.expires_at>clock_timestamp()))
+                    """,Boolean.class,evidence.failure().attempt().id(),state.source().history().id(),approval.id())))
+            throw invalid();
+        return new HandbackRequestReads.Item(state.original(),evidence.failure().attempt(),
+                new Revision(state.source().history().id(),2));
     }
 
     // Resolve only immutable identifiers before Dispatch acquires its command lock.

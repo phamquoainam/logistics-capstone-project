@@ -582,6 +582,11 @@ final class FailedDeliveryPostgresCases implements ReleasedCompletionCohortConsu
         assertEquals(0,count("handback_request"));
         assertEquals(1,count("failed_delivery_disposition"));
         var afterApproval=new Revision(absent.history().id(),approval.version());
+        var expiredInput=new Expected(second,absent.attempt(),afterApproval);
+        var early=assertThrows(IllegalStateException.class,()->tx.execute(s->store.requestExpired(
+                stations(List.of(expiredInput),station,station),UUID.randomUUID(),expiredInput)));
+        assertEquals("FAILED_DELIVERY_NOT_CURRENT",early.getMessage());
+        assertEquals(0,count("handback_request"));
         assertThrows(IllegalStateException.class,()->tx.execute(s->store.confirm(dispatcher,refusal(second,afterApproval))));
         var successor=new Release(second.binding(),new Revision(UUID.randomUUID(),1),second.courierId(),
                 second.movementId(),second.custodyVersion());
@@ -729,6 +734,16 @@ final class FailedDeliveryPostgresCases implements ReleasedCompletionCohortConsu
         } finally {enabled.set(true);}
         CourierCompletionWriterPostgresCases.requireFailedAssignmentCannotReserve(source,issuer,released,ref,first.binding(),store);
         ReturnActionPostgresCases.verifySelection(fixture.database(),source,request);
+        var upgrade=org.flywaydb.core.Flyway.configure().configuration(fixture.database().flyway("latest").getConfiguration())
+                .locations("classpath:db/migration","classpath:failed-delivery-migration","classpath:return-action-migration",
+                        "classpath:return-decision-migration","classpath:expired-successor-migration").load();
+        assertEquals(1,upgrade.migrate().migrationsExecuted);
+        upgrade.validate();
+        assertEquals(2,jdbc.queryForObject("""
+                SELECT count(*) FROM orders.handback_request_item WHERE legacy_request_id=request_id
+                  AND expired_approval_id IS NULL AND successor_assignment_id IS NULL
+                """,Integer.class));
+        verifyOriginalDesignation(request);
         assertEquals(0,count("delivery_pod_reservation"));
         assertEquals(0,count("delivery_attempt"));
         assertEquals(0,count("delivery_pod_evidence"));
