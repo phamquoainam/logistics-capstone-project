@@ -1481,3 +1481,21 @@ observer và driver đạt. Bao gồm cấu trúc nested cũ, các ca thiếu ma
 trùng marker cùng tọa độ, sai ID đầy đủ, movement ở hàng bên và ngoài vùng.
 Nam còn cần kiểm trên snapshot riêng của APK E. Kết quả vẫn là
 RELEASE_VISIBLE ở mức giao diện, cần biên nhận và custody từ host/PostgreSQL.
+
+<a id="e303"></a>
+### E303 · Đọc POD và COD trong cấu trúc XML phẳng
+
+Observer hỗ trợ camera, trước/sau ảnh từng kiện, rà số tiền, xác nhận,
+biên nhận và kết quả giao hàng khi Android xuất load thành leaf. Header
+và expanded phải khớp ID phân công đầy đủ, cùng parent với load duy nhất,
+có bounds hợp lệ và nằm trong vùng expanded. Chỉ lấy node trong vùng load.
+Các bước ảnh cần thêm panel completion duy nhất, nằm trong load và mã kiện
+đúng. Panel và header khác, nhiều load hoặc thiếu marker đều bị từ chối.
+Các kiểm tra VND, thời gian, ảnh, mã khoản thu và từng kiện tiếp tục áp dụng.
+
+Đã tái hiện cả 11 bước gồm camera với cây XML dựng từ source bị phẳng.
+Sau sửa, 92/92 ca observer và driver đạt. Kết quả của cây phẳng khớp
+kết quả cây nested trước đó, gồm kiểm sai VND, collection reference,
+sai kiện, marker cùng bounds, thiếu panel và node ở ngoài vùng.
+Chưa có snapshot POD hoặc COD thực tế để xác minh bố cục này trên APK.
+Đây là hỗ trợ SOURCE/TEST, biên nhận và custody vẫn do host/PostgreSQL đối chiếu.

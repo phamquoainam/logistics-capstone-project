@@ -439,6 +439,100 @@ class Frames(TestCase):
                 with self.assertRaises(ValueError):
                     cod.observe(tree, PAIR, "release")
 
+    def test_flattened_assignment_steps_keep_the_same_panel_and_business_checks(self):
+        from copy import deepcopy
+
+        def frame(step):
+            if step in cod.PHOTOS:
+                tree, panel = photo(int(step[-1]) - 1, step.startswith("after"))
+            elif step in cod.RESULTS:
+                tree, panel = result_screen(int(step[-1]) - 1)
+            elif step in ("receipt", "reference"):
+                tree, panel = reference_screen()
+            elif step == "camera":
+                tree, panel = photo()
+                node(panel, "delivery-pod-camera")
+            else:
+                tree, panel = cash_screen(REVIEW if step == "review" else CONFIRM)
+            reference = cod.reference_fields(COLLECTION, PAIR) if step == "reference" else None
+            expected = cod.observe(tree, PAIR, step, reference)
+            row = tree[0]
+            load = row[1]
+            expanded = node(row, "delivery-expanded-" + PAIR["assignmentId"])
+            expanded.set("bounds", "[81,581][999,2200]")
+            row[0].set("bounds", "[81,605][999,823]")
+            load.set("bounds", "[81,822][999,2200]")
+            if step in (*cod.PHOTOS, "camera"):
+                body = list(panel)
+                load.remove(panel)
+                row.append(panel)
+                panel.set("bounds", "[81,900][999,2100]")
+                for child in body:
+                    panel.remove(child)
+                    row.append(child)
+                    child.set("bounds", "[90,1000][980,1100]")
+            else:
+                body = list(load)
+                for child in body:
+                    load.remove(child)
+                    row.append(child)
+                    child.set("bounds", "[90,1000][980,1100]")
+            return tree, load, expanded, expected
+
+        steps = (*cod.PHOTOS, "camera", "review", "confirm", "receipt", "reference", *cod.RESULTS)
+        for step in steps:
+            with self.subTest(step=step):
+                tree, load, expanded, expected = frame(step)
+                reference = cod.reference_fields(COLLECTION, PAIR) if step == "reference" else None
+                self.assertEqual(cod.observe(tree, PAIR, step, reference), expected)
+                if step in ("review", "confirm", *cod.PHOTOS):
+                    with self.assertRaises(ValueError):
+                        cod.observe(tree, {**PAIR, "expectedVnd": PAIR["expectedVnd"] + 1}, step, reference)
+                if step == "reference":
+                    with self.assertRaises(ValueError):
+                        cod.observe(tree, PAIR, step, (uid(9), *reference[1:]))
+                if step in cod.RESULTS:
+                    with self.assertRaises(ValueError):
+                        cod.observe(tree, PAIR, cod.RESULTS[1 - cod.RESULTS.index(step)])
+
+                for defect in ("wrong-assignment", "missing-marker", "foreign-same-bounds",
+                               "duplicate-load", "outside-load", "missing-bounds"):
+                    changed = deepcopy(tree)
+                    row = changed[0]
+                    bound = cod.nodes(row, "delivery-expanded-" + PAIR["assignmentId"])[0]
+                    full = cod.nodes(row, "delivery-full-load")[0]
+                    if defect == "wrong-assignment":
+                        bound.set("resource-id", "delivery-expanded-" + uid(9))
+                    elif defect == "missing-marker":
+                        row.remove(bound)
+                    elif defect == "foreign-same-bounds":
+                        node(row, "delivery-assignment-" + uid(9)).set("bounds", bound.get("bounds"))
+                    elif defect == "duplicate-load":
+                        node(row, "delivery-full-load").set("bounds", full.get("bounds"))
+                    elif defect == "outside-load":
+                        full.set("bounds", "[81,822][999,950]")
+                    else:
+                        full.attrib.pop("bounds")
+                    with self.assertRaises(ValueError):
+                        cod.observe(changed, PAIR, step, reference)
+                if step in (*cod.PHOTOS, "camera"):
+                    for defect in ("missing-panel", "duplicate-panel", "outside-panel", "wrong-barcode"):
+                        changed = deepcopy(tree)
+                        row = changed[0]
+                        panel = cod.nodes(row, "courier-delivery-completion")[0]
+                        if defect == "missing-panel":
+                            row.remove(panel)
+                        elif defect == "duplicate-panel":
+                            node(row, "courier-delivery-completion").set("bounds", panel.get("bounds"))
+                        elif defect == "outside-panel":
+                            panel.set("bounds", "[81,900][999,950]")
+                        else:
+                            for child in row:
+                                if child.get("text", "").startswith("AP-P-"):
+                                    child.set("text", "AP-P-" + UUID(uid(99)).hex)
+                        with self.assertRaises(ValueError):
+                            cod.observe(changed, PAIR, step, reference)
+
     def test_original_pair_in_actor_order(self):
         for step in cod.PHOTOS:
             tree, panel = photo(int(step[-1])-1, step.startswith("after"))
