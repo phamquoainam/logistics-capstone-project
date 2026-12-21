@@ -117,6 +117,96 @@ public final class ReviewedFreightCharges implements JdbcSettlementApproval.Char
         return new JdbcFreightDeductionApproval(source,"TEST",receipts,independent,balances);
     }
 
+    /** Explicit E reader. Only committed independently verified documents supply
+     * amounts and controls; Booking UNPAID and absent rows never establish either. */
+    public static void installCommittedBalances(org.springframework.context.ConfigurableApplicationContext host,
+            UUID shipment,Participants planned){
+        var beans=host.getBeanFactory();
+        if(host.isActive() || !SettlementTestConfiguration.enabled(host.getEnvironment())
+                || !(beans.getSingleton("dataSource") instanceof DataSource source)
+                || beans.getBeanNamesForType(Balances.class,true,false).length!=0)
+            throw unavailable();
+        beans.registerSingleton("committedEReviewBalances",committedBalances(source,shipment,planned));
+    }
+
+    static Balances committedBalances(DataSource source,UUID shipment,Participants planned) {
+        Objects.requireNonNull(source);Objects.requireNonNull(shipment);Objects.requireNonNull(planned);
+        var jdbc=new JdbcTemplate(source);jdbc.setQueryTimeout(5);
+        return (resource,document,review)->{
+            if(!(resource instanceof ConnectionHolder holder))throw unavailable();
+            var connection=holder.getConnection();var thread=Thread.currentThread();
+            JdbcSettlementPeriod.requireBound(source,holder,connection,thread);
+            if(!planned.organization().equals(document.organization()) || !shipment.equals(document.shipment()))
+                throw new SecurityException();
+            if(review==null || review.revision()!=1)throw unavailable();
+            JdbcSettlementPeriod.lockOrganization(jdbc,document.organization(),false);
+            var captured=committedBalance(jdbc,document,review,planned);
+            requireReviewPair(jdbc,captured);
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization(){
+                @Override public void beforeCommit(boolean readOnly){
+                    JdbcSettlementPeriod.requireBound(source,holder,connection,thread);
+                    if(readOnly || !captured.equals(committedBalance(jdbc,document,review,planned)))throw unavailable();
+                    requireReviewPair(jdbc,captured);
+                }
+            });
+            return captured;
+        };
+    }
+
+    private static JdbcFreightDeductionApproval.Balance committedBalance(JdbcTemplate jdbc,Binding document,
+            Review review,Participants planned){
+        var rows=jdbc.query("""
+            SELECT f.quote_id,f.amount_vnd,b.paid_vnd,b.deducted_vnd,
+                   b.actor_id balance_reviewer,c.actor_id control_reviewer,c.source_id control_document,
+                   c.source_version,p.id period_id,p.business_date,p.zone_id,cash.courier_id collector,
+                   remit.courier_id submitter,tally.cashier_id cashier,p.actor_id closer
+              FROM finance.pilot_shipping_obligation f
+              JOIN finance.cod_obligation o ON o.organization_id=f.organization_id
+                   AND o.shipment_id=f.shipment_id AND o.quote_id=f.quote_id
+              JOIN finance.cod_review_evidence b ON b.obligation_id=o.id AND b.kind='BALANCE'
+                   AND b.organization_id=o.organization_id AND b.shipment_id=o.shipment_id
+              JOIN finance.cod_review_evidence c ON c.obligation_id=o.id AND c.kind='CONTROL'
+                   AND c.organization_id=b.organization_id AND c.shipment_id=b.shipment_id
+                   AND c.revision=b.revision-1 AND c.actor_id=b.actor_id AND c.business_date=b.business_date
+              JOIN finance.cod_reconciliation_line l ON l.obligation_id=o.id AND l.shipment_id=o.shipment_id
+              JOIN finance.cod_reconciliation_period p ON p.id=l.period_id AND p.organization_id=o.organization_id
+                   AND p.business_date=b.business_date AND p.zone_id='Asia/Ho_Chi_Minh'
+              JOIN finance.cod_collection cash ON cash.id=l.collection_id AND cash.obligation_id=o.id
+              JOIN finance.cod_remittance_request remit ON remit.id=l.request_id AND remit.courier_id=cash.courier_id
+              JOIN finance.cod_count_receipt tally ON tally.id=l.count_receipt_id AND tally.request_id=remit.id
+             WHERE f.id=? AND f.organization_id=? AND f.shipment_id=? AND b.id=?
+               AND f.owner_type='BUSINESS' AND f.currency='VND' AND f.policy_version='BR13-BUSINESS-LOCAL-01'
+               AND f.payer='SENDER' AND f.method='CASH_ON_HANDOVER' AND f.state='UNPAID'
+               AND o.environment='TEST' AND o.policy_version='BUSINESS_COD_CASH_V1' AND o.currency='VND'
+               AND b.environment='TEST' AND b.policy_version='DEC-19'
+               AND c.environment='TEST' AND c.policy_version='DEC-19'
+               AND NOT c.disputed AND NOT c.held AND NOT c.restricted
+               AND cash.environment='TEST' AND remit.environment='TEST' AND tally.environment='TEST'
+               AND l.outcome='MATCHED' AND p.revision=1 AND p.policy_version='DEC-19'
+               AND p.xmin IS DISTINCT FROM CAST(pg_current_xact_id_if_assigned() AS xid)
+               AND (SELECT count(*) FROM finance.cod_reconciliation_line x WHERE x.period_id=p.id AND x.outcome='MATCHED')=1
+             LIMIT 2
+            """,(r,n)->{
+                var actual=new Participants(document.organization(),r.getObject("control_reviewer",UUID.class),
+                        r.getObject("balance_reviewer",UUID.class),r.getObject("collector",UUID.class),
+                        r.getObject("submitter",UUID.class),r.getObject("cashier",UUID.class),r.getObject("closer",UUID.class),
+                        planned.deductionApprover(),planned.payer(),planned.assignmentId(),planned.version());
+                if(!planned.equals(actual))throw unavailable();
+                var roster=new JdbcFreightDeductionApproval.Roster(actual.collector(),actual.submitter(),actual.cashier(),
+                        actual.closer(),actual.deductionApprover(),actual.payer(),actual.assignmentId(),actual.version());
+                var checks=new JdbcFreightDeductionApproval.Checks(new Review(r.getObject("control_document",UUID.class),
+                        r.getLong("source_version")),actual.controlReviewer(),actual.balanceReviewer(),roster);
+                long charge=r.getLong("amount_vnd"),paid=r.getLong("paid_vnd"),deducted=r.getLong("deducted_vnd");
+                return new JdbcFreightDeductionApproval.Balance(document.organization(),document.shipment(),document.obligation(),
+                        r.getObject("quote_id",UUID.class),review,r.getObject("period_id",UUID.class),
+                        r.getDate("business_date").toLocalDate(),java.time.ZoneId.of(r.getString("zone_id")),charge,paid,deducted,
+                        Math.subtractExact(Math.subtractExact(charge,paid),deducted),"OUTSTANDING_FREIGHT",
+                        com.elogistic.backend.finance.internal.domain.SettlementCalculation.Control.CLEAR,checks);
+            },document.obligation(),document.organization(),document.shipment(),review.sourceReceipt());
+        if(rows.size()!=1)throw unavailable();
+        return rows.getFirst();
+    }
+
     @Override public Deductions current(Object resource, Period period, UUID reservedBy,
             java.util.Optional<com.elogistic.backend.finance.api.CodSettlementAccess.Assignment> payer) {
         if (!(resource instanceof ConnectionHolder holder) || TransactionSynchronizationManager.getResource(source)!=holder

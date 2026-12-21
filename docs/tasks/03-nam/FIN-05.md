@@ -667,6 +667,15 @@ Các dòng N là điểm kiểm tra hành vi, cần triển khai test riêng the
 
 Ghi revision, URL/menu/role (không credential), Compose readiness, screenshot/recording nếu có UI, case ID + actual result, API status/request ID, PostgreSQL SELECT/result đã che PII, automated test/CI link và integrated smoke. Mặc định **chưa thực hiện**. Không thêm status register riêng.
 
+**Nguồn cặp đối chứng TEST, 21/12/2026:** `ReviewedFreightCharges.installCommittedBalances`
+chỉ đăng ký trước khi host khởi động, khi cấu hình settlement TEST đã bật rõ và chưa
+có nguồn số dư khác. Reader gắn đúng Organization/Shipment, lấy số tiền từ BALANCE
+đã commit, nối CONTROL/COVERAGE còn hiệu lực và kỳ MATCHED cùng biên nhận thu/nộp/đếm.
+Không tạo chứng từ, suy số dư từ UNPAID, tự duyệt hoặc cấp quyền. Giữ roster độc lập,
+khóa tổ chức đến commit và kiểm lại cặp chứng từ trước commit. Chưa có cặp chứng từ
+độc lập hợp lệ thì UNAVAILABLE. 51 `SettlementPeriodTests` PASS là query/component
+evidence; không thay genuine PG/Android/Finance acceptance, required CI hoặc Full DoD.
+
 ## 12. Common gotchas
 
 > [!TIP]
