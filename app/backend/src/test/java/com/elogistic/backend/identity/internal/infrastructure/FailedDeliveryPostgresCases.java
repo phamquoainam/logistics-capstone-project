@@ -743,6 +743,12 @@ final class FailedDeliveryPostgresCases implements ReleasedCompletionCohortConsu
                 SELECT count(*) FROM orders.handback_request_item WHERE legacy_request_id=request_id
                   AND expired_approval_id IS NULL AND successor_assignment_id IS NULL
                 """,Integer.class));
+        // The first failure already has a real second attempt and a handback. A new
+        // request must fail on the successor proof itself, not just parcel uniqueness.
+        var replacement=successor.assignment().id();
+        rejectExpiredItem(absent,station,null,replacement,"expired_successor_pair");
+        rejectExpiredItem(absent,station,approval.id(),null,"EXPIRED_SUCCESSOR_NOT_VERIFIED");
+        rejectExpiredItem(absent,station,approval.id(),replacement,"EXPIRED_SUCCESSOR_NOT_VERIFIED");
         verifyOriginalDesignation(request);
         assertEquals(0,count("delivery_pod_reservation"));
         assertEquals(0,count("delivery_attempt"));
@@ -750,6 +756,32 @@ final class FailedDeliveryPostgresCases implements ReleasedCompletionCohortConsu
         assertEquals("2",StationReleaseNativePostgresCases.scalar(fixture,
                 "SELECT count(*) FROM dispatch.pilot_custody WHERE current_holder_kind='COURIER' AND current_movement_id='"
                 +held.movementId()+"'"));
+    }
+
+    private void rejectExpiredItem(Expected first,Revision station,UUID approval,UUID successor,String reason) {
+        var request=UUID.randomUUID();
+        var release=first.release();
+        var binding=release.binding();
+        var rejected=assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
+                ()->tx.executeWithoutResult(status->{
+                    assertEquals(1,jdbc.update("""
+                            INSERT INTO orders.handback_request(id,revision,original_key,shipment_id,courier_id,
+                                station_id,station_version,item_count) VALUES (?,1,?,?,?,?,?,1)
+                            """,request,UUID.randomUUID(),binding.shipmentId(),release.courierId(),
+                            station.id(),station.version()));
+                    jdbc.update("""
+                            INSERT INTO orders.handback_request_item(request_id,shipment_id,courier_id,parcel_id,
+                                attempt_id,source_id,expired_approval_id,successor_assignment_id)
+                            VALUES (?,?,?,?,?,?,?,?)
+                            """,request,binding.shipmentId(),release.courierId(),binding.parcelId(),
+                            first.attempt().id(),first.history().id(),approval,successor);
+                    fail("invalid successor accepted");
+                }));
+        var cause=assertInstanceOf(java.sql.SQLException.class,rejected.getMostSpecificCause());
+        assertEquals("23514",cause.getSQLState());
+        assertTrue(cause.getMessage().contains(reason));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM orders.handback_request WHERE id=?",
+                Integer.class,request));
     }
 
     private void verifyOriginalDesignation(HandbackRequestReads.Designation expected) {
