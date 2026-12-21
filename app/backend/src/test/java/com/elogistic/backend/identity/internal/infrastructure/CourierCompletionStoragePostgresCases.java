@@ -60,6 +60,28 @@ final class CourierCompletionStoragePostgresCases {
     }
     static void requireReviewedHistory(PostgresTestcontainersSupport.Database db) {
         var flyway=db.flyway("latest");
+        if (flyway.info().current()!=null && "98.7".equals(flyway.info().current().getVersion().toString())) {
+            // This is the explicit isolated E source composition, never shared-target activation.
+            // Resolve every approved TEST script before validation; the default resolver only
+            // knows V91 and would reject the prepared Finance suffix as missing migrations.
+            var reviewed=com.elogistic.backend.finance.internal.infrastructure.CodReviewEvidencePostgresCases.schema(
+                db,UUID.fromString(flyway.getConfiguration().getPlaceholders().get("identitySystemRealmId")));
+            reviewed.validate();
+            var applied=reviewed.info().applied();
+            assertEquals(105,applied.length);
+            assertEquals("87",applied[84].getVersion().toString());
+            assertEquals(List.of("V88__pickup_slot_and_request_revisions.sql",
+                "V89__pickup_assignment_and_collection.sql","V90__pickup_receiving.sql","V91__cod_booking_and_collection.sql",
+                "V91_1__workforce.sql","V96__cod_cashier_remittance.sql","V96_1__cod_cashier_assignment.sql",
+                "V96_2__cod_pending_holder_statement.sql","V97__cod_reconciliation.sql","V97_1__cod_control_revision.sql",
+                "V97_2__cod_discrepancy_correction.sql","V97_3__cod_settlement.sql","V98__counter_transaction_revision.sql",
+                "V98_1__walk_in_quote_booking_obligation.sql","V98_2__counter_current_ops_session.sql",
+                "V98_3__station_freight_cash.sql","V98_4__settlement_freight_approval.sql",
+                "V98_5__cod_simulated_payout_receipt.sql","V98_6__merchant_statement_read_scope.sql",
+                "V98_7__cod_review_evidence.sql"),Arrays.stream(applied).skip(85).map(m->m.getScript()).toList());
+            assertEquals(0,reviewed.info().pending().length);
+            return;
+        }
         assertTrue(flyway.validateWithResult().validationSuccessful);
         var info=flyway.info();
         var current=info.current().getVersion().toString();

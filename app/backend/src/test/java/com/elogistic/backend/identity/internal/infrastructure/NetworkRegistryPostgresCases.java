@@ -221,7 +221,7 @@ final class NetworkRegistryPostgresCases {
         if(receivingProof!=LinehaulIncidentReportPostgresCases.ReceivingProof.NONE)assertEquals(ReceivingCase.REROUTE_APPROVAL,mode);
 
         boolean codAssignment=mode==ReceivingCase.COD_ASSIGNMENT;
-        boolean codCoverage=mode==ReceivingCase.COD_INTAKE_REVIEW;
+        boolean codCoverage=mode==ReceivingCase.COD_INTAKE_REVIEW||codAssignment;
         if(finalDevice!=null && !codAssignment)throw new IllegalStateException("E_ONLY");
         boolean reroute=mode==ReceivingCase.REROUTE_CONTEXT||mode==ReceivingCase.REROUTE_APPROVAL;
         boolean receiving=mode!=ReceivingCase.NONE&&mode!=ReceivingCase.INCIDENT_ASSIGNMENT&&!reroute,historicalReceiving=mode==ReceivingCase.HISTORICAL,freshRestrictions=reroute||codAssignment||codCoverage||mode==ReceivingCase.COD_INTAKE||mode==ReceivingCase.FRESH_SOURCE||mode==ReceivingCase.FRESH_BUSINESS_SOURCE||mode==ReceivingCase.ASSIGNMENT||mode==ReceivingCase.RELEASE||mode==ReceivingCase.RELEASE_WORKFLOW||mode==ReceivingCase.RELEASE_WORKFLOW_BUSINESS||mode==ReceivingCase.COMPLETION||mode==ReceivingCase.COMPLETION_BUSINESS||mode==ReceivingCase.MANIFEST_CUSTODY;
@@ -441,6 +441,9 @@ final class NetworkRegistryPostgresCases {
                     assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM dispatch.delivery_assignment_item WHERE shipment_id=?",Integer.class,cod.shipment()));
                     assertEquals(finalDevice==null?0:1,jdbc.queryForObject("SELECT count(*) FROM finance.cod_collection",Integer.class));
                     assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM finance.pilot_shipping_obligation WHERE shipment_id=? AND state='UNPAID' AND amount_vnd=53000",Integer.class,cod.shipment()));
+                    assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM finance.cod_review_evidence WHERE shipment_id=? AND kind='COVERAGE'",Integer.class,cod.shipment()));
+                    assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM finance.cod_review_evidence WHERE kind<>'COVERAGE'",Integer.class));
+                    assertFalse(lifetime.isClosed(),"ASSIGNMENT_MUST_KEEP_ORIGINAL_FINANCE_DATASOURCE");
                 }
                 java.nio.file.Files.writeString(java.nio.file.Path.of(System.getenv("TASK_C_PRIVATE_DIRECTORY")).resolve("network-open-work-safe.txt"),"PASS genuine Customer Booking/Operations SMTP/intake; two custody Parcels; site/capability/link changes denied; original receipts and immutable snapshots preserved; UNPAID unchanged\n");
             }
