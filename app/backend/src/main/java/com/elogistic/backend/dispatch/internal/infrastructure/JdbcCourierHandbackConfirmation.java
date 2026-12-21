@@ -100,7 +100,25 @@ public final class JdbcCourierHandbackConfirmation {
                 current(resource);
                 return locked.observedAt();
             }
+            public void requireExpiredHeld(Object actual, HandbackRequestReads.ExpiredSuccessor expired,
+                                           AttemptEvidence approval) {
+                var item = expired.effective();
+                verifyBooking(actual, item, () -> {
+                    var link = proof.requireExpiredLink(actual, selected.station(), expired, approval);
+                    locked.requireExpiredRelease(actual, link, expired);
+                });
+            }
             public void requireHeld(Object actual, Item item, AttemptEvidence second, Optional<AttemptEvidence> approval) {
+                verifyBooking(actual, item, () -> {
+                    if (approval.isPresent()) {
+                        proof.requireReattempt(actual, selected.station(), approval.get(), second,
+                                locked::requireOriginalRelease);
+                    } else if (item.history().version() != 3 || second.failure().confirmedAttempts() != 1
+                            || !selected.station().equals(proof.requireAssignedStation(actual, item.release(),
+                                    item.attempt(), item.history()))) throw new ScopeChanged();
+                });
+            }
+            private void verifyBooking(Object actual, Item item, Runnable verify) {
                 requireCurrent(actual, item.release());
                 if (!selected.items().contains(item) || locked.state() != KeyState.VERIFIED_UNUSED)
                     throw new ScopeChanged();
@@ -109,12 +127,8 @@ public final class JdbcCourierHandbackConfirmation {
                     public void run() {
                         current(actual);
                         if (!open || checked) throw new ScopeChanged();
-                        if (approval.isPresent()) {
-                            proof.requireReattempt(actual, selected.station(), approval.get(), second,
-                                    locked::requireOriginalRelease);
-                        } else if (item.history().version() != 3 || second.failure().confirmedAttempts() != 1
-                                || !selected.station().equals(proof.requireAssignedStation(actual, item.release(),
-                                        item.attempt(), item.history()))) throw new ScopeChanged();
+                        open = false;
+                        verify.run();
                         checked = true;
                     }
                 }

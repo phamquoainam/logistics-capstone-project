@@ -1343,6 +1343,25 @@ cùng khóa mà không thêm dòng. Chưa mở API hay chuyển custody. Còn gh
 OPS-11 V95.27, kiểm PostgreSQL sau 24 giờ thật và đối chiếu biên nhận trên
 Android và Station. Giữ riêng lịch sử migration của C268. Chờ đồng bộ develop.
 
+<a id="b279"></a>
+### B279 · Courier xác nhận trả trạm sau khi hết hạn giao lại
+
+Trên PR #144, danh sách chờ và lệnh xác nhận BC-077 đối chiếu lần thất bại
+duy nhất qua Release gốc trong Orders. Courier thấy mã phân công kế nhiệm.
+Trước khi ghi, Dispatch kiểm lại trạm, phân công, người giữ, movement,
+custody, Booking non-COD và khóa biên nhận Release gốc trong cùng giao dịch.
+[Hợp đồng V95.27](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7902983002)
+dùng đúng 12 trường cho trường hợp này. Không tạo dữ liệu lần giao thứ hai.
+Khi mất phản hồi, chỉ tra bằng lệnh và khóa gốc. Xác nhận của Courier
+chưa chuyển quyền giữ kiện cho trạm.
+
+SOURCE/TEST trên Orders #201 `cb73aa86`. Maven đạt 132/132, gồm 24 ca kiến trúc.
+Bộ kiểm cục bộ đạt 22/22 trên đường gọi danh sách, xác nhận và đọc biên nhận
+với JDBC, nguồn chỉ định và quyền trạm mô phỏng. Đã kiểm từ chối khi mất
+quyền, đổi khóa hoặc phân công trước commit. Còn kiểm PostgreSQL thật với
+V95.26 của B và V95.27, ca đủ 24 giờ, Android và biên nhận của Station sau
+khi chuyển giữ. Không dùng migration của C268. Chờ đồng bộ develop.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.

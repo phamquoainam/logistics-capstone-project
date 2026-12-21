@@ -529,6 +529,26 @@ public final class JdbcDeliveryAssignments implements DeliveryAssignments {
                     return new SuccessorStation(station, effective);
                 }
 
+                public DeliveryReattemptLink requireExpiredLink(Object resource, Revision designated,
+                        HandbackRequestReads.ExpiredSuccessor expired, AttemptEvidence approval) {
+                    var item = expired.effective();
+                    var current = requireExpiredStation(resource, expired.original(), expired.approval(), item.history());
+                    if (!current.station().equals(designated) || !current.effective().equals(item.release())
+                            || !approval.failure().release().equals(expired.original().release())
+                            || !(approval.failure().disposition() instanceof Decision decision)
+                            || !decision.reference().equals(expired.approval())) throw fail(PRECONDITION_STALE);
+                    var ref = current.effective().assignment();
+                    var active = new ActiveAssignment(ref.id(), scope.account, site, ref.version());
+                    var link = handbackLink(active, approval, decision, item.release());
+                    requireCurrent(resource);
+                    retain(() -> {
+                        same(tx);
+                        if (!link.equals(handbackLink(active, approval, decision, item.release())))
+                            throw fail(PRECONDITION_STALE);
+                    });
+                    return link;
+                }
+
                 public void requireReattempt(Object resource, Revision designated, AttemptEvidence approval,
                                              AttemptEvidence second, DeliveryReattemptLink.OriginalRelease original) {
                     requireCurrent(resource);
@@ -564,6 +584,8 @@ public final class JdbcDeliveryAssignments implements DeliveryAssignments {
     }
 
     public interface HandbackAssignments extends HandbackStations.Assignments {
+        DeliveryReattemptLink requireExpiredLink(Object resource, Revision designated,
+                HandbackRequestReads.ExpiredSuccessor expired, AttemptEvidence approval);
         /** Confirm the exact V94 successor against both Orders observations and the Station owner. */
         void requireReattempt(Object resource, Revision designated, AttemptEvidence approval,
                               AttemptEvidence second, DeliveryReattemptLink.OriginalRelease original);

@@ -11,6 +11,8 @@ import com.elogistic.backend.orders.api.FailedDeliveryReads.AttemptEvidence;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.Revision;
 import com.elogistic.backend.orders.api.HandbackRequestReads.Designation;
 import com.elogistic.backend.orders.api.HandbackRequestReads.Item;
+import com.elogistic.backend.orders.api.HandbackRequestReads.ExpiredSuccessor;
+import tools.jackson.databind.node.ObjectNode;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -61,6 +63,9 @@ public final class JdbcCourierHandbackEvidence {
         void requireRecorded(Object resource, UUID operationKey, Designation expected);
         /** New confirmation only. Prove the entire original Release privately, even for a one-item successor. */
         void requireOriginalRelease(Object resource, DeliveryReattemptLink link, AttemptEvidence second);
+        default void requireExpiredRelease(Object resource, DeliveryReattemptLink link, ExpiredSuccessor expired) {
+            throw unavailable();
+        }
         Committed original();
         UUID record(StationHandback.Request checked, Instant observedAt);
     }
@@ -216,33 +221,38 @@ public final class JdbcCourierHandbackEvidence {
                         || link.assignedAt().isAfter(second.failedAt()) || second.failedAt().isAfter(observed)
                         || prior.failedAt().getNano() % 1000 != 0 || second.failedAt().getNano() % 1000 != 0
                         || link.assignedAt().getNano() % 1000 != 0) throw unavailable();
-                var facts = JSON.createObjectNode();
-                facts.put("parcel", release.binding().parcelId().toString());
-                facts.put("original", release.assignment().id().toString());
-                facts.put("version", release.assignment().version());
-                facts.put("releaseKey", link.originalOpsConfirmationKey().toString());
-                facts.put("firstAttempt", first.attempt().id().toString());
-                facts.put("approval", approval.reference().id().toString());
-                facts.put("revision", approval.reference().version());
-                facts.put("firstReason", prior.reason().name());
+                var facts = releaseFacts(link, approval);
                 facts.put("secondReason", second.reason().name());
-                facts.put("firstAt", prior.failedAt().toString());
-                facts.put("assignedAt", link.assignedAt().toString());
                 facts.put("secondAt", second.failedAt().toString());
-                var query = JSON.writeValueAsString(Map.of("key", key, "command", payload(original),
-                        "stored", true, "originalRelease", facts));
-                var site = original.station().id();
-                if (!snapshot.equals(read(tx, site, query))) throw unavailable();
-                current();
-                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                    @Override public void beforeCommit(boolean readOnly) {
-                        if (readOnly || !snapshot.equals(read(tx, site, query))) throw unavailable();
-                    }
-                });
+                verifyOriginal(facts);
             } catch (RuntimeException | Error failure) {
                 tx.holder().setRollbackOnly();
                 throw failure;
             }
+        }
+
+        @Override public void requireExpiredRelease(Object resource, DeliveryReattemptLink link, ExpiredSuccessor expired) {
+            current();
+            try {
+                if (resource != tx.holder() || saved != null) throw unavailable();
+                verifyOriginal(expiredReleaseFacts(original, link, expired, observed));
+            } catch (RuntimeException | Error failure) {
+                tx.holder().setRollbackOnly();
+                throw failure;
+            }
+        }
+
+        private void verifyOriginal(ObjectNode facts) {
+            var query = JSON.writeValueAsString(Map.of("key", key, "command", payload(original),
+                    "stored", true, "originalRelease", facts));
+            var site = original.station().id();
+            if (!snapshot.equals(read(tx, site, query))) throw unavailable();
+            current();
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void beforeCommit(boolean readOnly) {
+                    if (readOnly || !snapshot.equals(read(tx, site, query))) throw unavailable();
+                }
+            });
         }
 
         public void requireRecorded(Object resource, UUID operationKey, Designation expected) {
@@ -290,6 +300,46 @@ public final class JdbcCourierHandbackEvidence {
                 throw failure;
             }
         }
+    }
+
+    private static ObjectNode releaseFacts(DeliveryReattemptLink link, FailedDeliveryReads.Decision approval) {
+        var prior = link.approvalEvidence();
+        var first = prior.failure();
+        var release = first.release();
+        var facts = JSON.createObjectNode();
+        facts.put("parcel", release.binding().parcelId().toString());
+        facts.put("original", release.assignment().id().toString());
+        facts.put("version", release.assignment().version());
+        facts.put("releaseKey", link.originalOpsConfirmationKey().toString());
+        facts.put("firstAttempt", first.attempt().id().toString());
+        facts.put("approval", approval.reference().id().toString());
+        facts.put("revision", approval.reference().version());
+        facts.put("firstReason", prior.reason().name());
+        facts.put("firstAt", prior.failedAt().toString());
+        facts.put("assignedAt", link.assignedAt().toString());
+        return facts;
+    }
+
+    // V95.27 checks the archived Release, with no invented second failure or client-supplied facts.
+    static ObjectNode expiredReleaseFacts(Designation original, DeliveryReattemptLink link,
+                                          ExpiredSuccessor expired, Instant observed) {
+        var prior = link.approvalEvidence();
+        var first = prior.failure();
+        var item = expired.effective();
+        var ref = item.release().assignment();
+        if (!(first.disposition() instanceof FailedDeliveryReads.Decision approval)
+                || !approval.reference().equals(expired.approval())
+                || !first.release().equals(expired.original().release()) || !first.attempt().equals(item.attempt())
+                || !first.source().history().equals(item.history())
+                || original.items().size() != 1 || !original.items().getFirst().equals(item)
+                || !link.next().equals(new ActiveAssignment(ref.id(), original.courierId(),
+                        original.station().id(), ref.version()))
+                || prior.failedAt().getNano() % 1000 != 0 || link.assignedAt().getNano() % 1000 != 0
+                || link.assignedAt().isAfter(observed)) throw unavailable();
+        var facts = releaseFacts(link, approval);
+        facts.put("successor", ref.id().toString());
+        facts.put("successorVersion", ref.version());
+        return facts;
     }
 
     private static Stored decode(Designation original, UUID key, JsonNode response) {

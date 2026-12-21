@@ -133,6 +133,7 @@ class CourierHandbackTests {
         boolean inside;
         int stationChecks;
         HandbackRequestReads.Undelivered undelivered;
+        HandbackRequestReads.ExpiredSuccessor expired;
         public void requireCurrent(Object resource, Revision ref) {
             identity.requireCurrent(resource);
             assertEquals(request, ref);
@@ -153,7 +154,7 @@ class CourierHandbackTests {
             try {
                 access.requireDesignation(tx, selected);
                 return projection.apply(new View() {
-                    public Result result() { return new Current(selected, retained()); }
+                    public Result result() { return new Current(selected, retained(), Optional.ofNullable(expired)); }
                     public Undelivered requireUndelivered(Object actual, Item item) {
                         requireCurrent(actual);
                         assertTrue(selected.items().contains(item));
@@ -171,16 +172,18 @@ class CourierHandbackTests {
         }
     }
     private final class Orders implements FailedDeliveryReads, FailedDeliveryReads.Access {
-        boolean missing;
+        boolean missing, skipProjection;
         Binding denied;
         public void requireCurrent(Object resource, Release item) {
             assertTrue(requests.inside);
             identity.requireCurrent(resource);
             if (item.binding().equals(denied)) throw new ScopeChanged();
-            assertEquals(retained().get(item.binding()).failure().release(), item);
+            assertTrue(selected.items().stream().anyMatch(expected -> expected.release().equals(item)));
         }
         public <T> T read(Access access, Release item, Function<View,T> projection) {
+            assertEquals(retained().get(item.binding()).failure().release(), item);
             access.requireCurrent(tx, item);
+            if (skipProjection) return null;
             return projection.apply(new View() {
                 public Result result() { return retained().get(item.binding()).failure(); }
                 public Optional<AttemptEvidence> evidence() {
@@ -193,6 +196,16 @@ class CourierHandbackTests {
 
     private final class Memory implements Store, CourierHandback.Issued, CourierSource {
         int heldChecks;
+        public void requireExpiredHeld(Object actual, HandbackRequestReads.ExpiredSuccessor expired,
+                                       AttemptEvidence approval) {
+            assertSame(tx, actual);
+            assertTrue(requests.inside);
+            assertEquals(requests.expired, expired);
+            assertEquals(evidence, approval);
+            assertEquals(selected.items(), List.of(expired.effective()));
+            heldChecks++;
+            afterLock.run();
+        }
         public Instant observedAt() { return now; }
         public void requireHeld(Object actual, Item item, AttemptEvidence current, Optional<AttemptEvidence> approval) {
             assertSame(tx, actual);
@@ -238,6 +251,50 @@ class CourierHandbackTests {
 
     private Committed issued() {
         return CourierHandback.confirmIssued(courier, command(), store, requests, requests, orders, orders, tx);
+    }
+
+    private void expiredApproval() {
+        var v3 = new Revision(history.id(), 3);
+        var decision = new FailedDeliveryReads.Decision(new Revision(randomUUID(), 3), attempt,
+                FailedDeliveryReads.Kind.REATTEMPT_APPROVED);
+        var source = new FailedDeliveryReads.Source(v3, DeliveryReattemptLink.POLICY, 2);
+        var first = new FailedDeliveryReads.Failed(release(initial), source, 1, attempt, decision);
+        evidence = new AttemptEvidence(first, FailedDeliveryReads.Reason.RECIPIENT_RESCHEDULED,
+                FailedDeliveryReads.VerifiedContact.verify(RECIPIENT_REQUESTED_RESCHEDULE, NOT_VERIFIED), true,
+                now.minusSeconds(86400));
+        var effective = new Item(release(next), attempt, v3);
+        requests.expired = new HandbackRequestReads.ExpiredSuccessor(
+                new Item(release(initial), attempt, new Revision(history.id(), 2)), decision.reference(), effective);
+        selected = new Designation(request, station, shipment, driver, List.of(effective));
+    }
+
+    @Test void expiredSuccessorReadsOriginalFailureAndConfirmsEffectiveAssignmentOnlyOnce() {
+        expiredApproval();
+        var saved = issued();
+        assertEquals(1, store.heldChecks);
+        assertEquals(next, saved.confirmed().request().items().getFirst().assignment());
+        requests.expired = null;
+        orders.missing = true;
+        store.afterLock = () -> fail("History cannot require current possession");
+        assertEquals(saved, issued());
+        assertEquals(1, store.writes);
+        assertEquals(1, store.heldChecks);
+    }
+
+    @Test void expiredSuccessorRejectsUnverifiedFailureLostAccessAndNonIssuerBeforeWrite() {
+        expiredApproval();
+        orders.missing = true;
+        assertThrows(IllegalStateException.class, this::issued);
+        orders.missing = false;
+        orders.skipProjection = true;
+        assertThrows(IllegalStateException.class, this::issued);
+        orders.skipProjection = false;
+        assertThrows(IllegalStateException.class, this::confirm);
+        assertEquals(0, store.heldChecks);
+        store.afterLock = () -> orders.denied = b;
+        assertThrows(ScopeChanged.class, this::issued);
+        assertEquals(1, store.heldChecks);
+        assertEquals(0, store.writes);
     }
 
     @Test void missingOrMismatchedUndeliveredProofStopsBeforePossessionAndAppend() {

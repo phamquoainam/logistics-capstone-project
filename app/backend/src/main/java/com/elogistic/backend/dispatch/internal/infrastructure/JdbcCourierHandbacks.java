@@ -4,6 +4,7 @@ import com.elogistic.backend.dispatch.api.CourierHandbacks;
 import com.elogistic.backend.dispatch.api.CourierSites.ScopeChanged;
 import com.elogistic.backend.dispatch.api.DeliveryAssignments;
 import com.elogistic.backend.dispatch.api.DeliveryAssignments.CourierAccess;
+import com.elogistic.backend.dispatch.internal.application.CourierHandback;
 import com.elogistic.backend.dispatch.internal.application.CourierHandback.Command;
 import com.elogistic.backend.dispatch.internal.application.StationHandbackReview.Committed;
 import com.elogistic.backend.dispatch.internal.infrastructure.JdbcDeliveryAssignments.HandbackAssignments;
@@ -46,6 +47,7 @@ public final class JdbcCourierHandbacks implements CourierHandbacks {
     private final DataSource data;
     private final BooleanSupplier enabled;
     private final HandbackRequestReads orders;
+    private final FailedDeliveryReads failures;
     private final Candidates candidates;
     private final Pending pending;
     private final JdbcCourierHandbackConfirmation.Booking booking;
@@ -61,6 +63,7 @@ public final class JdbcCourierHandbacks implements CourierHandbacks {
         this.data = Objects.requireNonNull(data);
         this.enabled = Objects.requireNonNull(enabled);
         this.orders = Objects.requireNonNull(orders);
+        this.failures = orders;
         this.booking = Objects.requireNonNull(booking);
         this.candidates = Objects.requireNonNull(candidates);
         this.pending = Objects.requireNonNull(pending);
@@ -175,20 +178,29 @@ public final class JdbcCourierHandbacks implements CourierHandbacks {
             var designation = current.designation();
             access.requireDesignation(resource, designation);
             if (display) for (var item : designation.items()) {
-                var undelivered = view.requireUndelivered(resource, item);
-                if (!undelivered.current().equals(current.evidence().get(item.release().binding())))
-                    throw new ScopeChanged();
+                var expired = current.expired().isEmpty() ? null :
+                        CourierHandback.requireExpiredFailure(
+                                resource, view, current, failures, () -> access.requireDesignation(resource, designation));
+                if (expired == null && !view.requireUndelivered(resource, item).current()
+                        .equals(current.evidence().get(item.release().binding()))) throw new ScopeChanged();
                 class Holding implements Runnable {
-                    boolean checked;
+                    boolean checked, open = true;
                     public void run() {
                         access.requireCurrent(resource, ref);
-                        if (checked || !designation.station().equals(proof.requireAssignedStation(resource,
+                        if (!open || checked) throw new ScopeChanged();
+                        open = false;
+                        if (expired != null) {
+                            var station = proof.requireExpiredStation(resource, expired.original(), expired.approval(), item.history());
+                            if (!designation.station().equals(station.station()) || !item.release().equals(station.effective()))
+                                throw new ScopeChanged();
+                        } else if (!designation.station().equals(proof.requireAssignedStation(resource,
                                 item.release(), item.attempt(), item.history()))) throw new ScopeChanged();
                         checked = true;
                     }
                 }
                 var holding = new Holding();
-                booking.requireNonCod(actor, resource, item.release(), () -> access.requireCurrent(resource, ref), holding);
+                try { booking.requireNonCod(actor, resource, item.release(), () -> access.requireCurrent(resource, ref), holding); }
+                finally { holding.open = false; }
                 if (!holding.checked) throw new ScopeChanged();
             }
             view.requireCurrent(resource);

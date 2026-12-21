@@ -161,6 +161,8 @@ public final class CourierHandback {
      * attempt the Station owner must also check the original load, receipt and audit. */
     public interface Issued extends Writer {
         Instant observedAt();
+        default void requireExpiredHeld(Object resource, HandbackRequestReads.ExpiredSuccessor expired,
+                                        AttemptEvidence approval) { throw unavailable(); }
         void requireHeld(Object resource, Item item, AttemptEvidence current,
                          java.util.Optional<AttemptEvidence> approval);
     }
@@ -170,6 +172,44 @@ public final class CourierHandback {
         Instant verify(HandbackRequestReads.View view, HandbackRequestReads.Current current);
     }
 
+    /** The failure belongs to the original Release. Only the effective assignment can prove possession. */
+    public static HandbackRequestReads.ExpiredSuccessor requireExpiredFailure(
+            Object resource, HandbackRequestReads.View view, HandbackRequestReads.Current current,
+            FailedDeliveryReads failures, Runnable requireAccess) {
+        var expired = current.expired().orElseThrow(CourierHandback::unavailable);
+        var item = expired.effective();
+        require(expired.equals(view.requireExpiredSuccessor(resource, item)));
+        var retained = current.evidence().get(item.release().binding());
+        var original = expired.original().release();
+        var thread = Thread.currentThread();
+        class OriginalAccess implements FailedDeliveryReads.Access {
+            boolean live = true, entered, verified;
+            public void requireCurrent(Object actual, FailedDeliveryReads.Release expected) {
+                require(live && thread == Thread.currentThread() && actual == resource && original.equals(expected));
+                requireAccess.run();
+                view.requireCurrent(actual);
+            }
+        }
+        var access = new OriginalAccess();
+        try {
+            access.requireCurrent(resource, original);
+            var result = failures.read(access, original, issued -> {
+                access.requireCurrent(resource, original);
+                require(!access.entered && issued != null);
+                access.entered = true;
+                issued.requireCurrent(resource);
+                boolean matches = retained.failure().equals(issued.result())
+                        && issued.evidence().filter(retained::equals).isPresent();
+                issued.requireCurrent(resource);
+                access.verified = matches;
+                return matches;
+            });
+            require(access.verified && Boolean.TRUE.equals(result));
+            access.requireCurrent(resource, original);
+            return expired;
+        } finally { access.live = false; }
+    }
+
     public static Committed confirmIssued(StationReceivingScope scope, Command command, Issued store,
                                           HandbackRequestReads requests, HandbackRequestReads.Access access,
                                           FailedDeliveryReads failures, FailedDeliveryReads.Access failureAccess,
@@ -177,6 +217,15 @@ public final class CourierHandback {
         return confirm(scope, command, store, requests, access, failures, failureAccess, resource, (view, current) -> {
             var observed = store.observedAt();
             require(observed != null);
+            if (current.expired().isPresent()) {
+                var expired = requireExpiredFailure(resource, view, current, failures,
+                        () -> access.requireDesignation(resource, command.original()));
+                var retained = current.evidence().get(expired.effective().release().binding());
+                require(!retained.failedAt().isAfter(observed));
+                store.requireExpiredHeld(resource, expired, retained);
+                view.requireCurrent(resource);
+                return observed;
+            }
             for (var item : command.original().items()) {
                 view.requireCurrent(resource);
                 var proof = view.requireUndelivered(resource, item);
@@ -196,6 +245,7 @@ public final class CourierHandback {
                                     Object resource) {
         return confirm(scope, command, store, requests, access, failures, failureAccess, resource, (view, current) -> {
             var designation = command.original();
+            require(current.expired().isEmpty()); // Only the V95 issuer can verify the original Release.
             var details = store.lockCompletions(command);
             require(details != null && details.keySet().equals(current.evidence().keySet()));
             for (var item : designation.items()) {
@@ -241,7 +291,7 @@ public final class CourierHandback {
             if (!(view.result() instanceof HandbackRequestReads.Current current)
                     || !designation.equals(current.designation())) throw unavailable();
             access.requireDesignation(resource, designation);
-            for (var item : designation.items()) {
+            if (current.expired().isEmpty()) for (var item : designation.items()) {
                 var retained = current.evidence().get(item.release().binding());
                 require(retained.failure().source().policy().equals(DeliveryReattemptLink.POLICY)
                         && retained.failure().source().maxAttempts() == DeliveryReattemptLink.MAX_ATTEMPTS);

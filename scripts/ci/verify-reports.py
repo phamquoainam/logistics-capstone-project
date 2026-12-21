@@ -2204,6 +2204,8 @@ REQUIRED[BASE + 'orders.internal.infrastructure.CompletedDeliveryOccurrencesTest
 ]
 
 REQUIRED[BASE + 'dispatch.internal.application.CourierHandbackTests'] = [
+    'expiredSuccessorReadsOriginalFailureAndConfirmsEffectiveAssignmentOnlyOnce',
+    'expiredSuccessorRejectsUnverifiedFailureLostAccessAndNonIssuerBeforeWrite',
     'missingOrMismatchedUndeliveredProofStopsBeforePossessionAndAppend',
     'secondFailureUsesTheCurrentViewAndApprovalButRecoveryNeverRechecksPossession',
     'onlyDesignatedFailureReachesStationAndStillRequiresStationScans',
@@ -2386,6 +2388,7 @@ REQUIRED[BASE + 'dispatch.internal.infrastructure.CourierHandbackTransactionTest
 ]
 
 REQUIRED[BASE + 'dispatch.internal.infrastructure.JdbcCourierHandbacksTests'] = [
+    'expiredReleaseUsesOnlyTwelveOriginalFieldsAndRejectsAnotherAssignmentOrStation',
     'cursorNeverDisclosesAHiddenCandidateOrLosesTheNextVisibleOne',
     'confirmedTailDoesNotExposeACursorOrPretendThereIsAnotherPage',
     'sourceAbsenceOrFaultCannotBeAnEmptyInbox',
