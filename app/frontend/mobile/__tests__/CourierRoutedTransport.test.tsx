@@ -165,8 +165,8 @@ async function setup(initialPending: PendingCourierLinehaulOperation | null = nu
   };
 }
 
-function originalTrip(n: number, state: 'ASSIGNED' | 'IN_TRANSIT' | 'ARRIVED' | 'RECEIVING' | 'RECEIVED') {
-  const version = { ASSIGNED: 1, IN_TRANSIT: 3, ARRIVED: 4, RECEIVING: 5, RECEIVED: 6 }[state];
+function originalTrip(n: number, state: 'ASSIGNED' | 'HANDOVER_CONFIRMED' | 'IN_TRANSIT' | 'ARRIVED' | 'RECEIVING' | 'RECEIVED') {
+  const version = { ASSIGNED: 1, HANDOVER_CONFIRMED: 2, IN_TRANSIT: 3, ARRIVED: 4, RECEIVING: 5, RECEIVED: 6 }[state];
   const binding = { tripId: id(n), assignmentId: id(100 + n), manifestId: id(200 + n), sealId: id(300 + n) };
   const trip = {
     id: binding.tripId, code: 'TRIP-' + n, version, state, manifestId: binding.manifestId, manifestVersion: 2,
@@ -194,6 +194,36 @@ function originalDetail(n: number) {
 }
 
 describe('Courier ROUTING_2 handover list', () => {
+  test.each([
+    { state: 'ASSIGNED', driverConfirmed: false, label: 'Chưa quét' },
+    { state: 'ASSIGNED', driverConfirmed: true, label: 'Chờ xác nhận cuối' },
+    { state: 'HANDOVER_CONFIRMED', driverConfirmed: true, label: 'Đã bàn giao' },
+  ] as const)('shows $label for both parcels on a fresh session with no scans', async ({ state, driverConfirmed, label }) => {
+    const { fetcher, service } = await setup();
+    const summary = originalTrip(21, state);
+    const detail = await originalDetail(21).json();
+    const completed = state === 'HANDOVER_CONFIRMED';
+    const version = summary.trip.version;
+    fetcher.mockClear();
+    fetcher.mockResolvedValueOnce(handoverPage([summary])).mockResolvedValueOnce(response({
+      ...detail, trip: { ...detail.trip, state, version }, effectiveRoute: summary.effectiveRoute,
+      driverConfirmed, canHandover: !completed,
+      handover: completed ? { movementId: handoverId, tripVersion: version, confirmedAt: date } : null,
+    }, 200, { ETag: `"i${version}"` }));
+    const view = await render(<CourierLinehaulHandoverScreen accountId={account} service={service} />);
+    await view.findByText(detail.trip.items[0].barcode);
+    expect(view.getByText(detail.trip.items[1].barcode)).toBeOnTheScreen();
+    expect(view.getAllByText(label)).toHaveLength(2);
+    expect(view.queryByText('Đã được máy chủ ghi nhận')).toBeNull();
+    if (driverConfirmed) {
+      expect(view.queryByText('Chưa quét')).toBeNull();
+      expect(view.queryByTestId('handover-manual-code')).toBeNull();
+    }
+    if (!completed) expect(view.queryByText('Đã bàn giao')).toBeNull();
+    expect(fetcher.mock.calls.map(([, options]) => options?.method ?? 'GET')).toEqual(['GET', 'GET']);
+  });
+
+
   test('keeps both assigned trips selectable amid history without opening a historical detail', async () => {
     const { fetcher, service } = await setup();
     fetcher.mockResolvedValueOnce(handoverPage([

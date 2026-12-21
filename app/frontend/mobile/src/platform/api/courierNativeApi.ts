@@ -29,7 +29,7 @@ import {
   parseCourierRoutedTransportPage, parseCourierRoutedTransportWorkspace, validCourierRouteReference,
   type CourierEffectiveRoute, type CourierRouteReference, type CourierRoutedTransportWorkspace,
 } from '../../features/transport/courierTransportRouting';
-import { parseCourierRoutedHandoverPage, parseCourierRoutedHandoverWorkspace } from '../../features/handover/courierHandoverRouting';
+import { parseCourierRoutedHandoverPage, parseCourierRoutedHandoverWorkspace, requireHandoverState } from '../../features/handover/courierHandoverRouting';
 
 export type CourierApiErrorCode =
   | 'VALIDATION_FAILED'
@@ -655,6 +655,7 @@ export function createCourierNativeApiClient(config: {
       workspace = config.handoverRoutingV2
         ? parseCourierRoutedHandoverWorkspace(value, tripId)
         : value as CourierLinehaulWorkspace;
+      if (!config.handoverRoutingV2) requireHandoverState(workspace);
     } catch {
       throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' });
     }

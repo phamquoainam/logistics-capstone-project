@@ -40,8 +40,7 @@ export function parseCourierRoutedHandoverPage(value: unknown, limit: number, af
 
 export function parseCourierRoutedHandoverWorkspace(value: unknown, tripId: string): CourierRoutedHandoverWorkspace {
   const workspace = exact(value, ['schemaVersion', 'trip', 'scans', 'driverConfirmed', 'handover', 'canHandover', 'effectiveRoute']);
-  if (workspace.schemaVersion !== 'LINEHAUL_HANDOVER_ROUTING_2' || typeof workspace.driverConfirmed !== 'boolean'
-      || typeof workspace.canHandover !== 'boolean') invalid();
+  if (workspace.schemaVersion !== 'LINEHAUL_HANDOVER_ROUTING_2') invalid();
   const trip = parseCourierRoutedTrip(workspace.trip, true);
   if (trip.id !== tripId || !isHandoverState(trip.state)) invalid();
   const scans = exact(workspace.scans, ['sealVerified', 'parcelIds']);
@@ -49,6 +48,17 @@ export function parseCourierRoutedHandoverWorkspace(value: unknown, tripId: stri
   if (typeof scans.sealVerified !== 'boolean' || !Array.isArray(scans.parcelIds)
       || new Set(scans.parcelIds).size !== scans.parcelIds.length || scans.parcelIds.some(id => !expected.has(id))
       || !scans.sealVerified && scans.parcelIds.length !== 0) invalid();
+  const effectiveRoute = parseCourierEffectiveRoute(workspace.effectiveRoute, trip);
+  const result = { ...workspace, trip, effectiveRoute } as CourierRoutedHandoverWorkspace;
+  requireHandoverState(result);
+  return result;
+}
+
+// The same transfer evidence is required after a fresh login on either read profile.
+export function requireHandoverState(workspace: CourierLinehaulWorkspace) {
+  const { trip } = workspace;
+  if (!isHandoverState(trip.state) || typeof workspace.driverConfirmed !== 'boolean'
+      || typeof workspace.canHandover !== 'boolean') invalid();
   if (trip.state === 'HANDOVER_CONFIRMED') {
     const handover = exact(workspace.handover, ['movementId', 'tripVersion', 'confirmedAt']);
     if (!deliveryUuid(handover.movementId) || !incidentVersion(handover.tripVersion) || handover.tripVersion > trip.version
@@ -57,6 +67,4 @@ export function parseCourierRoutedHandoverWorkspace(value: unknown, tripId: stri
   } else if (workspace.handover !== null) {
     invalid();
   }
-  const effectiveRoute = parseCourierEffectiveRoute(workspace.effectiveRoute, trip);
-  return { ...workspace, trip, effectiveRoute } as CourierRoutedHandoverWorkspace;
 }

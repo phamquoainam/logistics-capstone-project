@@ -751,6 +751,36 @@ describe('Courier handover API wire', () => {
     });
   });
 
+  test.each([
+    { state: 'ASSIGNED', handover: undefined },
+    { state: 'ASSIGNED', handover: { movementId: TRANSPORT_HANDOVER_ID, tripVersion: 1, confirmedAt: SESSION.expiresAt } },
+    { state: 'HANDOVER_CONFIRMED', handover: null },
+    { state: 'HANDOVER_CONFIRMED', handover: { movementId: '', tripVersion: 2, confirmedAt: SESSION.expiresAt } },
+  ])('rejects inconsistent handover evidence for $state ($#)', async ({ state, handover }) => {
+    const body = { ...RESULT.workspace, trip: { ...RESULT.workspace.trip, state, version: 2 }, driverConfirmed: true, handover };
+    const client = createCourierNativeApiClient({
+      baseUrl: 'https://localhost:5443',
+      fetchImpl: async () => new Response(JSON.stringify(body), {
+        status: 200, headers: { 'Content-Type': 'application/json', ETag: '"i2"' },
+      }),
+    });
+    await expect(client.getCourierHandover(SESSION.accessToken, TRIP_ID)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+  });
+
+  test('accepts a committed handover without scans from the new login', async () => {
+    const workspace = {
+      ...RESULT.workspace, trip: { ...RESULT.workspace.trip, state: 'HANDOVER_CONFIRMED', version: 2 },
+      driverConfirmed: true, handover: { movementId: TRANSPORT_HANDOVER_ID, tripVersion: 2, confirmedAt: SESSION.expiresAt },
+    };
+    const client = createCourierNativeApiClient({
+      baseUrl: 'https://localhost:5443',
+      fetchImpl: async () => new Response(JSON.stringify(workspace), {
+        status: 200, headers: { 'Content-Type': 'application/json', ETag: '"i2"' },
+      }),
+    });
+    await expect(client.getCourierHandover(SESSION.accessToken, TRIP_ID)).resolves.toEqual({ workspace, etag: '"i2"' });
+  });
+
   test('rejects a workspace response whose ETag does not match the Trip version', async () => {
     const fetchMock = jest.fn(async () =>
       new Response(JSON.stringify(RESULT.workspace), {

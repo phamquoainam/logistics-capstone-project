@@ -619,12 +619,16 @@ function CourierLinehaulHandoverState({
           </Text>
           <Text style={styles.subheading}>Kiện thuộc đúng Manifest niêm phong</Text>
           {workspace.trip.items.map((item) => {
+            // V82 scopes scans to this login. The confirmed load survives a session change.
             const scanned = workspace.scans.parcelIds.includes(item.parcelId);
+            const status = tripCompleted ? 'Đã bàn giao'
+              : workspace.driverConfirmed ? 'Chờ xác nhận cuối'
+              : scanned ? 'Đã được máy chủ ghi nhận' : 'Chưa quét';
             return (
               <View key={item.parcelId} style={styles.parcelRow}>
                 <Text style={styles.parcelBarcode}>{item.barcode}</Text>
-                <Text style={scanned ? styles.successText : styles.metaText}>
-                  {scanned ? 'Đã được máy chủ ghi nhận' : 'Chưa quét'}
+                <Text style={tripCompleted || (scanned && !workspace.driverConfirmed) ? styles.successText : styles.metaText}>
+                  {status}
                 </Text>
               </View>
             );
@@ -633,13 +637,13 @@ function CourierLinehaulHandoverState({
           {tripCompleted ? (
             <View style={styles.noticeBox}>
               <Text style={styles.noticeText}>
-                Operations đã hoàn tất chuyển giao. Đây không phải chức năng khởi hành, nhận hàng tại Hub hoặc POD.
+                Bộ phận vận hành đã xác nhận bàn giao toàn bộ kiện trong chuyến.
               </Text>
             </View>
           ) : workspace.driverConfirmed ? (
             <View style={styles.noticeBox}>
               <Text style={styles.noticeText}>
-                Xác nhận Courier đã được ghi nhận. Đang chờ xác nhận cuối cùng của Operations; quyền giữ kiện chưa đổi.
+                Bạn đã xác nhận đủ kiện. Đang chờ xác nhận cuối cùng của Operations. Quyền giữ kiện chưa đổi.
               </Text>
             </View>
           ) : (
