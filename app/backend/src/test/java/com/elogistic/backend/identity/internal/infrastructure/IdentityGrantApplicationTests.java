@@ -4560,7 +4560,7 @@ class IdentityGrantApplicationTests {
     @Test void teamFinanceInvitationMigrationFreshAndUpgradePreserveExistingAuthority()throws Exception{
         MerchantFinanceInvitationPostgresCases.upgrade(db,SCOPE);
         var fresh=PostgresTestcontainersSupport.database(POSTGRES);
-        var migrator=MerchantFinanceInvitationPostgresCases.migrations(fresh,SCOPE,"98.7");
+        var migrator=MerchantFinanceInvitationPostgresCases.migrations(fresh,SCOPE,"98.8");
         assertEquals(ReviewedMigrationBaseline.COUNT+2,migrator.migrate().migrationsExecuted);
         migrator.validate();assertEquals(0,migrator.migrate().migrationsExecuted);
     }

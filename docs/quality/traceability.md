@@ -8427,7 +8427,7 @@ phải giữ nguyên phạm vi khi đọc lại.
 Owner approved MER03-FINANCE-INVITATION-TEST-1, SHA-256
 ea8aaedc524230560aa5843b85f893548d64670e317c3e0dd11f42036a01cb40.
 The [accepted contract](../implementation/organization-team-contract.proposed.md#mer03-finance-invitation-test-1--accepted-isolated-amendment)
-binds the default-off Team application and isolated V98.7 amendment. No shared
+binds the default-off Team application and isolated V98.8 amendment. No shared
 target, grant, Production or financial mutation is authorized.
 
 Bounded verification: 12 Java/PostgreSQL cases PASS (7 policy, fresh/upgrade and

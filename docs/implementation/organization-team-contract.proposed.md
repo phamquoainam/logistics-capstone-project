@@ -32,7 +32,7 @@ automatically granted by role, invitation, template or UI.
   false, effective only with the existing Team/SANDBOX gates and TEST environment.
   Without opt-in, new financial delegation and pending financial acceptance are
   denied; authorized withdrawal/revocation remains available.
-- Isolated migration V98.7 follows the separately approved V98.6 statement-read
+- Isolated migration V98.8 follows the separately approved V98.6 statement-read
   constraint. It changes only the bodies of `merchant.team_role_ceiling(TEXT)`
   and `merchant.team_can_delegate(UUID,UUID,TEXT,TEXT,UUID)`. Existing function
   identities, ownership, execution privileges, table/column ACL, constraints and

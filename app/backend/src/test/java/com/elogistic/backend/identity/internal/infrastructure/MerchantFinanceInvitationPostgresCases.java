@@ -52,7 +52,7 @@ final class MerchantFinanceInvitationPostgresCases {
             var r=s.executeQuery("SELECT merchant.team_role_ceiling('MANAGER')")){
             assertTrue(r.next());manager=List.of((String[])r.getArray(1).getArray());
         }
-        var next=migrations(db,realm,"98.7");assertEquals(1,next.migrate().migrationsExecuted);
+        var next=migrations(db,realm,"98.8");assertEquals(1,next.migrate().migrationsExecuted);
         next.validate();assertEquals(0,next.migrate().migrationsExecuted);
         assertEquals(oldChecksums,Arrays.stream(next.info().applied()).limit(oldChecksums.size()).map(m->m.getChecksum()).toList());
         assertEquals(before,inventory(db),"Only the two approved function bodies may change; preserve ACL, ownership, guards and grants");
