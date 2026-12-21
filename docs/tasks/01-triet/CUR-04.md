@@ -1473,6 +1473,8 @@ expanded khớp ID phân công đầy đủ. Marker load, workspace và expanded
 Header và load nằm trong expanded, workspace trong load, thông báo Release
 và movement nằm trong workspace. Chỉ lấy đúng hai dòng trạng thái cùng parent.
 Mất marker, nhiều phân công, movement khác hoặc tọa độ không khớp bị chặn.
+Khi load rỗng trong parent ẩn danh, mất cả expanded và workspace vẫn bị
+chặn. Nhánh đọc này cần đủ bốn marker của cấu trúc Android thực tế.
 
 Cây dựng từ đúng mô tả gồm 30 child đã lỗi trước sửa. Sau sửa, 91/91 ca
 observer và driver đạt. Bao gồm cấu trúc nested cũ, các ca thiếu marker,

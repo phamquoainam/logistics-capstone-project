@@ -304,7 +304,11 @@ class Frames(TestCase):
                 node(row, text="Mã bàn giao: " + PAIR["movementId"])
                 self.assertEqual(len(row), 30)
                 self.assertEqual(len(load), 0)
-                self.assertEqual(cod.observe(tree, PAIR, "release"), "RELEASE_VISIBLE")
+                if expanded:
+                    self.assertEqual(cod.observe(tree, PAIR, "release"), "RELEASE_VISIBLE")
+                else:
+                    with self.assertRaises(ValueError):
+                        cod.observe(tree, PAIR, "release")
                 for field in ("assignmentId", "movementId"):
                     with self.assertRaises(ValueError):
                         cod.observe(tree, {**PAIR, field: uid(9)}, "release")
@@ -385,7 +389,7 @@ class Frames(TestCase):
         self.assertEqual(cod.observe(tree, PAIR, "release"), "RELEASE_VISIBLE")
         for defect in ("wrong-expanded", "wrong-header", "duplicate-expanded", "duplicate-workspace",
                        "duplicate-header", "duplicate-load", "missing-expanded", "missing-workspace",
-                       "missing-header", "missing-bounds", "disabled", "outside", "bad-container",
+                       "missing-header", "missing-bounds", "missing-both-witnesses", "disabled", "outside", "bad-container",
                        "neighbor", "foreign-same-bounds", "duplicate-state", "wrong-movement",
                        "foreign-workspace", "workspace-descendant", "non-leaf-expanded"):
             with self.subTest(defect=defect):
@@ -402,6 +406,9 @@ class Frames(TestCase):
                     else:
                         original = {"expanded": expanded, "workspace": workspace, "header": row[0], "load": load}[kind]
                         node(row, cod.key(original)).set("bounds", original.get("bounds"))
+                elif defect == "missing-both-witnesses":
+                    row.remove(expanded)
+                    row.remove(workspace)
                 elif defect.startswith("missing-"):
                     kind = defect.removeprefix("missing-")
                     if kind == "bounds":

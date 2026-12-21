@@ -229,7 +229,7 @@ def observe(tree, pair, step, reference=None):
         expanded_rows = [n for n in row.iter("node") if key(n).startswith("delivery-expanded-")]
         require(row_headers == headers)
         if (expanded_rows and expanded_rows != [row]
-                or len(load) == 0 and nodes(row, "delivery-release-workspace")):
+                or len(load) == 0 and not key(row).startswith("delivery-expanded-")):
             texts = flattened_release_texts(row, load, headers, expanded_rows, pair["assignmentId"])
         else:
             require(expanded_rows == ([row] if key(row).startswith("delivery-expanded-") else []))
