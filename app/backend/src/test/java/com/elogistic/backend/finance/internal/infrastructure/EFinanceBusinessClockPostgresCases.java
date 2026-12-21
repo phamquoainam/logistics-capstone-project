@@ -86,7 +86,7 @@ public final class EFinanceBusinessClockPostgresCases {
               AND max(business_anchor-real_anchor)>interval '0'
             FROM finance.e_test_business_clock WHERE organization_id=?
             """,Boolean.class,org));
-        assertTrue(tx.execute(t->jdbc.queryForObject("SELECT finance.e_test_business_now(?) "
+        assertEquals(Boolean.TRUE,tx.execute(t->jdbc.queryForObject("SELECT finance.e_test_business_now(?) "
                 +"BETWEEN clock_timestamp()-interval '1 second' AND clock_timestamp()",Boolean.class,UUID.randomUUID())));
     }
 
