@@ -1,7 +1,9 @@
 import { courierOrigin } from './src/platform/api/courierOrigin';
+import { courierTheme } from './src/components/courierTheme';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import {
   CourierAuthSessionManager,
@@ -13,6 +15,10 @@ import { CourierShell } from './src/features/navigation/CourierShell';
 import { CourierIncidentService } from './src/features/incidents/courierIncidentService';
 import { ExpoCourierIncidentStore, type CourierIncidentStore } from './src/platform/secure-storage/courierIncidentStorage';
 import { CourierDeliveryAssignmentService } from './src/features/delivery/courierDeliveryAssignmentService';
+import { CourierPickupService } from './src/features/pickup/courierPickupService';
+import { PickupScanQueue } from './src/features/pickup/pickupScanQueue';
+import { pickupScanJournal } from './src/platform/secure-storage/pickupScanJournal';
+import { courierCodJournal } from './src/platform/secure-storage/courierCodJournal';
 import { CourierDeliveryCompletionService } from './src/features/delivery/courierDeliveryCompletionService';
 import { ExpoCourierCompletionStore, type CourierCompletionStore } from './src/platform/secure-storage/courierCompletionStorage';
 import { ExpoCourierPodUploadFiles, type CourierPodUploadFiles } from './src/platform/evidence/courierPodUploadFiles';
@@ -38,6 +44,8 @@ export interface AppProps {
   deliveryReleaseStore?: CourierDeliveryReleaseStore;
   deliveryCompletionStore?: CourierCompletionStore;
   incidentStore?: CourierIncidentStore;
+  incidentHandlingV2?: boolean;
+  pickupEnabled?: boolean;
   podUploadFiles?: CourierPodUploadFiles;
   baseUrl?: string;
 }
@@ -58,11 +66,23 @@ function CourierApplication({
   deliveryReleaseStore,
   deliveryCompletionStore,
   incidentStore,
+  incidentHandlingV2,
+  pickupEnabled,
   podUploadFiles,
   baseUrl,
 }: AppProps) {
   const resolvedApi = useMemo(
-    () => api ?? createCourierNativeApiClient({ baseUrl: baseUrl ?? DEFAULT_BASE_URL }),
+    () => api ?? createCourierNativeApiClient({
+      baseUrl: baseUrl ?? DEFAULT_BASE_URL,
+      collectionRouting: __DEV__ && Platform.OS === 'android' && process.env.EXPO_PUBLIC_COURIER_COLLECTION_MODE === '1',
+      remittanceSelection: __DEV__ && Platform.OS === 'android' && process.env.EXPO_PUBLIC_COURIER_REMITTANCE_SELECTION === '1',
+      remittanceHistory: __DEV__ && Platform.OS === 'android' && process.env.EXPO_PUBLIC_COURIER_REMITTANCE_SUBMISSION === '1',
+      remittanceSubmission: __DEV__ && Platform.OS === 'android' && process.env.EXPO_PUBLIC_COURIER_REMITTANCE_SUBMISSION === '1',
+      handbackRouting: __DEV__ && Platform.OS === 'android' && process.env.EXPO_PUBLIC_COURIER_HANDBACK === '1',
+      failureRouting: __DEV__ && Platform.OS === 'android' && process.env.EXPO_PUBLIC_COURIER_FAILURE === '1',
+      handoverRoutingV2: process.env.EXPO_PUBLIC_COURIER_HANDOVER_ROUTING_V2 === '1',
+      transportRoutingV2: process.env.EXPO_PUBLIC_COURIER_TRANSPORT_ROUTING_V2 === '1',
+    }),
     [api, baseUrl],
   );
   const resolvedTokenStore = useMemo(
@@ -92,18 +112,31 @@ function CourierApplication({
   );
 
   const deliveryAssignments = useMemo(
-    () => new CourierDeliveryAssignmentService(resolvedApi, sessionManager), [resolvedApi, sessionManager],
+    () => new CourierDeliveryAssignmentService(resolvedApi, sessionManager,
+      __DEV__ && Platform.OS === 'android' && process.env.EXPO_PUBLIC_COURIER_COD_RECEIPTS === '1'
+        ? courierCodJournal : undefined), [resolvedApi, sessionManager],
   );
   useEffect(() => () => deliveryAssignments.dispose(), [deliveryAssignments]);
+  const showPickup = pickupEnabled ?? process.env.EXPO_PUBLIC_COURIER_PICKUP_READ === '1';
+  const showTeam = __DEV__ && Platform.OS === 'android' && process.env.EXPO_PUBLIC_PICKUP_TEAM_READ === '1';
+  const pickup = useMemo(() => showPickup || showTeam ? new CourierPickupService(resolvedApi, sessionManager,
+    showPickup && process.env.EXPO_PUBLIC_COURIER_PICKUP_COMMAND === '1',
+    showPickup && __DEV__ && Platform.OS === 'android' && process.env.EXPO_PUBLIC_COURIER_PICKUP_OFFLINE === '1'
+      ? new PickupScanQueue(pickupScanJournal) : undefined,
+    showPickup && process.env.EXPO_PUBLIC_COURIER_PICKUP_HANDOVER === '1', showTeam, showPickup) : undefined,
+    [showPickup, showTeam, resolvedApi, sessionManager]);
+  useEffect(() => () => pickup?.dispose(), [pickup]);
   const resolvedReleaseStore = useMemo(() => deliveryReleaseStore ?? new ExpoCourierDeliveryReleaseStore(), [deliveryReleaseStore]);
-  const deliveryRelease = useMemo(() => new CourierDeliveryReleaseService(resolvedApi, sessionManager, resolvedReleaseStore), [resolvedApi, sessionManager, resolvedReleaseStore]);
+  const deliveryRelease = useMemo(() => new CourierDeliveryReleaseService(resolvedApi, sessionManager, resolvedReleaseStore, baseUrl ?? DEFAULT_BASE_URL), [resolvedApi, sessionManager, resolvedReleaseStore, baseUrl]);
   useEffect(() => () => deliveryRelease.dispose(), [deliveryRelease]);
   const completionStore = useMemo(() => deliveryCompletionStore ?? new ExpoCourierCompletionStore(), [deliveryCompletionStore]);
   const uploadFiles = useMemo(() => podUploadFiles ?? new ExpoCourierPodUploadFiles(), [podUploadFiles]);
   const deliveryCompletion = useMemo(() => new CourierDeliveryCompletionService(resolvedApi, sessionManager, { store: completionStore, files: uploadFiles, origin: baseUrl ?? DEFAULT_BASE_URL }), [resolvedApi, sessionManager, completionStore, uploadFiles, baseUrl]);
   useEffect(() => () => deliveryCompletion.dispose(), [deliveryCompletion]);
   const resolvedIncidentStore = useMemo(() => incidentStore ?? new ExpoCourierIncidentStore(), [incidentStore]);
-  const incidents = useMemo(() => new CourierIncidentService(resolvedApi, sessionManager, resolvedIncidentStore, baseUrl ?? DEFAULT_BASE_URL), [resolvedApi, sessionManager, resolvedIncidentStore, baseUrl]);
+  // Explicit opt-in only; this client flag conveys no policy or server authority.
+  const handlingV2 = incidentHandlingV2 ?? process.env.EXPO_PUBLIC_COURIER_INCIDENT_HANDLING_V2 === '1';
+  const incidents = useMemo(() => new CourierIncidentService(resolvedApi, sessionManager, resolvedIncidentStore, baseUrl ?? DEFAULT_BASE_URL, undefined, handlingV2), [resolvedApi, sessionManager, resolvedIncidentStore, baseUrl, handlingV2]);
   useEffect(() => () => incidents.dispose(), [incidents]);
 
 
@@ -118,12 +151,14 @@ function CourierApplication({
   }, [sessionManager]);
 
   return (
-    <View style={styles.container}>
-      <StatusBar style="auto" />
-      {snapshot.status === 'RESTORING' ? (
+    <SafeAreaProvider style={styles.container}>
+      <StatusBar style={snapshot.status === 'AUTHENTICATED' ? 'light' : 'dark'} />
+      {snapshot.status === 'RESTORING' || snapshot.status === 'SIGNING_OUT' ? (
         <View style={styles.restoringContainer}>
-          <ActivityIndicator size="large" color="#0f52ba" />
-          <Text style={styles.restoringText}>Đang khôi phục phiên Courier...</Text>
+          <ActivityIndicator size="large" color={courierTheme.colors.action} />
+          <Text style={styles.restoringText} accessibilityLiveRegion="polite">
+            {snapshot.status === 'SIGNING_OUT' ? 'Đang đăng xuất…' : 'Đang khôi phục phiên Courier...'}
+          </Text>
         </View>
       ) : snapshot.status === 'AUTHENTICATED' ? (
         <CourierShell
@@ -132,6 +167,7 @@ function CourierApplication({
           snapshot={snapshot}
           linehaulHandoverService={linehaulHandoverService}
           deliveryAssignments={deliveryAssignments}
+          pickup={pickup}
           deliveryRelease={deliveryRelease}
           deliveryCompletion={deliveryCompletion}
           incidents={incidents}
@@ -143,14 +179,14 @@ function CourierApplication({
           notice={snapshot.notice}
         />
       )}
-    </View>
+    </SafeAreaProvider>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f4f6f8',
+    backgroundColor: courierTheme.colors.canvas,
   },
   restoringContainer: {
     flex: 1,
@@ -160,6 +196,6 @@ const styles = StyleSheet.create({
   },
   restoringText: {
     fontSize: 14,
-    color: '#4a5d70',
+    color: courierTheme.colors.ink,
   },
 });

@@ -30,6 +30,14 @@ Các ID cũ là aliases nguồn, không đổi nghĩa hoặc coi mapping bằng 
 | REQ-016-04 | RQ4 baseline route order/nearest neighbor so solver candidate với cùng matrix/constraints; đo distance, estimated time, compute and valid routes. | [pinned history](https://github.com/phamquoainam/logistics-capstone-project/blob/eeb7833ab678240581c407ccd167d7e61ea873c6/specs/016-research-experiments/spec.md) |
 | REQ-016-05 | Mỗi run lưu seed, source commit, image versions, parameter load, metrics raw, errors, limitations; không tự sinh thành tích giả. | [pinned history](https://github.com/phamquoainam/logistics-capstone-project/blob/eeb7833ab678240581c407ccd167d7e61ea873c6/specs/016-research-experiments/spec.md) |
 
+## DEC-24 · RQ4 trên TEST cô lập
+
+[Phê duyệt riêng RQ4](https://github.com/phamquoainam/logistics-capstone-project/pull/144#issuecomment-7865074071).
+Công bố SHA nguồn và dữ liệu trước khi đo. [Thiết kế cố định](../../quality/benchmarks/rq4/README.md)
+so thứ tự gốc, láng giềng gần nhất và OR-Tools trên cùng ma trận và ràng buộc cho
+10, 25, 50 điểm. Báo trung vị, độ biến thiên, tỷ lệ hợp lệ và mọi lỗi, kèm CSV,
+bảng, biểu đồ và hướng dẫn tái lập. RQ1–RQ3 và nghiệm thu M6-06 vẫn độc lập.
+
 ## Quy tắc chung và evidence
 
 Canonical target documentation; NOT_STARTED/BLOCKED_FOR_IMPLEMENTATION. Không acceptance do promotion. Exact route/DTO/error/permission/schema: DECISION_REQUIRED trong contracts sau review; các khái niệm dưới đây không phải DDL hay wire field được tự duyệt.

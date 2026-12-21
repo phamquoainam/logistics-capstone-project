@@ -1,0 +1,145 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="942" viewBox="0 0 980 942" role="img" aria-labelledby="title desc">
+<title id="title">Quãng đường trung vị của các tuyến hợp lệ</title>
+<desc id="desc">So sánh ba phương pháp trên chín bộ nhiệm vụ TEST. Số lượt hợp lệ trên 14 nằm ở cột phải.</desc>
+<rect width="980" height="942" fill="white"/>
+<g font-family="Segoe UI, Arial, sans-serif" font-size="15" fill="#17365d">
+<text x="26" y="36" font-size="23" font-weight="700">Quãng đường trung vị của các tuyến hợp lệ (km)</text>
+<text x="26" y="65">Dữ liệu tổng hợp · 2 lần chạy × 7 lượt · Tính cả đường về trạm</text>
+<text x="882" y="95" text-anchor="middle" font-weight="600">Hợp lệ</text>
+<text x="298" y="95" text-anchor="middle">0</text>
+<path d="M298 104v790" stroke="#dce4ed"/>
+<text x="418" y="95" text-anchor="middle">25</text>
+<path d="M418 104v790" stroke="#dce4ed"/>
+<text x="538" y="95" text-anchor="middle">50</text>
+<path d="M538 104v790" stroke="#dce4ed"/>
+<text x="658" y="95" text-anchor="middle">75</text>
+<path d="M658 104v790" stroke="#dce4ed"/>
+<text x="778" y="95" text-anchor="middle">100</text>
+<path d="M778 104v790" stroke="#dce4ed"/>
+<path d="M26 106H950" stroke="#dce4ed"/>
+<text x="26" y="142" font-weight="700">10 điểm</text><text x="26" y="163">Tiêu chuẩn</text>
+<text x="152" y="129">Thứ tự gốc</text>
+<rect x="298" y="116" width="113.48639999999999" height="15" fill="#536479"/>
+<text x="420.4864" y="129">23,64</text>
+<text x="882" y="129" text-anchor="middle">14/14</text>
+<text x="152" y="154">Gần nhất</text>
+<rect x="298" y="141" width="65.1936" height="15" fill="#1157a6"/>
+<text x="372.1936" y="154">13,58</text>
+<text x="882" y="154" text-anchor="middle">14/14</text>
+<text x="152" y="179">OR-Tools</text>
+<rect x="298" y="166" width="53.971199999999996" height="15" fill="#d65100"/>
+<text x="360.9712" y="179">11,24</text>
+<text x="882" y="179" text-anchor="middle">14/14</text>
+<path d="M26 194H950" stroke="#dce4ed"/>
+<text x="26" y="230" font-weight="700">10 điểm</text><text x="26" y="251">Hẹn sớm</text>
+<text x="152" y="217">Thứ tự gốc</text>
+<rect x="298" y="204" width="0" height="15" fill="#536479"/>
+<text x="307" y="217">—</text>
+<text x="882" y="217" text-anchor="middle">0/14</text>
+<text x="152" y="242">Gần nhất</text>
+<rect x="298" y="229" width="65.1936" height="15" fill="#1157a6"/>
+<text x="372.1936" y="242">13,58</text>
+<text x="882" y="242" text-anchor="middle">14/14</text>
+<text x="152" y="267">OR-Tools</text>
+<rect x="298" y="254" width="53.971199999999996" height="15" fill="#d65100"/>
+<text x="360.9712" y="267">11,24</text>
+<text x="882" y="267" text-anchor="middle">14/14</text>
+<path d="M26 282H950" stroke="#dce4ed"/>
+<text x="26" y="318" font-weight="700">10 điểm</text><text x="26" y="339">Theo đợt</text>
+<text x="152" y="305">Thứ tự gốc</text>
+<rect x="298" y="292" width="113.48639999999999" height="15" fill="#536479"/>
+<text x="420.4864" y="305">23,64</text>
+<text x="882" y="305" text-anchor="middle">14/14</text>
+<text x="152" y="330">Gần nhất</text>
+<rect x="298" y="317" width="65.1936" height="15" fill="#1157a6"/>
+<text x="372.1936" y="330">13,58</text>
+<text x="882" y="330" text-anchor="middle">14/14</text>
+<text x="152" y="355">OR-Tools</text>
+<rect x="298" y="342" width="53.971199999999996" height="15" fill="#d65100"/>
+<text x="360.9712" y="355">11,24</text>
+<text x="882" y="355" text-anchor="middle">14/14</text>
+<path d="M26 370H950" stroke="#dce4ed"/>
+<text x="26" y="406" font-weight="700">25 điểm</text><text x="26" y="427">Tiêu chuẩn</text>
+<text x="152" y="393">Thứ tự gốc</text>
+<rect x="298" y="380" width="230.30880000000002" height="15" fill="#536479"/>
+<text x="537.3088" y="393">47,98</text>
+<text x="882" y="393" text-anchor="middle">14/14</text>
+<text x="152" y="418">Gần nhất</text>
+<rect x="298" y="405" width="98.7552" height="15" fill="#1157a6"/>
+<text x="405.7552" y="418">20,57</text>
+<text x="882" y="418" text-anchor="middle">14/14</text>
+<text x="152" y="443">OR-Tools</text>
+<rect x="298" y="430" width="82.03200000000001" height="15" fill="#d65100"/>
+<text x="389.03200000000004" y="443">17,09</text>
+<text x="882" y="443" text-anchor="middle">14/14</text>
+<path d="M26 458H950" stroke="#dce4ed"/>
+<text x="26" y="494" font-weight="700">25 điểm</text><text x="26" y="515">Hẹn sớm</text>
+<text x="152" y="481">Thứ tự gốc</text>
+<rect x="298" y="468" width="0" height="15" fill="#536479"/>
+<text x="307" y="481">—</text>
+<text x="882" y="481" text-anchor="middle">0/14</text>
+<text x="152" y="506">Gần nhất</text>
+<rect x="298" y="493" width="0" height="15" fill="#1157a6"/>
+<text x="307" y="506">—</text>
+<text x="882" y="506" text-anchor="middle">0/14</text>
+<text x="152" y="531">OR-Tools</text>
+<rect x="298" y="518" width="0" height="15" fill="#d65100"/>
+<text x="307" y="531">—</text>
+<text x="882" y="531" text-anchor="middle">0/14</text>
+<path d="M26 546H950" stroke="#dce4ed"/>
+<text x="26" y="582" font-weight="700">25 điểm</text><text x="26" y="603">Theo đợt</text>
+<text x="152" y="569">Thứ tự gốc</text>
+<rect x="298" y="556" width="0" height="15" fill="#536479"/>
+<text x="307" y="569">—</text>
+<text x="882" y="569" text-anchor="middle">0/14</text>
+<text x="152" y="594">Gần nhất</text>
+<rect x="298" y="581" width="0" height="15" fill="#1157a6"/>
+<text x="307" y="594">—</text>
+<text x="882" y="594" text-anchor="middle">0/14</text>
+<text x="152" y="619">OR-Tools</text>
+<rect x="298" y="606" width="0" height="15" fill="#d65100"/>
+<text x="307" y="619">—</text>
+<text x="882" y="619" text-anchor="middle">0/14</text>
+<path d="M26 634H950" stroke="#dce4ed"/>
+<text x="26" y="670" font-weight="700">50 điểm</text><text x="26" y="691">Tiêu chuẩn</text>
+<text x="152" y="657">Thứ tự gốc</text>
+<rect x="298" y="644" width="459.08639999999997" height="15" fill="#536479"/>
+<text x="766.0863999999999" y="657">95,64</text>
+<text x="882" y="657" text-anchor="middle">14/14</text>
+<text x="152" y="682">Gần nhất</text>
+<rect x="298" y="669" width="144.9504" height="15" fill="#1157a6"/>
+<text x="451.9504" y="682">30,20</text>
+<text x="882" y="682" text-anchor="middle">14/14</text>
+<text x="152" y="707">OR-Tools</text>
+<rect x="298" y="694" width="117.8016" height="15" fill="#d65100"/>
+<text x="424.8016" y="707">24,54</text>
+<text x="882" y="707" text-anchor="middle">14/14</text>
+<path d="M26 722H950" stroke="#dce4ed"/>
+<text x="26" y="758" font-weight="700">50 điểm</text><text x="26" y="779">Hẹn sớm</text>
+<text x="152" y="745">Thứ tự gốc</text>
+<rect x="298" y="732" width="0" height="15" fill="#536479"/>
+<text x="307" y="745">—</text>
+<text x="882" y="745" text-anchor="middle">0/14</text>
+<text x="152" y="770">Gần nhất</text>
+<rect x="298" y="757" width="0" height="15" fill="#1157a6"/>
+<text x="307" y="770">—</text>
+<text x="882" y="770" text-anchor="middle">0/14</text>
+<text x="152" y="795">OR-Tools</text>
+<rect x="298" y="782" width="0" height="15" fill="#d65100"/>
+<text x="307" y="795">—</text>
+<text x="882" y="795" text-anchor="middle">0/14</text>
+<path d="M26 810H950" stroke="#dce4ed"/>
+<text x="26" y="846" font-weight="700">50 điểm</text><text x="26" y="867">Theo đợt</text>
+<text x="152" y="833">Thứ tự gốc</text>
+<rect x="298" y="820" width="0" height="15" fill="#536479"/>
+<text x="307" y="833">—</text>
+<text x="882" y="833" text-anchor="middle">0/14</text>
+<text x="152" y="858">Gần nhất</text>
+<rect x="298" y="845" width="0" height="15" fill="#1157a6"/>
+<text x="307" y="858">—</text>
+<text x="882" y="858" text-anchor="middle">0/14</text>
+<text x="152" y="883">OR-Tools</text>
+<rect x="298" y="870" width="0" height="15" fill="#d65100"/>
+<text x="307" y="883">—</text>
+<text x="882" y="883" text-anchor="middle">0/14</text>
+<text x="26" y="925">Dấu — cho biết không có tuyến hợp lệ. Xem nguyên nhân từng lượt trong CSV.</text></g></svg>

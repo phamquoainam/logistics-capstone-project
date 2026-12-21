@@ -6,6 +6,10 @@ import { releaseVersion } from './courierDeliveryRelease';
 export interface CourierCompletionReference {
   assignmentId: string; assignmentVersion: number; parcelId: string; shipmentId: string;
 }
+export function sameCompletionReference(a: CourierCompletionReference, b: CourierCompletionReference): boolean {
+  return a.assignmentId === b.assignmentId && a.assignmentVersion === b.assignmentVersion
+    && a.parcelId === b.parcelId && a.shipmentId === b.shipmentId;
+}
 export interface CourierCompletionDetail extends CourierCompletionReference {
   completionVersion: 1 | 2; state: 'NONE' | 'DELIVERED';
   acceptedPodId: string | null; deliveredAt: string | null;
@@ -35,6 +39,46 @@ export function parseCourierCompletionDetail(value: unknown, requested: CourierC
     if (value.completionVersion !== 2 || value.acceptedPodId === null || !completionInstant(value.deliveredAt)) invalid();
   } else invalid();
   return value as unknown as CourierCompletionDetail;
+}
+
+/** The address is confined to an explicit read, never a command or its journal. */
+export interface CourierDeliveryAddress {
+  addressLine: string;
+  locality: string;
+  administrativeArea: string;
+}
+export interface CourierDestination {
+  detail: CourierCompletionDetail;
+  deliveryAddress: CourierDeliveryAddress | null;
+}
+function addressText(value: unknown, limit: number): string {
+  if (typeof value !== 'string' || !value.trim() || value.length > limit * 2) invalid();
+  const chars = Array.from(value);
+  if (chars.length > limit || chars.some(char => {
+    const code = char.codePointAt(0)!;
+    return code < 32 || (code >= 127 && code <= 159) || (code >= 0xd800 && code <= 0xdfff);
+  })) invalid();
+  return value;
+}
+export function parseCourierDestination(value: unknown, requested: CourierCompletionReference): CourierDestination {
+  exact(value, ['detail', 'deliveryAddress']);
+  const detail = parseCourierCompletionDetail(value.detail, requested);
+  const address = value.deliveryAddress;
+  if (detail.state === 'DELIVERED') {
+    if (address !== null) invalid();
+    return { detail, deliveryAddress: null };
+  }
+  return { detail, deliveryAddress: parseCourierAddress(address) };
+}
+
+/** Minimal Booking address for a single authorized detail read. */
+export function parseCourierAddress(address: unknown): CourierDeliveryAddress {
+  exact(address, ['addressLine', 'locality', 'administrativeArea']);
+  return {
+    addressLine: addressText(address.addressLine, 500),
+    locality: addressText(address.locality, 160),
+    administrativeArea: addressText(address.administrativeArea, 160),
+  };
 }
 
 export interface CourierCompletionReceipt { operationId: string; targetId: string; committedVersion: 1 | 2; replayed: boolean; recordedAt: string }

@@ -8,6 +8,52 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Actual ABI/response contract; no writer, released permission or AV fixture is acceptance. */
 class CourierDeliveryCompletionsContractTests {
+    @Test void deliveryAddressIsBoundedRedactedAndContainsOnlyApprovedFields() {
+        var mapper = JsonMapper.builder().build();
+        var line = "Đ".repeat(499) + "🚚";
+        var address = new CourierDeliveryCompletions.DeliveryAddress(line, "X".repeat(160), "Y".repeat(160));
+        var wire = mapper.readTree(mapper.writeValueAsString(address));
+        assertEquals(Set.of("addressLine", "locality", "administrativeArea"), wire.propertyNames());
+        assertEquals(line, wire.get("addressLine").asString());
+        assertEquals("DeliveryAddress[redacted]", address.toString());
+        for (String bad : Arrays.asList(null, "", " ", " X", "X ", "a\nb", "a\u007fb", line + "Z")) {
+            var failure = assertThrows(CourierDeliveryCompletions.Failure.class,
+                () -> new CourierDeliveryCompletions.DeliveryAddress(bad, "X", "Y"));
+            assertEquals(CourierDeliveryCompletions.Code.SOURCE_UNAVAILABLE, failure.code());
+        }
+        assertThrows(CourierDeliveryCompletions.Failure.class,
+            () -> new CourierDeliveryCompletions.DeliveryAddress(line, "X".repeat(161), "Y"));
+        assertThrows(CourierDeliveryCompletions.Failure.class,
+            () -> new CourierDeliveryCompletions.DeliveryAddress(line, "X", "Y".repeat(161)));
+    }
+
+    @Test void completedDeliveryAndEventKeepTheirClosedMetadataProjections() {
+        var mapper = JsonMapper.builder().build();
+        var binding = new StationParcelReads.Binding(UUID.randomUUID(), UUID.randomUUID());
+        var assignment = new CourierDeliveryCompletions.Reference(UUID.randomUUID(), 1);
+        var detail = new CourierDeliveryCompletions.Detail(assignment, binding, 2,
+            TerminalDeliveryFacts.State.DELIVERED, UUID.randomUUID(), Instant.EPOCH);
+        var nativeDetail = CourierDeliveryCompletions.NativeDetail.from(detail);
+        var event = new CompletedDeliveryOccurrences.Event(UUID.randomUUID(), 1, UUID.randomUUID(),
+            binding, assignment, UUID.randomUUID(), UUID.randomUUID(), Instant.EPOCH);
+        for (boolean replayed : List.of(false, true)) {
+            var receipt = new CourierDeliveryCompletions.Receipt(event.attemptId(), binding.parcelId(),
+                2, replayed, Instant.EPOCH);
+            var result = new CourierDeliveryCompletions.NativeCompletion(nativeDetail, receipt);
+            var wire = mapper.readTree(mapper.writeValueAsString(result));
+            assertEquals(Set.of("detail", "receipt"), wire.propertyNames());
+            assertEquals(Set.of("assignmentId", "assignmentVersion", "parcelId", "shipmentId",
+                "completionVersion", "state", "acceptedPodId", "deliveredAt"), wire.get("detail").propertyNames());
+            assertEquals(Set.of("operationId", "targetId", "committedVersion", "replayed", "recordedAt"),
+                wire.get("receipt").propertyNames());
+        }
+        var retained = mapper.readTree(mapper.writeValueAsString(event));
+        assertEquals(Set.of("id", "position", "attemptId", "binding", "assignment",
+            "releaseMovementId", "courierId", "occurredAt"), retained.propertyNames());
+        assertEquals(Set.of("parcelId", "shipmentId"), retained.get("binding").propertyNames());
+        assertEquals(Set.of("assignmentId", "assignmentVersion"), retained.get("assignment").propertyNames());
+    }
+
     @Test void serverReceiptsRejectOriginalKeyWrongTargetAndWrongCommandVersion() {
         UUID original = UUID.randomUUID(), server = UUID.randomUUID(), pod = UUID.randomUUID(), parcel = UUID.randomUUID();
         var reserved = new CourierDeliveryCompletions.Receipt(server, pod, 1, false, Instant.EPOCH);

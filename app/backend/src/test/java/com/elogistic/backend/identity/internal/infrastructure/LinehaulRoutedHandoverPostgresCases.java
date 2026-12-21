@@ -83,6 +83,7 @@ final class LinehaulRoutedHandoverPostgresCases {
         assertEquals("0",owner(fixture,"SELECT count(*)FROM dispatch.custody_movement"));
         courierCommand(source,courier,UUID.randomUUID(),"CONFIRM",command(trip,version,ref,null,true));
         assertEquals("0",owner(fixture,"SELECT count(*)FROM dispatch.custody_movement"));
+        if (approved) LinehaulRoutedTransportPostgresCases.rejectDepartureBeforeHandover(fixture, source, courier, ops, trip);
         UUID key=UUID.randomUUID();var committed=opsCommand(source,ops,origin,key,"CONFIRM",confirm,snapshot);
         assertFalse(committed.get("receipt").get("replayed").asBoolean());assertEquals("HANDOVER_CONFIRMED",committed.get("workspace").get("trip").get("state").asString());
         assertEquals(version+1,committed.get("workspace").get("trip").get("version").asLong());assertEquals(effective.get("routeRevisionId"),committed.get("workspace").get("effectiveRoute").get("routeRevisionId"));

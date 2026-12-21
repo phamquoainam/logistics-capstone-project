@@ -5,6 +5,8 @@ export type DeliveryAssignment = { id: string; siteId: string; courierId: string
 export type AssignmentSummary = Omit<DeliveryAssignment, 'items' | 'createdAt'> & { parcelCount: number };
 export type AssignmentPage = { items: AssignmentSummary[]; nextAfter: string | null };
 export type AssignmentLoad = { assignment: DeliveryAssignment; labels: { parcelId: string; shipmentId: string; barcode: string }[] };
+export type ReattemptInput = Readonly<{ siteId: string; assignmentId: string; version: number; shipmentId: string; parcelId: string; key: string }>;
+export type ReattemptReceipt = { assignmentId: string; assignmentVersion: 1; receiptId: string; committedAt: string };
 export type AssignmentCandidates = { items: { id: string; displayName: string }[]; nextAfter: string | null };
 export type AssignmentCommand = { operation: 'CREATE'; courierId: string; items: AssignmentItem[] }
   | { operation: 'REASSIGN'; assignmentId: string; expectedVersion: number; courierId: string }
@@ -17,14 +19,27 @@ function exact(value: unknown, names: string[]): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 const positive = (value: unknown): value is number => Number.isSafeInteger(value) && Number(value) > 0;
-const timestamp = (value: unknown): value is string => typeof value === 'string' && Number.isFinite(Date.parse(value));
+// Validate the local calendar day before applying an offset. Date.parse rolls
+// impossible dates such as 2026-02-29 forward and would show a false receipt.
+export function validAssignmentTime(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/i.test(value)) return false;
+  const day = value.slice(0, 10);
+  return Number.isFinite(Date.parse(value)) && new Date(day).toISOString().slice(0, 10) === day;
+}
+export function parseReattemptReceipt(value: unknown, original: ReattemptInput): ReattemptReceipt {
+  const row = exact(value, ['assignmentId', 'assignmentVersion', 'receiptId', 'committedAt']);
+  if (!assignmentUuid(row.assignmentId) || row.assignmentId === original.assignmentId || row.assignmentVersion !== 1
+    || !assignmentUuid(row.receiptId) || row.receiptId === original.key || !validAssignmentTime(row.committedAt)
+    || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?Z$/.test(row.committedAt)) return invalid();
+  return row as ReattemptReceipt;
+}
 function head(value: Record<string, unknown>, site: string) {
   if (!assignmentUuid(value.id) || value.siteId !== site || !assignmentUuid(value.courierId) || !positive(value.version)
-    || !['ASSIGNED', 'REVOKED'].includes(String(value.state)) || !timestamp(value.updatedAt)) invalid();
+    || (value.state !== 'ASSIGNED' && value.state !== 'REVOKED') || !validAssignmentTime(value.updatedAt)) invalid();
 }
 function full(value: unknown, site: string, id?: string): DeliveryAssignment {
   const result = exact(value, ['id', 'siteId', 'courierId', 'version', 'state', 'items', 'createdAt', 'updatedAt']); head(result, site);
-  if (id !== undefined && result.id !== id || !timestamp(result.createdAt) || Date.parse(String(result.updatedAt)) < Date.parse(result.createdAt) || !Array.isArray(result.items) || !result.items.length) return invalid();
+  if (id !== undefined && result.id !== id || !validAssignmentTime(result.createdAt) || Date.parse(String(result.updatedAt)) < Date.parse(result.createdAt) || !Array.isArray(result.items) || !result.items.length) return invalid();
   let previous = '';
   for (const item of result.items) {
     const parsed = exact(item, ['binding', 'custodyVersion']), binding = exact(parsed.binding, ['parcelId', 'shipmentId']);
@@ -74,7 +89,7 @@ export function parseAssignmentResult(value: unknown, site: string, key: string,
   const result = exact(value, ['assignment', 'receipt']), assignment = full(result.assignment, site, command.operation === 'CREATE' ? undefined : command.assignmentId);
   const receipt = exact(result.receipt, ['id', 'assignmentId', 'operationKey', 'operation', 'committedVersion', 'committedAt', 'replayed']);
   if (!assignmentUuid(receipt.id) || receipt.assignmentId !== assignment.id || receipt.operationKey !== key || receipt.operation !== command.operation
-    || receipt.committedVersion !== assignment.version || !timestamp(receipt.committedAt) || receipt.committedAt !== assignment.updatedAt || typeof receipt.replayed !== 'boolean'
+    || receipt.committedVersion !== assignment.version || !validAssignmentTime(receipt.committedAt) || receipt.committedAt !== assignment.updatedAt || typeof receipt.replayed !== 'boolean'
     || assignment.version !== (command.operation === 'CREATE' ? 1 : command.expectedVersion + 1)
     || assignment.state !== (command.operation === 'REVOKE' ? 'REVOKED' : 'ASSIGNED')
     || command.operation !== 'REVOKE' && assignment.courierId !== command.courierId) return invalid();

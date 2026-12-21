@@ -1,6 +1,10 @@
 import type { CourierDeliveryCompletionService } from '../delivery/courierDeliveryCompletionService';
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
+import { CourierHandbackPanel } from '../returns/CourierHandbackPanel';
+import { CourierRemittanceSelectionPanel } from '../delivery/CourierRemittanceSelectionPanel';
 import { CourierDeliveryAssignmentsPanel } from '../delivery/CourierDeliveryAssignmentsPanel';
+import { CourierPickupPanel, PickupTeamPanel } from '../pickup/CourierPickupPanel';
+import type { CourierPickupService } from '../pickup/courierPickupService';
 import type { CourierDeliveryAssignmentService } from '../delivery/courierDeliveryAssignmentService';
 import type { CourierDeliveryReleaseService } from '../delivery/courierDeliveryReleaseService';
 import {
@@ -13,6 +17,7 @@ import {
 } from 'react-native';
 
 import type { CourierSite, CourierSubject } from '../../platform/api/courierNativeApi';
+import { courierTheme } from '../../components/courierTheme';
 import type { CourierAuthSessionManager } from '../auth/courierAuthSession';
 import { formatCourierAuthError } from '../auth/courierErrorMessages';
 
@@ -21,14 +26,39 @@ interface HomeScreenProps {
   subject: CourierSubject | null;
   sites: CourierSite[];
   deliveryAssignments?: CourierDeliveryAssignmentService;
+  pickup?: CourierPickupService;
   deliveryRelease?: CourierDeliveryReleaseService;
   deliveryCompletion?: CourierDeliveryCompletionService;
 }
 
-export function HomeScreen({ sessionManager, subject, sites, deliveryAssignments, deliveryRelease, deliveryCompletion }: HomeScreenProps) {
+export function HomeScreen({ sessionManager, subject, sites, deliveryAssignments, pickup, deliveryRelease, deliveryCompletion }: HomeScreenProps) {
+  const [taskScope, setTaskScope] = useState<string | null>(null);
+  const selection = deliveryAssignments?.canSelectRemittance;
+  const handbacks = deliveryAssignments?.routesHandbacks;
+  const scope = (pickup || selection || handbacks) && subject && sites.some(site => site.type === 'STATION')
+    ? JSON.stringify([subject.accountId, subject.securityVersion, sites.map(site => [site.id, site.version]).sort()])
+    : null;
+  const returning = scope !== null && handbacks && taskScope === 'handback:' + scope;
+  const choosing = scope !== null && selection && taskScope === 'fund:' + scope;
+  const taking = scope !== null && pickup?.showPersonal && taskScope === scope;
+  const viewingTeam = scope !== null && pickup?.showTeam && taskScope === 'team:' + scope;
   const [refreshSequence, setRefreshSequence] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [sitesExpanded, setSitesExpanded] = useState(false);
+  const scroll = useRef<ScrollView>(null);
+  const content = useRef<View>(null);
+
+  function revealPod(panel: React.RefObject<View | null>) {
+    const parcel = panel.current;
+    const container = content.current;
+    if (!parcel || !container) return;
+    // Use content coordinates even when the Courier opened a row far down the list.
+    parcel.measureLayout(container, (_x, top) => {
+      if (panel.current !== parcel || content.current !== container) return;
+      scroll.current?.scrollTo({ y: Math.max(0, top - 8), animated: false });
+    });
+  }
 
   async function handleRefresh() {
     if (refreshing) return;
@@ -45,60 +75,100 @@ export function HomeScreen({ sessionManager, subject, sites, deliveryAssignments
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
-      <View style={styles.headerRow}>
-        <View>
-          <Text style={styles.greeting}>
-            {subject ? subject.displayName : 'Courier'}
-          </Text>
-          <Text style={styles.caption}>Trạng thái phiên: Đang hoạt động</Text>
+    <ScrollView ref={scroll}>
+      <View ref={content} collapsable={false} style={styles.container}>
+        <View style={styles.headerRow}>
+          <View style={styles.identity}>
+            <Text accessibilityRole="header" style={styles.greeting}>
+              {subject ? subject.displayName : 'Courier'}
+            </Text>
+          </View>
+          <Pressable
+            testID="home-refresh-button"
+            style={[styles.refreshButton, refreshing && styles.buttonDisabled]}
+            disabled={refreshing}
+            onPress={() => void handleRefresh()}
+            accessibilityRole="button"
+            accessibilityLabel="Làm mới địa điểm và nhiệm vụ"
+            accessibilityState={{ busy: refreshing, disabled: refreshing }}
+          >
+            {refreshing ? (
+              <ActivityIndicator size="small" color={courierTheme.colors.action} />
+            ) : (
+              <Text style={styles.refreshText}>Làm mới</Text>
+            )}
+          </Pressable>
         </View>
-        <Pressable
-          testID="home-refresh-button"
-          style={[styles.refreshButton, refreshing && styles.buttonDisabled]}
-          disabled={refreshing}
-          onPress={() => void handleRefresh()}
-          accessibilityRole="button"
-        >
-          {refreshing ? (
-            <ActivityIndicator size="small" color="#0f52ba" />
-          ) : (
-            <Text style={styles.refreshText}>Làm mới</Text>
-          )}
-        </Pressable>
-      </View>
 
-      {errorMessage ? (
-        <View style={styles.errorBox} accessibilityRole="alert">
-          <Text style={styles.errorText}>{errorMessage}</Text>
-        </View>
-      ) : null}
+        {errorMessage ? (
+          <View style={styles.errorBox} accessibilityRole="alert">
+            <Text style={styles.errorText}>{errorMessage}</Text>
+          </View>
+        ) : null}
 
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Địa điểm được cấp quyền</Text>
-        {sites.length === 0 ? (
-          <Text style={styles.emptyText}>
-            Chưa có địa điểm nào được cấp quyền đọc.
-          </Text>
+        {scope && <View style={[styles.tasks, (selection || handbacks) && styles.wrapTasks]}>
+          {[{ label: 'Giao hàng', value: null },
+            ...(pickup?.showPersonal ? [{ label: 'Lấy hàng', value: scope }] : []),
+            ...(handbacks ? [{ label: 'Trả về trạm', value: 'handback:' + scope }] : []),
+            ...(selection ? [{ label: 'Nộp quỹ', value: 'fund:' + scope }] : []),
+            ...(pickup?.showTeam ? [{ label: 'Đội lấy hàng', value: 'team:' + scope }] : []),
+          ].map(({ label, value }) => {
+            const selected = value === (taking || viewingTeam || choosing || returning ? taskScope : null);
+            return <Pressable key={label} accessibilityRole="tab" accessibilityState={{ selected }}
+              onPress={() => setTaskScope(value)}
+              style={[styles.task, (selection || handbacks) && styles.fundTask, selected && styles.selectedTask]}>
+              <Text style={[styles.refreshText, selected && styles.selectedText]}>{label}</Text>
+            </Pressable>;
+          })}
+        </View>}
+        {returning && subject && deliveryAssignments && scope ? (
+          !refreshing && !errorMessage && <CourierHandbackPanel key={scope} sites={sites} service={deliveryAssignments} />
+        ) : choosing && subject && deliveryAssignments ? (
+          !refreshing && !errorMessage && <CourierRemittanceSelectionPanel key={scope} sites={sites}
+            service={deliveryAssignments} courierId={subject.accountId} />
+        ) : viewingTeam && pickup ? (
+          !refreshing && !errorMessage && <PickupTeamPanel key={scope} service={pickup} sites={sites} />
+        ) : taking && pickup ? (
+          !refreshing && !errorMessage && <CourierPickupPanel key={scope} service={pickup} sites={sites} />
         ) : (
-          sites.map((site) => (
-            <View key={site.id} style={styles.siteRow}>
-              <Text style={styles.siteName}>{site.name}</Text>
-              <Text style={styles.siteMeta}>
-                {site.code} · {site.type}
-              </Text>
-            </View>
-          ))
+          <CourierDeliveryAssignmentsPanel service={deliveryAssignments} releaseService={deliveryRelease} completionService={deliveryCompletion} accountId={subject?.accountId ?? null}
+            securityVersion={subject?.securityVersion ?? null} sites={sites} refreshSequence={refreshSequence} revealPod={revealPod} />
         )}
-      </View>
 
-      <CourierDeliveryAssignmentsPanel service={deliveryAssignments} releaseService={deliveryRelease} completionService={deliveryCompletion} accountId={subject?.accountId ?? null}
-        securityVersion={subject?.securityVersion ?? null} sites={sites} refreshSequence={refreshSequence} />
+        <View style={styles.section}>
+          <Pressable style={styles.sitesButton} accessibilityRole="button"
+            accessibilityState={{ expanded: sitesExpanded }} onPress={() => setSitesExpanded(value => !value)}>
+            <Text style={styles.sectionTitle}>Địa điểm được cấp quyền ({sites.length})</Text>
+            <Text style={styles.refreshText}>{sitesExpanded ? 'Thu gọn' : 'Xem'}</Text>
+          </Pressable>
+          {sitesExpanded && (sites.length === 0 ? (
+            <Text style={styles.emptyText}>
+              Chưa có địa điểm nào được cấp quyền đọc.
+            </Text>
+          ) : (
+            sites.map((site) => (
+              <View key={site.id} style={styles.siteRow}>
+                <Text style={styles.siteName}>{site.name}</Text>
+                <Text style={styles.siteMeta}>
+                  {site.code} · {site.type}
+                </Text>
+              </View>
+            ))
+          ))}
+        </View>
+      </View>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
+  tasks: { flexDirection: 'row', backgroundColor: courierTheme.colors.surface, borderRadius: 10 },
+  wrapTasks: { flexWrap: 'wrap' },
+  fundTask: { flexBasis: '45%', flexGrow: 1 },
+  task: { flex: 1, minHeight: courierTheme.minimumTouchSize, justifyContent: 'center', alignItems: 'center',
+    padding: 8, borderRadius: 10, borderBottomWidth: 3, borderBottomColor: 'transparent' },
+  selectedTask: { backgroundColor: courierTheme.colors.action, borderBottomColor: courierTheme.colors.brandOrange },
+  selectedText: { color: courierTheme.colors.surface },
   container: {
     padding: 16,
     gap: 14,
@@ -107,69 +177,74 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: '#ffffff',
-    borderWidth: 1,
-    borderColor: '#d9e0e6',
-    borderRadius: 8,
-    padding: 14,
+    gap: 12,
+  },
+  identity: {
+    flex: 1,
   },
   greeting: {
     fontSize: 17,
     fontWeight: '700',
-    color: '#12263a',
-  },
-  caption: {
-    fontSize: 13,
-    color: '#4a5d70',
-    marginTop: 2,
+    color: courierTheme.colors.ink,
   },
   refreshButton: {
     borderWidth: 1,
-    borderColor: '#0f52ba',
+    borderColor: courierTheme.colors.fieldBorder,
     borderRadius: 6,
     paddingHorizontal: 12,
     paddingVertical: 8,
     minWidth: 78,
+    minHeight: courierTheme.minimumTouchSize,
+    justifyContent: 'center',
     alignItems: 'center',
   },
   buttonDisabled: {
     opacity: 0.6,
   },
   refreshText: {
-    color: '#0f52ba',
+    color: courierTheme.colors.action,
     fontSize: 13,
     fontWeight: '600',
   },
   section: {
-    backgroundColor: '#ffffff',
+    backgroundColor: courierTheme.colors.surface,
     borderWidth: 1,
-    borderColor: '#d9e0e6',
+    borderColor: courierTheme.colors.border,
     borderRadius: 8,
-    padding: 14,
+    paddingHorizontal: 14,
+  },
+  sitesButton: {
+    minHeight: courierTheme.minimumTouchSize,
+    paddingVertical: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
   },
   sectionTitle: {
+    flex: 1,
     fontSize: 15,
     fontWeight: '700',
-    color: '#12263a',
-    marginBottom: 8,
+    color: courierTheme.colors.ink,
   },
   emptyText: {
     fontSize: 14,
-    color: '#5c6f82',
+    color: courierTheme.colors.muted,
+    paddingBottom: 10,
   },
   siteRow: {
     paddingVertical: 8,
     borderTopWidth: 1,
-    borderTopColor: '#edf1f5',
+    borderTopColor: courierTheme.colors.border,
   },
   siteName: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#12263a',
+    color: courierTheme.colors.ink,
   },
   siteMeta: {
     fontSize: 12,
-    color: '#5c6f82',
+    color: courierTheme.colors.muted,
     marginTop: 2,
   },
   errorBox: {

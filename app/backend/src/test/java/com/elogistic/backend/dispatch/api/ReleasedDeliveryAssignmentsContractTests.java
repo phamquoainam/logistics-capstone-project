@@ -36,9 +36,13 @@ class ReleasedDeliveryAssignmentsContractTests {
         when(connection.prepareStatement(anyString())).thenReturn(statement);
         UUID parcel=UUID.randomUUID(),shipment=UUID.randomUUID();var binding=new StationParcelReads.Binding(parcel,shipment);
         String json="{\"snapshot\":{\"reference\":{\"assignmentId\":\""+id+"\",\"assignmentVersion\":1},\"siteId\":\""+site+"\",\"courierId\":\""+courier+"\",\"movementId\":\""+movement+"\",\"releasedAt\":\"2026-12-06T00:00:00Z\",\"items\":[{\"binding\":{\"parcelId\":\""+parcel+"\",\"shipmentId\":\""+shipment+"\"},\"custodyVersion\":6}]},\"authorityFingerprint\":\""+"a".repeat(64)+"\"}";
+        var reads = new java.util.concurrent.atomic.AtomicInteger();
+        var fingerprintChanged = new java.util.concurrent.atomic.AtomicBoolean();
         when(statement.executeQuery()).thenAnswer(invocation->{
+            reads.incrementAndGet();
             var rows=mock(java.sql.ResultSet.class);var metadata=mock(java.sql.ResultSetMetaData.class);
-            when(rows.next()).thenReturn(true,false);when(rows.getMetaData()).thenReturn(metadata);when(metadata.getColumnCount()).thenReturn(1);when(rows.getString(1)).thenReturn(json);return rows;
+            when(rows.next()).thenReturn(true,false);when(rows.getMetaData()).thenReturn(metadata);when(metadata.getColumnCount()).thenReturn(1);when(rows.getString(1)).thenReturn(
+                    fingerprintChanged.get() ? json.replace("a".repeat(64), "b".repeat(64)) : json);return rows;
         });
         var access=mock(ReleasedDeliveryAssignments.CourierAccess.class);when(access.accountId()).thenReturn(courier);when(access.sessionId()).thenReturn(UUID.randomUUID());when(access.requestId()).thenReturn(UUID.randomUUID());when(access.securityVersion()).thenReturn(1L);
         org.springframework.transaction.support.TransactionSynchronizationManager.bindResource(source,new org.springframework.jdbc.datasource.ConnectionHolder(connection));
@@ -49,12 +53,42 @@ class ReleasedDeliveryAssignmentsContractTests {
             var adapter=new JdbcStationDeliveryRelease(source,"TEST",()->true);
             adapter.withCurrent(access,new StationDeliveryRelease.Reference(id,1),binding,view->{
                 escaped.set(view);assertEquals(binding,view.binding());
+                var resource = org.springframework.transaction.support.TransactionSynchronizationManager.getResource(source);
+                var checked = assertInstanceOf(ReleasedDeliveryAssignments.CheckedView.class, view);
+                int before = reads.get();
+                assertEquals(movement, ReleasedDeliveryAssignments.currentSnapshot(view, resource, binding).movementId());
+                assertEquals(before + 1, reads.get(), "one release read per current snapshot");
+                assertEquals(StationDeliveryRelease.Code.AUTHORITY_REQUIRED, assertThrows(StationDeliveryRelease.Failure.class,
+                        () -> checked.currentSnapshot(new Object(), binding)).code());
+                assertEquals(before + 1, reads.get());
+                var wrong = new StationParcelReads.Binding(parcel, UUID.randomUUID());
+                assertEquals(StationDeliveryRelease.Code.RESOURCE_NOT_FOUND, assertThrows(StationDeliveryRelease.Failure.class,
+                        () -> checked.currentSnapshot(resource, wrong)).code());
+                fingerprintChanged.set(true);
+                assertEquals(StationDeliveryRelease.Code.PRECONDITION_STALE, assertThrows(StationDeliveryRelease.Failure.class,
+                        () -> checked.currentSnapshot(resource, binding)).code());
+                fingerprintChanged.set(false);
                 try(var executor=java.util.concurrent.Executors.newSingleThreadExecutor()){
+                    var cross = assertThrows(java.util.concurrent.ExecutionException.class,
+                            () -> executor.submit(() -> checked.currentSnapshot(resource, binding))
+                                    .get(3, java.util.concurrent.TimeUnit.SECONDS));
+                    assertEquals(StationDeliveryRelease.Code.AUTHORITY_REQUIRED,
+                            assertInstanceOf(StationDeliveryRelease.Failure.class, cross.getCause()).code());
                     var error=assertThrows(java.util.concurrent.ExecutionException.class,()->executor.submit(view::snapshot).get(3,java.util.concurrent.TimeUnit.SECONDS));
                     assertInstanceOf(StationDeliveryRelease.Failure.class,error.getCause());assertEquals(StationDeliveryRelease.Code.AUTHORITY_REQUIRED,((StationDeliveryRelease.Failure)error.getCause()).code());
                 }return view.snapshot();
             });
             assertEquals(StationDeliveryRelease.Code.AUTHORITY_REQUIRED,assertThrows(StationDeliveryRelease.Failure.class,()->escaped.get().snapshot()).code());
+            var resource = org.springframework.transaction.support.TransactionSynchronizationManager.getResource(source);
+            int after = reads.get();
+            assertThrows(StationDeliveryRelease.Failure.class, () -> ReleasedDeliveryAssignments.currentSnapshot(escaped.get(), resource, binding));
+            assertEquals(after, reads.get());
+            fingerprintChanged.set(true);
+            var checks = org.springframework.transaction.support.TransactionSynchronizationManager.getSynchronizations();
+            assertEquals(1, checks.size());
+            assertEquals(StationDeliveryRelease.Code.PRECONDITION_STALE, assertThrows(StationDeliveryRelease.Failure.class,
+                    () -> checks.getFirst().beforeCommit(false)).code());
+            assertEquals(after + 1, reads.get());
         }finally{org.springframework.transaction.support.TransactionSynchronizationManager.unbindResource(source);org.springframework.transaction.support.TransactionSynchronizationManager.clear();}
     }
 

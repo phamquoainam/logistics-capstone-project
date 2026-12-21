@@ -217,7 +217,7 @@ public final class JdbcStationDeliveryRelease implements StationDeliveryRelease,
         ReleasedSnapshot captured=query.get();boolean[] live={true};
         Runnable privateCheck=()->{same(resource);if(!captured.equals(query.get()))throw fail(PRECONDITION_STALE);};
         retain(privateCheck);
-        var view=new ReleasedDeliveryAssignments.View(){
+        var view=new ReleasedDeliveryAssignments.CheckedView(){
             public void requireCurrent(Object actual){
                 if(!live[0]||actual!=resource.holder())throw fail(AUTHORITY_REQUIRED);
                 same(resource);actor.current().accept(actual);privateCheck.run();
@@ -225,7 +225,14 @@ public final class JdbcStationDeliveryRelease implements StationDeliveryRelease,
             public ReleasedDeliveryAssignments.Snapshot snapshot(){requireCurrent(resource.holder());return captured.snapshot();}
             public StationParcelReads.Binding binding(){requireCurrent(resource.holder());return binding;}
             public void requireReleased(StationParcelReads.Binding exact){
-                requireCurrent(resource.holder());if(!binding.equals(exact))throw fail(RESOURCE_NOT_FOUND);
+                currentSnapshot(resource.holder(), exact);
+            }
+            @Override public ReleasedDeliveryAssignments.Snapshot currentSnapshot(
+                    Object actual, StationParcelReads.Binding exact) {
+                // requireCurrent reloads the complete release and fingerprint on this connection.
+                requireCurrent(actual);
+                if (!binding.equals(exact)) throw fail(RESOURCE_NOT_FOUND);
+                return captured.snapshot();
             }
         };
         try{T result=work.apply(view);view.requireCurrent(resource.holder());return result;}finally{live[0]=false;}

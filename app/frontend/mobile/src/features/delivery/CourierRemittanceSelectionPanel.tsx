@@ -1,0 +1,253 @@
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { randomUUID } from 'expo-crypto';
+import { useCourierFocus } from '../../platform/useCourierFocus';
+import type { Holder } from './courierRemittanceSubmission';
+import { reviewCourierRemittance } from './courierRemittanceReview';
+import { courierTheme } from '../../components/courierTheme';
+import { CourierApiError, type CourierSite } from '../../platform/api/courierNativeApi';
+import type { CourierDeliveryAssignmentService } from './courierDeliveryAssignmentService';
+import { cashTime as time, type RemittanceShift } from './courierRemittanceSelection';
+
+type Props = { courierId: string; sites: CourierSite[]; service: CourierDeliveryAssignmentService };
+type ReadPage = ReturnType<Props['service']['remittancePages']>;
+type List = { station: CourierSite; shift: RemittanceShift | null; shifts: readonly RemittanceShift[];
+  ids: readonly string[]; next: string | null; read: ReadPage };
+type Quote = Awaited<ReturnType<Props['service']['reviewRemittance']>>;
+type Receipt = Awaited<ReturnType<Props['service']['remittanceReceipt']>>;
+const money = (vnd: number) => vnd.toLocaleString('vi-VN') + ' ₫';
+const holders = { COURIER: 'Tôi đang giữ', CASHIER: 'Thu ngân đang giữ', UNKNOWN: 'Chưa xác định' };
+type State = { kind: 'stations'; epoch: number } | { kind: 'loading' | 'checking' } | { kind: 'error'; message: string }
+  | { kind: 'review'; station: CourierSite; quote: Quote; amounts: Record<string, string>; confirming: boolean }
+  | { kind: 'receipt'; station: CourierSite; key: string; receipt: Receipt;
+      choice?: { collectionId: string; holder: Holder }; notice?: string }
+  | { kind: 'list'; list: List; selected: string[]; selectedOnly: boolean };
+
+function Choice({ label, press, checked, collectionId }: {
+  label: string; press: () => void; checked?: boolean; collectionId?: string;
+}) {
+  return <Pressable accessibilityRole={checked === undefined ? 'button' : 'checkbox'}
+    accessibilityLabel={collectionId ? label + ' · Khoản ' + collectionId : label}
+    accessibilityState={checked === undefined ? {} : { checked }}
+    onPress={press} style={({ pressed }) => [styles.choice, checked && styles.selected, pressed && styles.pressed]}>
+    <Text style={styles.label}>{checked === undefined ? '' : checked ? '☑  ' : '☐  '}{label}</Text>
+  </Pressable>;
+}
+
+function useRemittanceView() {
+  const [state, set] = useState<State>({ kind: 'stations', epoch: 0 });
+  const visible = useRef<State | null>(null);
+  useLayoutEffect(() => {
+    visible.current = state;
+    return () => { visible.current = null; };
+  }, [state]);
+  const retire = useCallback(() => { visible.current = null; }, []);
+  const isCurrent = () => visible.current === state;
+  function revise(next: Extract<State, { kind: 'review' | 'receipt' }>) {
+    if (!isCurrent()) return;
+    // Retire the old confirmation before React commits the edited amount or holder.
+    retire();
+    set(current => current === state ? next : current);
+  }
+  return { state, set, retire, isCurrent, revise };
+}
+
+export function CourierRemittanceSelectionPanel({ courierId, sites, service }: Props) {
+  const { state, set, retire, isCurrent, revise } = useRemittanceView();
+  const turn = useRef<symbol | null>(null);
+  const busy = useRef(false);
+  const reset = useCallback(() => {
+    retire();
+    turn.current = null;
+    // Remount the picker so a queued press cannot follow the new handler after focus returns.
+    if (busy.current) set({ kind: 'checking' });
+    else set(current => ({ kind: 'stations', epoch: current.kind === 'stations' ? current.epoch + 1 : 0 }));
+  }, [retire, set]);
+  const focused = useCourierFocus(reset);
+
+  useEffect(() => {
+    const unsubscribe = service.onRemittanceContextChange(reset);
+    return () => { turn.current = null; unsubscribe(); };
+  }, [service, reset]);
+
+  async function load(station: CourierSite, shift: RemittanceShift | null, prior?: List) {
+    if (!focused() || busy.current || !isCurrent()) return;
+    const id = Symbol();
+    turn.current = id;
+    const active = () => turn.current === id;
+    set({ kind: 'loading' });
+    try {
+      const read = prior?.read ?? service.remittancePages(courierId, station.id);
+      const more = prior && prior.shift === shift;
+      const page = await read({ shift, after: more ? prior.next : null }, active);
+      if (!active()) return;
+      const rows = more ? [...prior.shifts, ...page.shifts] : page.shifts;
+      const shifts = shift ? page.shifts : rows;
+      const ids = more ? [...prior.ids, ...page.collectionIds] : page.collectionIds;
+      if (new Set(ids).size !== ids.length || new Set(shifts.map(row => row.shiftId)).size !== shifts.length)
+        throw new Error('REPEATED_PAGE');
+      set({ kind: 'list', list: { station, shift, shifts, ids, next: page.next, read }, selectedOnly: false,
+        selected: more && state.kind === 'list' ? state.selected : [] });
+    } catch (error) {
+      if (active()) set({ kind: 'error', message: error instanceof CourierApiError && error.status === 403
+        ? 'Bạn không còn quyền chọn khoản tại trạm này.'
+        : 'Không thể xác minh danh sách hiện tại. Chọn lại trạm để kiểm tra từ đầu.' });
+    }
+  }
+
+  const list = state.kind === 'list' ? state.list : null;
+  const station = state.kind === 'review' ? state.station : list?.station;
+  const shift = state.kind === 'review' ? state.quote : list?.shift;
+  const selected = new Set(state.kind === 'list' ? state.selected : []);
+  async function run(operation: (active: () => boolean) => Promise<State>) {
+    if (!focused() || !isCurrent() || busy.current) return;
+    const id = turn.current ?? Symbol();
+    turn.current = id;
+    const active = () => focused() && turn.current === id;
+    busy.current = true;
+    set({ kind: 'checking' });
+    try {
+      const result = await operation(active);
+      if (active()) set(result);
+    } catch (error) {
+      if (active()) set({ kind: 'error', message: error instanceof CourierApiError && error.status === 403
+        ? 'Bạn không còn quyền thực hiện thao tác này.'
+        : 'Chưa xác minh được kết quả. Trở về danh sách trạm và tra biên nhận nếu đã gửi. Không gửi lại.' });
+    } finally {
+      busy.current = false;
+      if (!active()) set({ kind: 'stations', epoch: 0 });
+    }
+  }
+  const entries = state.kind === 'review' ? state.quote.items.map(({ collectionId }) =>
+    ({ collectionId, declaredVnd: Number(state.amounts[collectionId] || NaN) })) : [];
+  const valid = entries.length > 0 && entries.every(row => Number.isSafeInteger(row.declaredVnd))
+    && Number.isSafeInteger(entries.reduce((sum, row) => sum + row.declaredVnd, 0));
+  const review = state.kind === 'review' && valid ? reviewCourierRemittance(state.quote, state.quote, entries) : null;
+  return <View style={styles.section}>
+    <Text accessibilityRole="header" style={styles.heading}>Chọn khoản thu hộ</Text>
+    {state.kind === 'stations' && <>
+      <Text style={styles.text}>Chọn trạm nộp quỹ để kiểm tra ca đang mở.</Text>
+      {sites.filter(site => site.type === 'STATION').map(station => <View key={state.epoch + ':' + station.id} style={styles.group}>
+        <Choice label={station.name + ' · ' + station.code} press={() => void load(station, null)} />
+        {service.canSubmitRemittance && service.remittanceKeys(courierId, station.id).map((key, index) =>
+          <Choice key={key} label={'Tra biên nhận lần nộp ' + (index + 1) + ' · ' + station.code}
+            press={() => void run(async active => ({ kind: 'receipt', station, key,
+              receipt: await service.remittanceReceipt(key, active) }))} />)}
+      </View>)}
+    </>}
+    {state.kind === 'loading' && <Text accessibilityLiveRegion="polite" style={styles.text}>Đang kiểm tra quyền và danh sách…</Text>}
+    {state.kind === 'checking' && <Text accessibilityLiveRegion="polite" style={styles.text}>Đang đối chiếu với trạm…</Text>}
+    {state.kind === 'error' && <Text accessibilityRole="alert" style={styles.text}>{state.message}</Text>}
+    {state.kind !== 'stations' && state.kind !== 'checking' && <Choice label="Chọn lại trạm" press={reset} />}
+    {station && <Text style={styles.label}>{station.name} · {station.code}</Text>}
+    {shift && <>
+      <Text style={styles.text}>Ca {time(shift.startsAt)} – {time(shift.endsAt)} · Giờ Việt Nam</Text>
+      <Text style={styles.label}>Mã ca {shift.shiftId}</Text>
+    </>}
+    {list && state.kind === 'list' && <>
+      {!list.shift ? <>
+        <Text style={styles.text}>{list.shifts.length ? 'Chọn ca đang mở · Giờ Việt Nam' : 'Trạm chưa có ca đang mở.'}</Text>
+        {list.shifts.map(row => <Choice key={row.shiftId}
+          label={time(row.startsAt) + ' – ' + time(row.endsAt) + ' · ' + row.shiftId}
+          press={() => void load(list.station, row, list)} />)}
+      </> : <>
+        <Choice label="Chọn lại ca" press={() => void load(list.station, null)} />
+        <Text accessibilityLiveRegion="polite" style={styles.label}>{list.ids.length
+          ? 'Đã chọn ' + state.selected.length + ' khoản' : 'Bạn chưa có khoản đủ điều kiện nộp trong ca này.'}</Text>
+        {list.ids.length > 0 && <Text style={styles.text}>Lựa chọn tạm thời. Chưa gửi đề nghị nộp quỹ.</Text>}
+        {service.canSubmitRemittance && selected.size > 0 &&
+          <Choice label="Kiểm tra khoản phải nộp" press={() => void run(async active => ({
+            kind: 'review', station: list.station, amounts: {}, confirming: false,
+            quote: await service.reviewRemittance(courierId, list.station.id, list.shift!, state.selected, active),
+          }))} />}
+        {selected.size > 0 && <Choice label={state.selectedOnly ? 'Trở lại danh sách khoản thu' : 'Xem khoản đã chọn'}
+          press={() => set(current => current.kind === 'list' && current.list === list && current.selected.length
+            ? { ...current, selectedOnly: !current.selectedOnly } : current)} />}
+        {list.ids.filter(code => !state.selectedOnly || selected.has(code)).map(code =>
+          <Choice key={code} label={'Mã khoản ' + code} checked={selected.has(code)}
+            press={() => set(current => {
+              if (current.kind !== 'list' || current.list !== list) return current;
+              const next = current.selected.includes(code)
+                ? current.selected.filter(item => item !== code) : [...current.selected, code];
+              return { ...current, selected: next, selectedOnly: current.selectedOnly && next.length > 0 };
+            })} />)}
+      </>}
+      {list.next && !state.selectedOnly && <Choice label={list.shift ? 'Xem thêm khoản' : 'Xem thêm ca'}
+        press={() => void load(list.station, list.shift, list)} />}
+    </>}
+    {state.kind === 'review' && <>
+      {state.quote.items.map(({ collectionId, dueVnd }) => <View key={collectionId} style={styles.group}>
+        <Text style={styles.text}>Khoản {collectionId}</Text>
+        <Text style={styles.label}>Phải nộp {money(dueVnd)}</Text>
+        {state.confirming ? <Text style={styles.text}>Khai nộp {money(Number(state.amounts[collectionId]))}</Text>
+          : <TextInput accessibilityLabel={'Số tiền khai nộp ' + collectionId} keyboardType="number-pad"
+            placeholder="Số tiền khai nộp (VND)" style={[styles.choice, styles.text]} value={state.amounts[collectionId] ?? ''}
+            onChangeText={value => {
+              if (/^[0-9]*$/.test(value)) set(current => current.kind === 'review' && current.quote === state.quote && !current.confirming
+                ? { ...current, amounts: { ...current.amounts, [collectionId]: value } } : current);
+            }} />}
+      </View>)}
+      {review ? <>
+        <Text style={styles.label}>Tổng khai nộp {money(review.declaredVnd)} · Phải nộp {money(review.dueVnd)}</Text>
+        {review.differs && <Text accessibilityRole="alert" style={styles.text}>Có khoản khai khác số phải nộp. Kiểm tra từng khoản trước khi gửi.</Text>}
+        {state.confirming ? <>
+          <Choice label="Sửa số tiền" press={() => revise({ ...state, confirming: false })} />
+          <Choice label="Xác nhận gửi đề nghị nộp quỹ" press={() => void run(async active => {
+            const key = randomUUID().toLowerCase();
+            return { kind: 'receipt', station: state.station, key,
+              receipt: await service.submitRemittance(state.quote, entries, key, active) };
+          })} />
+        </> : <Choice label="Xem lại trước khi gửi"
+          press={() => revise({ ...state, confirming: true })} />}
+      </> : <Text style={styles.text}>Nhập số tiền nguyên cho từng khoản.</Text>}
+    </>}
+    {state.kind === 'receipt' && <>
+      <Text style={styles.label}>{state.station.name} · Đã gửi {time(state.receipt.submittedAt)}</Text>
+      <Text style={styles.text}>Mã lần nộp {state.receipt.requestId}</Text>
+      {state.notice && <Text accessibilityLiveRegion="polite" style={styles.label}>{state.notice}</Text>}
+      {state.receipt.lines.map(({ collectionId, declaredVnd, count }) => {
+        const saved = service.hasHolderCommand(state.key, collectionId);
+        const context = state.receipt.lines.length > 1 ? collectionId : undefined;
+        const choice = state.choice?.collectionId === collectionId ? state.choice : undefined;
+        return <View key={collectionId} style={styles.group}>
+          <Text style={styles.text}>Khoản {collectionId} · Khai nộp {money(declaredVnd)}</Text>
+          {count ? <>
+            <Text style={styles.label}>{count.discrepancy ? 'Có chênh lệch' : 'Đã kiểm đếm'} · {time(count.countedAt)}</Text>
+            <Text style={styles.text}>Biên nhận {count.receiptId}</Text>
+            <Text style={styles.text}>Đếm {money(count.countedVnd)} · Chấp nhận {money(count.acceptedVnd)}</Text>
+            <Text style={styles.text}>Còn thiếu {money(count.outstandingVnd)} · Dư {money(count.excessVnd)}</Text>
+          </> : <>
+            <Text style={styles.label}>Chưa có biên nhận kiểm đếm</Text>
+            {!saved && (Object.keys(holders) as Holder[]).map(holder =>
+              <Choice key={holder} label={holders[holder]} collectionId={context} checked={choice?.holder === holder}
+                press={() => revise({ ...state, choice: { collectionId, holder } })} />)}
+          </>}
+          {(saved || (!count && choice)) && <Choice key={choice?.holder} collectionId={context}
+            label={saved ? 'Tra biên nhận khai báo' : 'Xác nhận người giữ tiền'}
+            press={() => void run(async active => {
+              const result = await service.remittanceHolder(state.key, state.receipt, collectionId,
+                saved ? 'receipt' : { holder: choice!.holder, key: randomUUID().toLowerCase() }, active);
+              return { ...state, choice: undefined, notice: 'Khoản ' + collectionId + ' · ' + holders[result.holder]
+                + ' · ' + time(result.recordedAt) + ' · Biên nhận ' + result.receiptId };
+            })} />}
+        </View>;
+      })}
+      <Choice label="Cập nhật biên nhận" press={() => void run(async active => ({
+        kind: 'receipt', key: state.key, station: state.station, receipt: await service.remittanceReceipt(state.key, active),
+      }))} />
+    </>}
+  </View>;
+}
+
+const { colors, minimumTouchSize } = courierTheme;
+const styles = StyleSheet.create({
+  group: { gap: 8, paddingVertical: 8, borderTopWidth: 1, borderColor: colors.border },
+  section: { backgroundColor: colors.surface, padding: 14, gap: 10, borderRadius: 10 },
+  heading: { fontSize: 20, fontWeight: '700', color: colors.ink },
+  text: { fontSize: 16, color: colors.ink },
+  label: { fontSize: 16, color: colors.action, fontWeight: '600' },
+  choice: { borderRadius: 8, padding: 12, borderWidth: 1, borderColor: colors.fieldBorder,
+    minHeight: minimumTouchSize, justifyContent: 'center' },
+  selected: { borderLeftWidth: 4, borderLeftColor: colors.brandOrange, backgroundColor: colors.canvas },
+  pressed: { opacity: 0.7 },
+});
