@@ -126,11 +126,17 @@ public final class StationSortingHttp {
         return body(request,fields,maxBytes,Set.of());
     }
     static JsonNode body(HttpServletRequest request,Set<String> fields,int maxBytes,Set<String> queryKeys)throws IOException {
+        var input = strictObject(request, maxBytes, queryKeys).input();
+        fields(input, fields);
+        return input;
+    }
+    record ParsedObject(JsonNode input, int bytes) {}
+    static ParsedObject strictObject(HttpServletRequest request,int maxBytes,Set<String> queryKeys)throws IOException {
         if(!queryKeys.containsAll(request.getParameterMap().keySet())||request.getParameterMap().values().stream().anyMatch(v->v.length!=1)||request.getContentType()==null
             ||!request.getContentType().split(";",2)[0].equalsIgnoreCase("application/json")||request.getHeader("Content-Encoding")!=null)throw problem(400,"VALIDATION_FAILED");
         byte[] bytes=request.getInputStream().readNBytes(maxBytes+1);
         if(bytes.length>maxBytes)throw problem(400,"VALIDATION_FAILED");
-        try {JsonNode input=JSON.readTree(bytes);fields(input,fields);return input;}
+        try {JsonNode input=JSON.readTree(bytes);if(input==null||!input.isObject())throw problem(400,"VALIDATION_FAILED");return new ParsedObject(input, bytes.length);}
         catch(tools.jackson.core.JacksonException malformed){throw problem(400,"VALIDATION_FAILED");}
     }
     static String text(JsonNode value){if(value==null||!value.isString())throw problem(400,"VALIDATION_FAILED");return value.asString();}

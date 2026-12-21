@@ -6,10 +6,10 @@ import { assignmentFixture, assignmentId as id, assignmentSite as site, assignme
 async function fixture(page: Page, count = 2) {
   const full = assignmentFixture(count), movement = '99999999-9999-4999-8999-999999999999';
   const state = { actor: '77777777-7777-4777-8777-777777777777', sites: true, environment: 'TEST', allowConfirm: true, failReadAfterWrite: false, releaseReads: 0, releaseStatus: 200, assignmentReadStatus: 200,
-    expiry: new Date(Date.now() + 900000).toISOString(), courierConfirmed: false, complete: false, confirmedAt: time, scanned: [] as string[], mutations: 0, loseNext: false, holdReply: undefined as Promise<number> | undefined,
+    expiry: new Date(Date.now() + 900000).toISOString(), courierConfirmed: false, complete: false, movementId: movement, confirmedAt: time, scanned: [] as string[], mutations: 0, loseNext: false, holdReply: undefined as Promise<number> | undefined,
     writes: [] as { path: string; body: unknown; key: string; match: string }[], receipts: new Map<string, { workspace: unknown; receipt: Record<string, unknown> }>() };
   const workspace = () => ({ load: { reference: { assignmentId: id, assignmentVersion: full.assignment.version }, siteId: site, courierId: full.assignment.courierId, items: full.assignment.items }, side: 'OPS', scans: { parcelIds: [...state.scanned].sort() },
-    courierConfirmed: state.courierConfirmed, opsConfirmed: state.complete, completed: state.complete ? { movementId: movement, confirmedAt: state.confirmedAt } : null,
+    courierConfirmed: state.courierConfirmed, opsConfirmed: state.complete, completed: state.complete ? { movementId: state.movementId, confirmedAt: state.confirmedAt } : null,
     canConfirm: state.allowConfirm && !state.complete && state.courierConfirmed && state.scanned.length === count });
   await page.route('**/api/v1/**', async route => {
     const request = route.request(), path = new URL(request.url()).pathname;
@@ -505,4 +505,59 @@ test('Ops can isolate the remaining parcel in a large load and return to the ful
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   expect(state.writes).toHaveLength(1);
   expect(state.complete).toBe(false);
+});
+
+test('a saved handover cannot reopen or switch movement on reread', async ({ page }) => {
+  const { state, full } = await fixture(page);
+  const panel = page.getByRole('region', { name: 'Bàn giao cho Courier', exact: true });
+  const reread = panel.getByRole('button', { name: 'Đọc lại bàn giao', exact: true });
+  state.courierConfirmed = true;
+  for (const label of full.labels) await scan(page, label.barcode);
+  await panel.getByRole('checkbox').check();
+  state.failReadAfterWrite = true;
+  await panel.getByRole('button', { name: 'Xác nhận bàn giao toàn bộ tải' }).click();
+  await expect(panel.getByRole('alert')).toContainText('Đọc lại bàn giao');
+  const original = { complete: true, movementId: state.movementId, confirmedAt: state.confirmedAt };
+  state.releaseStatus = 200;
+  for (const change of [{ complete: false }, { movementId: state.actor }, { confirmedAt: '2026-04-07T09:15:01Z' }]) {
+    Object.assign(state, original, change);
+    await reread.click();
+    await expect(panel.getByRole('alert')).toContainText('chưa khớp');
+    await expect(panel.getByRole('checkbox')).toHaveCount(0);
+    await expect(panel.getByRole('button')).toHaveCount(1);
+    await expect(panel.getByRole('table')).toHaveCount(0);
+  }
+  Object.assign(state, original);
+  await reread.click();
+  await expect(panel.getByRole('cell', { name: 'Đã bàn giao', exact: true })).toHaveCount(2);
+  await panel.getByText('Mã biên nhận', { exact: true }).click();
+  await expect(panel.getByText(state.writes[2].key, { exact: true })).toBeVisible();
+  expect(state.writes).toHaveLength(3);
+});
+
+test('reopened completed load stays read-only even if a later GET regresses', async ({ page }) => {
+  const { state } = await fixture(page);
+  const panel = page.getByRole('region', { name: 'Bàn giao cho Courier', exact: true });
+  const reload = panel.getByRole('button', { name: 'Đọc lại bàn giao', exact: true });
+  const completed = panel.getByRole('table', { name: 'Kiện đã bàn giao (2)' });
+  state.courierConfirmed = state.complete = true;
+  await reload.click();
+  await expect(completed).toBeVisible();
+  const movement = state.movementId;
+  state.complete = false;
+  await reload.click();
+  await expect(reload).toBeEnabled();
+  await expect(panel.getByLabel('Quét hoặc nhập mã kiện')).toHaveCount(0);
+  await expect(panel.getByRole('alert')).toContainText('chưa khớp');
+  state.complete = true;
+  state.movementId = state.actor;
+  await reload.click();
+  await expect(reload).toBeEnabled();
+  await expect(panel.getByRole('alert')).toContainText('chưa khớp');
+  await expect(completed).toHaveCount(0);
+  state.movementId = movement;
+  await reload.click();
+  await expect(completed).toBeVisible();
+  await expect(panel.getByText('Mã biên nhận', { exact: true })).toHaveCount(0);
+  expect(state.writes).toHaveLength(0);
 });

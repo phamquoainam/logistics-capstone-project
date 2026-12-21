@@ -832,7 +832,8 @@ for _anchor, _methods in BASELINE_PG_INSERTIONS:
 REQUIRED[IDENTITY_MIGRATION][0:0] = ['nwsForwardUpgradePreservesV43RowsChecksumsAndPrivateGuardBoundary']
 BASELINE_UNIT_REQUIRED = {
     BASE + 'identity.internal.ProductionOperationsConfigurationTests': [
-        'dedicatedOpsDefaultsOffAndCannotEnableInProductionOrCustomerRollout'],
+        'dedicatedOpsDefaultsOffAndCannotEnableInProductionOrCustomerRollout',
+        'handbackRequiresExplicitTestFlagBothEnvironmentsAndLiveProfile'],
     BASE + 'merchant.internal.infrastructure.MerchantViewCursorTests': [
         'cursorBindsCurrentActorRealmAuthorityQuerySourceSizeAndDeadline'],
     BASE + 'merchant.internal.infrastructure.OrganizationCasePolicyTests': [
@@ -1204,6 +1205,19 @@ REQUIRED[BASE + 'identity.internal.web.ProductionOperationalGuardTests'] = [
     'acceptedPlanningRoutesUseNativeAdmissionAndClearRequestAndSecurityContext',
     'unapprovedTransportOtherPortalAndUnsupportedVerbsCannotReachController',
     'disabledMissingBearerAndRevokedNativeSessionRemainDenied',
+    'handbackRequiresTestFlagForQueueScanAndRecovery',
+]
+REQUIRED[BASE + 'dispatch.internal.StationHandbackConfigurationTests'] = [
+    'noDefaultBeanAndNoFallbackWhenEitherOwnerIsMissing',
+    'bothTestBindingsAndLiveSandboxAreRequired',
+]
+REQUIRED[BASE + 'workflow.internal.web.StationHandbackHttpTests'] = [
+    'selectionRequiresPairedCanonicalCursorAndNoOtherInput',
+    'selectionBindsCurrentOpsAndExpiresAccessOnReturn',
+    'detailWireExposesOnlyClerkProjectionAndNeverCaches',
+    'scanRecoveryRequiresExactLocatorAndReturnsOnlyCommittedId',
+    'confirmationRequiresConsentAndRecoversOnlyTheOriginalMinimalReceipt',
+    'lateRevocationAndMissingEvidenceNeverReturnSuccessfulEmptyPage',
 ]
 REQUIRED[BASE + 'workflow.internal.web.LinehaulPlanningHttpTests'] = [
     'unknownDuplicatePaginationAndBodyQueriesNeverReachOwner',
@@ -1944,6 +1958,103 @@ STATION_RELEASE_CONTRACT_REQUIRED[BASE + 'dispatch.api.ReleasedDeliveryAssignmen
     'issuedProofRejectsAnotherThreadAndEscapedCallbackBeforeAnyNewQuery',
 ]
 REQUIRED.update(STATION_RELEASE_CONTRACT_REQUIRED)
+REQUIRED[BASE + 'dispatch.api.DeliveryReattemptLinkTests'] = [
+    'secondAssignmentUsesOriginalMovementOnlyForTheExactUnfinishedParcel',
+    'receiptMustMatchTheEntireArchivedLoadAndBothConfirmations',
+    'changedHolderMovementOrVersionInvalidatesOnlyCurrentUse',
+    'approvalMustBeFreshAndCannotReuseTheOriginalAssignmentOrChangeSite',
+    'previouslyApprovedFailureDoesNotSurviveNewDecisionHistoryOrAttempt',
+]
+REQUIRED[BASE + 'dispatch.internal.application.StationReceiptReviewTests'] = [
+    'exactSelectionAllowsOneOrSeveralCommittedReceipts',
+    'missingDuplicateOrDifferentDesignationFailsClosed',
+    'historicalReceiptCannotOverrideChangedOrUnavailableCustody',
+    'contradictoryReceiptMovementOrDesignationIsRejected',
+]
+REQUIRED[BASE + 'dispatch.internal.infrastructure.ReturnPlanningTests'] = [
+    'retainsParcelDesignationAndReceiptInPostgresOrder',
+    'refusesMissingRepeatedForeignAndOtherDecisionRevisions',
+    'rechecksTheOriginalDropOffAtCommitAndNeverFallsBackToAnOlderActiveStation',
+]
+REQUIRED[BASE + 'dispatch.internal.application.ReturnHandoverReviewTests'] = [
+    'checksBothOriginsAndUnorderedFullSetsWithinOneObservation',
+    'rejectsUnauthorizedLookupAndUnavailableOrSupersededDecisionsBeforeLock',
+    'requiresActivePointAndRecipientRightsAtTheExactFacility',
+    'rejectsReplacementBookingChangedOriginAndUnverifiedNonCod',
+    'neverCompletesAnIncompleteDuplicatedOrForeignSet',
+    'comparesEveryCustodyVersionHolderAndMovementWithIndependentEvidence',
+    'anyBlockedOrUnknownHoldRestrictionOrDisputeStopsTheSet',
+    'detectsPhysicalChangesAndLossOfAccessAfterExactComparison',
+    'cannotSubstituteAResultForThePhysicalComparison',
+    'duplicateAndExpiredProjectionsCannotReacquirePhysicalEvidence',
+    'workerCannotOpenAComparisonForTheCallingTransaction',
+    'losingMembershipBeforeOrdersReturnsInvalidatesAnExactMatch',
+]
+REQUIRED[BASE + 'dispatch.internal.application.StationHandbackReviewTests'] = [
+    'registeredScanUsesLockedTimeAndReplaysWithoutASecondHolderRead',
+    'scanReplayRejectsChangedPayloadTargetOrKeyAndRequiresCurrentRights',
+    'unavailableScanKeyAndMissingHistoryNeverStartAnotherSubmission',
+    'secondKeyForTheSameParcelCannotBypassPreviouslyLockedScans',
+    'registrationRejectsChangedCustodyLabelAndLateDenialBeforeAppend',
+    'changedScanReadBackAndLateRevocationAbortTheRegistration',
+    'scanPreflightChecksOnlyTheDesignatedMemberInsideTheLiveOrdersView',
+    'stationScanAuthorityIsRequiredEvenWithAnIssuedDesignation',
+    'invalidOrReplacedDigestFailsBeforeAnyReceiptAndNeverLeaksFromScan',
+    'scanPreflightDeniesChangedCustodyAndRechecksAccessAfterLabelComparison',
+    'stationRecordsOnlyTheDesignatedSubsetAndReplaysWithoutReadingNewHolders',
+    'unknownKeyAndMissingArchivedReceiptNeverBecomeNewConfirmations',
+    'anExactLoadCannotSubstituteForTheClerksOriginalScanSelection',
+    'changedHolderOrMissingCourierOrNonCodProofStopsBeforeStationWrite',
+    'lostRightsAndExpiredViewsCannotSubmitEvenWithMatchingScans',
+    'scanIdsUsePostgresUuidOrderingBeforeLockingAndComparing',
+    'recordedTwoParcelSelectionRecoversInEitherOrderWithoutCurrentCustody',
+    'newReceiptCannotClaimATimeLaterThanItsPostgresTransaction',
+    'receiptReadBackMustPreserveLockedScanTimeAndFollowObservation',
+    'recoversOnlyTheOriginalHandbackWithoutRequiringLiveCourierPossession',
+    'historicalConfirmationStillRequiresCurrentRightsAndTheExactStation',
+    'changedCommandOrScanSelectionNeverRecoversAnotherReceipt',
+    'archivedStationAndCourierMustAgreeOnHistoryAttemptAndNonCod',
+    'missingOrDeniedDesignationNeverReadsCourierOrPhysicalFacts',
+    'currentStationAndRequestRevisionsMustMatchBeforeLockingCourier',
+    'matchingAttemptCannotReplaceTheHistoryConfirmedByTheCourier',
+    'lossOfOrdersViewOrAdmissionAfterPhysicalReadInvalidatesTheComparison',
+    'scansMustFallBetweenCourierConfirmationAndLockedObservation',
+    'readOnlyAndStaleStationCannotEvenLockTheReturnRequest',
+    'matchingFailureAndAssignmentNeverReplaceTheDesignationOrCourierConfirmation',
+    'evenAConsistentReplacementPairCannotAdoptTheOriginalSelection',
+    'losingTheDesignationDuringHolderReadInvalidatesAnOtherwiseExactSet',
+    'onlyConfirmedNonCodFailureForTheDesignatedParcelCanReachTheStation',
+    'missingReplacedAndMismatchedEvidenceStopsBeforePhysicalRead',
+    'unavailableOrExplicitNoFailureNeverAllowsReceivingEvenWithAnOldProof',
+    'aPriorApprovalOrFailureAfterTheCourierConfirmationCannotStartAHandback',
+    'expiredApprovalReadsOriginalFailureAndKeepsSuccessorInCustody',
+    'expiredSuccessorRejectsCourierConfirmationBeforeExpiryEvenWhenReadLater',
+    'expiredSuccessorPermitsCourierConfirmationAtExpiry',
+    'expiredApprovalNeverSubstitutesTheOriginalAssignmentOrASecondFailure',
+    'expiredApprovalNeedsTheSameFailureAndApprovalThroughTheHolderRead',
+    'secondFailureRequiresTheRealLinkAndOriginalTwoSidedRelease',
+    'detectsViewLossAndRevocationAcrossThePhysicalCallback',
+]
+REQUIRED[BASE + 'dispatch.internal.infrastructure.HandbackLineageContractTests'] = [
+    'expiredCarriesExactlyFourteenFieldsAndNoInventedAttempt',
+    'failsClosedOnMissingOrRejectedProof',
+    'wrongClerkStopsBeforeQuery',
+    'lossOfAuthorityAfterQueryRejectsPositiveProof',
+    'actualSecondFailureRetainsTheOriginalProofFormat',
+]
+REQUIRED[BASE + 'dispatch.internal.domain.StationHandbackTests'] = [
+    'aPendingParcelIsNeverAnExactReceiptEvenWhenItWouldCompleteTheLoad',
+    'onlyTheDesignatedFailedParcelCanComeBackFromAMixedLoad',
+    'deniesStaleAttemptChangedRequestAndWrongParticipants',
+    'requiresExplicitActiveAssignmentAndVerifiedTerminalAbsence',
+    'rejectsAnotherHolderOrLaterReleaseToTheSameCourier',
+    'rejectsScansFromAnotherConfirmationClerkOrStationAndMissingOrRepeatedScans',
+    'checksEachFailedItemWithoutDependingOnScanOrder',
+    'recoveryChecksOriginalKeyParticipantsAndConfirmationWithoutRequiringCurrentPossession',
+    'aReceiptCannotDoubleAsItsOwnCustodyMovement',
+    'historicalMovementMustBeNewAndIncrementEachReleasedVersionOnce',
+    'equalParcelAndScanSetsCannotHideSwappedBindingsOrDuplicatedRows',
+]
 STATION_RELEASE_ADAPTER_REQUIRED = {
     'com.elogistic.backend.dispatch.internal.StationDeliveryReleaseConfigurationTests': ['defaultOffDeniesReadWriteAndRecoveryBeforeAnyConnectionOrNativeAccess', 'requestedOnRequiresEveryAcceptedPolicyAndNeverProduction', 'livePolicyOrEnvironmentLossCannotReachTheDatabase'],
     'com.elogistic.backend.workflow.internal.web.StationDeliveryReleaseHttpTests': ['opsScanDelegatesExactBindingWithinOriginalNativeContextAndExpiresAccess', 'courierConfirmationUsesOwnAudienceAndCannotRepresentCompletedCustody', 'malformedForgedDuplicateTrailingAndOversizedBodiesNeverReachCommands', 'originalKeyAndStrongNumericIfMatchAreRequiredAndUnambiguous', 'readPathsUseSeparateOriginalAudiencesAndRejectBodiesOrQueryAuthority', 'deniedAdmissionPrecedesParsingAndUnavailableNeverBecomesSuccessfulEmpty']

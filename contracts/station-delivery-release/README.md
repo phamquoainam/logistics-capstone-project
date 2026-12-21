@@ -1161,3 +1161,27 @@ same-target fresh Personal+Business acceptance still remain. Old0a Backend image
 not this changed Backend revision; existing CustomerWeb bundle remains compatible.
 No shared deploy/migration/activation has occurred. Both5743/19443 windows CLOSED,
 zero reserved cap43, no actor/grant/flag/schema/volume/Production action or taskDONE.
+
+
+### Same-Courier reattempt (isolated TEST, V94.1)
+
+On a fresh isolated admin UAT database, include the test resource location
+`classpath:reattempt-migration` for both migration and validation. Use V94
+from Dispatch #144 (blob `65ccf859`) after V93, then V94.1. Do not install
+into a target already past V94, repair history or enable out-of-order migration.
+
+After a committed first failure and Dispatcher approval, call the existing
+`ReleasedDeliveryAssignments.withCurrent` with the successor reference v1
+and the affected binding. Expect one member, original site, Courier, movement,
+release timestamp and current custody version. Repeat the lookup. Reject
+the previous reference for that parcel, the successor for a sibling, and v2.
+The sibling keeps its original reference. V73 still checks the physical
+movement and authority. Orders and Dispatch must check the committed V93
+decision, V94 link and terminal state under the same transaction through commit.
+A Release read alone cannot authorize a second POD.
+
+The Dispatcher guard admits only POST to the assignment's `/reattempt` and
+`/reattempt/receipt` with `shipping.pilot.dispatcher-reattempt-enabled=true`,
+test profile and both Operations and pilot environments set to TEST.
+The existing OPS session, Origin, CSRF and Station checks still apply.
+The receipt handler requires the original key, version and binding.

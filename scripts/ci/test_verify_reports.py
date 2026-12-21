@@ -368,9 +368,9 @@ class ReportGuardTests(unittest.TestCase):
         # Three post-browser notice tests and two browser session diagnostics are required in both database modes.
         # Three terminal-delivery source cases cover blockers, mixed pages and unavailable facts.
         # Two page-integrity checks cover the physical source and the eligibility consumer.
-        # Four notice checks and three post-delivery pool regressions run in both modes.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1499, 17),
-                                      ('postgres', 2198, 5), ('foundation', 5, 0)]:
+        # Both backend profiles include the three T14 planning checks.
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1592, 17),
+                                      ('postgres', 2291, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
@@ -2246,20 +2246,22 @@ class BaselineSourceInventoryTests(unittest.TestCase):
             with tempfile.TemporaryDirectory() as directory:
                 source = Path(directory) / 'source'; source.mkdir()
                 output = Path(directory) / 'output'
-                for state in ('passed', 'missing', 'renamed', 'failure', 'error', 'skipped'):
-                    suite = ET.Element('testsuite', name=name, tests='1', failures='0', errors='0', skipped='0')
-                    case = ET.SubElement(suite, 'testcase', name=methods[0], classname=name)
-                    if state == 'missing':
-                        suite.remove(case); suite.set('tests', '0')
-                    elif state == 'renamed':
-                        case.set('name', 'unknownBaselineCase')
-                    elif state != 'passed':
-                        ET.SubElement(case, state)
-                        suite.set({'failure': 'failures', 'error': 'errors', 'skipped': 'skipped'}[state], '1')
-                    ET.ElementTree(suite).write(source / ('TEST-' + name + '.xml'), encoding='utf-8')
-                    with patch.object(reports, 'expected_suites', return_value={name: methods}), contextlib.redirect_stdout(io.StringIO()):
-                        ok = reports.verify(source, output, 'h2', 0)
-                    self.assertEqual(state == 'passed', ok, (name, state))
+                for selected in range(len(methods)):
+                    for state in ('passed', 'missing', 'renamed', 'failure', 'error', 'skipped'):
+                        suite = ET.Element('testsuite', name=name, tests=str(len(methods)), failures='0', errors='0', skipped='0')
+                        cases = [ET.SubElement(suite, 'testcase', name=m, classname=name) for m in methods]
+                        case = cases[selected]
+                        if state == 'missing':
+                            suite.remove(case); suite.set('tests', str(len(cases) - 1))
+                        elif state == 'renamed':
+                            case.set('name', 'unknownBaselineCase')
+                        elif state != 'passed':
+                            ET.SubElement(case, state)
+                            suite.set({'failure': 'failures', 'error': 'errors', 'skipped': 'skipped'}[state], '1')
+                        ET.ElementTree(suite).write(source / ('TEST-' + name + '.xml'), encoding='utf-8')
+                        with patch.object(reports, 'expected_suites', return_value={name: methods}), contextlib.redirect_stdout(io.StringIO()):
+                            ok = reports.verify(source, output, 'h2', 0)
+                        self.assertEqual(state == 'passed', ok, (name, methods[selected], state))
 
 
 class PricingSnapshotInventoryTests(unittest.TestCase):

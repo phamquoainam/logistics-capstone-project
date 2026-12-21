@@ -1,4 +1,5 @@
 import { clearOperationsInvitation, withOperationsInvitation } from './operations-invitation-proof';
+import { scanBody, scanReceipt, confirmationBody, stationReceipt, type HandbackScan, type HandbackConfirmation } from './station-handback';
 import { claimEvidenceList, evidenceTransfer } from './claim-evidence';
 import type { ClaimEvidence } from './claim-evidence';
 import { claimDetail, claimPage } from './claim-intake-data';
@@ -31,6 +32,11 @@ export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING'
     let response: Response;
     try { response = await ports.fetch('/api/v1/' + path, { method, headers: body === undefined ? headers : { ...headers, 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body), credentials: 'same-origin', mode: 'same-origin', redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(30000) }); }
     catch { throw new CustomerApiError(method === 'GET' ? 'NETWORK_UNAVAILABLE' : 'OUTCOME_UNKNOWN'); }
+    // The Station queue contains custody data. A no-store request does not guarantee a private response.
+    if (response.ok && purpose === 'OPERATIONS'
+      && /^ops\/sites\/[^/]+\/handbacks(?:[/?]|$)/.test(path)
+      && !response.headers.get('Cache-Control')?.split(',').some(d => d.trim().toLowerCase() === 'no-store'))
+      throw invalid();
     let value: unknown;
     try { const text = await response.text(); if (text.length > 1048576) throw invalid(); if (response.status === 204) { if (text) throw invalid(); } else { const contentType = response.headers.get('Content-Type')?.split(';', 1)[0];if (contentType !== 'application/json' && !(purpose === 'OPERATIONS' && headers.Accept === 'application/vnd.argopost.station-cargo.v2+json' && contentType === headers.Accept)) throw invalid(); value = JSON.parse(text); } }
     catch {
@@ -147,6 +153,44 @@ export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING'
     operationsRequest: <T>(path: string, parse: (v: unknown) => T, method = 'GET', body?: unknown, key?: string, version?: number) => operationsLock(operator => {
       if (purpose !== 'OPERATIONS' || !/^ops\/sites(?:\/[a-f0-9-]{36}(?:\/.*)?)?$/.test(path)) throw new CustomerApiError('AUTHORITY_REQUIRED');
       return authorized(path, parse, method, body, key, version, true, false, operator);
+    }),
+    handbackScan: (input: HandbackScan, action: 'scans' | 'recovery') => operationsLock(async operator => {
+      if (purpose !== 'OPERATIONS' || operator?.environment !== 'TEST' || operator.accountId !== input.operator)
+        throw new CustomerApiError('AUTHORITY_REQUIRED');
+      if (action !== 'scans' && action !== 'recovery') throw new CustomerApiError('VALIDATION_FAILED');
+      const body = scanBody(input);
+      const result = await authorized('ops/sites/' + input.station + '/handbacks/' + action, scanReceipt,
+        'POST', body, input.key, undefined, false, true, operator);
+      requireOperator(operator);
+      return result;
+    }),
+    handbackConfirmation: (input: HandbackConfirmation, action: 'confirm' | 'recovery') => operationsLock(async operator => {
+      if (purpose !== 'OPERATIONS' || operator?.environment !== 'TEST' || operator.accountId !== input.operator)
+        throw new CustomerApiError('AUTHORITY_REQUIRED');
+      if (action !== 'confirm' && action !== 'recovery') throw new CustomerApiError('VALIDATION_FAILED');
+      const body = confirmationBody(input);
+      const result = await authorized('ops/sites/' + input.station + '/handbacks/' + action,
+        value => stationReceipt(value, body.scanIds.length),
+        'POST', body, input.key, undefined, false, true, operator);
+      requireOperator(operator);
+      return result;
+    }),
+    handbackRead: <T>(site: string, selection: string | { after: string; stationVersion: number } | undefined,
+      parse: (v: unknown) => T) => operationsLock(async operator => {
+      if (purpose !== 'OPERATIONS' || operator?.environment !== 'TEST') throw new CustomerApiError('AUTHORITY_REQUIRED');
+      if (!id(site)) throw new CustomerApiError('VALIDATION_FAILED');
+      let path = 'ops/sites/' + site + '/handbacks';
+      if (typeof selection === 'string') {
+        if (!id(selection)) throw new CustomerApiError('VALIDATION_FAILED');
+        path += '/' + selection;
+      } else if (selection !== undefined) {
+        if (!selection || !id(selection.after) || !Number.isSafeInteger(selection.stationVersion) || selection.stationVersion < 1)
+          throw new CustomerApiError('VALIDATION_FAILED');
+        path += '?after=' + selection.after + '&stationVersion=' + selection.stationVersion;
+      }
+      const result = await authorized(path, parse, 'GET', undefined, undefined, undefined, false, false, operator);
+      requireOperator(operator);
+      return result;
     }),
     deliveryAssignmentRequest: <T>(path: string, parse: (v: unknown) => T, method = 'GET', body?: unknown, key?: string, version?: number) => operationsLock(operator => {
       const match = /^ops\/sites\/([a-f0-9-]{36})\/(delivery-assignments|delivery-assignment-candidates)(?:\/([a-f0-9-]{36})(?:\/(reassign|revoke))?)?(?:\?([A-Za-z0-9_.:%=&-]+))?$/.exec(path);
