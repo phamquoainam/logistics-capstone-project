@@ -21,7 +21,7 @@ type Props = {
   onBusy: (value: boolean) => void;
   onDenied: (error: CustomerApiError) => void;
   onClose: () => void;
-  onOpen: (id: string) => void;
+  onOpen: (next: AssignmentLoad, saved: ReattemptReceipt) => void;
 };
 
 export default function DispatcherReattempt({ site, load, onBusy, onDenied, onClose, onOpen }: Props) {
@@ -49,6 +49,33 @@ export default function DispatcherReattempt({ site, load, onBusy, onDenied, onCl
     <p role="alert">Phân công đã thay đổi. Hãy đối chiếu yêu cầu cũ với trạm trước khi giao lại.</p>
     <button onClick={onClose}>Trở về phân công</button>
   </section>;
+
+  async function openSuccessor() {
+    if (!receipt || !label || inFlight.current || !active.current) return;
+    inFlight.current = true;
+    setBusy(true); onBusy(true); setError('');
+    try {
+      const next = await operationsClient.readDeliveryAssignment(site, receipt.assignmentId);
+      if (!active.current) return;
+      const { courierId, version, state, items } = next.assignment;
+      const original = assignment.items.find(item => item.binding.parcelId === label.parcelId);
+      // The first Release advanced custody once. Reattempt itself records no movement.
+      if (!original || next.assignment.siteId !== assignment.siteId || courierId !== assignment.courierId
+          || version !== receipt.assignmentVersion || state !== 'ASSIGNED' || items.length !== 1
+          || items[0].binding.parcelId !== label.parcelId || items[0].binding.shipmentId !== label.shipmentId
+          || items[0].custodyVersion !== original.custodyVersion + 1) {
+        throw new CustomerApiError('RESPONSE_INVALID');
+      }
+      onOpen(next, receipt);
+    } catch (failure) {
+      if (!active.current) return;
+      if (failure instanceof CustomerApiError && [401, 403].includes(failure.status)) onDenied(failure);
+      else setError('Chưa đối chiếu được phân công mới. Giữ biên nhận và thử xem lại. Không tạo phân công khác.');
+    } finally {
+      inFlight.current = false;
+      if (active.current) { setBusy(false); onBusy(false); }
+    }
+  }
 
   async function execute(operation: 'submit' | 'receipt') {
     const actor = operationsClient.getSnapshot().subject;
@@ -105,7 +132,10 @@ export default function DispatcherReattempt({ site, load, onBusy, onDenied, onCl
         <dt>Thời gian ghi nhận (giờ Việt Nam)</dt>
         <dd><time dateTime={receipt.committedAt}>{new Date(receipt.committedAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</time></dd>
       </dl>
-      <button className="cp-primary" onClick={() => onOpen(receipt.assignmentId)}>Xem phân công mới</button>
+      {error && <p role="alert">{error}</p>}
+      <button className="cp-primary" disabled={busy} onClick={() => void openSuccessor()}>
+        {busy ? 'Đang đối chiếu…' : 'Xem phân công mới'}
+      </button>
     </> : <>
       <p>Chỉ dành cho kiện không thu hộ khi người nhận vắng mặt hoặc hẹn lại. Cần phân công trong vòng 24 giờ kể từ lần giao đầu thất bại.</p>
       <label htmlFor="reattempt-parcel">Kiện cần giao lại</label>

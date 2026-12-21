@@ -1393,6 +1393,29 @@ truy cập được `request`. Sau ghép, cả hai vị trí biên dịch đư�
 mô phỏng đạt 30/30, gồm ẩn yêu cầu đã xác nhận và từ chối khi dữ liệu thay
 đổi trước commit. Chưa nghiệm thu V95.27, PostgreSQL và Android trên cùng lô.
 
+<a id="b282"></a>
+### B282 · Đối chiếu phân công giao lần hai trên Web
+
+Từ biên nhận, **Xem phân công mới** chỉ đọc chi tiết theo mã máy chủ trả về.
+Đối chiếu đúng trạm, Courier, phiên bản 1, trạng thái đã phân công và đúng
+một kiện của đơn gốc. Phiên bản giữ hàng tăng một lần ở Release đầu tiên.
+Giao lại giữ nguyên phiên bản đó. Màn hình đối chiếu không gọi danh sách
+Courier, không cho đổi người, thu hồi, bàn giao tại trạm hay giao lần ba.
+Giới hạn này áp dụng cho đường mở từ biên nhận. Máy chủ vẫn kiểm từng lệnh.
+
+Khi dữ liệu không khớp hoặc lần đọc gặp 503, giữ biên nhận và chỉ đọc lại.
+Khi mất quyền, xóa danh sách trạm và chi tiết. Sau khi đọc lại quyền, yêu cầu
+chưa rõ kết quả chỉ được tra bằng khóa và nội dung gốc. Dùng lại kiểm tra
+ngày hợp lệ của Dispatcher trên develop để từ chối ngày biên nhận không tồn tại.
+
+Trước sửa, Edge ghi nhận thêm một lần đọc danh sách Courier và mở được
+phân công sai người. Sau sửa, #144 qua 10/10 ca Edge và 4/4 ca dữ liệu.
+Bản ghép riêng với [#219 767b64ab](https://github.com/phamquoainam/logistics-capstone-project/commit/767b64ab0f566b78aae0685d3c81f80c8cf7cd02)
+qua 33/33 ca Edge và 6/6 ca dữ liệu. Cả hai qua TypeScript và ESLint trên
+tệp sửa. Đây là các bộ có ca trùng, dùng API mô phỏng. Còn kiểm cùng lô
+thật từ biên nhận đến POD và Delivered, mốc 24 giờ với V95.26 của Orders
+và V95.27 của Station. Không nạp V95.26 của luồng C vào lô B.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.

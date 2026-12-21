@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { operationsClient } from './operations-client';
 import { CustomerApiError } from './client';
-import type { AssignmentCandidates, AssignmentCommand, AssignmentItem, AssignmentLoad, AssignmentPage, AssignmentResult } from './delivery-assignments';
+import type { AssignmentCandidates, AssignmentCommand, AssignmentItem, AssignmentLoad, AssignmentPage, AssignmentResult, ReattemptReceipt } from './delivery-assignments';
 import type { EligibilityItem, EligibilityPage } from './destination-delivery-eligibility';
 import './station-inventory.css';
 import './station-manifest.css';
@@ -34,14 +34,21 @@ export default function StationDeliveryAssignments() {
   const [error, setError] = useState(''), [receipt, setReceipt] = useState<AssignmentResult['receipt']>();
   const [directoryAttempt, setDirectoryAttempt] = useState(0);
   const [showRelease, setShowRelease] = useState(false), [releaseBusy, setReleaseBusy] = useState(false);
-  const [reattempt, setReattempt] = useState(false);
+  const [reattempt, setReattempt] = useState<false | 'review' | ReattemptReceipt>(false);
   const lifetime = useRef({ active: true }), generation = useRef(0), running = useRef(false), pending = useRef<Pending | undefined>(undefined);
   const clear = useCallback(() => {
     setReattempt(false);
     generation.current++; setPage(undefined); setLoad(undefined); setEligible(undefined); setCandidates(undefined);
     setSelection([]); setCourier(''); setCreating(false); setConfirmed(false); setReceipt(undefined);setShowRelease(false);setReleaseBusy(false);
   }, []);
-  const report = useCallback((failure: unknown) => { clear(); setError(message(failure)); }, [clear]);
+  const report = useCallback((failure: unknown) => {
+    if (failure instanceof CustomerApiError && [401, 403].includes(failure.status)) {
+      setSites([]);
+      setSite('');
+    }
+    clear();
+    setError(message(failure));
+  }, [clear]);
   const list = useCallback(async (code: string, after?: string) => {
     setReattempt(false);
     const turn = ++generation.current, owner = lifetime.current; setShowRelease(false);setReleaseBusy(false);setReading(true); setError(''); setPage(undefined); setLoad(undefined); setEligible(undefined); setCandidates(undefined); setSelection([]); setCourier(''); setCreating(false); setConfirmed(false);
@@ -164,12 +171,23 @@ export default function StationDeliveryAssignments() {
     {load?.assignment.state === 'ASSIGNED' && !showRelease && !reattempt && <div className="da-actions">
       <button disabled={locked} onClick={() => {setConfirmed(false);setShowRelease(true);}}>Bàn giao cho Courier</button>
       {import.meta.env.VITE_DISPATCHER_REATTEMPT === '1' && <button disabled={locked} onClick={() => {
-        setConfirmed(false); setCourier(''); setReattempt(true);
+        setConfirmed(false); setCourier(''); setReattempt('review');
       }}>Giao lại một kiện</button>}
     </div>}
-    {reattempt && load?.assignment.state === 'ASSIGNED' && <DispatcherReattempt
+    {reattempt && reattempt !== 'review' && <section className="da-confirm da-reattempt">
+      <h3>Đã đối chiếu phân công giao lần hai</h3>
+      <p>Courier đang giữ kiện tiếp tục giao. Không cần bàn giao lại tại trạm.</p>
+      <dl>
+        <dt>Phân công mới</dt><dd>{reattempt.assignmentId}</dd>
+        <dt>Biên nhận</dt><dd>{reattempt.receiptId}</dd>
+      </dl>
+      <button disabled={locked} onClick={() => void list(site)}>Về danh sách phân công</button>
+    </section>}
+    {reattempt === 'review' && load?.assignment.state === 'ASSIGNED' && <DispatcherReattempt
       key={JSON.stringify([principal, site, load.assignment.id, load.assignment.version])} load={load} site={site}
-      onBusy={setReleaseBusy} onDenied={report} onClose={() => setReattempt(false)} onOpen={id => void open(id)} />}
+      onBusy={setReleaseBusy} onDenied={report} onClose={() => setReattempt(false)} onOpen={(next, saved) => {
+        setLoad(next); setCandidates(undefined); setReattempt(saved); setReleaseBusy(false);
+      }} />}
     {load?.assignment.state === 'ASSIGNED' && showRelease && <>
       <button disabled={releaseBusy} onClick={() => setShowRelease(false)}>Trở về phân công</button>
       <StationDeliveryReleasePanel site={site} assignment={load} disabled={reading || writing || uncertain} onBusy={setReleaseBusy} onDenied={releaseDenied} />

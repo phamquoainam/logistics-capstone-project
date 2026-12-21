@@ -118,8 +118,13 @@ if (!reattemptEnabled) {
       return route.fulfill({ headers: { 'Cache-Control': 'no-store' }, json: saved });
     });
     const full = assignmentFixture();
+    let candidateReads = 0;
+    await page.route('**/delivery-assignment-candidates**', route => {
+      candidateReads++;
+      return route.fallback();
+    });
     await page.route('**/delivery-assignments/' + nextAssignment, route => route.fulfill({ json: {
-      assignment: { ...full.assignment, id: nextAssignment, items: [full.assignment.items[1]] },
+      assignment: { ...full.assignment, id: nextAssignment, items: [{ ...full.assignment.items[1], custodyVersion: 6 }] },
       labels: [full.labels[1]],
     } }));
     await page.getByRole('button', { name: confirmAgain }).dblclick();
@@ -128,6 +133,49 @@ if (!reattemptEnabled) {
     await expect(page.getByRole('heading', { name: 'Toàn bộ 1 kiện · phiên bản 1' })).toBeVisible();
     await expect(page.getByText(full.labels[1].barcode, { exact: true })).toBeVisible();
     expect(submissions).toBe(1);
+    expect(candidateReads).toBe(0);
+    await expect(page.getByText(saved.receiptId, { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Bàn giao cho Courier|Giao lại một kiện|Lưu Courier mới|Thu hồi toàn bộ/ })).toHaveCount(0);
+  });
+  test('reattempt detail rejects changed custody or binding, retains receipt on read failure and clears on denial', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await chooseParcel(page);
+    const full = assignmentFixture();
+    const item = { ...full.assignment.items[1], custodyVersion: 6 };
+    const next = { ...full.assignment, id: nextAssignment, items: [item] };
+    const mismatches = [
+      { ...next, courierId: shipment }, { ...next, version: 2 }, { ...next, state: 'REVOKED' },
+      { ...next, items: [full.assignment.items[1]] },
+      { ...next, items: [{ ...item, binding: full.assignment.items[0].binding }] },
+      { ...next, items: [{ ...item, binding: { ...item.binding, shipmentId: courier } }] },
+      { ...next, items: [full.assignment.items[0], item] },
+    ];
+    let posts = 0, reads = 0;
+    await page.route('**/reattempt', route => {
+      posts++;
+      return route.fulfill({ headers: { 'Cache-Control': 'no-store' }, json: saved });
+    });
+    await page.route('**/delivery-assignments/' + nextAssignment, route => {
+      const assignment = mismatches[reads++];
+      if (!assignment) return route.fulfill({ status: reads === mismatches.length + 1 ? 503 : 403, json: {} });
+      const labels = assignment.items.map(({ binding }) => ({ ...binding, barcode: 'AP-P-' + binding.parcelId.replaceAll('-', '') }));
+      return route.fulfill({ json: { assignment, labels } });
+    });
+    await page.getByRole('button', { name: confirmAgain }).click();
+    const view = page.getByRole('button', { name: 'Xem phân công mới' });
+    for (let i = 0; i <= mismatches.length; i++) {
+      await view.click();
+      await expect(page.getByRole('alert')).toContainText('Chưa đối chiếu được phân công mới');
+      await expect(view).toBeEnabled();
+      await expect(page.getByText(saved.receiptId, { exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: confirmAgain })).toHaveCount(0);
+      expect(reads).toBe(i + 1);
+    }
+    await view.click();
+    await expect(page.getByRole('alert')).toContainText('chưa có đủ quyền');
+    await expect(page.getByText(saved.receiptId, { exact: true })).toHaveCount(0);
+    await expect(page.getByText(full.labels[1].barcode, { exact: true })).toHaveCount(0);
+    expect(posts).toBe(1);
   });
   test('revocation clears the view but a denied receipt never enables another reattempt', async ({ page }) => {
     await chooseParcel(page);
@@ -139,27 +187,30 @@ if (!reattemptEnabled) {
       const count = calls.length;
       if (count === 1) return route.fulfill({ headers: { 'Cache-Control': 'private' }, json: saved });
       if (count === 2) return route.fulfill({ headers: { 'Cache-Control': 'no-store' }, json: { ...saved, assignmentId: id } });
-      if (count === 3) return route.fulfill({ status: 403, json: { code: 'AUTHORITY_REQUIRED' } });
+      if (count === 3) return route.fulfill({ headers: { 'Cache-Control': 'no-store' }, json: { ...saved, committedAt: '2026-02-29T08:00:00Z' } });
+      if (count === 4) return route.fulfill({ status: 403, json: { code: 'AUTHORITY_REQUIRED' } });
       return route.fulfill({ headers: { 'Cache-Control': 'no-store' }, json: saved });
     });
     await page.getByRole('button', { name: confirmAgain }).click();
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < 3; i++) {
       await expect(page.getByRole('alert')).toContainText('Chưa xác minh');
       await page.getByRole('button', { name: checkAgain }).click();
     }
     await expect(page.getByRole('alert')).toContainText('chưa có đủ quyền');
     await expect(page.getByText(assignmentFixture().labels[1].barcode, { exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: checkAgain })).toHaveCount(0);
-    await page.getByRole('button', { name: 'Tải lại', exact: true }).click();
+    await expect(page.getByLabel('Station', { exact: true })).toHaveValue('');
+    await expect(page.getByRole('button', { name: 'Tải lại', exact: true })).toBeDisabled();
+    await page.getByRole('button', { name: 'Thử lại danh sách Station', exact: true }).click();
     await page.getByRole('button', { name: 'Xem ' + id.slice(-8), exact: true }).click();
     await page.getByRole('button', { name: startAgain }).click();
-    expect(calls).toHaveLength(3);
+    expect(calls).toHaveLength(4);
     await expect(page.getByRole('button', { name: confirmAgain })).toHaveCount(0);
     await expect(page.getByLabel('Kiện cần giao lại')).toBeDisabled();
     await page.getByRole('button', { name: checkAgain }).click();
     await expect(page.getByText(saved.receiptId, { exact: true })).toBeVisible();
     const path = '/api/v1/ops/sites/' + site + '/delivery-assignments/' + id + '/reattempt';
-    expect(calls).toEqual(['', '/receipt', '/receipt', '/receipt'].map(suffix => ({
+    expect(calls).toEqual(['', '/receipt', '/receipt', '/receipt', '/receipt'].map(suffix => ({
       path: path + suffix, key: calls[0].key, version: '"1"', body: assignmentFixture().assignment.items[1].binding,
     })));
   });
