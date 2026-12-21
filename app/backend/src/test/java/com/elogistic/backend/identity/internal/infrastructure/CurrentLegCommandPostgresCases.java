@@ -128,7 +128,7 @@ final class CurrentLegCommandPostgresCases {
         else DestinationDeliveryPhysicalPostgresCases.atDestination(fixture,source,password,staff,staffName,hub,destination,scope,labels,freshRestrictions);
     }
 
-    // The fixture issues a new, separate Courier session after Hub receiving. Match the
+    // Both receiving fixtures issue separate Courier sessions. Match the
     // live PostgreSQL wall clock used by V61 during admission and the pre-commit replay.
     // Transaction start time would hide expiry while an operation is in progress.
     static final class NextLegClock extends Clock {
@@ -156,7 +156,7 @@ final class CurrentLegCommandPostgresCases {
         }
     }
 
-    private static void assertNextLegActivity(DataSource source, IdentitySessionCommands.AccessGrant grant) {
+    static void assertNextLegActivity(DataSource source, IdentitySessionCommands.AccessGrant grant) {
         assertEquals(Boolean.TRUE, new JdbcTemplate(source).queryForObject("""
             SELECT EXISTS(
                 SELECT 1 FROM identity.auth_session
@@ -167,7 +167,7 @@ final class CurrentLegCommandPostgresCases {
                   AND idle_expires_at <= absolute_expires_at
             )
             """, Boolean.class, grant.sessionId(), grant.accountId(), grant.authVersion(),
-            java.sql.Timestamp.from(grant.issuedAt())), "Expected current activity on the original next-leg session");
+            java.sql.Timestamp.from(grant.issuedAt())), "Expected current activity on the original driver session");
     }
 
     static void receiveNextLeg(AdminOnboardingPostgresFixture fixture, DataSource source, String password,
