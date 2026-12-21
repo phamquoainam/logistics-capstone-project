@@ -283,10 +283,10 @@ test('unknown remains receipt-only across a reload, including an empty server li
   expect(fetchImpl.mock.calls.map(c => c[0])).toEqual([root + '/pending', confirm, root + '/pending', confirm + '/receipt']);
 });
 
-test('a failed inbox reload leaves only the original receipt available for an unknown confirmation', async () => {
+test.each([503, 412])('HTTP %i - a failed inbox reload leaves only the original receipt available for an unknown confirmation', async status => {
   const { service, fetchImpl } = setup();
   fetchImpl.mockResolvedValueOnce(response(list)).mockRejectedValueOnce(new TypeError('lost'))
-    .mockResolvedValueOnce(response({}, 503)).mockResolvedValueOnce(response(proof));
+    .mockResolvedValueOnce(response({}, status)).mockResolvedValueOnce(response(proof));
   const view = await render(<CourierHandbackPanel sites={[station]} service={service} />);
   await fireEvent.press(view.getByText('Trạm · A'));
   await fireEvent.press(view.getByText('2 kiện · ' + item.requestId));
@@ -302,7 +302,7 @@ test('a failed inbox reload leaves only the original receipt available for an un
   expect(fetchImpl.mock.calls[3][1]).toEqual(fetchImpl.mock.calls[1][1]);
 });
 
-test('an unavailable inbox never chooses between two unresolved requests', async () => {
+test.each([503, 412])('HTTP %i - an unavailable inbox never chooses between two unresolved requests', async status => {
   const { service, fetchImpl } = setup();
   const other = { ...item, requestId: id(11), parcels: [{ ...item.parcels[0], parcelId: id(12) }] };
   fetchImpl.mockResolvedValueOnce(response({ items: [item, other], nextAfter: null }));
@@ -311,13 +311,13 @@ test('an unavailable inbox never chooses between two unresolved requests', async
     fetchImpl.mockRejectedValueOnce(new TypeError('lost'));
     await expect(service.confirmHandback(row, { ...command, key: id(20 + n) }, active)).rejects.toMatchObject({ status: 503 });
   }
-  fetchImpl.mockResolvedValueOnce(response({}, 503));
+  fetchImpl.mockResolvedValueOnce(response({}, status));
   const view = await render(<CourierHandbackPanel sites={[station]} service={service} />);
   await fireEvent.press(view.getByText('Trạm · A'));
   expect(view.queryByText(/Tra biên nhận/)).toBeNull();
   expect(service.unresolvedHandbacks(site)).toEqual(items);
   fetchImpl.mockResolvedValueOnce(response({ items: [], nextAfter: null }))
-    .mockResolvedValueOnce(response({}, 404)).mockResolvedValueOnce(response({}, 503))
+    .mockResolvedValueOnce(response({}, 404)).mockResolvedValueOnce(response({}, status))
     .mockResolvedValueOnce(response(proof));
   await fireEvent.press(view.getByText('Tải lại danh sách'));
   await fireEvent.press(view.getByText('Tra biên nhận · ' + other.requestId));

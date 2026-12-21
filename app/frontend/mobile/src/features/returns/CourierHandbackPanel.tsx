@@ -58,8 +58,9 @@ export function CourierHandbackPanel({ service, sites }: { service: CourierDeliv
       set({ kind: 'list', inbox: { station, page, unresolved, confirmed } });
     } catch (error) {
       if (!visible() || current.current !== loading) return;
-      // A temporary inbox outage does not settle a prior confirmation. Never guess between requests.
-      if (error instanceof CourierApiError && error.status === 503) {
+      // An unavailable or stale inbox cannot settle a prior confirmation. Never guess between requests.
+      if (error instanceof CourierApiError &&
+          (error.status === 503 || (error.status === 412 && error.fromHttpResponse))) {
         try {
           const pending = service.unresolvedHandbacks(station.id);
           const selection = state.kind === 'unknown' ? pending.find(row => row === state.selection)

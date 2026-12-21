@@ -1416,6 +1416,25 @@ tệp sửa. Đây là các bộ có ca trùng, dùng API mô phỏng. Còn ki�
 thật từ biên nhận đến POD và Delivered, mốc 24 giờ với V95.26 của Orders
 và V95.27 của Station. Không nạp V95.26 của luồng C vào lô B.
 
+<a id="b283"></a>
+### B283 · Tra biên nhận khi danh sách bàn giao thay đổi
+
+Courier có thể mất phản hồi sau khi xác nhận bàn giao. Nếu lúc tải lại
+danh sách, máy chủ trả HTTP 412 vì liên kết giao lại đã thay đổi, ứng dụng
+vẫn cho **Tra biên nhận** của lệnh đang chọn hoặc lệnh duy nhất trong cùng
+phiên và trạm. Ứng dụng ẩn danh sách cũ, không tự chọn giữa nhiều yêu cầu
+và không gửi lại xác nhận. Tra cứu dùng đúng đường dẫn, khóa và nội dung
+gốc. Khi bị từ chối quyền, nút tra không xuất hiện.
+
+Hai ca mất nút đã tái hiện trước sửa. Sau sửa, 33/33 ca bàn giao trong
+bộ Mobile 817/817 đạt, TypeScript và ESLint trên tệp sửa đạt.
+Kiểm riêng 33 ca Java với Dispatch #144, Orders #201 cb73aa86 và nguồn
+Booking #220 d364b431. Khi thay phân công hoặc mất liên kết, danh sách trả
+412 cả lúc đọc và khi kiểm lại trước commit. Hai phản hồi danh sách
+Personal và Business qua Mobile đạt 6/6 ca tải lại với 412, 401 và 403.
+Dữ liệu JDBC và mạng được mô phỏng. Còn kiểm PostgreSQL có dữ liệu,
+APK và biên nhận thực của trạm. Không thay đổi quyền hoặc custody.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.
