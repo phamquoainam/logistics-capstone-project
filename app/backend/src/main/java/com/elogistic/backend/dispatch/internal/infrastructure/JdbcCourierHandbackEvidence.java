@@ -94,6 +94,47 @@ public final class JdbcCourierHandbackEvidence {
         TransactionSynchronizationManager.registerSynchronization(new PendingWrite());
     }
 
+    /** BC077-COURIER-PENDING-1. Only filter revisions from Orders under the same
+     * Courier admission. A true result does not replace the assignment and holder checks. */
+    public boolean pending(DeliveryAssignments.CourierAccess actor, UUID stationId, Revision request) {
+        if (!(TransactionSynchronizationManager.getResource(source) instanceof ConnectionHolder holder))
+            throw unavailable();
+        try {
+            requireSeparateTransaction();
+            if (actor == null || stationId == null || request == null || request.version() != 1) throw unavailable();
+            actor.requireCurrent(holder);
+            var tx = new Binding(holder, holder.getConnection(), Thread.currentThread(), actor.accountId(),
+                    actor.sessionId(), actor.securityVersion(), actor.requestId());
+            var selection = JSON.writeValueAsString(Map.of("request", request.id(), "requestVersion", request.version()));
+            boolean result = readPending(tx, stationId, selection);
+            actor.requireCurrent(holder);
+            if (!tx.actor().equals(actor.accountId()) || !tx.session().equals(actor.sessionId())
+                    || tx.securityVersion() != actor.securityVersion() || !tx.request().equals(actor.requestId()))
+                throw unavailable();
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void beforeCommit(boolean readOnly) {
+                    requireSeparateTransaction();
+                    if (readOnly || result != readPending(tx, stationId, selection)) throw unavailable();
+                }
+            });
+            return result;
+        } catch (RuntimeException | Error failure) {
+            holder.setRollbackOnly();
+            throw failure;
+        }
+    }
+
+    private boolean readPending(Binding tx, UUID site, String selection) {
+        verify(tx);
+        var raw = jdbc.queryForObject("""
+                SELECT dispatch.station_handback_read(?,?,?,'TEST',?,'COURIER_PENDING',?::jsonb)::text
+                """, String.class, tx.actor(), tx.session(), tx.securityVersion(), site, selection);
+        verify(tx);
+        if ("true".equals(raw)) return true;
+        if ("false".equals(raw)) return false;
+        throw unavailable();
+    }
+
     public <T> T withKey(DeliveryAssignments.CourierAccess actor, UUID key, Designation original,
                          boolean confirmed, Function<Locked, T> work) {
         if (!(TransactionSynchronizationManager.getResource(source) instanceof ConnectionHolder holder))
@@ -387,7 +428,7 @@ public final class JdbcCourierHandbackEvidence {
         return id;
     }
 
-    private static StationHandback.Request request(Designation original) {
+    static StationHandback.Request request(Designation original) {
         return new StationHandback.Request(original.request().id(), original.request().version(), original.station().id(),
                 original.shipmentId(), original.courierId(), original.items().stream().map(item -> {
                     var release = item.release();

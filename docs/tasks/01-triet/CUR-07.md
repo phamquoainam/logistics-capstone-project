@@ -1377,6 +1377,22 @@ JDBC mô phỏng. Giữ 6 lần kiểm trạm và 4 lần đọc lịch sử Ord
 22/22 ca ghép mô phỏng của B279 vẫn đạt. Chưa đo thời gian PostgreSQL thật
 hoặc nghiệm thu sau chuyển giữ. Còn phụ thuộc V95.27, trạm và Android.
 
+<a id="b281"></a>
+### B281 · Ghép danh sách chờ Courier với Station
+
+Dùng một bản `JdbcCourierHandbackEvidence` cho cả Courier và trạm.
+Giữ nguyên bộ lọc `COURIER_PENDING` và phạm vi truy cập trong package của
+`request(Designation)` từ [OPS-11 #219](https://github.com/phamquoainam/logistics-capstone-project/commit/d604cd597d8ea1a719b176c338176ea5cf85c3ee).
+Host TEST nối `withCandidates` của Orders #201 `cb73aa86` với `pending`
+trong giao dịch danh sách. Xác nhận và tra biên nhận dùng các giao dịch
+riêng. Không dùng kết quả lọc làm bằng chứng cho phép ghi.
+
+Trên #144 trước khi ghép, bộ nối không tìm thấy `pending` và Station không
+truy cập được `request`. Sau ghép, cả hai vị trí biên dịch được. JUnit chung
+91/91, Maven nhánh 132/132, có ca trùng giữa hai bộ. Kiểm danh sách với JDBC
+mô phỏng đạt 30/30, gồm ẩn yêu cầu đã xác nhận và từ chối khi dữ liệu thay
+đổi trước commit. Chưa nghiệm thu V95.27, PostgreSQL và Android trên cùng lô.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.
