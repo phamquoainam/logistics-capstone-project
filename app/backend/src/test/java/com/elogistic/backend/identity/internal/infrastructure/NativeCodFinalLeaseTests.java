@@ -9,6 +9,21 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class NativeCodFinalLeaseTests {
+    @Test void reviewCoverageDoesNotSubstituteOrConflictWithTheOriginalCodPolicy(){
+        var now=Instant.now().truncatedTo(ChronoUnit.MICROS);
+        var settings=new HashMap<String,Object>(Map.of("shipping.pilot.environment","TEST",
+            "customer.rollout","SANDBOX","shipping.pilot.cod-review-coverage-enabled",true));
+        NativeCodCohortProof.configureDispatch(settings,now.minusSeconds(1),now.plusSeconds(60),now);
+        assertEquals(true,settings.get("shipping.pilot.cod-review-coverage-enabled"));
+        assertEquals("BUSINESS_COD_CASH_V1",settings.get("shipping.pilot.cod-policy-reference"));
+        assertThrows(IllegalStateException.class,()->NativeCodCohortProof.configureDispatch(
+            settings,now.minusSeconds(1),now.plusSeconds(60),now));
+        var unexpected=new HashMap<String,Object>(Map.of("shipping.pilot.environment","TEST",
+            "customer.rollout","SANDBOX","shipping.pilot.cod-collection-enabled",true));
+        assertThrows(IllegalStateException.class,()->NativeCodCohortProof.configureDispatch(
+            unexpected,now.minusSeconds(1),now.plusSeconds(60),now));
+    }
+
     @Test void reviewStoreUsesTheSameDataSourceAcrossExplicitHostLifetimes(){
         var source=org.mockito.Mockito.mock(javax.sql.DataSource.class);
         var coverage=new com.elogistic.backend.finance.internal.infrastructure.FreshCodReviewCoverage(source,UUID.randomUUID());

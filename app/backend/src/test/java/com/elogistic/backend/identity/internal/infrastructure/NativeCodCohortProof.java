@@ -161,7 +161,8 @@ final class NativeCodCohortProof {
     static void configureDispatch(Map<String,Object> p, Instant from, Instant until, Instant now) {
         if (!"TEST".equals(p.get("shipping.pilot.environment")) || !"SANDBOX".equals(p.get("customer.rollout"))
                 || now.isBefore(from) || !now.isBefore(until) || from.getNano()%1000!=0 || until.getNano()%1000!=0
-                || p.keySet().stream().anyMatch(k -> k.startsWith("shipping.pilot.cod-")))
+                || p.keySet().stream().anyMatch(k -> k.startsWith("shipping.pilot.cod-")
+                    && !k.equals("shipping.pilot.cod-review-coverage-enabled")))
             throw new IllegalStateException("COD_ORIGINAL_POLICY_REQUIRED");
         p.put("shipping.pilot.cod-dispatch-enabled",true);
         p.put("shipping.pilot.cod-policy-reference","BUSINESS_COD_CASH_V1");
