@@ -1,0 +1,49 @@
+package com.elogistic.backend.identity.internal.infrastructure;
+
+import java.nio.file.*;
+import java.util.Set;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Explicit manual selector only. Never included in the assignment-only suite. */
+@Tag("task-c")
+final class NativeCodFinalAcceptance {
+    private static final Set<Integer> EXCLUDED=Set.of(5743,19443,19082);
+
+    static void preflight(String consent,String av,int port,boolean full) {
+        if(!"E_FINAL_SINGLE".equals(consent) || !full || !av.matches("[1-9][0-9]{0,4}")
+                || port<=0 || port>65535 || EXCLUDED.contains(port) || EXCLUDED.contains(Integer.parseInt(av))
+                || Integer.parseInt(av)>65535 || Integer.parseInt(av)==port)
+            throw new IllegalStateException("E_ISOLATED_CONFIG_REQUIRED");
+    }
+
+    @Test void originalPairThroughNativeCollection() throws Exception {
+        String path=System.getProperty("test.pod.native-host-prepared","");
+        assertFalse(path.isBlank());
+        var controller=Path.of(System.getenv("CUR06_NATIVE_CONTROLLER")).toRealPath();
+        var home=controller.getParent();
+        assertEquals("load_entry.py",controller.getFileName().toString());
+        for(String file:java.util.List.of("load_entry.py","collection_entry.py","load-observer-private.cjs",
+                "apk-qualified-safe.json","metro-owner-safe.json"))
+            assertTrue(Files.isRegularFile(home.resolve(file),LinkOption.NOFOLLOW_LINKS));
+        var check=CourierNativeHttpsPreparation.load(Path.of(path));
+        preflight(System.getProperty("test.pod.final-mode",""),System.getProperty("test.pod.real-av-port",""),
+                check.origin.getPort(),Boolean.getBoolean("test.pod.full-application"));
+        assertEquals(home.resolve("prepared"),check.directory);
+        assertEquals(check.descriptor,Path.of(System.getenv("ARGOPOST_NATIVE_TEST_DESCRIPTOR")).toRealPath());
+        assertEquals(check.jar,Path.of(System.getProperty("test.pod.full-application-jar")).toRealPath());
+        var apk=JsonMapper.builder().build().readTree(Files.readString(home.resolve("apk-qualified-safe.json")));
+        assertEquals(check.metadata.get("sourceSha"),apk.required("source").asString());
+        assertEquals(check.metadata.get("origin"),apk.required("origin").asString());
+        assertEquals(check.metadata.get("helperSha256"),apk.required("helperSha256").asString());
+        assertEquals(check.metadata.get("jarSha256"),apk.required("jarSha256").asString());
+        assertEquals(check.metadata.get("certificateDerSha256"),apk.required("exactPackagedLeafDerSha256").asString());
+        assertTrue(apk.required("sha256").asString().matches("[a-f0-9]{64}"));
+        try(var prepared=CourierNativeHttpsPreparation.forRun(path)){
+            Files.createFile(home.resolve("e-final-single-consumed.marker"));
+            IdentityGrantApplicationTests.withFinalCodHost(prepared);
+        }
+    }
+}

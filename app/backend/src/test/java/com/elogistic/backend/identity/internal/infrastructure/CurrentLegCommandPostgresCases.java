@@ -21,7 +21,12 @@ import static org.junit.jupiter.api.Assertions.*;
  * Reuse the same received Parcels, Staff and Driver through genuine owner commands. */
 final class CurrentLegCommandPostgresCases {
     record Scope(JdbcStaffAdministration administration,JdbcWorkforceCommands workforce,
-                 JdbcWorkforceSiteAssignments assignments,UUID request,Instant until){}
+                 JdbcWorkforceSiteAssignments assignments,UUID request,Instant until,CourierNativeHttpsPreparation finalDevice){
+        Scope(JdbcStaffAdministration administration,JdbcWorkforceCommands workforce,
+              JdbcWorkforceSiteAssignments assignments,UUID request,Instant until){
+            this(administration,workforce,assignments,request,until,null);
+        }
+    }
     static void complete(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID staff,String staffName,
         UUID driver,String driverName,UUID hub,UUID destination,Scope scope,WorkforceSiteAssignments.Grant originalTransport,
         List<StationParcelReads.Label> labels)throws Exception{
@@ -74,7 +79,7 @@ final class CurrentLegCommandPostgresCases {
         for(String permission:List.of("SITE_READ","LINEHAUL_TRIP_READ","LINEHAUL_TRANSPORT"))
             LinehaulPlanningCommandPostgresCases.grant(source,scope.request(),driver,destination,permission,scope.until(),scope.administration(),scope.workforce(),scope.assignments());
         if(cod!=null) {
-            // Disposable PG fixture only. Subset of verify() for one driver, no Release or collection authority.
+            // The existing assignment-only case never receives final delivery permissions.
             CourierCompletionStoragePostgresCases.requireReviewedHistory(fixture.database());
             for(String permission:List.of("DELIVERY_ELIGIBILITY_READ","DELIVERY_ASSIGNMENT_READ","DELIVERY_ASSIGNMENT_WRITE"))
                 LinehaulPlanningCommandPostgresCases.grant(source,scope.request(),staff,destination,permission,scope.until(),scope.administration(),scope.workforce(),scope.assignments());
@@ -82,6 +87,31 @@ final class CurrentLegCommandPostgresCases {
                     scope.until(),scope.administration(),scope.workforce(),scope.assignments());
             var dispatcher=new CourierNativeHttpsHost.Credentials(staffName,password);
             var mobile=new CourierNativeHttpsHost.Credentials(driverName,password);
+            if(scope.finalDevice()!=null){
+                var prepared=scope.finalDevice();
+                var observer=new NativeLoadOnly();
+                var collection=new NativeCollectionOnly();
+                var until=NativeCodCohortProof.deadline(scope.until(),cod);
+                var jar=DeliveryAssignmentNativePostgresCases.requireCodInputs(fixture,source,labels,cod,staff,
+                        dispatcher,driver,mobile,until,prepared,observer,collection);
+                var receipt=receiveCodLeg(fixture,source,hub,destination,staff,dispatcher,driver,mobile,labels,
+                    (trip,key,ops,grant)->{
+                        var courier=DeliveryAssignmentNativePostgresCases.onwardCourier(source,driver,grant);
+                        prepared.requirePreparedJar(jar,until);
+                        NativeCodCohortProof.requireUnassigned(source,labels,cod,CourierCompletionWriterPostgresCases.unrelated(fixture));
+                        try(var lease=NativeCodFinalLease.forFixture(fixture,source,scope)){
+                            lease.open(staff,driver,destination,until);
+                            return DeliveryAssignmentNativePostgresCases.deliverCodAfterReceiving(fixture,source,
+                                    destination,trip,key,labels,cod,staff,ops,dispatcher,driver,courier,mobile,
+                                    until,prepared,observer,collection);
+                        }
+                    });
+                assertEquals(1,new JdbcTemplate(source).queryForObject("""
+                    SELECT count(*) FROM finance.cod_collection
+                    WHERE id=? AND obligation_id=? AND courier_id=? AND collected_at=?
+                    """,Integer.class,receipt.collectionId(),cod.obligation(),driver,OffsetDateTime.ofInstant(receipt.collectedAt(),ZoneOffset.UTC)));
+                return;
+            }
             var result=receiveCodLeg(fixture,source,hub,destination,staff,dispatcher,driver,mobile,labels,
                     (trip,key,ops,grant)->DeliveryAssignmentNativePostgresCases.assignCodAfterReceiving(
                         fixture,source,destination,trip,key,labels,cod,staff,ops,dispatcher,driver,

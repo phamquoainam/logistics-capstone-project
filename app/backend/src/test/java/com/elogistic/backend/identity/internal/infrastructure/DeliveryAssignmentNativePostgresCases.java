@@ -236,7 +236,7 @@ final class DeliveryAssignmentNativePostgresCases {
         return new AssignedCod(station,assignment);
     }
 
-    private static java.nio.file.Path requireCodInputs(AdminOnboardingPostgresFixture fixture, DataSource source,
+    static java.nio.file.Path requireCodInputs(AdminOnboardingPostgresFixture fixture, DataSource source,
             List<StationParcelReads.Label> labels, NativeCodCohortProof.Original original,
             UUID staff, CourierNativeHttpsHost.Credentials dispatcher, UUID courier, CourierNativeHttpsHost.Credentials mobile,
             java.time.Instant until, CourierNativeHttpsPreparation prepared, CourierNativeHttpsHost.LoadConsumer observer,

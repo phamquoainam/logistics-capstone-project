@@ -30,8 +30,14 @@ import static org.junit.jupiter.api.Assertions.*;
 final class NetworkRegistryPostgresCases {
     private final PostgreSQLContainer container;
     private final ReleasedCompletionCohortConsumer completionConsumer;
+    private final CourierNativeHttpsPreparation finalDevice;
     NetworkRegistryPostgresCases(PostgreSQLContainer container){this(container,ReleasedCompletionCohortConsumer.DEFAULT);}
     NetworkRegistryPostgresCases(PostgreSQLContainer container,ReleasedCompletionCohortConsumer completionConsumer){
+        this(container,completionConsumer,null);
+    }
+    NetworkRegistryPostgresCases(PostgreSQLContainer container,ReleasedCompletionCohortConsumer completionConsumer,
+                                 CourierNativeHttpsPreparation finalDevice){
+        this.finalDevice=finalDevice;
         this.container=container;this.completionConsumer=Objects.requireNonNull(completionConsumer);
     }
     void mutationsAreVersionedAtomicAndReplaySafe()throws Exception{
@@ -212,6 +218,7 @@ final class NetworkRegistryPostgresCases {
         if(receivingProof!=LinehaulIncidentReportPostgresCases.ReceivingProof.NONE)assertEquals(ReceivingCase.REROUTE_APPROVAL,mode);
 
         boolean codAssignment=mode==ReceivingCase.COD_ASSIGNMENT;
+        if(finalDevice!=null && !codAssignment)throw new IllegalStateException("E_ONLY");
         boolean reroute=mode==ReceivingCase.REROUTE_CONTEXT||mode==ReceivingCase.REROUTE_APPROVAL;
         boolean receiving=mode!=ReceivingCase.NONE&&mode!=ReceivingCase.INCIDENT_ASSIGNMENT&&!reroute,historicalReceiving=mode==ReceivingCase.HISTORICAL,freshRestrictions=reroute||codAssignment||mode==ReceivingCase.COD_INTAKE||mode==ReceivingCase.FRESH_SOURCE||mode==ReceivingCase.FRESH_BUSINESS_SOURCE||mode==ReceivingCase.ASSIGNMENT||mode==ReceivingCase.RELEASE||mode==ReceivingCase.RELEASE_WORKFLOW||mode==ReceivingCase.RELEASE_WORKFLOW_BUSINESS||mode==ReceivingCase.COMPLETION||mode==ReceivingCase.COMPLETION_BUSINESS||mode==ReceivingCase.MANIFEST_CUSTODY;
         UUID realm=UUID.randomUUID();String password=PostgresTestcontainersSupport.password();
@@ -401,12 +408,18 @@ final class NetworkRegistryPostgresCases {
                     });
                     else LinehaulIncidentReportPostgresCases.nativeAssigned(fixture,source,password,station.targetId(),hub.targetId(),nativeConsumer);
                 }
-                if(receiving)new LinehaulReceivingCommandPostgresCases(completionConsumer,mode==ReceivingCase.INCIDENT,cod).exercise(fixture,source,password,station.targetId(),hub.targetId(),authority,registry,request,mode==ReceivingCase.NEGATIVE,historicalReceiving||freshRestrictions,freshRestrictions||mode==ReceivingCase.INCIDENT,codAssignment||mode==ReceivingCase.ASSIGNMENT||mode==ReceivingCase.RELEASE||mode==ReceivingCase.RELEASE_WORKFLOW||mode==ReceivingCase.RELEASE_WORKFLOW_BUSINESS||mode==ReceivingCase.COMPLETION||mode==ReceivingCase.COMPLETION_BUSINESS||mode==ReceivingCase.MANIFEST_CUSTODY,mode==ReceivingCase.MANIFEST_CUSTODY?4:(mode==ReceivingCase.COMPLETION||mode==ReceivingCase.COMPLETION_BUSINESS)?3:(mode==ReceivingCase.RELEASE_WORKFLOW||mode==ReceivingCase.RELEASE_WORKFLOW_BUSINESS)?2:mode==ReceivingCase.RELEASE?1:0);
+                if(receiving)new LinehaulReceivingCommandPostgresCases(completionConsumer,mode==ReceivingCase.INCIDENT,cod,finalDevice).exercise(fixture,source,password,station.targetId(),hub.targetId(),authority,registry,request,mode==ReceivingCase.NEGATIVE,historicalReceiving||freshRestrictions,freshRestrictions||mode==ReceivingCase.INCIDENT,codAssignment||mode==ReceivingCase.ASSIGNMENT||mode==ReceivingCase.RELEASE||mode==ReceivingCase.RELEASE_WORKFLOW||mode==ReceivingCase.RELEASE_WORKFLOW_BUSINESS||mode==ReceivingCase.COMPLETION||mode==ReceivingCase.COMPLETION_BUSINESS||mode==ReceivingCase.MANIFEST_CUSTODY,mode==ReceivingCase.MANIFEST_CUSTODY?4:(mode==ReceivingCase.COMPLETION||mode==ReceivingCase.COMPLETION_BUSINESS)?3:(mode==ReceivingCase.RELEASE_WORKFLOW||mode==ReceivingCase.RELEASE_WORKFLOW_BUSINESS)?2:mode==ReceivingCase.RELEASE?1:0);
                 if(codAssignment){
-                    assertEquals(cod,NativeCodCohortProof.readOriginal(source,cod.shipment()));
+                    if(finalDevice==null)assertEquals(cod,NativeCodCohortProof.readOriginal(source,cod.shipment()));
+                    else {
+                        assertEquals(cod,NativeCodCohortProof.readCollected(source,cod.shipment()));
+                        var shipmentId=cod.shipment();
+                        assertThrows(org.springframework.dao.EmptyResultDataAccessException.class,
+                                ()->NativeCodCohortProof.readOriginal(source,shipmentId));
+                    }
                     assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM dispatch.delivery_assignment",Integer.class));
                     assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM dispatch.delivery_assignment_item WHERE shipment_id=?",Integer.class,cod.shipment()));
-                    assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM finance.cod_collection",Integer.class));
+                    assertEquals(finalDevice==null?0:1,jdbc.queryForObject("SELECT count(*) FROM finance.cod_collection",Integer.class));
                     assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM finance.pilot_shipping_obligation WHERE shipment_id=? AND state='UNPAID' AND amount_vnd=53000",Integer.class,cod.shipment()));
                 }
                 java.nio.file.Files.writeString(java.nio.file.Path.of(System.getenv("TASK_C_PRIVATE_DIRECTORY")).resolve("network-open-work-safe.txt"),"PASS genuine Customer Booking/Operations SMTP/intake; two custody Parcels; site/capability/link changes denied; original receipts and immutable snapshots preserved; UNPAID unchanged\n");

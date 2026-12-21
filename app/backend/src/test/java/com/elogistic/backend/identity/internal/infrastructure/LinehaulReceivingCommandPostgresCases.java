@@ -26,12 +26,19 @@ import static org.junit.jupiter.api.Assertions.*;
  * and physical observations below are component fixtures, never Mobile acceptance. */
 final class LinehaulReceivingCommandPostgresCases {
     private final ReleasedCompletionCohortConsumer completionConsumer;
+    private final CourierNativeHttpsPreparation finalDevice;
     private final boolean incidentReports;
     LinehaulReceivingCommandPostgresCases(){this(ReleasedCompletionCohortConsumer.DEFAULT);}
     LinehaulReceivingCommandPostgresCases(ReleasedCompletionCohortConsumer completionConsumer){this(completionConsumer,false);}
     private final NativeCodCohortProof.Original cod;
     LinehaulReceivingCommandPostgresCases(ReleasedCompletionCohortConsumer completionConsumer,boolean incidentReports){this(completionConsumer,incidentReports,null);}
     LinehaulReceivingCommandPostgresCases(ReleasedCompletionCohortConsumer completionConsumer,boolean incidentReports,NativeCodCohortProof.Original cod){
+        this(completionConsumer,incidentReports,cod,null);
+    }
+    LinehaulReceivingCommandPostgresCases(ReleasedCompletionCohortConsumer completionConsumer,boolean incidentReports,
+            NativeCodCohortProof.Original cod,CourierNativeHttpsPreparation finalDevice){
+        if(finalDevice!=null && (cod==null || incidentReports))throw new IllegalStateException("E_ONLY");
+        this.finalDevice=finalDevice;
         this.cod=cod;
         this.completionConsumer=Objects.requireNonNull(completionConsumer);this.incidentReports=incidentReports;
     }
@@ -226,7 +233,7 @@ final class LinehaulReceivingCommandPostgresCases {
                         LinehaulPlanningCommandPostgresCases.grant(source,request,staff,destination,permission,until,administration,workforce,assignments);
                     if(cod!=null)NativeCodCohortProof.requireUnassigned(source,labels,cod,CourierCompletionWriterPostgresCases.unrelated(fixture));
                     CurrentLegCommandPostgresCases.complete(fixture,source,password,staff,username(fixture,staff),driver,username(fixture,driver),destination,leg.destination(),
-                        new CurrentLegCommandPostgresCases.Scope(administration,workforce,assignments,request,until),transportGrants.get(origin),labels,true,true,releaseVariant,completionConsumer,cod);
+                        new CurrentLegCommandPostgresCases.Scope(administration,workforce,assignments,request,until,finalDevice),transportGrants.get(origin),labels,true,true,releaseVariant,completionConsumer,cod);
                     return;
                 }
                 if(negatives){

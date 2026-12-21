@@ -250,6 +250,26 @@ final class NativeCodCohortProof {
             throw new IllegalStateException("COD_RECEIPT_PAIR_REQUIRED");
     }
     static Original readOriginal(DataSource source,UUID shipmentId){
+        return snapshot(source,shipmentId,false);
+    }
+
+    static Original readCollected(DataSource source,UUID shipmentId){
+        return snapshot(source,shipmentId,true);
+    }
+
+    private static Original snapshot(DataSource source,UUID shipmentId,boolean collected){
+        // Both reads bind the immutable Quote. The admission predicate must never accept a spent cohort.
+        String phase=collected ? """
+                   AND (SELECT count(*) FROM orders.delivery_attempt a WHERE a.shipment_id=s.id)=2
+                   AND (SELECT count(DISTINCT i.parcel_id) FROM finance.cod_collection c
+                        JOIN finance.cod_collection_item i ON i.collection_id=c.id
+                        JOIN orders.delivery_attempt a ON a.id=i.delivery_attempt_id
+                          AND a.parcel_id=i.parcel_id AND a.accepted_pod_id=i.pod_id
+                        WHERE c.obligation_id=o.id AND c.environment=o.environment AND a.shipment_id=s.id
+                          AND c.received_vnd=o.amount_vnd AND c.cash_confirmed AND c.method='SIMULATED_CASH'
+                          AND a.delivered_attested AND a.actor_id=c.courier_id)=2
+                   AND (SELECT count(*) FROM finance.cod_collection WHERE obligation_id=o.id)=1
+                """ : " AND NOT EXISTS (SELECT FROM orders.delivery_attempt WHERE shipment_id=s.id)";
         var policy = new JdbcTemplate(source).queryForObject("""
                 SELECT s.quote_snapshot->'codSelection'->>'validFrom',
                        s.quote_snapshot->'codSelection'->>'validUntil', s.id, o.id, o.amount_vnd
@@ -260,8 +280,7 @@ final class NativeCodCohortProof {
                    AND s.quote_snapshot->'codSelection'->>'policyVersion'=o.policy_version
                    AND s.quote_snapshot->'codSelection'->>'environment'=o.environment
                    AND (s.quote_snapshot->'codSelection'->>'amountVnd')::bigint=o.amount_vnd
-                   AND NOT EXISTS (SELECT FROM orders.delivery_attempt WHERE shipment_id=s.id)
-                """,(rs,n)->new Original(rs.getObject(3,UUID.class),rs.getObject(4,UUID.class),
+                """+phase,(rs,n)->new Original(rs.getObject(3,UUID.class),rs.getObject(4,UUID.class),
                         rs.getLong(5),Instant.parse(rs.getString(1)),Instant.parse(rs.getString(2))),shipmentId);
         return policy;
     }

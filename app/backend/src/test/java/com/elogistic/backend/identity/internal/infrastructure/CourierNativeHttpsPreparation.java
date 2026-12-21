@@ -48,6 +48,10 @@ public final class CourierNativeHttpsPreparation implements AutoCloseable {
                 NativeCodCohortProof.Receipt.class, NativeCodCohortProof.Item.class,
                 NativeCodCohortProof.Pair.class, NativeCodCohortProof.CollectionReference.class,
                 NativeCodPreflight.class, NativeCodPreflight.Read.class,
+                CurrentLegCommandPostgresCases.Scope.class,LinehaulReceivingCommandPostgresCases.class,
+                NativeLoadOnly.class,NativeCollectionOnly.class,NativeCodFinalAcceptance.class,
+                NativeCodFinalLease.class,NativeCodFinalLease.Binding.class,NativeCodFinalLease.Authority.class,
+                Class.forName(NativeCodFinalLease.class.getName()+"$1"),
                 com.elogistic.backend.workflow.internal.BusinessCodBrowserConfiguration.class,
                 CourierCompletionWriterPostgresCases.class, StationReleaseNativePostgresCases.class)){
             byte[] name=type.getName().getBytes(java.nio.charset.StandardCharsets.UTF_8);digest.update(java.nio.ByteBuffer.allocate(4).putInt(name.length).array());digest.update(name);

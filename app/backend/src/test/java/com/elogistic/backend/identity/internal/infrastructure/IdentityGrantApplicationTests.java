@@ -34,6 +34,16 @@ import static org.junit.jupiter.api.Assertions.*;
 @Tag("task-c") @Testcontainers @Execution(ExecutionMode.SAME_THREAD)
 class IdentityGrantApplicationTests {
     @Container static final PostgreSQLContainer POSTGRES = PostgresTestcontainersSupport.container();
+    static void withFinalCodHost(CourierNativeHttpsPreparation prepared)throws Exception{
+        Objects.requireNonNull(prepared);
+        assertFalse(POSTGRES.isRunning(),"Final COD requires its own isolated test container");
+        try(POSTGRES){
+            POSTGRES.start();
+            new NetworkRegistryPostgresCases(POSTGRES,ReleasedCompletionCohortConsumer.DEFAULT,prepared)
+                    .businessCodThroughAssignment();
+            verifyPolicy();
+        }
+    }
     /** Standalone owned Source/Test entry; required JUnit cases retain their original paths. */
     static void withLinehaulIncidentNativeHost(LinehaulIncidentReportPostgresCases.NativeConsumer consumer)throws Exception{
         assertFalse(POSTGRES.isRunning(),"Do not attach the Native runner to an existing test container");
@@ -5024,6 +5034,8 @@ class IdentityGrantApplicationTests {
             NativeCodPreflight.requireQuote(original.from(),original.until());
             assertEquals(shipment,original.shipment());
             assertEquals(345678L,original.amountVnd());
+            assertThrows(org.springframework.dao.EmptyResultDataAccessException.class,
+                    ()->NativeCodCohortProof.readCollected(source,shipment));
             assertEquals(jdbc.queryForObject("SELECT id FROM finance.cod_obligation WHERE shipment_id=?",java.util.UUID.class,shipment),original.obligation());
             assertEquals(original,NativeCodCohortProof.readOriginal(source,shipment));
             assertThrows(org.springframework.dao.EmptyResultDataAccessException.class,()->NativeCodCohortProof.readOriginal(source,java.util.UUID.randomUUID()));
