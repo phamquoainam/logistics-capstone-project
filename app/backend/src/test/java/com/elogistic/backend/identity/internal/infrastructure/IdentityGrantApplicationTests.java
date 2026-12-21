@@ -5022,7 +5022,7 @@ class IdentityGrantApplicationTests {
         new NetworkRegistryPostgresCases(POSTGRES).businessCodThroughIntakeWithReviewCoverage();
     }
     @Test void checkUpgradeOnOriginalCodBooking() throws Exception {
-        try(var hostFixture=new AdminOnboardingPostgresFixture(POSTGRES,SCOPE,false)){
+        try(var hostFixture=new AdminOnboardingPostgresFixture(POSTGRES,SCOPE)){
             FinanceHttpsRuntime.checkSettlementWiring(hostFixture);
         }
         try(var clockFixture=new AdminOnboardingPostgresFixture(POSTGRES,SCOPE,false)){
