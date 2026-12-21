@@ -119,6 +119,89 @@ final class FinanceHttpsRuntime {
         com.elogistic.backend.workflow.internal.web.SettlementPayoutHttp.class})
     static class Settlement {}
 
+    /** Non-privileged startup probe. No duties, sessions, Booking or financial
+     * results are created. This verifies composition, never E acceptance. */
+    static void checkSettlementWiring(AdminOnboardingPostgresFixture fixture)throws Exception {
+        var db=fixture.database();
+        db.flyway("87",fixture.realm()).migrate();
+        fixture.staffOperator();
+        com.elogistic.backend.finance.internal.infrastructure.EFinanceBusinessClockPostgresCases
+            .schema(db,fixture.realm()).migrate();
+        DataSource source=new org.springframework.jdbc.datasource.DriverManagerDataSource(
+            db.url(),db.runtime(),db.runtimePassword());
+        var jdbc=new JdbcTemplate(source);
+        var org=UUID.randomUUID();var shipment=UUID.randomUUID();
+        var coverage=new com.elogistic.backend.finance.internal.infrastructure.FreshCodReviewCoverage(source,org);
+        var people=new IsolatedCashierShiftPeople(source);
+        // One known identity, no append/assign/plan call: every financial command
+        // remains closed. These opaque references establish no business facts.
+        var issuer=new IsolatedReconciliationIssuer(source,Map.of(fixture.rootAccount(),fixture.rootAccount()));
+        var recordIssuer=new IsolatedReconciliationIssuer(source,Map.of(fixture.rootAccount(),fixture.rootAccount()));
+        var receiptIssuer=new IsolatedReconciliationIssuer(source,Map.of(fixture.rootAccount(),fixture.rootAccount()));
+        var command=new com.elogistic.backend.finance.api.CodCaseAccess.Binding(
+            com.elogistic.backend.finance.api.CodCaseAccess.Action.COD_CONTROL_RECORD,
+            com.elogistic.backend.finance.api.CodCaseAccess.Operation.CONFIRM,org,UUID.randomUUID(),1,UUID.randomUUID());
+        var recovery=new com.elogistic.backend.finance.api.CodCaseAccess.Binding(command.action(),
+            com.elogistic.backend.finance.api.CodCaseAccess.Operation.RECEIPT,org,command.caseId(),1,command.originalKey());
+        var planned=new com.elogistic.backend.finance.internal.infrastructure.ReviewedFreightCharges.Participants(
+            org,fixture.rootAccount(),fixture.rootAccount(),UUID.randomUUID(),UUID.randomUUID(),UUID.randomUUID(),
+            UUID.randomUUID(),UUID.randomUUID(),UUID.randomUUID(),UUID.randomUUID(),1);
+        Path parent=Path.of(Objects.requireNonNull(System.getenv("TASK_C_PRIVATE_DIRECTORY"))).toRealPath();
+        Path dir=Files.createDirectory(parent.resolve("finance-wiring-"+UUID.randomUUID()));
+        String password=PostgresTestcontainersSupport.password();var certificate=AdminBrowserRuntime.certificate(dir,password);
+        var trust=KeyStore.getInstance(KeyStore.getDefaultType());trust.load(null,null);trust.setCertificateEntry("owned",certificate);
+        var managers=TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());managers.init(trust);
+        var tls=SSLContext.getInstance("TLS");tls.init(null,managers.getTrustManagers(),new SecureRandom());
+        int port;try(var socket=new java.net.ServerSocket()){socket.bind(new InetSocketAddress("127.0.0.1",0));port=socket.getLocalPort();}
+        String origin="https://127.0.0.1:"+port;
+        try(var inbox=new CustomerSmtpTestInbox(1,false,false,250,null,120000)){
+            var properties=settings(fixture,dir,password,port,origin,inbox);
+            properties.put("shipping.pilot.cod-review-coverage-enabled",true);
+            for(String name:List.of("reconciliation.read","reconciliation.preview","reconciliation.close",
+                    "reconciliation.controls","settlement.preview","settlement.history","settlement.receipt",
+                    "settlement.prepare","settlement.approve","settlement.payout"))
+                properties.put("finance."+name+".enabled",true);
+            try(var host=settlementHost(source,people,properties,context->{
+                var beans=context.getBeanFactory();coverage.install(context);
+                com.elogistic.backend.finance.internal.infrastructure.SettlementTestConfiguration.installCreditSimulation(context);
+                com.elogistic.backend.finance.internal.infrastructure.ReviewedFreightCharges.installCommittedBalances(context,shipment,planned);
+                beans.registerSingleton("originalPayoutReview",
+                    (com.elogistic.backend.finance.internal.infrastructure.ReviewedFreightCharges.PayoutReview)(holder,roles,payer)->
+                        issuer.requirePayoutReview(holder,new IsolatedReconciliationIssuer.PayoutRoster(
+                            roles.organization(),roles.controlReviewer(),roles.balanceReviewer(),roles.collector(),roles.submitter(),
+                            roles.cashier(),roles.closer(),roles.deductionApprover(),roles.payer(),roles.assignmentId(),roles.version()),payer));
+                beans.registerSingleton("originalBrowserIssuers",new com.elogistic.backend.identity.internal.web.RemittanceIssuerFixture.BrowserIssuers(
+                    issuer,issuer,issuer,issuer,issuer));
+                beans.registerSingleton("originalControlIssuers",new com.elogistic.backend.identity.internal.web.RemittanceIssuerFixture.ControlIssuers(
+                    Map.of(command,recordIssuer,recovery,receiptIssuer)));
+                // No source has attested a dossier. Refuse instead of manufacturing
+                // a CLEAR revision merely to make the host start.
+                beans.registerSingleton("unpublishedControlSource",new com.elogistic.backend.finance.api.CodControlRevisions(){
+                    public Receipt record(com.elogistic.backend.finance.api.CodCaseAccess access,Command input){throw new com.elogistic.backend.finance.api.CodReconciliationReceipts.Unavailable();}
+                    public Receipt receipt(com.elogistic.backend.finance.api.CodCaseAccess access,Command input){throw new com.elogistic.backend.finance.api.CodReconciliationReceipts.Unavailable();}
+                });
+            });var client=new WorkforceHttpsRuntime.Client(origin,tls,false)){
+                assertSame(source,host.getBean("dataSource"));
+                assertSame(coverage,host.getBean(coverage.getClass()));
+                for(Class<?> type:List.of(com.elogistic.backend.finance.api.CodReconciliationPreview.class,
+                        com.elogistic.backend.finance.api.CodReconciliationClose.class,
+                        com.elogistic.backend.workflow.internal.web.ReconciliationControlHttp.class,
+                        com.elogistic.backend.workflow.internal.web.SettlementPayoutHttp.class))
+                    assertEquals(1,host.getBeanNamesForType(type).length,type.getSimpleName());
+                for(String route:List.of("reconciliation/controls/record","reconciliation/controls/receipt","settlements/payout")){
+                    var response=client.call("POST","/api/v1/finance-operations/organizations/"+org+"/"+route,Map.of(),null,false,Map.of());
+                    assertEquals(401,response.statusCode(),route);
+                    assertEquals("no-store",response.headers().firstValue("Cache-Control").orElseThrow());
+                }
+            }
+            for(String table:List.of("cod_obligation","cod_review_evidence","cod_control_revision","cod_reconciliation_period",
+                    "cod_settlement","freight_transaction"))
+                assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM finance."+table,Integer.class),table);
+        }finally{
+            Files.deleteIfExists(dir.resolve("server.p12"));
+        }
+    }
+
 
     static org.springframework.context.ConfigurableApplicationContext counterHost(
             DataSource source, IsolatedCashierShiftPeople people, Map<String,Object> properties) {
