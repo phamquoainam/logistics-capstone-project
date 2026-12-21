@@ -34,6 +34,57 @@ public final class RemittanceIssuerFixture {
     private RemittanceIssuerFixture() {}
     private static final String ORIGIN = "https://127.0.0.1";
 
+    /** Server-selected routes for the existing isolated Finance browser host.
+     * These adapters reuse the real filter's request/CSRF binding and the existing
+     * finite Identity issuer; they create no duty, grant, transaction or session. */
+    public enum ReconciliationRoute { READ, PREVIEW, CLOSE }
+    public enum SettlementRoute { PREVIEW, HISTORY, RECEIPT, PREPARE, APPROVE, PAYOUT }
+
+    public static <T> T browserReconciliation(ProductionFinanceChargesGuard guard,
+            IsolatedReconciliationIssuer issuer,
+            com.elogistic.backend.identity.api.staff.StaffRequestContext.Request request,
+            ReconciliationRoute route, UUID organization, UUID key,
+            Function<CodReconciliationAccess,T> work) {
+        java.util.Objects.requireNonNull(issuer);
+        java.util.Objects.requireNonNull(work);
+        if(route==null || (route==ReconciliationRoute.CLOSE)!=(key!=null))throw new SecurityException();
+        var action=switch(route){
+            case READ -> ProductionStaffRequestAdmission.FinanceAction.READ;
+            case PREVIEW -> ProductionStaffRequestAdmission.FinanceAction.PREVIEW;
+            case CLOSE -> ProductionStaffRequestAdmission.FinanceAction.CLOSE;
+        };
+        return java.util.Objects.requireNonNull(guard).organizationFinance(request,organization,action,key,
+            session->issuer.issue(session,route==ReconciliationRoute.CLOSE?
+                CodReconciliationAccess.Action.CLOSE:CodReconciliationAccess.Action.READ,organization,work));
+    }
+
+    public static <T> T browserSettlement(ProductionFinanceChargesGuard guard,
+            IsolatedReconciliationIssuer issuer,
+            com.elogistic.backend.identity.api.staff.StaffRequestContext.Request request,
+            SettlementRoute route, CodSettlementAccess.Operation operation,
+            Function<CodSettlementAccess,T> work) {
+        java.util.Objects.requireNonNull(issuer);
+        java.util.Objects.requireNonNull(work);
+        if(route==null || operation==null)throw new SecurityException();
+        var expected=switch(route){
+            case PREVIEW,HISTORY,RECEIPT -> CodSettlementAccess.Action.READ;
+            case PREPARE -> CodSettlementAccess.Action.PREPARE;
+            case APPROVE -> CodSettlementAccess.Action.APPROVE;
+            case PAYOUT -> CodSettlementAccess.Action.PAYOUT;
+        };
+        if(operation.action()!=expected)throw new SecurityException();
+        var action=switch(route){
+            // The guard normalizes these READ proofs, retaining the exact path,
+            // route flag and original receipt HTTP key in its private recheck.
+            case PREVIEW,HISTORY,RECEIPT -> ProductionStaffRequestAdmission.FinanceAction.SETTLEMENT;
+            case PREPARE -> ProductionStaffRequestAdmission.FinanceAction.SETTLEMENT_PREPARE;
+            case APPROVE -> ProductionStaffRequestAdmission.FinanceAction.SETTLEMENT_APPROVE;
+            case PAYOUT -> ProductionStaffRequestAdmission.FinanceAction.SETTLEMENT_PAYOUT;
+        };
+        return java.util.Objects.requireNonNull(guard).organizationFinance(request,operation.organization(),action,
+            operation.key(),session->issuer.issueSettlement(session,operation,work));
+    }
+
     /** Test-only Finance transport. No Courier or Cashier scope. */
     public static Session reviewSession(DataSource source, AccessGrant reader) throws Exception {
         var clock=Clock.systemUTC();

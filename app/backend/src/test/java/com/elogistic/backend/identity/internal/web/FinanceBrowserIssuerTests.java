@@ -1,0 +1,101 @@
+package com.elogistic.backend.identity.internal.web;
+
+import com.elogistic.backend.finance.api.CodSettlementAccess;
+import com.elogistic.backend.identity.api.IdentityCommandFailure;
+import com.elogistic.backend.identity.api.finance.CashierAdmission;
+import com.elogistic.backend.identity.api.finance.FinanceChargesAdmission;
+import com.elogistic.backend.identity.api.staff.StaffRequestContext;
+import com.elogistic.backend.identity.internal.application.port.*;
+import com.elogistic.backend.identity.internal.infrastructure.IsolatedReconciliationIssuer;
+import jakarta.servlet.http.Cookie;
+import java.util.*;
+import java.util.function.Function;
+import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockHttpServletRequest;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+/** Dispatch tests with the real browser request binder. Mock issuer results do
+ * not establish genuine financial source, permission, HTTP or money acceptance. */
+class FinanceBrowserIssuerTests {
+    @SuppressWarnings({"rawtypes","unchecked"})
+    @Test void routesKeepOrganizationActionOriginalKeyAndCurrentBrowserRequest() throws Exception {
+        var org=UUID.randomUUID();var key=UUID.randomUUID();
+        String origin="https://127.0.0.1";
+        for(String suffix:List.of("reconciliation/history","reconciliation/preview","reconciliation/close",
+                "settlements/preview","settlements/history","settlements/receipt",
+                "settlements/prepare","settlements/approve","settlements/payout")){
+            var browser=mock(IdentityBrowserState.class);
+            var requests=ProductionStaffRequestAdmission.finance(browser,origin);
+            var signed=mock(CashierAdmission.Session.class);
+            var admission=mock(CashierAdmission.class);
+            doAnswer(call->((Function)call.getArgument(2)).apply(signed))
+                .when(admission).execute(anyString(),any(),any());
+            var issuer=mock(IsolatedReconciliationIssuer.class);
+            when(issuer.issue(eq(signed),any(),eq(org),any())).thenReturn("reconciliation-issued");
+            when(issuer.issueSettlement(eq(signed),any(),any())).thenReturn("settlement-issued");
+            var enabled=new java.util.concurrent.atomic.AtomicBoolean(true);
+            java.util.function.BooleanSupplier on=enabled::get;
+            var guard=new ProductionFinanceChargesGuard(mock(ProductionAccessTokens.class),requests,
+                mock(FinanceChargesAdmission.class),mock(FinanceRequestAuthentication.class),
+                mock(ProductionAuthenticationHttp.class),mock(StaffInvitationActivation.class),
+                browser,mock(IdentityRateLimiter.class),origin,"TEST",on,on,
+                null,null,null,null,null,admission,on,on,on,on,on,on,on,on,on);
+            var path="/api/v1/finance-operations/organizations/"+org+"/"+suffix;
+            var http=new MockHttpServletRequest("POST",path);
+            http.setSecure(true);http.setContentType("application/json");
+            http.addHeader("Authorization","Bearer access");http.addHeader("Origin",origin);
+            http.addHeader("X-CSRF-Token","challenge");
+            http.setCookies(new Cookie("__Host-argopost.finance.csrf","cookie"));
+            boolean write=suffix.endsWith("/close")||suffix.endsWith("/prepare")
+                ||suffix.endsWith("/approve")||suffix.endsWith("/payout");
+            if(write||suffix.endsWith("/receipt"))http.addHeader("Idempotency-Key",key.toString());
+            var switches=new EnumMap<ProductionStaffRequestAdmission.FinanceAction,
+                java.util.function.BooleanSupplier>(ProductionStaffRequestAdmission.FinanceAction.class);
+            for(var action:ProductionStaffRequestAdmission.FinanceAction.values())switches.put(action,on);
+            try(var ignored=requests.enter(UUID.randomUUID(),"access",UUID.randomUUID(),http)){
+                assertTrue(requests.bindFinance(path,switches));
+                var request=requests.current();
+                if(suffix.startsWith("reconciliation/")){
+                    var route=suffix.endsWith("/history")?RemittanceIssuerFixture.ReconciliationRoute.READ:
+                        suffix.endsWith("/preview")?RemittanceIssuerFixture.ReconciliationRoute.PREVIEW:
+                        RemittanceIssuerFixture.ReconciliationRoute.CLOSE;
+                    UUID original=write?key:null;
+                    assertEquals("reconciliation-issued",RemittanceIssuerFixture.browserReconciliation(
+                        guard,issuer,request,route,org,original,a->{throw new AssertionError("dispatch only");}));
+                    clearInvocations(issuer);
+                    assertThrows(SecurityException.class,()->RemittanceIssuerFixture.browserReconciliation(
+                        guard,issuer,request,route,UUID.randomUUID(),original,a->null));
+                    assertThrows(SecurityException.class,()->RemittanceIssuerFixture.browserReconciliation(
+                        guard,issuer,request,route,org,write?UUID.randomUUID():key,a->null));
+                    enabled.set(false);
+                    assertThrows(RuntimeException.class,()->RemittanceIssuerFixture.browserReconciliation(
+                        guard,issuer,request,route,org,original,a->null));
+                    verifyNoInteractions(issuer);
+                }else{
+                    var route=RemittanceIssuerFixture.SettlementRoute.valueOf(
+                        suffix.substring("settlements/".length()).toUpperCase(Locale.ROOT));
+                    var action=write?CodSettlementAccess.Action.valueOf(route.name()):CodSettlementAccess.Action.READ;
+                    var operation=new CodSettlementAccess.Operation(org,action,write?key:null);
+                    assertEquals("settlement-issued",RemittanceIssuerFixture.browserSettlement(
+                        guard,issuer,request,route,operation,a->{throw new AssertionError("dispatch only");}));
+                    clearInvocations(issuer);
+                    var other=new CodSettlementAccess.Operation(UUID.randomUUID(),action,write?key:null);
+                    assertThrows(SecurityException.class,()->RemittanceIssuerFixture.browserSettlement(
+                        guard,issuer,request,route,other,a->null));
+                    assertThrows(SecurityException.class,()->RemittanceIssuerFixture.browserSettlement(
+                        guard,issuer,new StaffRequestContext.Request(request.requestId(),request.encodedAccess()),
+                        route,operation,a->null));
+                    var wrong=new CodSettlementAccess.Operation(org,
+                        write?CodSettlementAccess.Action.READ:CodSettlementAccess.Action.PAYOUT,write?null:key);
+                    assertThrows(SecurityException.class,()->RemittanceIssuerFixture.browserSettlement(
+                        guard,issuer,request,route,wrong,a->null));
+                    http.setRequestURI(path+"/");
+                    assertThrows(IdentityCommandFailure.class,()->RemittanceIssuerFixture.browserSettlement(
+                        guard,issuer,request,route,operation,a->null));
+                    verifyNoInteractions(issuer);
+                }
+            }
+        }
+    }
+}
