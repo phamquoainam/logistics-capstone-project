@@ -91,7 +91,26 @@ class IdentityMigrationTests {
         assertEquals(sums,Arrays.stream(db.flyway("latest").info().applied()).limit(42).map(m->m.getVersion()+":"+m.getChecksum()).toList());assertEquals(accounts,snapshot(db,"identity.user_account"));assertEquals(profiles,snapshot(db,"merchant.customer_profile"));assertEquals(addresses,snapshot(db,"merchant.customer_address"));
         assertEquals(guardsBefore,intakeGuardAcl(db),"Guard signature/OID/owner/invoker/ACL must be preserved");
         try(var c=db.runtimeConnection();var q=c.createStatement()){
-            for(String table:List.of("orders.pilot_shipment","orders.pilot_parcel","orders.pilot_tracking_event","orders.pilot_parcel_event","dispatch.pilot_intake_scan","dispatch.pilot_intake_acceptance","dispatch.pilot_custody","dispatch.pilot_intake_audit","dispatch.pilot_intake_receipt"))try(var r=q.executeQuery("SELECT has_table_privilege(current_user,'"+table+"','SELECT'),has_table_privilege(current_user,'"+table+"','UPDATE'),has_table_privilege(current_user,'"+table+"','DELETE')")){assertTrue(r.next());assertTrue(r.getBoolean(1));assertFalse(r.getBoolean(2));assertFalse(r.getBoolean(3));}
+            for(String table:List.of("orders.pilot_shipment","orders.pilot_parcel","orders.pilot_tracking_event","orders.pilot_parcel_event","dispatch.pilot_intake_scan","dispatch.pilot_intake_acceptance","dispatch.pilot_custody","dispatch.pilot_intake_audit","dispatch.pilot_intake_receipt"))
+                try(var r=q.executeQuery("SELECT has_table_privilege(current_user,'"+table+"','SELECT'),has_table_privilege(current_user,'"+table+"','UPDATE'),has_table_privilege(current_user,'"+table+"','DELETE')")) {
+                    assertTrue(r.next());
+                    assertEquals(!table.equals("dispatch.pilot_custody"),r.getBoolean(1));
+                    assertFalse(r.getBoolean(2));assertFalse(r.getBoolean(3));
+                }
+            // V90 deliberately narrows custody access to legacy columns.
+            for(String column:List.of("acceptance_id","parcel_id","scan_id","shipment_id","station_code","actor_id","occurred_at",
+                    "current_holder_kind","current_site_code","current_courier_id","custody_version","current_movement_id"))
+                try(var r=q.executeQuery("SELECT has_column_privilege(current_user,'dispatch.pilot_custody','"+column+"','SELECT'),"
+                        +"has_column_privilege(current_user,'dispatch.pilot_custody','"+column+"','INSERT')")) {
+                    assertTrue(r.next());assertTrue(r.getBoolean(1),column);
+                    assertEquals(Set.of("acceptance_id","parcel_id","scan_id","shipment_id","station_code","actor_id","occurred_at")
+                            .contains(column),r.getBoolean(2),column);
+                }
+            for(String column:List.of("pickup_proof_id","pickup_scan_id"))
+                try(var r=q.executeQuery("SELECT has_column_privilege(current_user,'dispatch.pilot_custody','"+column+"','SELECT'),"
+                        +"has_column_privilege(current_user,'dispatch.pilot_custody','"+column+"','INSERT')")) {
+                    assertTrue(r.next());assertFalse(r.getBoolean(1));assertFalse(r.getBoolean(2));
+                }
             try(var r=q.executeQuery("SELECT count(*) FROM pg_proc p JOIN pg_roles o ON o.oid=p.proowner WHERE p.oid IN ('dispatch.require_complete_pilot_custody()'::regprocedure,'orders.require_complete_pilot_tracking()'::regprocedure) AND NOT p.prosecdef AND NOT o.rolcanlogin AND NOT EXISTS(SELECT 1 FROM aclexplode(COALESCE(p.proacl,acldefault('f',p.proowner))) a WHERE a.grantee=0 AND a.privilege_type='EXECUTE')")){assertTrue(r.next());assertEquals(2,r.getInt(1));}
         }
         for(String role:List.of("dispatch_network_writer","merchant_coverage_reader","elogistics_local_operations_operator"))rejects(db,"42501","SET ROLE "+role);
@@ -547,7 +566,9 @@ class IdentityMigrationTests {
             "merchant.network_coverage_audit.realm_id->identity.realm.id",
             "merchant.network_coverage_version.destination_site_id->dispatch.carrier_site.id",
             "merchant.network_coverage_version.link_fact_id->dispatch.carrier_site_link.id",
-            "merchant.network_coverage_version.origin_site_id->dispatch.carrier_site.id"
+            "merchant.network_coverage_version.origin_site_id->dispatch.carrier_site.id",
+            "merchant.pickup_slot_revision.station_id->dispatch.carrier_site_version.site_id",
+            "merchant.pickup_slot_revision.station_version->dispatch.carrier_site_version.version"
         ),actual.stream().sorted().toList());
     }
 
@@ -818,8 +839,15 @@ class IdentityMigrationTests {
     // PG case still verifies format, immutable/replay semantics and old ACLs.
     private List<String> historicalBookingSnapshot(Database db,String table,boolean asOwner)throws SQLException {
         String projection=table.equals("orders.pilot_shipment")?"(to_jsonb(t)-'public_tracking_reference')":asOwner?"to_jsonb(t)":"row_to_json(t)";
+        if(table.equals("pricing.pilot_quote"))projection="(to_jsonb(t)-'pickup_selection'-'cod_selection')";
         try(var c=asOwner?db.migrationConnection():db.runtimeConnection();var q=c.createStatement()){
             if(asOwner)q.execute("SET ROLE "+db.owner());
+            if(table.equals("pricing.pilot_quote"))try(var check=c.createStatement();var rows=check.executeQuery(
+                    "SELECT NOT EXISTS(SELECT FROM pricing.pilot_quote t WHERE "
+                    +"coalesce(to_jsonb(t)->'pickup_selection','null'::jsonb)<>'null'::jsonb OR "
+                    +"coalesce(to_jsonb(t)->'cod_selection','null'::jsonb)<>'null'::jsonb)")) {
+                assertTrue(rows.next());assertTrue(rows.getBoolean(1),"Historical Quotes must remain non-Pickup/non-COD");
+            }
             try(var r=q.executeQuery("SELECT "+projection+"::text FROM "+table+" t ORDER BY "+(asOwner?"1":"id"))){
                 var rows=new ArrayList<String>();while(r.next())rows.add(r.getString(1));return rows;
             }

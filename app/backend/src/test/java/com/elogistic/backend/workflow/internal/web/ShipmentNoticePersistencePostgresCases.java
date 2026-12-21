@@ -32,8 +32,16 @@ public final class ShipmentNoticePersistencePostgresCases {
     }
     private static String facts(AdminDashboardPostgresCases f){
         StringBuilder result=new StringBuilder();
-        for(String table:List.of("orders.pilot_shipment","orders.pilot_parcel","orders.pilot_tracking_event","pricing.pilot_quote","finance.pilot_shipping_obligation"))
-            result.append(f.jdbc.queryForObject("SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text)::text,'[]') FROM "+table+" t",String.class));
+        for(String table:List.of("orders.pilot_shipment","orders.pilot_parcel","orders.pilot_tracking_event","pricing.pilot_quote","finance.pilot_shipping_obligation")) {
+            String row="to_jsonb(t)";
+            if(table.equals("pricing.pilot_quote")) {
+                assertTrue(f.jdbc.queryForObject("SELECT NOT EXISTS(SELECT FROM pricing.pilot_quote t WHERE "
+                    +"coalesce(to_jsonb(t)->'pickup_selection','null'::jsonb)<>'null'::jsonb OR "
+                    +"coalesce(to_jsonb(t)->'cod_selection','null'::jsonb)<>'null'::jsonb)",Boolean.class));
+                row="(to_jsonb(t)-'pickup_selection'-'cod_selection')";
+            }
+            result.append(f.jdbc.queryForObject("SELECT coalesce(jsonb_agg("+row+" ORDER BY "+row+"::text)::text,'[]') FROM "+table+" t",String.class));
+        }
         return result.toString();
     }
     private static void sqlState(String state,org.junit.jupiter.api.function.Executable work){
