@@ -56,13 +56,17 @@ public final class CodReviewEvidencePostgresCases {
     private static UUID id() { return UUID.randomUUID(); }
     private static Document doc(String digit) { return new Document(id(),1,digit.repeat(64)); }
 
-    public static void migrate(Database db, UUID realm, boolean upgrade) throws Exception {
-        var schema=Flyway.configure().configuration(db.flyway("98.7",realm).getConfiguration())
+    public static Flyway schema(Database db, UUID realm) {
+        return Flyway.configure().configuration(db.flyway("98.7",realm).getConfiguration())
                 .locations("classpath:db/migration","classpath:remittance-workforce",
                      "classpath:cod-remittance-migration","classpath:cod-reconciliation-migration",
                      "classpath:cod-settlement-migration","classpath:counter-migration",
                      "classpath:settlement-freight-migration","classpath:settlement-payout-migration",
                      "classpath:merchant-statement-migration","classpath:cod-review-migration").load();
+    }
+
+    public static void migrate(Database db, UUID realm, boolean upgrade) throws Exception {
+        var schema=schema(db,realm);
         if (upgrade) {
             var before=Flyway.configure().configuration(schema.getConfiguration()).target("98.6").load();
             before.migrate();

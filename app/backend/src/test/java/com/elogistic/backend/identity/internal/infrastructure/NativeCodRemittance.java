@@ -13,6 +13,15 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 /** Isolated E only. Control passes to three distinct operators, never issue a money command here. */
 final class NativeCodRemittance {
     static void schema(Database db,UUID realm) {
+        var prepared=com.elogistic.backend.finance.internal.infrastructure.CodReviewEvidencePostgresCases.schema(db,realm);
+        var current=prepared.info().current();
+        if(current!=null && "98.7".equals(current.getVersion().toString())) {
+            // Explicitly prepared before fresh Booking. Validate; never reapply or
+            // create coverage while changing from FIN-02 to FIN-03.
+            prepared.validate();
+            if(prepared.info().pending().length!=0)throw denied();
+            return;
+        }
         var base=db.flyway("91",realm);
         base.validate();
         if(!"91".equals(base.info().current().getVersion().toString()))throw denied();

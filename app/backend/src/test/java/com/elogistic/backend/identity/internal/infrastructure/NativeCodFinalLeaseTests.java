@@ -25,6 +25,22 @@ class NativeCodFinalLeaseTests {
         var after=new HashMap<>(before);
         for(var name:NativeCounterDesk.COUNTER_TABLES)after.put("commercial:finance."+name,"EMPTY");
         NativeCounterDesk.verifyDelta(before,after,false);
+        var prepared=new HashMap<>(after);
+        prepared.put("commercial:finance.cod_review_evidence","a".repeat(32));
+        NativeCounterDesk.verifyDelta(prepared,prepared,false);
+        var matched=new HashMap<>(prepared);
+        for(var name:NativeCounterDesk.COUNTER_TABLES)
+            if(!name.equals("cod_pending_holder_statement"))matched.put("commercial:finance."+name,"1".repeat(32));
+        NativeCounterDesk.verifyDelta(prepared,matched,true);
+        var partial=new HashMap<>(prepared);
+        partial.remove("commercial:finance.cod_count_receipt");
+        assertThrows(IllegalStateException.class,()->NativeCounterDesk.verifyDelta(partial,matched,true));
+        var used=new HashMap<>(prepared);
+        used.put("commercial:finance.cod_remittance_request","1".repeat(32));
+        assertThrows(IllegalStateException.class,()->NativeCounterDesk.verifyDelta(used,matched,true));
+        var changedCoverage=new HashMap<>(matched);
+        changedCoverage.put("commercial:finance.cod_review_evidence","b".repeat(32));
+        assertThrows(IllegalStateException.class,()->NativeCounterDesk.verifyDelta(prepared,changedCoverage,true));
         assertThrows(IllegalStateException.class,()->NativeCounterDesk.verifyDelta(before,after,true));
         after.replaceAll((k,v)->v.equals("EMPTY")&&!k.contains("pending_holder")?"1".repeat(32):v);
         NativeCounterDesk.verifyDelta(before,after,true);

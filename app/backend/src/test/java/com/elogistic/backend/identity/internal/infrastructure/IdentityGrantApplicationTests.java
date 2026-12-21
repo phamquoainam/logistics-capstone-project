@@ -5109,12 +5109,20 @@ class IdentityGrantApplicationTests {
     }
 
     @Test void emptyRemittanceHandoffCannotCreateAuthority() throws Exception {
+        for(boolean prepared:List.of(false,true)) {
         var realm=UUID.randomUUID();
         try(var isolated=new AdminOnboardingPostgresFixture(POSTGRES,realm)){
             var db=isolated.database();
             db.flyway("91",realm).migrate();
             isolated.staffOperator();
             NativeCodRemittance.schema(db,realm);
+            if(prepared) {
+                com.elogistic.backend.finance.internal.infrastructure.CodReviewEvidencePostgresCases.migrate(db,realm,false);
+                var schema=com.elogistic.backend.finance.internal.infrastructure.CodReviewEvidencePostgresCases.schema(db,realm);
+                var history=Arrays.stream(schema.info().applied()).map(m->m.getVersion()+":"+m.getChecksum()).toList();
+                NativeCodRemittance.schema(db,realm);
+                assertEquals(history,Arrays.stream(schema.info().applied()).map(m->m.getVersion()+":"+m.getChecksum()).toList());
+            }
             var jdbc=new org.springframework.jdbc.core.JdbcTemplate(
                     new org.springframework.jdbc.datasource.DriverManagerDataSource(db.url(),db.runtime(),db.runtimePassword()));
             var now=java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
@@ -5131,6 +5139,7 @@ class IdentityGrantApplicationTests {
                     ()->NativeCounterDesk.references(jdbc,candidate.collectionId()));
             assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM finance.cod_cashier_shift_revision",Integer.class));
             assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM dispatch.operational_site_assignment",Integer.class));
+        }
         }
     }
 

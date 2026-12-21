@@ -78,9 +78,11 @@ final class NativeCounterDesk {
 
     static void verifyDelta(Map<String,String> before,Map<String,String> after,boolean closed){
         var expected=new TreeMap<>(before);
+        long prepared=COUNTER_TABLES.stream().filter(name->before.containsKey("commercial:finance."+name)).count();
+        if(prepared!=0 && prepared!=COUNTER_TABLES.size())throw NativeCodRemittance.denied();
         for(var name:COUNTER_TABLES){
             String key="commercial:finance."+name,actual=after.get(key);
-            if(before.containsKey(key)||actual==null ||
+            if((prepared!=0 && !"EMPTY".equals(before.get(key)))||actual==null ||
                     (closed&&!name.equals("cod_pending_holder_statement") ?
                     !actual.matches("[a-f0-9]{32}") : !"EMPTY".equals(actual)))throw NativeCodRemittance.denied();
             expected.put(key,actual);
