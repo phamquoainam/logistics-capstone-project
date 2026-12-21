@@ -27,6 +27,7 @@ import static org.junit.jupiter.api.Assertions.*;
 final class LinehaulReceivingCommandPostgresCases {
     private final ReleasedCompletionCohortConsumer completionConsumer;
     private final CourierNativeHttpsPreparation finalDevice;
+    private final CurrentLegCommandPostgresCases.FinanceReady financeReady;
     private final boolean incidentReports;
     LinehaulReceivingCommandPostgresCases(){this(ReleasedCompletionCohortConsumer.DEFAULT);}
     LinehaulReceivingCommandPostgresCases(ReleasedCompletionCohortConsumer completionConsumer){this(completionConsumer,false);}
@@ -37,8 +38,15 @@ final class LinehaulReceivingCommandPostgresCases {
     }
     LinehaulReceivingCommandPostgresCases(ReleasedCompletionCohortConsumer completionConsumer,boolean incidentReports,
             NativeCodCohortProof.Original cod,CourierNativeHttpsPreparation finalDevice){
-        if(finalDevice!=null && (cod==null || incidentReports))throw new IllegalStateException("E_ONLY");
+        this(completionConsumer,incidentReports,cod,finalDevice,null);
+    }
+    LinehaulReceivingCommandPostgresCases(ReleasedCompletionCohortConsumer completionConsumer,boolean incidentReports,
+            NativeCodCohortProof.Original cod,CourierNativeHttpsPreparation finalDevice,
+            CurrentLegCommandPostgresCases.FinanceReady financeReady){
+        if(finalDevice!=null && (cod==null || incidentReports) || financeReady!=null && finalDevice==null)
+            throw new IllegalStateException("E_ONLY");
         this.finalDevice=finalDevice;
+        this.financeReady=financeReady;
         this.cod=cod;
         this.completionConsumer=Objects.requireNonNull(completionConsumer);this.incidentReports=incidentReports;
     }
@@ -237,7 +245,7 @@ final class LinehaulReceivingCommandPostgresCases {
                         LinehaulPlanningCommandPostgresCases.grant(source,request,staff,destination,permission,until,administration,workforce,assignments);
                     if(cod!=null)NativeCodCohortProof.requireUnassigned(source,labels,cod,CourierCompletionWriterPostgresCases.unrelated(fixture));
                     CurrentLegCommandPostgresCases.complete(fixture,source,password,staff,username(fixture,staff),driver,username(fixture,driver),destination,leg.destination(),
-                        new CurrentLegCommandPostgresCases.Scope(administration,workforce,assignments,request,until,finalDevice),transportGrants.get(origin),labels,true,true,releaseVariant,completionConsumer,cod);
+                        new CurrentLegCommandPostgresCases.Scope(administration,workforce,assignments,request,until,finalDevice,financeReady),transportGrants.get(origin),labels,true,true,releaseVariant,completionConsumer,cod);
                     return;
                 }
                 if(negatives){

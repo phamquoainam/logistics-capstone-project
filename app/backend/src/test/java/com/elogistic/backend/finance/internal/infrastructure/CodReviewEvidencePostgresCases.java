@@ -303,6 +303,8 @@ public final class CodReviewEvidencePostgresCases {
                     checked.set(true);
                 })));
         assertTrue(checked.get());
+        assertThrows(Unavailable.class,()->new TransactionTemplate(new JdbcTransactionManager(db))
+                .execute(t->original.committedRemittance(proof.scope().shipment(),proof.scope().obligation())));
         // Actual original Booking coverage is retained. Supplying typed review
         // references installs the genuine owner adapters but cannot replace cash.
         java.util.function.Function<Document,FreshCodReviewCoverage.DocumentReference> ref=d->

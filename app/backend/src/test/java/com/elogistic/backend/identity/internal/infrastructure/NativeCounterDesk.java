@@ -160,6 +160,13 @@ final class NativeCounterDesk {
         });
         recordEvidence(output,"matched",trace);
         System.out.println("TEST_E_FIN03_PG_MATCHED_ONE_SHIFT_ONE_COLLECTION_TWO_POD_FIVE_THEN_SIX_REVOKED");
+        if(scope.financeReady()!=null){
+            // Run before deliverCodAfterReceiving closes this prepared handle
+            // and before the original Workforce admission/session goes out of scope.
+            prepared.requireCurrent();
+            scope.financeReady().accept(scope);
+            prepared.requireCurrent();
+        }
     }
     static Map<String,Object> references(JdbcTemplate jdbc,UUID collection){
         return jdbc.queryForMap("""

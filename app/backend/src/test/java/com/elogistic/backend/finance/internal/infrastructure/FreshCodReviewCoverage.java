@@ -179,6 +179,65 @@ public final class FreshCodReviewCoverage implements JdbcBusinessCodBookings.Fre
         return rows.getFirst();
     }
 
+    /** Immutable TEST observation, not a permission or an outstanding-balance attestation. */
+    public record CommittedRemittance(UUID organization,UUID shipment,UUID obligation,UUID collection,
+            UUID courier,UUID cashier,UUID manager,UUID station,UUID request,UUID countReceipt,UUID shift,
+            UUID freight,long collectedVnd,long bookedFreightVnd,java.time.Instant closedAt) {
+        @Override public String toString(){return "CommittedRemittance[redacted]";}
+    }
+
+    /** Read the exact original cohort for the next phase. No new source, command or money write. */
+    public CommittedRemittance committedRemittance(UUID shipment,UUID obligation) {
+        var holder=transactions.current();
+        requireCommitted(holder,shipment,obligation);
+        var connection=holder.getConnection();var owner=Thread.currentThread();
+        var observed=readRemittance(shipment,obligation);
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization(){
+            @Override public void beforeCommit(boolean readOnly){
+                if(owner!=Thread.currentThread() || !transactions.bound(holder,connection)
+                        || !observed.equals(readRemittance(shipment,obligation)))throw new Unavailable();
+            }
+        });
+        return observed;
+    }
+
+    private CommittedRemittance readRemittance(UUID shipment,UUID obligation) {
+        var rows=jdbc.query("""
+            SELECT o.organization_id,o.shipment_id,o.id,c.id,c.courier_id,t.cashier_id,a.actor_id,z.station_id,
+                   m.id,t.id,z.shift_id,f.id,c.received_vnd,f.amount_vnd,z.recorded_at
+              FROM finance.cod_obligation o
+              JOIN finance.pilot_shipping_obligation f ON f.organization_id=o.organization_id
+                AND f.shipment_id=o.shipment_id AND f.quote_id=o.quote_id
+              JOIN finance.cod_collection c ON c.obligation_id=o.id AND c.environment=o.environment
+              JOIN finance.cod_remittance_item i ON i.collection_id=c.id AND i.previous_request_id IS NULL
+              JOIN finance.cod_remittance_request m ON m.id=i.request_id AND m.courier_id=c.courier_id
+              JOIN finance.cod_count_receipt t ON t.request_id=m.id AND t.environment=m.environment
+              JOIN finance.cod_count_item k ON k.request_id=m.id AND k.collection_id=c.id
+              JOIN finance.cod_shift_close_item x ON x.request_id=m.id AND x.collection_id=c.id
+                AND x.count_receipt_id=t.id AND x.shift_id=m.shift_id AND x.holder='CASHIER'
+              JOIN finance.cod_cashier_shift_revision z ON z.shift_id=x.shift_id AND z.revision=x.close_version
+                AND z.closed AND z.cashier_id=t.cashier_id AND z.environment=t.environment
+              JOIN finance.cod_cashier_shift_revision a ON a.shift_id=z.shift_id AND a.revision=1
+             WHERE o.organization_id=? AND o.shipment_id=? AND o.id=? AND o.environment='TEST'
+               AND c.received_vnd=o.amount_vnd AND i.declared_vnd=o.amount_vnd AND i.due_vnd=o.amount_vnd
+               AND k.counted_vnd=o.amount_vnd AND k.accepted_vnd=o.amount_vnd AND k.discrepancy_id IS NULL
+               AND k.outstanding_vnd=0 AND k.excess_vnd=0 AND c.cash_confirmed AND c.method='SIMULATED_CASH'
+               AND c.collected_at<=m.recorded_at AND m.recorded_at<=t.recorded_at AND t.recorded_at<=z.recorded_at
+               AND c.xmin IS DISTINCT FROM pg_current_xact_id_if_assigned()::xid
+               AND m.xmin IS DISTINCT FROM pg_current_xact_id_if_assigned()::xid
+               AND t.xmin IS DISTINCT FROM pg_current_xact_id_if_assigned()::xid
+               AND z.xmin IS DISTINCT FROM pg_current_xact_id_if_assigned()::xid
+               AND (SELECT count(*) FROM finance.cod_collection_item WHERE collection_id=c.id)=2
+            """,(r,n)->new CommittedRemittance(r.getObject(1,UUID.class),r.getObject(2,UUID.class),
+                r.getObject(3,UUID.class),r.getObject(4,UUID.class),r.getObject(5,UUID.class),
+                r.getObject(6,UUID.class),r.getObject(7,UUID.class),r.getObject(8,UUID.class),
+                r.getObject(9,UUID.class),r.getObject(10,UUID.class),r.getObject(11,UUID.class),
+                r.getObject(12,UUID.class),r.getLong(13),r.getLong(14),r.getTimestamp(15).toInstant()),
+            organization,shipment,obligation);
+        if(rows.size()!=1)throw new Unavailable();
+        return rows.getFirst();
+    }
+
     /** TEST composition references, never HTTP inputs or a claim of source completeness. */
     public record DocumentReference(UUID id,long version,String digest) {
         Document value(){return new Document(id,version,digest);}

@@ -37,7 +37,9 @@ final class NetworkRegistryPostgresCases {
     record FinanceContext(AdminOnboardingPostgresFixture fixture,javax.sql.DataSource source,
             com.elogistic.backend.finance.internal.infrastructure.FreshCodReviewCoverage coverage,
             NativeCodCohortProof.Original booking,CourierNativeHttpsPreparation prepared,
-            Instant realEnd) {
+            Instant realEnd,
+            com.elogistic.backend.finance.internal.infrastructure.FreshCodReviewCoverage.CommittedRemittance remittance,
+            CurrentLegCommandPostgresCases.Scope workforce) {
         @Override public String toString(){return "FinanceContext[redacted]";}
     }
     private final FinanceContinuation financeContinuation;
@@ -450,7 +452,37 @@ final class NetworkRegistryPostgresCases {
                     });
                     else LinehaulIncidentReportPostgresCases.nativeAssigned(fixture,source,password,station.targetId(),hub.targetId(),nativeConsumer);
                 }
-                if(receiving)new LinehaulReceivingCommandPostgresCases(completionConsumer,mode==ReceivingCase.INCIDENT,cod,finalDevice).exercise(fixture,source,password,station.targetId(),hub.targetId(),authority,registry,request,mode==ReceivingCase.NEGATIVE,historicalReceiving||freshRestrictions,freshRestrictions||mode==ReceivingCase.INCIDENT,codAssignment||mode==ReceivingCase.ASSIGNMENT||mode==ReceivingCase.RELEASE||mode==ReceivingCase.RELEASE_WORKFLOW||mode==ReceivingCase.RELEASE_WORKFLOW_BUSINESS||mode==ReceivingCase.COMPLETION||mode==ReceivingCase.COMPLETION_BUSINESS||mode==ReceivingCase.MANIFEST_CUSTODY,mode==ReceivingCase.MANIFEST_CUSTODY?4:(mode==ReceivingCase.COMPLETION||mode==ReceivingCase.COMPLETION_BUSINESS)?3:(mode==ReceivingCase.RELEASE_WORKFLOW||mode==ReceivingCase.RELEASE_WORKFLOW_BUSINESS)?2:mode==ReceivingCase.RELEASE?1:0);
+                var financeStarted=new java.util.concurrent.atomic.AtomicBoolean();
+                var financeSnapshot=new java.util.concurrent.atomic.AtomicReference<String>();
+                String financeDigest="SELECT coalesce(md5(jsonb_agg(to_jsonb(e) ORDER BY e.id)::text),'EMPTY') FROM finance.cod_review_evidence e WHERE e.kind<>'COVERAGE'";
+                CurrentLegCommandPostgresCases.FinanceReady financeReady=null;
+                if(financeContinuation!=null){
+                    if(finalDevice==null || !codAssignment || !Boolean.getBoolean("test.e.business-clock"))
+                        throw new IllegalStateException("E_FINANCE_ORIGINAL_CONTEXT_REQUIRED");
+                    assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM finance.cod_review_evidence WHERE kind<>'COVERAGE'",Integer.class));
+                    var originalCoverage=financeCoverage;var originalBooking=cod;
+                    var originalObligation=cod.obligation();var originalShipment=cod.shipment();
+                    financeReady=workforceScope->{
+                        finalDevice.requireCurrent();
+                        if(!financeStarted.compareAndSet(false,true))throw new IllegalStateException("E_FINANCE_SINGLE_CONTINUATION");
+                        var realEnd=NativeCodCohortProof.deadline(finalDevice.authorityEnd(),originalBooking);
+                        var view=new org.springframework.transaction.support.TransactionTemplate(
+                                new org.springframework.jdbc.support.JdbcTransactionManager(source))
+                            .execute(t->originalCoverage.committedRemittance(originalShipment,originalObligation));
+                        if(view==null || !view.organization().equals(jdbc.queryForObject(
+                                "SELECT organization_id FROM finance.cod_obligation WHERE id=?",UUID.class,originalObligation)))
+                            throw NativeCodRemittance.denied();
+                        if(!NativeCodRemittance.settledAtCounter(jdbc,view.manager(),view.courier(),view.cashier(),
+                                view.station(),view.collection(),originalBooking.amountVnd(),realEnd)
+                                || !NativeCodRemittance.clean(jdbc,view.manager(),view.courier(),
+                                        view.station(),realEnd))throw NativeCodRemittance.denied();
+                        financeContinuation.accept(new FinanceContext(fixture,source,originalCoverage,
+                                originalBooking,finalDevice,realEnd,view,workforceScope));
+                        finalDevice.requireCurrent();
+                        financeSnapshot.set(jdbc.queryForObject(financeDigest,String.class));
+                    };
+                }
+                if(receiving)new LinehaulReceivingCommandPostgresCases(completionConsumer,mode==ReceivingCase.INCIDENT,cod,finalDevice,financeReady).exercise(fixture,source,password,station.targetId(),hub.targetId(),authority,registry,request,mode==ReceivingCase.NEGATIVE,historicalReceiving||freshRestrictions,freshRestrictions||mode==ReceivingCase.INCIDENT,codAssignment||mode==ReceivingCase.ASSIGNMENT||mode==ReceivingCase.RELEASE||mode==ReceivingCase.RELEASE_WORKFLOW||mode==ReceivingCase.RELEASE_WORKFLOW_BUSINESS||mode==ReceivingCase.COMPLETION||mode==ReceivingCase.COMPLETION_BUSINESS||mode==ReceivingCase.MANIFEST_CUSTODY,mode==ReceivingCase.MANIFEST_CUSTODY?4:(mode==ReceivingCase.COMPLETION||mode==ReceivingCase.COMPLETION_BUSINESS)?3:(mode==ReceivingCase.RELEASE_WORKFLOW||mode==ReceivingCase.RELEASE_WORKFLOW_BUSINESS)?2:mode==ReceivingCase.RELEASE?1:0);
                 if(codAssignment){
                     if(finalDevice==null)assertEquals(cod,NativeCodCohortProof.readOriginal(source,cod.shipment()));
                     else {
@@ -464,30 +496,15 @@ final class NetworkRegistryPostgresCases {
                     assertEquals(finalDevice==null?0:1,jdbc.queryForObject("SELECT count(*) FROM finance.cod_collection",Integer.class));
                     assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM finance.pilot_shipping_obligation WHERE shipment_id=? AND state='UNPAID' AND amount_vnd=53000",Integer.class,cod.shipment()));
                     assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM finance.cod_review_evidence WHERE shipment_id=? AND kind='COVERAGE'",Integer.class,cod.shipment()));
-                    assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM finance.cod_review_evidence WHERE kind<>'COVERAGE'",Integer.class));
-                    assertFalse(lifetime.isClosed(),"ASSIGNMENT_MUST_KEEP_ORIGINAL_FINANCE_DATASOURCE");
-                    if(financeContinuation!=null){
-                        if(finalDevice==null || !Boolean.getBoolean("test.e.business-clock"))
-                            throw new IllegalStateException("E_FINANCE_ORIGINAL_CONTEXT_REQUIRED");
-                        var realEnd=NativeCodCohortProof.deadline(finalDevice.authorityEnd(),cod);
-                        var people=jdbc.queryForList("""
-                            SELECT a.actor_id manager,c.courier_id driver,t.cashier_id cashier,s.station_id station,c.id collection
-                            FROM finance.cod_collection c JOIN finance.cod_remittance_item i ON i.collection_id=c.id
-                            JOIN finance.cod_remittance_request r ON r.id=i.request_id
-                            JOIN finance.cod_count_receipt t ON t.request_id=r.id
-                            JOIN finance.cod_cashier_shift_revision s ON s.shift_id=r.shift_id AND s.revision=r.shift_version
-                            JOIN finance.cod_cashier_shift_revision a ON a.shift_id=s.shift_id AND a.revision=1
-                            WHERE c.obligation_id=? AND i.previous_request_id IS NULL
-                            """,cod.obligation());
-                        if(people.size()!=1)throw NativeCodRemittance.denied();
-                        var p=people.getFirst();
-                        if(!NativeCodRemittance.settledAtCounter(jdbc,(UUID)p.get("manager"),(UUID)p.get("driver"),
-                                (UUID)p.get("cashier"),(UUID)p.get("station"),(UUID)p.get("collection"),cod.amountVnd(),realEnd)
-                                || !NativeCodRemittance.clean(jdbc,(UUID)p.get("manager"),(UUID)p.get("driver"),
-                                        (UUID)p.get("station"),realEnd))throw NativeCodRemittance.denied();
-                        financeContinuation.accept(new FinanceContext(fixture,source,financeCoverage,cod,finalDevice,realEnd));
-                        finalDevice.requireCurrent();
+                    if(financeContinuation==null)
+                        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM finance.cod_review_evidence WHERE kind<>'COVERAGE'",Integer.class));
+                    else {
+                        assertTrue(financeStarted.get(),"FINANCE_CONTINUATION_REQUIRED");
+                        assertEquals(financeSnapshot.get(),jdbc.queryForObject(financeDigest,String.class),
+                                "PHYSICAL_CALLER_MUST_PRESERVE_COMPLETED_FINANCE_STATE");
                     }
+                    assertFalse(lifetime.isClosed(),"ASSIGNMENT_MUST_KEEP_ORIGINAL_FINANCE_DATASOURCE");
+
 
                 }
                 java.nio.file.Files.writeString(java.nio.file.Path.of(System.getenv("TASK_C_PRIVATE_DIRECTORY")).resolve("network-open-work-safe.txt"),"PASS genuine Customer Booking/Operations SMTP/intake; two custody Parcels; site/capability/link changes denied; original receipts and immutable snapshots preserved; UNPAID unchanged\n");

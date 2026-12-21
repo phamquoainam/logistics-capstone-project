@@ -161,3 +161,17 @@ lại reference/key gốc để lookup sau reload, không lưu vào URL/localSto
 `reviewRevision` của Freight là phiên bản hồ sơ nguồn BALANCE đã đối chứng,
 khác revision của chuỗi metadata COVERAGE/CONTROL/BALANCE. Finance phải đối chiếu
 đúng `source_version`, không tự thay bằng một phiên bản khác.
+
+Trong fixture E, FreshCodReviewCoverage.installReviewedWorkflow nhận các reference
+TEST có kiểu ReviewedSources và phân công hữu hạn đã được owner thiết lập;
+không tạo hồ sơ, quyền hoặc kết quả đối chứng từ HTTP. Giữ provenance riêng của
+restriction/dispute, payment/adjustment và deduction; CONTROL cấp Shipment và
+Organization cùng BALANCE là các kết quả được xác minh riêng. Thiếu nguồn hoặc
+FIN-02/03 chưa commit phải chặn ghi metadata.
+
+committedRemittance chỉ trả observation của đúng original cohort, gồm receipt,
+actor/site bindings, số đã thu và **cước gốc đã đặt**; không chứng minh số đã trả
+hoặc cước còn lại. Finance continuation chạy sau cleanup FIN-03, trước khi
+original Native handle và Workforce scope đóng, trong cùng deadline/DataSource.
+Bundle Web build trước clock được gắn đúng Station và Organization ở owning TEST
+host; binding hiển thị không cấp quyền, server vẫn kiểm từng request.

@@ -20,11 +20,17 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Native-component observations/checklist inputs are fixtures, not Mobile UAT.
  * Reuse the same received Parcels, Staff and Driver through genuine owner commands. */
 final class CurrentLegCommandPostgresCases {
+    @FunctionalInterface interface FinanceReady { void accept(Scope original) throws Exception; }
     record Scope(JdbcStaffAdministration administration,JdbcWorkforceCommands workforce,
-                 JdbcWorkforceSiteAssignments assignments,UUID request,Instant until,CourierNativeHttpsPreparation finalDevice){
+                 JdbcWorkforceSiteAssignments assignments,UUID request,Instant until,
+                 CourierNativeHttpsPreparation finalDevice,FinanceReady financeReady){
+        Scope(JdbcStaffAdministration administration,JdbcWorkforceCommands workforce,
+              JdbcWorkforceSiteAssignments assignments,UUID request,Instant until,CourierNativeHttpsPreparation finalDevice){
+            this(administration,workforce,assignments,request,until,finalDevice,null);
+        }
         Scope(JdbcStaffAdministration administration,JdbcWorkforceCommands workforce,
               JdbcWorkforceSiteAssignments assignments,UUID request,Instant until){
-            this(administration,workforce,assignments,request,until,null);
+            this(administration,workforce,assignments,request,until,null,null);
         }
     }
     static void complete(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID staff,String staffName,
