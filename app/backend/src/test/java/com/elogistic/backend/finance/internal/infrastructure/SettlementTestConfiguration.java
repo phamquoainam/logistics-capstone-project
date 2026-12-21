@@ -31,6 +31,17 @@ public class SettlementTestConfiguration {
                 && "true".equals(env.getProperty("finance.settlement.payout.enabled"));
     }
 
+    /** Explicit approved TEST simulator, selected by the fixture before refresh.
+     * No HTTP choice and no posting until a separately authorized PAYOUT. */
+    public static void installCreditSimulation(org.springframework.context.ConfigurableApplicationContext host) {
+        var beans=host.getBeanFactory();
+        if(host.isActive() || !enabled(host.getEnvironment())
+                || !(beans.getSingleton("dataSource") instanceof DataSource)
+                || beans.getBeanNamesForType(JdbcSimulatedPayoutReceipts.Mode.class,true,false).length!=0)
+            throw new IllegalStateException("SETTLEMENT_TEST_UNAVAILABLE");
+        beans.registerSingleton("eSimulatedCreditMode",JdbcSimulatedPayoutReceipts.Mode.CREDIT);
+    }
+
     @Bean JdbcSimulatedPayoutReceipts simulatedPayoutReceipts(DataSource db, Environment env,
             JdbcSimulatedPayoutReceipts.Mode mode) {
         return new JdbcSimulatedPayoutReceipts(db, "TEST", ZONE, () -> enabled(env), mode, charges);

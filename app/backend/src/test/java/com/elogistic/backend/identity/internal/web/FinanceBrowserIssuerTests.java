@@ -20,6 +20,31 @@ import static org.mockito.Mockito.*;
 class FinanceBrowserIssuerTests {
     @SuppressWarnings({"rawtypes","unchecked"})
     @Test void routesKeepOrganizationActionOriginalKeyAndCurrentBrowserRequest() throws Exception {
+        // Explicit TEST-only wiring, no financial provider or automatic duty.
+        try(var host=new org.springframework.context.annotation.AnnotationConfigApplicationContext()){
+            var env=new org.springframework.mock.env.MockEnvironment()
+                .withProperty("shipping.pilot.environment","TEST")
+                .withProperty("identity.finance-charges.environment","TEST");
+            env.setActiveProfiles("test");
+            host.setEnvironment(env);
+            var requests=ProductionStaffRequestAdmission.finance(mock(IdentityBrowserState.class),"https://127.0.0.1");
+            host.registerBean(com.elogistic.backend.identity.internal.ProductionFinanceChargesComposition.Services.class,
+                ()->new com.elogistic.backend.identity.internal.ProductionFinanceChargesComposition.Services(
+                    mock(FinanceChargesAdmission.class),requests,mock(ProductionFinanceChargesGuard.class),null));
+            host.registerBean(RemittanceIssuerFixture.BrowserIssuers.class,()->new RemittanceIssuerFixture.BrowserIssuers(
+                mock(IsolatedReconciliationIssuer.class),mock(IsolatedReconciliationIssuer.class),
+                mock(IsolatedReconciliationIssuer.class),mock(IsolatedReconciliationIssuer.class),
+                mock(IsolatedReconciliationIssuer.class)));
+            host.register(RemittanceIssuerFixture.FinanceBrowserConfiguration.class);
+            host.refresh();
+            var ports=host.getBean(RemittanceIssuerFixture.BrowserAdmissions.class);
+            assertSame(ports.reads(),host.getBean(com.elogistic.backend.workflow.internal.web.ReconciliationReceiptHttp.ReadAdmission.class));
+            assertSame(ports.close(),host.getBean(com.elogistic.backend.workflow.internal.web.ReconciliationCloseHttp.CloseAdmission.class));
+            assertSame(ports.settlements(),host.getBean(com.elogistic.backend.workflow.internal.web.SettlementPreviewHttp.ReadAdmission.class));
+            assertSame(ports.prepare(),host.getBean(com.elogistic.backend.workflow.internal.web.SettlementPreparationHttp.Admission.class));
+            assertSame(ports.approve(),host.getBean(com.elogistic.backend.workflow.internal.web.SettlementApprovalHttp.Admission.class));
+            assertSame(ports.payout(),host.getBean(com.elogistic.backend.workflow.internal.web.SettlementPayoutHttp.Admission.class));
+        }
         var org=UUID.randomUUID();var key=UUID.randomUUID();
         String origin="https://127.0.0.1";
         for(String suffix:List.of("reconciliation/history","reconciliation/preview","reconciliation/close",

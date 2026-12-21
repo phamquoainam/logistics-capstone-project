@@ -100,6 +100,50 @@ public final class RemittanceIssuerFixture {
     }
 
 
+    public record BrowserIssuers(IsolatedReconciliationIssuer reader, IsolatedReconciliationIssuer closer,
+                                 IsolatedReconciliationIssuer preparer, IsolatedReconciliationIssuer approver,
+                                 IsolatedReconciliationIssuer payer) {}
+
+    @org.springframework.boot.test.context.TestConfiguration(proxyBeanMethods=false)
+    @org.springframework.context.annotation.Profile("test & !production & !prod & !demo & !migration")
+    public static class FinanceBrowserConfiguration {
+        @org.springframework.context.annotation.Bean
+        BrowserAdmissions eFinanceAdmissions(
+                com.elogistic.backend.identity.internal.ProductionFinanceChargesComposition.Services services,
+                java.util.List<BrowserIssuers> candidates,org.springframework.core.env.Environment env){
+            if(candidates.size()!=1 || !"TEST".equals(env.getProperty("shipping.pilot.environment"))
+                    || !"TEST".equals(env.getProperty("identity.finance-charges.environment")))
+                throw new SecurityException();
+            var selected=candidates.getFirst();
+            return browserAdmissions(services,selected.reader(),selected.closer(),selected.preparer(),
+                    selected.approver(),selected.payer());
+        }
+        @org.springframework.context.annotation.Bean
+        com.elogistic.backend.workflow.internal.web.ReconciliationReceiptHttp.ReadAdmission eReconciliationReads(BrowserAdmissions ports){
+            return ports.reads();
+        }
+        @org.springframework.context.annotation.Bean
+        com.elogistic.backend.workflow.internal.web.ReconciliationCloseHttp.CloseAdmission eReconciliationClose(BrowserAdmissions ports){
+            return ports.close();
+        }
+        @org.springframework.context.annotation.Bean
+        com.elogistic.backend.workflow.internal.web.SettlementPreviewHttp.ReadAdmission eSettlementReads(BrowserAdmissions ports){
+            return ports.settlements();
+        }
+        @org.springframework.context.annotation.Bean
+        com.elogistic.backend.workflow.internal.web.SettlementPreparationHttp.Admission eSettlementPrepare(BrowserAdmissions ports){
+            return ports.prepare();
+        }
+        @org.springframework.context.annotation.Bean
+        com.elogistic.backend.workflow.internal.web.SettlementApprovalHttp.Admission eSettlementApprove(BrowserAdmissions ports){
+            return ports.approve();
+        }
+        @org.springframework.context.annotation.Bean
+        com.elogistic.backend.workflow.internal.web.SettlementPayoutHttp.Admission eSettlementPayout(BrowserAdmissions ports){
+            return ports.payout();
+        }
+    }
+
     public enum ReconciliationRoute { READ, PREVIEW, CLOSE }
     public enum SettlementRoute { PREVIEW, HISTORY, RECEIPT, PREPARE, APPROVE, PAYOUT }
 

@@ -100,8 +100,45 @@ final class FinanceHttpsRuntime {
         }
     }
 
+    /** Explicit E host. Original Booking coverage, reviewed balances, the private
+     * payout mode and finite issuer roster must be installed by the owning fixture. */
+    @TestConfiguration(proxyBeanMethods=false)
+    @Import({Counter.class,com.elogistic.backend.testsupport.ReconciliationPreviewTestHost.class,
+        com.elogistic.backend.finance.internal.infrastructure.SettlementTestConfiguration.class,
+        com.elogistic.backend.finance.internal.infrastructure.ReviewedFreightCharges.class,
+        com.elogistic.backend.identity.internal.web.RemittanceIssuerFixture.FinanceBrowserConfiguration.class,
+        com.elogistic.backend.workflow.internal.web.ReconciliationPreviewHttp.class,
+        com.elogistic.backend.workflow.internal.web.ReconciliationReceiptHttp.class,
+        com.elogistic.backend.workflow.internal.web.ReconciliationCloseHttp.class,
+        com.elogistic.backend.workflow.internal.web.SettlementPreviewHttp.class,
+        com.elogistic.backend.workflow.internal.web.SettlementHistoryHttp.class,
+        com.elogistic.backend.workflow.internal.web.SettlementReceiptHttp.class,
+        com.elogistic.backend.workflow.internal.web.SettlementPreparationHttp.class,
+        com.elogistic.backend.workflow.internal.web.SettlementApprovalHttp.class,
+        com.elogistic.backend.workflow.internal.web.SettlementPayoutHttp.class})
+    static class Settlement {}
+
+
     static org.springframework.context.ConfigurableApplicationContext counterHost(
             DataSource source, IsolatedCashierShiftPeople people, Map<String,Object> properties) {
+        return financeHost(source,people,properties,Counter.class,c->{});
+    }
+
+    static org.springframework.context.ConfigurableApplicationContext settlementHost(
+            DataSource source,IsolatedCashierShiftPeople people,Map<String,Object> properties,
+            java.util.function.Consumer<org.springframework.context.ConfigurableApplicationContext> originalSources) {
+        java.util.Objects.requireNonNull(originalSources);
+        for(var flag:List.of("finance.reconciliation.read.enabled","finance.reconciliation.preview.enabled",
+                "finance.reconciliation.close.enabled","finance.settlement.preview.enabled","finance.settlement.history.enabled",
+                "finance.settlement.receipt.enabled","finance.settlement.prepare.enabled","finance.settlement.approve.enabled",
+                "finance.settlement.payout.enabled"))
+            if(!Boolean.TRUE.equals(properties.get(flag)))throw NativeCodRemittance.denied();
+        return financeHost(source,people,properties,Settlement.class,originalSources);
+    }
+
+    private static org.springframework.context.ConfigurableApplicationContext financeHost(
+            DataSource source,IsolatedCashierShiftPeople people,Map<String,Object> properties,Class<?> type,
+            java.util.function.Consumer<org.springframework.context.ConfigurableApplicationContext> originalSources) {
         if(!"127.0.0.1".equals(properties.get("server.address")) || !Boolean.TRUE.equals(properties.get("server.ssl.enabled"))
                 || !"TEST".equals(properties.get("shipping.pilot.environment"))
                 || !Boolean.FALSE.equals(properties.get("spring.flyway.enabled"))
@@ -116,10 +153,11 @@ final class FinanceHttpsRuntime {
         env.getPropertySources().remove("systemEnvironment");
         env.getPropertySources().addFirst(new MapPropertySource("private-counter",properties));
         env.setActiveProfiles("identity","postgres","customer","test");
-        return new SpringApplicationBuilder(Counter.class).environment(env).logStartupInfo(false)
+        return new SpringApplicationBuilder(type).environment(env).logStartupInfo(false)
                 .initializers(c->{
                     c.getBeanFactory().registerSingleton("dataSource",source);
                     c.getBeanFactory().registerSingleton("testShiftPeople",people);
+                    originalSources.accept(c);
                 }).run();
     }
 
