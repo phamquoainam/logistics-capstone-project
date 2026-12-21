@@ -30,7 +30,7 @@ function Trend({ section, disabled, choose }: { section: SectionV2; disabled: bo
 }
 function Detail({ row, report, context, metric, close, onFailure }: {
   row: Shipment; report: DashboardV2; metric: string; context: AdminContext;
-  close: () => void; onFailure: (message: string) => void;
+  close: () => void; onFailure: (failure: unknown) => void;
 }) {
   const [legacy, setLegacy] = useState<LegacyDashboard | null>(null);
   useEffect(() => {
@@ -40,7 +40,7 @@ function Detail({ row, report, context, metric, close, onFailure }: {
       .then(value => {
         if (active) setLegacy(value);
       })
-      .catch(failure => { if (active) onFailure(problem(failure)); });
+      .catch(failure => { if (active) onFailure(failure); });
     return () => { active = false; };
   }, [row.id, report, context, onFailure]);
   if (!legacy) return <p role="status">Đang xác minh chi tiết…</p>;
@@ -70,9 +70,18 @@ export default function DashboardV2View({ context, workPolicies }: { context: Ad
   const location = useLocation();
   const defaultQueue = tab === 'merchant' && !location.state?.merchantQueueClosed;
   const activeMetric = useRef<HTMLButtonElement>(null);
-  const detailFailed = useCallback((message: string) => {
+  const detailFailed = useCallback((failure: unknown) => {
     setSelected(null);
-    setRowError(message);
+    // This check reads the dashboard itself. An access or snapshot failure also
+    // invalidates the previously displayed totals and contributing shipments.
+    if (failure instanceof AdminSessionError && (failure.code === 'ACCESS_DENIED' || failure.code === 'SNAPSHOT_EXPIRED')) {
+      setReport(null);
+      setScope(null);
+      setListing(null);
+      setError(problem(failure));
+      return;
+    }
+    setRowError(problem(failure));
   }, []);
   function closeListing() {
     activeMetric.current?.focus();

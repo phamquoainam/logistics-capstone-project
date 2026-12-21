@@ -975,6 +975,34 @@ test('Dashboard v2 retries the same shipment after detail verification fails wit
   await expect(details).toHaveCount(2);
 });
 
+for (const status of [403, 409]) test(`Dashboard v2 clears shipment rows on ${status} during detail verification until refreshed`, async ({ page, context }) => {
+  const { calls, query } = await dashboardV2Rows(context);
+  let checks = 0;
+  await context.route(url => url.origin === origin && url.pathname === '/api/v1/admin/dashboard', route => {
+    if (route.request().headers().accept === 'application/vnd.argopost.admin-dashboard.v2+json' || ++checks > 1) return route.fallback();
+    return route.fulfill({ status, json: { code: status === 403 ? 'ACCESS_DENIED' : 'SNAPSHOT_EXPIRED', message: 'Request rejected.' } });
+  });
+  const url = origin + '/admin?from=' + query.from + '&to=' + query.to + '&metric=WAITING_HANDOVER';
+  await page.goto(url);
+  const panel = page.getByRole('region', { name: 'Dashboard v2' });
+  const details = panel.getByRole('button', { name: 'Chi tiết', exact: true });
+  await expect(details).toHaveCount(2);
+  await details.first().click();
+  await expect(panel.getByRole('alert')).toContainText(status === 403 ? 'Quyền hiện tại' : 'phạm vi đã thay đổi');
+  await expect(details).toHaveCount(0);
+  await expect(panel.getByRole('columnheader', { name: 'Mã vận đơn', exact: true })).toHaveCount(0);
+  await expect(panel.locator('.ap-v2-kpis')).toHaveCount(0);
+  expect(calls.some(path => path.startsWith('/api/v1/admin/shipments/'))).toBe(false);
+  await panel.getByRole('button', { name: 'Làm mới số liệu', exact: true }).click();
+  await expect(details).toHaveCount(2);
+  await expect(panel.getByRole('alert')).toHaveCount(0);
+  await expect(page).toHaveURL(url);
+  await details.first().click();
+  await expect(panel.getByText('Số kiện', { exact: true })).toBeVisible();
+  expect(checks).toBe(2);
+});
+
+
 test('Dashboard v2 removes prior shipments while checking access again on reopening the same KPI', async ({ page, context }) => {
   let release!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });
