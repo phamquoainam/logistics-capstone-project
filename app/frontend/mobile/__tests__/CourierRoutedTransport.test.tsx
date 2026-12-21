@@ -358,6 +358,40 @@ describe('Courier route-aware transport contract', () => {
     expect(fixture.pending()).toEqual(prior);
   });
 
+  test('an incomplete Driver confirmation stays pending until the original receipt proves all scans', async () => {
+    const { service, fetcher, pending } = await setup();
+    const workspace = await originalDetail(21).json();
+    const trip = workspace.trip.id;
+    const [first, second] = workspace.trip.items;
+    const result = (sealVerified: boolean, parcelIds: string[], replayed: boolean) => response({
+      workspace: { ...workspace, driverConfirmed: true, scans: { sealVerified, parcelIds } },
+      receipt: { operationId: operationKey, targetId: trip, operation: 'HANDOVER_COURIER_CONFIRM',
+        committedVersion: 1, outcome: 'COMMITTED', replayed },
+    }, replayed ? 200 : 201);
+    fetcher.mockClear();
+    fetcher.mockResolvedValueOnce(result(true, [first.parcelId], false))
+      .mockResolvedValueOnce(result(false, [], true))
+      .mockResolvedValueOnce(result(true, [second.parcelId], true))
+      .mockResolvedValueOnce(result(true, [second.parcelId, first.parcelId], true));
+
+    const body = { vehicleChecked: true, loadChecked: true, routing: { routeVersion: 0, routeRevisionId: null } } as const;
+    await expect(service.confirm(account, trip, '"i1"', body)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+    const original = pending();
+    expect(original).toMatchObject({ kind: 'CONFIRM', tripId: trip, idempotencyKey: operationKey, body });
+    for (let i = 0; i < 2; i++) {
+      await expect(service.reconcilePending(account)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+      expect(pending()).toEqual(original);
+    }
+    await expect(service.reconcilePending(account)).resolves.toBe(true);
+    expect(pending()).toBeNull();
+    const lookup = origin + '/api/v1/courier/linehaul-commands/' + operationKey + '?view=ROUTING_2';
+    expect(fetcher.mock.calls.map(([url, opts]) => [opts?.method, String(url)])).toEqual([
+      ['POST', origin + '/api/v1/courier/trips/' + trip + '/handover/confirmations?view=ROUTING_2'],
+      ['GET', lookup], ['GET', lookup], ['GET', lookup],
+    ]);
+  });
+
+
   test('keeps a pending Seal scan on a foreign receipt or a changed Driver after a 404', async () => {
     const pending: PendingCourierLinehaulOperation = {
       kind: 'SCAN', origin, accountId: account, tripId: id(21), idempotencyKey: operationKey, etag: '"i1"',

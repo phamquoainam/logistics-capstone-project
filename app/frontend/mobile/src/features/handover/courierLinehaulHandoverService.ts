@@ -80,7 +80,11 @@ function assertOperationResult(
         ? workspace.scans.sealVerified && operation.body.value === workspace.trip.seal.id
         : workspace.trip.items.some(item => item.barcode === operation.body.value
           && workspace.scans.parcelIds.includes(item.parcelId)));
-      if (!(operation.kind === 'CONFIRM' ? workspace.driverConfirmed : scanned)
+      // Only the original confirmation receipt proves the Driver's own scans.
+      // The parser already checks that scan IDs are unique members of this load.
+      const confirmed = workspace.driverConfirmed && workspace.scans.sealVerified
+        && workspace.scans.parcelIds.length === workspace.trip.items.length;
+      if (!(operation.kind === 'CONFIRM' ? confirmed : scanned)
           || result.receipt.operationId !== operation.idempotencyKey || result.receipt.outcome !== 'COMMITTED'
           || typeof result.receipt.replayed !== 'boolean'
           || result.receipt.committedVersion !== Number(operation.etag.slice(2, -1))
