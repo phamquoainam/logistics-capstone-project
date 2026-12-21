@@ -20,6 +20,7 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.JdbcTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Joined V91 TEST only. Actual two-parcel Booking, synthetic case proofs for storage tests.
@@ -172,7 +173,7 @@ public final class CodReviewEvidencePostgresCases {
 
     private void checkClose(LocalDate date, UUID id) {
         tx.executeWithoutResult(t->store().requireControl(
-                org.springframework.transaction.support.TransactionSynchronizationManager.getResource(ds),
+                TransactionSynchronizationManager.getResource(ds),
                 scope,date,id));
     }
 
@@ -275,7 +276,7 @@ public final class CodReviewEvidencePostgresCases {
             java.util.function.Function<CodReconciliationAccess.Action,CodReconciliationAccess> admission=action->
                     new CodReconciliationAccess(){
                 public Assignment requireCurrent(Object resource,UUID organization) {
-                    assertSame(org.springframework.transaction.support.TransactionSynchronizationManager.getResource(db),resource);
+                    assertSame(TransactionSynchronizationManager.getResource(db),resource);
                     assertEquals(org,organization);
                     return new Assignment(actor,duty,1,org,action);
                 }
@@ -307,7 +308,7 @@ public final class CodReviewEvidencePostgresCases {
             java.util.function.Function<UUID,CodReconciliationAccess> forDuty=duty->new CodReconciliationAccess() {
                 private final Assignment issued=new Assignment(assignedReader,duty,1,scope.organization(),Action.READ);
                 public Assignment requireCurrent(Object resource, UUID organization) {
-                    assertSame(org.springframework.transaction.support.TransactionSynchronizationManager.getResource(ds),resource);
+                    assertSame(TransactionSynchronizationManager.getResource(ds),resource);
                     assertEquals(scope.organization(),organization);
                     return issued;
                 }
@@ -350,7 +351,7 @@ public final class CodReviewEvidencePostgresCases {
             assertEquals(result.matchedVnd(),other.matchedVnd());
             assertNotEquals(result.digest(),other.digest());
             if(readerGrant!=null) {
-                assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());
+                assertFalse(TransactionSynchronizationManager.isActualTransactionActive());
                 assertDoesNotThrow(()->com.elogistic.backend.identity.internal.web.RemittanceIssuerFixture.signedPreview(
                         ds,readerGrant,scope.organization(),readDuty,access->preview.preview(access,scope.organization(),day),result));
             }
@@ -440,7 +441,7 @@ public final class CodReviewEvidencePostgresCases {
         var document=new com.elogistic.backend.finance.api.FreightAdjustmentAccess.Binding(scope.organization(),
                 scope.shipment(),current.obligation(),com.elogistic.backend.finance.api.FreightAdjustmentAccess.Action.PREVIEW,null);
         assertThrows(IllegalStateException.class,()->tx.execute(t->committed.locked(
-                org.springframework.transaction.support.TransactionSynchronizationManager.getResource(ds),document,current.review())));
+                TransactionSynchronizationManager.getResource(ds),document,current.review())));
         assertThrows(IllegalStateException.class,()->verifyPair(balanceFor(control,first.id(),0)));
         assertThrows(IllegalStateException.class,()->verifyPair(balanceFor(control,second.id(),1)));
         assertThrows(IllegalStateException.class,()->verifyPair(balanceFor(balance,second.id(),0)));
