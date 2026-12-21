@@ -18,6 +18,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * or a freight balance. No default bean, HTTP, grants or reviewer impersonation. */
 public final class FreshCodReviewCoverage implements JdbcBusinessCodBookings.FreshCoverage {
     private record Issued(ConnectionHolder holder, Thread thread, JdbcCodReviewEvidence.Scope scope) {}
+    private final DataSource source;
     private final JdbcTemplate jdbc;
     private final UUID organization;
     private final ReconciliationReadTransaction transactions;
@@ -27,7 +28,8 @@ public final class FreshCodReviewCoverage implements JdbcBusinessCodBookings.Fre
     public FreshCodReviewCoverage(DataSource source, UUID organization) {
         this.organization=Objects.requireNonNull(organization);
         if (organization.equals(new UUID(0,0))) throw new Unavailable();
-        jdbc=new JdbcTemplate(Objects.requireNonNull(source));
+        this.source=Objects.requireNonNull(source);
+        jdbc=new JdbcTemplate(source);
         jdbc.setQueryTimeout(5);
         transactions=new ReconciliationReadTransaction(source,"TEST");
         store=new JdbcCodReviewEvidence(source,"TEST",new JdbcCodReviewEvidence.Source() {
@@ -39,6 +41,17 @@ public final class FreshCodReviewCoverage implements JdbcBusinessCodBookings.Fre
                 throw new Unavailable();
             }
         });
+    }
+
+    /** Explicit TEST host binding. Host shutdown must not replace the issuing
+     * DataSource or create another store for a later Finance phase. */
+    public void install(org.springframework.context.ConfigurableApplicationContext host) {
+        var beans=host.getBeanFactory();
+        if(host.isActive() || !beans.containsSingleton("dataSource") || beans.getSingleton("dataSource")!=source
+                || beans.containsSingleton("codReviewEvidence")
+                || beans.getBeanNamesForType(JdbcCodReviewEvidence.class,false,false).length!=0)
+            throw new Unavailable();
+        beans.registerSingleton("codReviewEvidence",store);
     }
 
     @Override public void bind(Object resource, UUID organization, UUID shipment, UUID obligation) {

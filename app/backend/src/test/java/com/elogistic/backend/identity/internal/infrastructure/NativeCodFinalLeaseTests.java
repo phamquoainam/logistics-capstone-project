@@ -9,6 +9,35 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class NativeCodFinalLeaseTests {
+    @Test void reviewStoreUsesTheSameDataSourceAcrossExplicitHostLifetimes(){
+        var source=org.mockito.Mockito.mock(javax.sql.DataSource.class);
+        var coverage=new com.elogistic.backend.finance.internal.infrastructure.FreshCodReviewCoverage(source,UUID.randomUUID());
+        Object original;
+        try(var booking=new org.springframework.context.support.GenericApplicationContext()){
+            booking.getBeanFactory().registerSingleton("dataSource",source);
+            coverage.install(booking);
+            assertThrows(com.elogistic.backend.finance.api.CodReconciliationReceipts.Unavailable.class,()->coverage.install(booking));
+            booking.refresh();
+            original=booking.getBean("codReviewEvidence");
+            assertThrows(com.elogistic.backend.finance.api.CodReconciliationReceipts.Unavailable.class,()->coverage.install(booking));
+        }
+        try(var missing=new org.springframework.context.support.GenericApplicationContext();
+            var foreign=new org.springframework.context.support.GenericApplicationContext();
+            var duplicate=new org.springframework.context.support.GenericApplicationContext();
+            var next=new org.springframework.context.support.GenericApplicationContext()){
+            assertThrows(com.elogistic.backend.finance.api.CodReconciliationReceipts.Unavailable.class,()->coverage.install(missing));
+            foreign.getBeanFactory().registerSingleton("dataSource",org.mockito.Mockito.mock(javax.sql.DataSource.class));
+            assertThrows(com.elogistic.backend.finance.api.CodReconciliationReceipts.Unavailable.class,()->coverage.install(foreign));
+            duplicate.getBeanFactory().registerSingleton("dataSource",source);
+            duplicate.getBeanFactory().registerSingleton("anotherReviewStore",original);
+            assertThrows(com.elogistic.backend.finance.api.CodReconciliationReceipts.Unavailable.class,()->coverage.install(duplicate));
+            next.getBeanFactory().registerSingleton("dataSource",source);
+            coverage.install(next);
+            next.refresh();
+            assertSame(original,next.getBean("codReviewEvidence"));
+        }
+        org.mockito.Mockito.verifyNoInteractions(source);
+    }
     @Test void noSecondFinanceAccountOrIncompleteSearch(){
         var existing=new com.elogistic.backend.identity.api.WorkforceQueries.StaffRecord(UUID.randomUUID(),
                 "desk","masked",com.elogistic.backend.identity.api.WorkforceCommands.Purpose.FINANCE,"ACTIVE",1);

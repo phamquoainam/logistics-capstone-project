@@ -160,6 +160,8 @@ final class S003CustomerBrowserRuntime {
         return new SpringApplicationBuilder(type).environment(environment).logStartupInfo(false).initializers(context->{
             context.getBeanFactory().registerSingleton("dataSource",source);
             if(coverage!=null)context.getBeanFactory().registerSingleton("freshCodReviewCoverage",coverage);
+            if(coverage instanceof com.elogistic.backend.finance.internal.infrastructure.FreshCodReviewCoverage owned)
+                owned.install(context);
         }).run();
     }
 

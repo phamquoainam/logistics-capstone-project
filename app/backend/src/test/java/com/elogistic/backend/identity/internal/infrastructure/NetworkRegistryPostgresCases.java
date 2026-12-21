@@ -229,7 +229,10 @@ final class NetworkRegistryPostgresCases {
         try(var fixture=new AdminOnboardingPostgresFixture(container,realm,false)){
             var database=fixture.database();database.flyway(mode==ReceivingCase.REROUTE_APPROVAL?"79":mode==ReceivingCase.COMPLETION?"73":freshRestrictions?"latest":handover?"63":"latest",realm).migrate();fixture.staffOperator();
             if(codCoverage)com.elogistic.backend.finance.internal.infrastructure.CodReviewEvidencePostgresCases.migrate(database,realm,false);
-            var source=new DriverManagerDataSource(database.url(),database.runtime(),database.runtimePassword());var jdbc=new JdbcTemplate(source);
+            var direct=new DriverManagerDataSource(database.url(),database.runtime(),database.runtimePassword());
+            var lifetime=codCoverage?runtimePool(direct,"owned-e-finance-lifetime"):null;
+            try(lifetime){
+            javax.sql.DataSource source=lifetime==null?direct:lifetime;var jdbc=new JdbcTemplate(source);
             try(var pending=fixture.pendingToken(fixture.rootAccount())){byte[] token=pending.token();try{new LocalAdminInvitationActivation(source,fixture.protection(),Clock.systemUTC(),"TEST",true).accept(pending.proof(),token,password,UUID.randomUUID(),UUID.randomUUID());}finally{Arrays.fill(token,(byte)0);}}
             fixture.roots().activate(new LocalRealmBootstrapProvisioner.OfflineRealmCommand(UUID.randomUUID(),realm,"Owned Sorting scope fixture"));
             UUID actor=fixture.admin(Set.of(AdminReadContext.ENTRY,AdminReadContext.NETWORK,AdminReadContext.NETWORK_WRITE),password);
@@ -262,15 +265,22 @@ final class NetworkRegistryPostgresCases {
                     database.ownerExecute("BEGIN; SET LOCAL argopost.operator_environment='TEST'; SELECT merchant.configure_local_workspace('"+UUID.randomUUID()+"','PROVISION','"+organization+"','Owned Business physical composition','"+customer+"','OWNER',ARRAY['dashboard.read','shipment.draft.read','shipment.draft.write','shipment.quote','shipment.book','shipment.label.read'"+(codIntake?",'shipment.finance.read'":"")+"],'Synthetic Business physical composition'); SELECT pricing.configure_local_business_contract('"+UUID.randomUUID()+"','"+organization+"','ACTIVATE',0,'Synthetic Business physical composition'); COMMIT;");
                 }
                 // CSRF rechecks borrow a separate runtime connection while the Ops transaction is open.
-                // Scope this pool to the browser, keeping operator and downstream checks independent.
-                var browserPool = new com.zaxxer.hikari.HikariConfig();
-                browserPool.setDataSource(source);
-                browserPool.setMaximumPoolSize(4);
-                browserPool.setMinimumIdle(0);
-                browserPool.setPoolName("owned-s003-operations-browser");
-                try (var pool = new com.zaxxer.hikari.HikariDataSource(browserPool)) {
-                    var coverage=codCoverage?new com.elogistic.backend.finance.internal.infrastructure.FreshCodReviewCoverage(pool,organization):null;
-                    S003CustomerBrowserRuntime.runOperations(pool,fixture.operationsTestOperator(),station.targetId(),freshRestrictions,organization,codIntake,coverage);
+                // Coverage keeps one pool/store for the owning fixture lifetime.
+                // Other cases retain their existing Browser-local pool.
+                var financeCoverage=codCoverage?new com.elogistic.backend.finance.internal.infrastructure.FreshCodReviewCoverage(source,organization):null;
+                if(codCoverage){
+                    S003CustomerBrowserRuntime.runOperations(source,fixture.operationsTestOperator(),station.targetId(),freshRestrictions,organization,codIntake,financeCoverage);
+                    assertFalse(lifetime.isClosed(),"BOOKING_HOST_MUST_NOT_CLOSE_FINANCE_DATASOURCE");
+                    try(var next=new org.springframework.context.support.GenericApplicationContext()){
+                        next.getBeanFactory().registerSingleton("dataSource",source);
+                        financeCoverage.install(next);
+                        next.refresh();
+                        assertEquals(1,next.getBeanFactory().getBeanNamesForType(
+                            Class.forName("com.elogistic.backend.finance.internal.infrastructure.JdbcCodReviewEvidence")).length);
+                    }
+                    assertFalse(lifetime.isClosed(),"NEXT_HOST_MUST_NOT_CLOSE_FINANCE_DATASOURCE");
+                }else try(var pool=runtimePool(source,"owned-s003-operations-browser")){
+                    S003CustomerBrowserRuntime.runOperations(pool,fixture.operationsTestOperator(),station.targetId(),freshRestrictions,organization,codIntake);
                 }
                 if(mode==ReceivingCase.COMPLETION){
                     // Upgrade genuine populated V73 Booking/Intake/V69/V71 history,
@@ -434,7 +444,13 @@ final class NetworkRegistryPostgresCases {
                 }
                 java.nio.file.Files.writeString(java.nio.file.Path.of(System.getenv("TASK_C_PRIVATE_DIRECTORY")).resolve("network-open-work-safe.txt"),"PASS genuine Customer Booking/Operations SMTP/intake; two custody Parcels; site/capability/link changes denied; original receipts and immutable snapshots preserved; UNPAID unchanged\n");
             }
+            }finally{if(lifetime!=null)assertTrue(lifetime.isClosed(),"FINANCE_POOL_CLEANUP_REQUIRED");}
         }
+    }
+    private static com.zaxxer.hikari.HikariDataSource runtimePool(javax.sql.DataSource source,String name){
+        var settings=new com.zaxxer.hikari.HikariConfig();
+        settings.setDataSource(source);settings.setMaximumPoolSize(4);settings.setMinimumIdle(0);settings.setPoolName(name);
+        return new com.zaxxer.hikari.HikariDataSource(settings);
     }
     private static Instant networkTime(JdbcTemplate jdbc) {
         return Objects.requireNonNull(jdbc.queryForObject("SELECT transaction_timestamp()", OffsetDateTime.class)).toInstant();
