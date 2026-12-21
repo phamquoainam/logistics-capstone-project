@@ -299,7 +299,7 @@ final class DeliveryAssignmentNativePostgresCases {
                             opsPassword,until,courier,station,assignment,receipts,driverRecover,opsRead,driverRead,opsRecover);
                     var committed=driverRead.run(StationDeliveryRelease.View::workspace);
                     assertEquals(before.load(),committed.load());
-                    load.released(committed,receipt.movementId());
+                    load.released(committed,receipt.codCompletion());
                     assertTrue(result.compareAndSet(null,receipt.movementId()));
                 });
         load.requireReleased();

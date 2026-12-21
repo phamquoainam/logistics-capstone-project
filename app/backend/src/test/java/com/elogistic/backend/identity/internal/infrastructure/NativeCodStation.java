@@ -43,15 +43,15 @@ final class NativeCodStation {
             requireReleased();
             pending=null;
         }
-        private UUID movement;
+        private Workspace releasedLoad;
 
-        void released(Workspace recovered, UUID movementId) {
-            require(started && completing && movement==null);
+        void released(Workspace recovered, Completed expected) {
+            require(started && completing && releasedLoad==null);
             checkWorkspace(recovered,true);
-            require(recovered.completed().movementId().equals(movementId));
-            movement=movementId;
+            require(recovered.completed().equals(expected));
+            releasedLoad=recovered;
         }
-        void requireReleased() { require(started && movement!=null); }
+        void requireReleased() { require(started && releasedLoad!=null); }
 
         void requireOriginal(NativeCodCohortProof.Original obligation) {
             require(station.original.equals(obligation));
@@ -62,7 +62,7 @@ final class NativeCodStation {
             requireReleased();
             require(!advanced);
             checkWorkspace(fresh,true);
-            require(movement.equals(fresh.completed().movementId()));
+            require(releasedLoad.load().equals(fresh.load()) && releasedLoad.completed().equals(fresh.completed()));
             NativeCodCohortProof.requireDevice(collection,pending,packaged,scanner);
             advanced=true;
             return collection;

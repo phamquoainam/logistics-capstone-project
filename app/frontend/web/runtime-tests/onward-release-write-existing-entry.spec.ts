@@ -175,6 +175,8 @@ test('Station scans the exact load and commits release after Courier confirmatio
   expect(reloaded.completed).toEqual(result.workspace.completed);
   expect(writes).toEqual(expectedWrites);
 
+  if (cod && !result.workspace.completed?.confirmedAt) throw Error('E_RELEASE_TIME_REQUIRED');
   writeFileSync(resolve(directory, 'onward-release-write-result.json'),
-    JSON.stringify({ assignmentId: assignment, operationKey: result.receipt.operationId, movementId: result.workspace.completed?.movementId }), { flag: 'wx' });
+    JSON.stringify({ assignmentId: assignment, operationKey: result.receipt.operationId, movementId: result.workspace.completed?.movementId,
+      ...(cod ? { confirmedAt: result.workspace.completed?.confirmedAt } : {}) }), { flag: 'wx' });
 });

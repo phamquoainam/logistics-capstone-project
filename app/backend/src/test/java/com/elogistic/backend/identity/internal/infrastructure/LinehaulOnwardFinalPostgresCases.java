@@ -188,7 +188,15 @@ final class LinehaulOnwardFinalPostgresCases {
         runOpsPage(fixture, journey.destination(), email, password, until, page, input);
     }
 
-    record BrowserReceipt(UUID assignmentId, UUID operationKey, UUID movementId) {}
+    record BrowserReceipt(UUID assignmentId, UUID operationKey, UUID movementId, java.time.Instant confirmedAt) {
+        BrowserReceipt(UUID assignmentId, UUID operationKey, UUID movementId) {
+            this(assignmentId, operationKey, movementId, null);
+        }
+
+        com.elogistic.backend.dispatch.api.StationDeliveryRelease.Completed codCompletion() {
+            return new com.elogistic.backend.dispatch.api.StationDeliveryRelease.Completed(movementId, confirmedAt);
+        }
+    }
 
     static BrowserReceipt createAssignmentInBrowser(AdminOnboardingPostgresFixture fixture, UUID site,
             String email, String password, java.time.Instant until, UUID courier,
@@ -227,6 +235,7 @@ final class LinehaulOnwardFinalPostgresCases {
         var command=new com.elogistic.backend.dispatch.api.StationDeliveryRelease.Command(ref,
                 com.elogistic.backend.dispatch.api.StationDeliveryRelease.Operation.CONFIRM,null,true);
         var recovered=opsRecover.run(receipt.operationKey(),command);
+        assertTrue(receipt.codCompletion().equals(recovered.completed()),"E_ORIGINAL_RELEASE_RECEIPT_REQUIRED");
         cod.verifyRelease(fixture,before.load(),receipt.movementId(),recovered,opsRead.run(v->v.workspace()),
                 courierRead.run(v->v.workspace()));
         return receipt;
@@ -408,11 +417,13 @@ final class LinehaulOnwardFinalPostgresCases {
                     assertTrue(java.nio.file.Files.isRegularFile(file, java.nio.file.LinkOption.NOFOLLOW_LINKS));
                     assertTrue(java.nio.file.Files.size(file) <= 256);
                     var result = tools.jackson.databind.json.JsonMapper.builder().build().readTree(java.nio.file.Files.readAllBytes(file));
-                    var fields = releaseWrite ? Set.of("assignmentId", "operationKey", "movementId") : Set.of("assignmentId", "operationKey");
+                    var fields = codRelease ? Set.of("assignmentId","operationKey","movementId","confirmedAt")
+                        : releaseWrite ? Set.of("assignmentId", "operationKey", "movementId") : Set.of("assignmentId", "operationKey");
                     assertEquals(fields, result.propertyNames());
                     return new BrowserReceipt(UUID.fromString(result.get("assignmentId").asString()),
                         UUID.fromString(result.get("operationKey").asString()),
-                        releaseWrite ? UUID.fromString(result.get("movementId").asString()) : null);
+                        releaseWrite ? UUID.fromString(result.get("movementId").asString()) : null,
+                        codRelease ? java.time.Instant.parse(result.get("confirmedAt").asString()) : null);
                 } finally {
                     java.nio.file.Files.deleteIfExists(file);
                 }

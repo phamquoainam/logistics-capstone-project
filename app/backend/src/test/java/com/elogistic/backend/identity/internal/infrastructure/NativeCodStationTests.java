@@ -229,7 +229,10 @@ class NativeCodStationTests {
             var callbacks=new java.util.concurrent.atomic.AtomicInteger();
             ReleasedCompletionCohortConsumer.ReleaseStep step=r->{
                 callbacks.incrementAndGet();
-                leg.released(done,done.completed().movementId());
+                var drifted=new LinehaulOnwardFinalPostgresCases.BrowserReceipt(ref.assignmentId(),id(),
+                        done.completed().movementId(),at.plusNanos(1000));
+                assertThrows(IllegalStateException.class,()->leg.released(done,drifted.codCompletion()));
+                leg.released(done,done.completed());
                 assertThrows(IllegalStateException.class,()->leg.transfer(done,true,"3310"));
                 if(scenario==3)throw new SecurityException();
             };
@@ -256,10 +259,17 @@ class NativeCodStationTests {
                 leg.requireReleased();
                 var wrong=new Workspace(done.load(),Side.COURIER,done.scans(),true,true,new Completed(id(),at),false);
                 assertThrows(IllegalStateException.class,()->leg.transfer(wrong,true,"3310"));
+                var shifted=new Workspace(done.load(),Side.COURIER,done.scans(),true,true,
+                        new Completed(done.completed().movementId(),at.plusNanos(1000)),false);
+                var changed=new Load(ref,site,courier,List.of(new Item(new Binding(first,shipment),8),
+                        new Item(new Binding(second,shipment),9)));
+                var stale=new Workspace(changed,Side.COURIER,done.scans(),true,true,done.completed(),false);
+                assertThrows(IllegalStateException.class,()->leg.transfer(shifted,true,"3310"),"RELEASE_TIME_CHANGED");
+                assertThrows(IllegalStateException.class,()->leg.transfer(stale,true,"3310"),"RELEASE_VERSION_CHANGED");
                 assertSame(collection,leg.transfer(done,true,"3310"));
             }
             assertThrows(IllegalStateException.class,()->leg.transfer(done,true,"3310"));
-            assertThrows(IllegalStateException.class,()->leg.released(done,done.completed().movementId()));
+            assertThrows(IllegalStateException.class,()->leg.released(done,done.completed()));
             assertThrows(IllegalStateException.class,()->leg.scanAndConfirmLoad(host));
             assertThrows(IllegalStateException.class,()->leg.accept(host));
             assertEquals(1,calls.get());
