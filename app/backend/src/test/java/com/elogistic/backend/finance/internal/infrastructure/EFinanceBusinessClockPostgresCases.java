@@ -6,6 +6,7 @@ import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.dao.DataAccessException;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.jdbc.support.JdbcTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import static org.junit.jupiter.api.Assertions.*;
@@ -45,6 +46,24 @@ public final class EFinanceBusinessClockPostgresCases {
               AND business_anchor<((business_date+1)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh')
               FROM finance.e_test_business_clock WHERE organization_id=?
             """,Boolean.class,org));
+        // Same Backend writer and same PG clock. Before cutoff it must reject
+        // before attempting source verification or issuing a receipt.
+        var day=java.time.LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh"));
+        var command=new com.elogistic.backend.finance.api.CodReconciliationReceipts.Original(
+                org,day,UUID.randomUUID(),"a".repeat(64));
+        var actor=UUID.randomUUID();var duty=UUID.randomUUID();
+        var authority=new com.elogistic.backend.finance.api.CodReconciliationAccess(){
+            public Assignment requireCurrent(Object resource,UUID organization){
+                assertSame(TransactionSynchronizationManager.getResource(source),resource);
+                assertEquals(org,organization);
+                return new Assignment(actor,duty,1,org,Action.CLOSE);
+            }
+            public void requireDistinct(Object r,UUID o,List<UUID> people){fail("before cutoff");}
+        };
+        var closer=new JdbcReconciliationClose(source,"TEST",java.time.ZoneId.of("Asia/Ho_Chi_Minh"),
+                (scope,date,items)->{throw new AssertionError("must reject before cutoff");});
+        assertThrows(com.elogistic.backend.finance.api.CodReconciliationReceipts.Conflict.class,
+                ()->tx.execute(t->closer.close(authority,command)));
         var denied=assertThrows(java.sql.SQLException.class,()->db.ownerExecute(
             "INSERT INTO finance.e_test_business_clock SELECT organization_id,shipment_id,obligation_id,2,"
             +"business_date,real_anchor,business_anchor,real_end,environment FROM finance.e_test_business_clock"));
