@@ -1,12 +1,16 @@
 'use strict';
 // Private E only. An operator submits every form. No command interception or retries.
-const { chromium } = require(require.resolve('playwright', {paths:[process.env.E_WEB_MODULE_ROOT]}));
-const { createHash, X509Certificate } = require('node:crypto');
-const { readFileSync } = require('node:fs');
-const tls = require('node:tls');
 let stage = 'INPUT';
 const fail = () => { throw new Error('unverified'); };
 async function run(){
+  const [{ createRequire }, { pathToFileURL }, { createHash, X509Certificate },
+      { readFileSync }, tls] = await Promise.all([
+    import('node:module'), import('node:url'), import('node:crypto'),
+    import('node:fs'), import('node:tls'),
+  ]);
+  const location=createRequire(__filename).resolve('playwright', {paths:[process.env.E_WEB_MODULE_ROOT]});
+  const loaded=await import(pathToFileURL(location).href);
+  const { chromium }=loaded.default ?? loaded;
   const input=JSON.parse(readFileSync(0,'utf8'));
   const { origin, certificate, limit, site, ops, clerk }=input;
   const url=new URL(origin);
@@ -22,7 +26,7 @@ async function run(){
   const pin=createHash('sha256').update(leaf.publicKey.export({type:'spki',format:'der'})).digest('base64');
   await new Promise((ok,no)=>{
     const socket=tls.connect({host:url.hostname,port:+url.port,ca:pem,rejectUnauthorized:true},
-      ()=>{const verified=socket.authorized && leaf.raw.equals(socket.getPeerCertificate().raw);socket.end();verified?ok():no();});
+      ()=>{const verified=socket.authorized && leaf.raw.equals(socket.getPeerCertificate().raw);socket.end();if(verified)ok();else no();});
     socket.once('error',no);socket.setTimeout(Math.min(5000,remaining()),()=>socket.destroy(new Error('deadline')));
   });
   stage='BROWSER';
