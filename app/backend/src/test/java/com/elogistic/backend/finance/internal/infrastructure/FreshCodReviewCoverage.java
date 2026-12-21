@@ -24,6 +24,9 @@ public final class FreshCodReviewCoverage implements JdbcBusinessCodBookings.Fre
     private final ReconciliationReadTransaction transactions;
     private final JdbcCodReviewEvidence store;
     private Issued issued;
+    private record Committed(JdbcCodReviewEvidence.Scope scope, JdbcCodReviewEvidence.Document origin) {}
+    private Committed committed;
+    private boolean uncertain;
 
     public FreshCodReviewCoverage(DataSource source, UUID organization) {
         this.organization=Objects.requireNonNull(organization);
@@ -60,13 +63,14 @@ public final class FreshCodReviewCoverage implements JdbcBusinessCodBookings.Fre
             if (resource!=holder || !this.organization.equals(organization)) throw new Unavailable();
             var claim=new Issued(holder,Thread.currentThread(),new JdbcCodReviewEvidence.Scope(organization,shipment,obligation));
             synchronized(this) {
-                if (issued!=null) throw new Unavailable();
+                if (issued!=null || committed!=null || uncertain) throw new Unavailable();
                 issued=claim;
             }
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override public void afterCompletion(int status) {
-                    if (status!=STATUS_COMMITTED) synchronized(FreshCodReviewCoverage.this) {
-                        if (issued==claim) issued=null;
+                    synchronized(FreshCodReviewCoverage.this) {
+                        issued=null;
+                        if (status==STATUS_UNKNOWN) uncertain=true;
                     }
                 }
             });
@@ -75,6 +79,11 @@ public final class FreshCodReviewCoverage implements JdbcBusinessCodBookings.Fre
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override public void beforeCommit(boolean readOnly) {
                     if (readOnly || !captured.equals(original(holder,claim.scope()))) throw new Unavailable();
+                }
+                @Override public void afterCommit() {
+                    synchronized(FreshCodReviewCoverage.this) {
+                        committed=new Committed(claim.scope(),captured);
+                    }
                 }
             });
         } catch (RuntimeException | Error failure) {
@@ -88,6 +97,36 @@ public final class FreshCodReviewCoverage implements JdbcBusinessCodBookings.Fre
         synchronized(this) { claim=issued; }
         if (claim==null || resource!=claim.holder() || resource!=transactions.current()
                 || claim.thread()!=Thread.currentThread() || !claim.scope().equals(scope)) throw new Unavailable();
+        return document(resource,scope,null);
+    }
+
+    /** Rebind only the committed Booking document. No live access or connection
+     * crosses the Booking boundary. This is not a CONTROL or BALANCE result. */
+    public void requireCommitted(Object resource, UUID shipment, UUID obligation) {
+        var holder=transactions.current();
+        try {
+            var connection=holder.getConnection();
+            var owner=Thread.currentThread();
+            var scope=new JdbcCodReviewEvidence.Scope(organization,shipment,obligation);
+            Committed basis;
+            synchronized(this) { basis=uncertain || issued!=null ? null : committed; }
+            if (resource!=holder || basis==null || !basis.scope().equals(scope)) throw new Unavailable();
+            Runnable check=()->{
+                if (owner!=Thread.currentThread() || holder!=transactions.current()
+                        || connection!=holder.getConnection() || !basis.origin().equals(document(holder,scope,basis.origin().digest())))
+                    throw new Unavailable();
+            };
+            check.run();
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void beforeCommit(boolean readOnly) { check.run(); }
+            });
+        } catch (RuntimeException | Error failure) {
+            holder.setRollbackOnly();
+            throw failure;
+        }
+    }
+
+    private JdbcCodReviewEvidence.Document document(Object resource, JdbcCodReviewEvidence.Scope scope,String committedDigest) {
         // V91's deferred owning guard proves the original Booking/Quote, complete
         // Parcel set and V69/V71 sources. This adapter reads only Finance facts.
         var rows=jdbc.query("""
@@ -98,7 +137,15 @@ public final class FreshCodReviewCoverage implements JdbcBusinessCodBookings.Fre
               AND o.revision=1 AND o.policy_version='BUSINESS_COD_CASH_V1' AND o.currency='VND'
               AND f.owner_type='BUSINESS' AND f.currency='VND' AND f.state='UNPAID'
               AND f.payer='SENDER' AND f.method='CASH_ON_HANDOVER' AND f.policy_version='BR13-BUSINESS-LOCAL-01'
-              AND o.xmin=pg_current_xact_id()::xid AND f.xmin=pg_current_xact_id()::xid
+              AND o.xmin=f.xmin
+              AND CASE WHEN ? THEN o.xmin=pg_current_xact_id()::xid
+                       ELSE EXISTS (SELECT FROM finance.cod_review_evidence e
+                           WHERE e.organization_id=o.organization_id AND e.obligation_id=o.id
+                             AND e.shipment_id=o.shipment_id AND e.kind='COVERAGE' AND e.revision=1
+                             AND e.environment='TEST' AND e.policy_version='DEC-19'
+                             AND e.source_id=o.booking_operation_key AND e.source_version=1
+                             AND e.source_digest=decode(?,'hex') AND e.xmin=o.xmin
+                             AND e.xmin IS DISTINCT FROM pg_current_xact_id_if_assigned()::xid) END
               AND current_database() ~ '^argopost_admin_uat_[a-f0-9]{12}$'
               AND current_user ~ '^runtime_[a-f0-9]{32}$'
               AND identity.local_staff_environment_matches('TEST')
@@ -108,7 +155,7 @@ public final class FreshCodReviewCoverage implements JdbcBusinessCodBookings.Fre
                         scope.shipment().toString(),scope.obligation().toString(),key.toString(),r.getString(2),
                         Long.toString(r.getLong(3)),Long.toString(r.getLong(4)),r.getString(5),Long.toString(r.getLong(6)));
                 return new JdbcCodReviewEvidence.Document(key,1,digest(canonical));
-            },scope.obligation(),scope.organization(),scope.shipment());
+            },scope.obligation(),scope.organization(),scope.shipment(),committedDigest==null,committedDigest);
         if (rows.size()!=1 || resource!=transactions.current()) throw new Unavailable();
         return rows.getFirst();
     }

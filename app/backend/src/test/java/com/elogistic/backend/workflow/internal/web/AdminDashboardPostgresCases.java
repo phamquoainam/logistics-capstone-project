@@ -1380,6 +1380,16 @@ assertEquals(applicant,jdbc.queryForObject("SELECT account_id FROM merchant.memb
                             .bind(TransactionSynchronizationManager.getResource(source),org,id,obligation)));
             assertThrows(com.elogistic.backend.finance.api.CodReconciliationReceipts.Unavailable.class,()->tx.executeWithoutResult(t->
                     coverage.bind(TransactionSynchronizationManager.getResource(source),org,id,obligation)));
+            var deniedCoverage=com.elogistic.backend.finance.api.CodReconciliationReceipts.Unavailable.class;
+            tx.executeWithoutResult(t->coverage.requireCommitted(TransactionSynchronizationManager.getResource(source),id,obligation));
+            assertThrows(deniedCoverage,()->tx.executeWithoutResult(t->coverage.requireCommitted(new Object(),id,obligation)));
+            assertThrows(deniedCoverage,()->tx.executeWithoutResult(t->coverage.requireCommitted(
+                    TransactionSynchronizationManager.getResource(source),UUID.randomUUID(),obligation)));
+            assertThrows(deniedCoverage,()->tx.executeWithoutResult(t->coverage.requireCommitted(
+                    TransactionSynchronizationManager.getResource(source),id,UUID.randomUUID())));
+            assertThrows(deniedCoverage,()->tx.executeWithoutResult(t->
+                    new com.elogistic.backend.finance.internal.infrastructure.FreshCodReviewCoverage(source,org)
+                            .requireCommitted(TransactionSynchronizationManager.getResource(source),id,obligation)));
             assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM finance.cod_review_evidence",Integer.class));
             assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM finance.cod_obligation",Integer.class));
         }
