@@ -97,6 +97,16 @@ final class JdbcCodReviewEvidence implements JdbcControlRevisions.Evidence {
     }
 
     Receipt record(CodCaseAccess access, Command command) {
+        return execute(access,command,command.binding().operation()==CodCaseAccess.Operation.CONFIRM);
+    }
+
+    /** Recovery cannot append, including when the original key is absent. */
+    Receipt receipt(CodCaseAccess access, Command command) {
+        if(command.binding().operation()!=CodCaseAccess.Operation.RECEIPT)throw new SecurityException();
+        return execute(access,command,false);
+    }
+
+    private Receipt execute(CodCaseAccess access,Command command,boolean allowAppend) {
         var holder=transactions.current();
         try {
             var b=command.binding();
@@ -129,7 +139,7 @@ final class JdbcCodReviewEvidence implements JdbcControlRevisions.Evidence {
                         return new Receipt(r.getObject(1,UUID.class),r.getLong(2));
                     },actor.actorId(),b.originalKey());
                 if (existing.isEmpty()) {
-                    if (b.operation()!=CodCaseAccess.Operation.CONFIRM) throw new Unavailable();
+                    if (!allowAppend || b.operation()!=CodCaseAccess.Operation.CONFIRM) throw new Unavailable();
                     result=append(proof,actor);
                 } else result=existing.getFirst();
                 requireLive(holder,proof,result);

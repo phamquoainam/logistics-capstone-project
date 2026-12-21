@@ -117,6 +117,24 @@ public final class ReviewedFreightCharges implements JdbcSettlementApproval.Char
         return new JdbcFreightDeductionApproval(source,"TEST",receipts,independent,balances);
     }
 
+    /** Existing owner service and transaction, not a second approval engine. */
+    @Bean com.elogistic.backend.finance.api.FreightDeductionApprovals freightApprovalCommands(JdbcFreightDeductionApproval owner){
+        return new com.elogistic.backend.finance.api.FreightDeductionApprovals(){
+            private JdbcFreightDeductionApproval.Review original(Review review){
+                return new JdbcFreightDeductionApproval.Review(review.id(),review.revision());
+            }
+            private Receipt project(JdbcFreightDeductionApproval.Receipt receipt){
+                return new Receipt(receipt.id(),receipt.revision(),receipt.approvedVnd());
+            }
+            public Receipt approve(com.elogistic.backend.finance.api.FreightAdjustmentAccess access,Binding binding,Review review){
+                return project(owner.approve(access,binding,original(review)));
+            }
+            public java.util.Optional<Receipt> receipt(com.elogistic.backend.finance.api.FreightAdjustmentAccess access,Binding binding,Review review){
+                return owner.receipt(access,binding,original(review)).map(this::project);
+            }
+        };
+    }
+
     /** Explicit E reader. Only committed independently verified documents supply
      * amounts and controls; Booking UNPAID and absent rows never establish either. */
     public static void installCommittedBalances(org.springframework.context.ConfigurableApplicationContext host,

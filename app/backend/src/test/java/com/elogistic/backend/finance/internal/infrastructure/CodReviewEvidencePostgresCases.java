@@ -136,13 +136,15 @@ public final class CodReviewEvidencePostgresCases {
 
     private Receipt record(Review p, UUID actor, UUID key, Operation op) {
         active=p;
-        return tx.execute(t->store().record(access(actor),command(p,op,key)));
+        return tx.execute(t->op==Operation.RECEIPT
+            ?store().receipt(access(actor),command(p,op,key)):store().record(access(actor),command(p,op,key)));
     }
 
     private Receipt signedRecord(Review review,UUID key,Operation operation,boolean revoke) throws Exception {
         active=review;
         var command=command(review,operation,key);
-        return signedCase(command,assignment,revoke,authority->store().record(authority,command));
+        return signedCase(command,assignment,revoke,authority->operation==Operation.RECEIPT
+            ?store().receipt(authority,command):store().record(authority,command));
     }
 
     private <T> T signedCase(Command command,UUID dutyId,boolean revoke,

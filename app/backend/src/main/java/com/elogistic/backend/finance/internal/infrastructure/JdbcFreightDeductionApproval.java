@@ -209,7 +209,7 @@ final class JdbcFreightDeductionApproval {
                     || !review.sourceReceipt().equals(rs.getObject("source_receipt_ref",UUID.class))
                     || review.revision()!=rs.getLong("revision")
                     || !MessageDigest.isEqual(digest(doc,review),rs.getBytes("content_digest")))
-                throw new IllegalStateException("FREIGHT_KEY_CONFLICT");
+                throw new com.elogistic.backend.finance.api.FreightDeductionApprovals.Conflict();
             var result=new Receipt(rs.getObject("receipt_id",UUID.class),review.revision(),rs.getLong("amount_vnd"));
             if (!rs.getBoolean("committed") || rs.next()) throw unavailable();
             return Optional.of(result);

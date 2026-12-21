@@ -295,6 +295,32 @@ public final class FreshCodReviewCoverage implements JdbcBusinessCodBookings.Fre
     }
 
 
+    /** FIN-E-REVIEW-INGRESS-TEST-1. The owner resolves the exact reviewed dossier;
+     * the receipt branch calls only the explicitly non-appending lookup. */
+    void installReviewWorkflow(org.springframework.context.ConfigurableApplicationContext host,
+            java.util.function.Function<Command,Dossier> dossiers,ReviewedFreightCharges.PayoutReview identity) {
+        var beans=host.getBeanFactory();
+        if(host.isActive() || beans.getSingleton("dataSource")!=source || dossiers==null || identity==null
+                || beans.getBeanNamesForType(com.elogistic.backend.finance.api.CodReviewRecords.class,true,false).length!=0)
+            throw new Unavailable();
+        beans.registerSingleton("reviewedEMetadata",new com.elogistic.backend.finance.api.CodReviewRecords(){
+            public Receipt record(CodCaseAccess access,Command command){return execute(access,command,false);}
+            public Receipt receipt(CodCaseAccess access,Command command){return execute(access,command,true);}
+            private Receipt execute(CodCaseAccess access,Command command,boolean recovery){
+                var holder=transactions.current();
+                try{
+                    if(command.binding().operation()!=(recovery?CodCaseAccess.Operation.RECEIPT:CodCaseAccess.Operation.CONFIRM)
+                            || access.requireCurrent(holder,command.binding())==null)throw new SecurityException();
+                    var file=dossiers.apply(command);
+                    if(file==null || file.review().kind()==Kind.REVOKE)throw new Unavailable();
+                    var result=withReview(access,command,file,identity,()->recovery
+                        ?store.receipt(access,command):store.record(access,command));
+                    return new Receipt(result.id(),result.revision());
+                }catch(RuntimeException | Error failure){holder.setRollbackOnly();throw failure;}
+            }
+        });
+    }
+
     /** No second transaction. The owner supplies a locked dossier for this invocation only. */
     JdbcCodReviewEvidence.Receipt record(CodCaseAccess access, Command command, Dossier file,
                                          ReviewedFreightCharges.PayoutReview identity) {
