@@ -5018,6 +5018,9 @@ class IdentityGrantApplicationTests {
     }
     @Test void checkUpgradeOnOriginalCodBooking() throws Exception {
         try(var cases=adminDashboardCases()) {
+            cases.verifyCodFreshCoverage();
+        }
+        try(var cases=adminDashboardCases()) {
             var review=new com.elogistic.backend.finance.internal.infrastructure.CodReviewEvidencePostgresCases(cases.codSource());
             review.verify(cases.verifyCodOriginalBooking(review));
         }
