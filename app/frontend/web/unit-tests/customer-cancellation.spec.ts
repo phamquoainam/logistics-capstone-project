@@ -49,6 +49,22 @@ test('personal cancellation never repeats the write on response loss or an absen
   }
 });
 
+test('a cancellation committed elsewhere has no receipt under this tab’s key', async () => {
+  for (const business of [undefined, { organizationId: id(), facilityId: id() }]) {
+    const command = { ...original, business };
+    const { client, calls } = await fixture(() => Response.json({ code: 'SHIPMENT_CANCELLED' }, { status: 409, headers }));
+    await expect(client.cancellation('submit', command)).rejects.toMatchObject({ status: 409, code: 'SHIPMENT_CANCELLED' });
+    expect(client.cancellationLookup(shipmentId)).toBeUndefined();
+    expect(client.cancellationConflict(shipmentId)).toBe(true);
+    expect(client.cancellationConflict(id())).toBe(false);
+    await expect(client.cancellation('receipt', command)).rejects.toMatchObject({ code: 'SHIPMENT_CANCELLED' });
+    await expect(client.cancellation('submit', { ...command, key: id() })).rejects.toMatchObject({ code: 'SHIPMENT_CANCELLED' });
+    expect(calls).toHaveLength(1);
+    client.dispose();
+    expect(client.cancellationConflict(shipmentId)).toBe(false);
+  }
+});
+
 test('business binds only the original facility, organization and exact parcel set', async () => {
   const { client, calls } = await fixture(() => Response.json(receipt, { headers }));
   const business = { organizationId: id(), facilityId: id() };

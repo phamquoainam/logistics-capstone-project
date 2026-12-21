@@ -105,7 +105,7 @@ export function createCustomerClient(ports: Ports = { fetch: (...args) => fetch(
   let state: SessionState = Object.freeze({ status: 'loading', subject: null, error: null });
   let pending: { key: string; route: string; body: string; challenge: string } | undefined;
   // Session memory only. Remounting the detail must not issue another cancellation.
-  const cancellations = new Map<string, CancellationCommand>();
+  const cancellations = new Map<string, CancellationCommand | { accountId: string; conflict: true }>();
   const listeners = new Set<() => void>();
   const channel = typeof window !== 'undefined' && typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('elogistics.customer.session-state') : undefined;
   function publish(next: SessionState) { state = Object.freeze(next); listeners.forEach(f => f()); }
@@ -450,7 +450,11 @@ export function createCustomerClient(ports: Ports = { fetch: (...args) => fetch(
     preIntakeEnabled: ports.preIntakeTest === true,
     cancellationLookup: (shipmentId: string) => {
       const command = cancellations.get(shipmentId);
-      if (command && command.accountId === state.subject?.accountId) return structuredClone(command);
+      if (command && 'key' in command && command.accountId === state.subject?.accountId) return structuredClone(command);
+    },
+    cancellationConflict: (shipmentId: string) => {
+      const prior = cancellations.get(shipmentId);
+      return !!prior && 'conflict' in prior && prior.accountId === state.subject?.accountId;
     },
     cancellation: (operation: 'submit' | 'receipt', command: CancellationCommand) => {
       const { accountId, shipmentId, key } = command;
@@ -463,6 +467,7 @@ export function createCustomerClient(ports: Ports = { fetch: (...args) => fetch(
             || !parcelIds.length || new Set(parcelIds).size !== parcelIds.length) throw new CustomerApiError('VALIDATION_FAILED');
         if (state.subject?.accountId !== accountId) throw new CustomerApiError('SESSION_CHANGED');
         const prior = cancellations.get(shipmentId);
+        if (prior && 'conflict' in prior) throw new CustomerApiError('SHIPMENT_CANCELLED', 409);
         if (prior && (operation === 'submit' || prior.key !== key || prior.accountId !== accountId
             || prior.business?.organizationId !== business?.organizationId || prior.business?.facilityId !== business?.facilityId
             || prior.parcelIds.join() !== parcelIds.join())) throw new CustomerApiError('LOOKUP_REQUIRED');
@@ -476,6 +481,10 @@ export function createCustomerClient(ports: Ports = { fetch: (...args) => fetch(
         const { response, value } = await request(route, 'POST', JSON.stringify(body), {
           Authorization: 'Bearer ' + access.accessToken, 'X-CSRF-Token': challenge, 'Idempotency-Key': key,
         }).catch(error => {
+          // A different command committed. Our key cannot recover its receipt.
+          if (operation === 'submit' && current === generation && error instanceof CustomerApiError
+              && error.status === 409 && error.code === 'SHIPMENT_CANCELLED')
+            cancellations.set(shipmentId, { accountId, conflict: true });
           if (operation === 'submit' && current === generation && error instanceof CustomerApiError
               && ([403, 404].includes(error.status) || (error.status === 409 && error.code === 'CANCEL_NOT_ELIGIBLE')))
             cancellations.delete(shipmentId);

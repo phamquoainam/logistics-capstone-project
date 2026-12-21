@@ -25,11 +25,12 @@ function cancellationScope({ shipment, context, handling }: Props) {
   return { ...base, business: { organizationId: context.organizationId, facilityId: shipment.facilityId } };
 }
 
-type Step = 'idle' | 'confirm' | 'submitting' | 'checking' | 'unknown' | 'denied' | 'ineligible';
+type Step = 'idle' | 'confirm' | 'submitting' | 'checking' | 'unknown' | 'denied' | 'ineligible' | 'conflict';
 
 export function ShipmentCancellation(props: Props) {
   const original = useRef(customerClient.cancellationLookup(props.shipment.id));
-  const [step, setStep] = useState<Step>(original.current ? 'unknown' : 'idle');
+  const [step, setStep] = useState<Step>(() => customerClient.cancellationConflict(props.shipment.id)
+    ? 'conflict' : original.current ? 'unknown' : 'idle');
   const [receipt, setReceipt] = useState<CancellationReceipt>();
   const running = useRef(false);
   if (!customerClient.preIntakeEnabled) return props.children;
@@ -54,6 +55,11 @@ export function ShipmentCancellation(props: Props) {
         setStep('unknown');
       } else if (error instanceof CustomerApiError && [401, 403, 404].includes(error.status)) setStep('denied');
       else if (operation === 'submit' && error instanceof CustomerApiError && error.status === 409
+          && error.code === 'SHIPMENT_CANCELLED') {
+        original.current = undefined;
+        setStep('conflict');
+      }
+      else if (operation === 'submit' && error instanceof CustomerApiError && error.status === 409
           && error.code === 'CANCEL_NOT_ELIGIBLE') setStep('ineligible');
       else setStep('unknown');
     } finally { running.current = false; }
@@ -65,6 +71,9 @@ export function ShipmentCancellation(props: Props) {
       <div><dt>Thời điểm hủy</dt><dd>{shipmentDate(receipt.recordedAt)}</dd></div></dl>
   </section>;
   if (step === 'denied') return <p role="alert">Không thể xác minh quyền truy cập vận đơn này. Hãy kiểm tra tài khoản và tải lại trang.</p>;
+  if (step === 'conflict') return <div className="cp-notice cp-error">
+    <p role="alert">Yêu cầu này không tạo biên nhận mới cho vận đơn {code}. Hãy kiểm tra biên nhận ở nơi đã gửi yêu cầu hủy trước đó. Không dùng nhãn cũ để gửi hàng.</p>
+  </div>;
   if (step === 'ineligible') return <div className="cp-notice cp-error">
     <p role="alert">Vận đơn {code} không đủ điều kiện hủy. Chỉ có thể hủy trước khi trạm tiếp nhận hàng.</p>
     <button type="button" className="pw-secondary" onClick={() => window.location.reload()}>Tải lại vận đơn</button>

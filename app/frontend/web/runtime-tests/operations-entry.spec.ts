@@ -229,6 +229,12 @@ test('verified Operations Staff accepts both real Customer parcels at its assign
       await pending.getByRole('button', { name: 'Hủy vận đơn', exact: true }).click();
       await pending.getByRole('button', { name: 'Giữ vận đơn', exact: true }).click();
       await pending.getByRole('button', { name: 'Hủy vận đơn', exact: true }).click();
+      // Both views are genuine pre-intake reads. Only the first command can own the receipt.
+      const stale = await customer.newPage();
+      await stale.goto(pending.url());
+      await stale.getByRole('button', { name: 'Hủy vận đơn', exact: true }).click();
+      const confirmStale = stale.getByRole('button', { name: 'Xác nhận hủy vận đơn', exact: true });
+      await expect(confirmStale).toBeVisible();
       const cancelled = pending.waitForResponse(r => new URL(r.url()).pathname.endsWith('/' + other.id + '/cancellation'));
       await pending.getByRole('button', { name: 'Xác nhận hủy vận đơn', exact: true }).click();
       const cancellation = await cancelled;
@@ -239,6 +245,22 @@ test('verified Operations Staff accepts both real Customer parcels at its assign
       await expect(pending.getByRole('heading', { name: /Đã hủy vận đơn/ })).toBeVisible();
       await expect(pending.locator('.sd-detail')).toContainText(saved.id);
       expect(await pending.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      const cancellationUrl = cancellation.url();
+      let attempts = 0;
+      stale.on('request', request => {
+        if (request.url() === cancellationUrl || request.url() === cancellationUrl + '/receipt') attempts++;
+      });
+      const otherCommand = stale.waitForResponse(r => r.request().method() === 'POST' && r.url() === cancellationUrl);
+      await confirmStale.click();
+      const conflict = await otherCommand;
+      expect(conflict.status()).toBe(409);
+      expect((await conflict.json()).code).toBe('SHIPMENT_CANCELLED');
+      await expect(stale.getByRole('alert')).toContainText('không tạo biên nhận mới');
+      await expect(stale.getByRole('button', { name: /hủy vận đơn|tra cứu biên nhận hủy/i })).toHaveCount(0);
+      await expect(stale.getByRole('heading', { name: /Đã hủy vận đơn/ })).toHaveCount(0);
+      await expect(stale.getByText(saved.id, { exact: true })).toHaveCount(0);
+      expect(attempts).toBe(1);
+      await stale.close();
       await pending.close();
       // Keep the original Ops session and both labels. The first order's receipt must disappear.
       const previousScans = scanPosts, previousAcceptances = acceptancePosts;
