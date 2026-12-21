@@ -186,6 +186,12 @@ def observe(tree, pair, step, reference=None):
         require(state == "POD_PANEL_ONLY" or step.startswith("before") and state == "POD_START_STILL_VISIBLE")
     texts = visible_texts(load)
     if step == "release":
+        # Android can flatten the load's text into its already bound assignment row.
+        row_headers = [key(n) for n in row.iter("node") if key(n).startswith("delivery-assignment-")]
+        expanded_rows = [n for n in row.iter("node") if key(n).startswith("delivery-expanded-")]
+        require(row_headers == headers)
+        require(expanded_rows == ([row] if key(row).startswith("delivery-expanded-") else []))
+        texts = visible_texts(row)
         require(texts.count("Đã hoàn tất bàn giao tại Station.") == 1)
         require([t for t in texts if t.startswith("Mã bàn giao:")] == ["Mã bàn giao: " + pair["movementId"]])
         return "RELEASE_VISIBLE"

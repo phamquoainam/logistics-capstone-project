@@ -1443,3 +1443,22 @@ Rà soát UX dựa trên lượt Android Personal và Business đã bàn giao �
 Chỉ dùng dữ liệu/credential/test key được phép; không tự đặt chính sách nghiệp vụ chưa thống nhất. Nếu thiếu policy chỉ block phần bị ảnh hưởng; giữ các task độc lập tiếp tục.
 
 [← Task Directory](../README.md)
+
+<a id="e300"></a>
+### E300 · Đọc trạng thái Release trong XML Android
+
+Observer TEST scripts/runtime/cod_device.py đọc thông báo Release và mã
+movement trong hàng đã xác minh đúng Assignment. Cách đọc này hỗ trợ
+Android đưa nội dung ra cạnh node delivery-full-load rỗng. Mỗi frame vẫn
+cần đúng một load, đúng header đầy đủ hoặc ID hàng expanded. Phân công
+lồng thêm, nhiều header, dòng Release trùng hoặc movement khác đều bị chặn.
+Các bước camera, POD và thu tiền tiếp tục dùng phạm vi đọc hiện có.
+
+Nam đã báo cấu trúc Android thật của lượt E đã đóng tại
+[PR220](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7912117229).
+Hai ca với cấu trúc tương ứng đã tái hiện lỗi trước sửa. Sau sửa, 90/90 ca
+Python về observer và driver đạt, gồm các ca sai Assignment, nhãn thuộc
+hàng kế bên, thiếu Release, sai movement và nguồn chưa rõ. Cây kiểm thử
+được tạo lại từ mô tả đã lọc. Còn Nam đối chiếu trực tiếp snapshot và hai
+tệp Mobile của bản ghép E. Kết quả RELEASE_VISIBLE chỉ xác nhận giao diện.
+Biên nhận máy chủ và custody từng kiện vẫn cần đọc lại trên cùng lô.

@@ -291,6 +291,78 @@ class Frames(TestCase):
             with self.assertRaises(ValueError):
                 cod.observe(tree, {**PAIR, name: uid(9)}, step)
 
+    def test_flattened_release_uses_the_original_assignment_row(self):
+        for expanded in (False, True):
+            with self.subTest(expanded=expanded):
+                tree, load = screen()
+                row = tree[0]
+                if expanded:
+                    row.set("resource-id", "delivery-expanded-" + PAIR["assignmentId"])
+                for i in range(26):
+                    node(row, text="Detail " + str(i))
+                node(row, text="Đã hoàn tất bàn giao tại Station.")
+                node(row, text="Mã bàn giao: " + PAIR["movementId"])
+                self.assertEqual(len(row), 30)
+                self.assertEqual(len(load), 0)
+                self.assertEqual(cod.observe(tree, PAIR, "release"), "RELEASE_VISIBLE")
+                for field in ("assignmentId", "movementId"):
+                    with self.assertRaises(ValueError):
+                        cod.observe(tree, {**PAIR, field: uid(9)}, "release")
+
+    def test_release_rejects_a_foreign_or_duplicate_assignment_inside_the_row(self):
+        for marker in ("delivery-assignment-", "delivery-expanded-"):
+            for identifier in (PAIR["assignmentId"], uid(9)):
+                with self.subTest(marker=marker, identifier=identifier):
+                    tree, load = screen()
+                    foreign = node(tree[0], marker + identifier)
+                    node(foreign, text="Đã hoàn tất bàn giao tại Station.")
+                    node(foreign, text="Mã bàn giao: " + PAIR["movementId"])
+                    with self.assertRaises(ValueError):
+                        cod.observe(tree, PAIR, "release")
+
+    def test_release_never_reads_a_neighboring_assignment_or_unbound_ancestor(self):
+        tree, load = screen()
+        selected = tree[0]
+        outer = Element("node", {"package": cod.PACKAGE, "enabled": "true"})
+        tree.remove(selected)
+        tree.append(outer)
+        outer.append(selected)
+        neighbor = node(outer, "delivery-expanded-" + uid(9))
+        node(neighbor, "delivery-assignment-" + uid(9))
+        node(neighbor, text="Đã hoàn tất bàn giao tại Station.")
+        node(neighbor, text="Mã bàn giao: " + PAIR["movementId"])
+        with self.assertRaises(ValueError):
+            cod.observe(tree, PAIR, "release")
+        outer.remove(neighbor)
+        node(outer, text="Đã hoàn tất bàn giao tại Station.")
+        node(outer, text="Mã bàn giao: " + PAIR["movementId"])
+        with self.assertRaises(ValueError):
+            cod.observe(tree, PAIR, "release")
+
+    def test_flattened_release_requires_one_complete_consistent_visible_state(self):
+        complete = "Đã hoàn tất bàn giao tại Station."
+        movement = "Mã bàn giao: " + PAIR["movementId"]
+        for texts in ((complete,), (movement,), (complete, movement, complete),
+                      (complete, movement, movement), (complete, movement, "Mã bàn giao: " + uid(9))):
+            tree, load = screen()
+            for text in texts:
+                node(tree[0], text=text)
+            with self.assertRaises(ValueError):
+                cod.observe(tree, PAIR, "release")
+        for attr, value in (("enabled", "false"), ("password", "true"), ("package", "foreign")):
+            tree, load = screen()
+            node(tree[0], text=complete)
+            row = node(tree[0], text=movement)
+            row.set(attr, value)
+            with self.assertRaises(ValueError):
+                cod.observe(tree, PAIR, "release")
+        tree, load = screen()
+        node(tree[0], text=complete)
+        node(tree[0], text=movement)
+        node(tree[0], "delivery-full-load")
+        with self.assertRaises(ValueError):
+            cod.observe(tree, PAIR, "release")
+
     def test_original_pair_in_actor_order(self):
         for step in cod.PHOTOS:
             tree, panel = photo(int(step[-1])-1, step.startswith("after"))
