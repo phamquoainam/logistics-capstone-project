@@ -442,7 +442,7 @@ class Frames(TestCase):
     def test_flattened_assignment_steps_keep_the_same_panel_and_business_checks(self):
         from copy import deepcopy
 
-        def frame(step):
+        def frame(step, clipped=False):
             if step in cod.PHOTOS:
                 tree, panel = photo(int(step[-1]) - 1, step.startswith("after"))
             elif step in cod.RESULTS:
@@ -477,12 +477,23 @@ class Frames(TestCase):
                     load.remove(child)
                     row.append(child)
                     child.set("bounds", "[90,1000][980,1100]")
+            if clipped:
+                # Source-derived vertical clipping at the header's bottom edge.
+                # The current expanded Assignment ID and panel remain visible.
+                cut = 823
+                for child in list(row):
+                    if cod.node_bounds(child)[3] <= cut:
+                        row.remove(child)
+                        continue
+                    for current in child.iter("node"):
+                        x1, y1, x2, y2 = cod.node_bounds(current)
+                        current.set("bounds", f"[{x1},{max(0,y1-cut)}][{x2},{max(0,y2-cut)}]")
             return tree, load, expanded, expected
 
         steps = (*cod.PHOTOS, "camera", "review", "confirm", "receipt", "reference", *cod.RESULTS)
-        for step in steps:
-            with self.subTest(step=step):
-                tree, load, expanded, expected = frame(step)
+        for step, clipped in ((s,c) for s in steps for c in (False,True)):
+            with self.subTest(step=step, clipped=clipped):
+                tree, load, expanded, expected = frame(step, clipped)
                 reference = cod.reference_fields(COLLECTION, PAIR) if step == "reference" else None
                 self.assertEqual(cod.observe(tree, PAIR, step, reference), expected)
                 if step in ("review", "confirm", *cod.PHOTOS):
@@ -495,7 +506,7 @@ class Frames(TestCase):
                     with self.assertRaises(ValueError):
                         cod.observe(tree, PAIR, cod.RESULTS[1 - cod.RESULTS.index(step)])
 
-                for defect in ("wrong-assignment", "missing-marker", "foreign-same-bounds",
+                for defect in ("wrong-assignment", "missing-marker", "duplicate-expanded", "foreign-expanded", "disabled-expanded", "nested-expanded", "foreign-same-bounds",
                                "duplicate-load", "outside-load", "missing-bounds", "escaping-descendant"):
                     changed = deepcopy(tree)
                     row = changed[0]
@@ -505,6 +516,15 @@ class Frames(TestCase):
                         bound.set("resource-id", "delivery-expanded-" + uid(9))
                     elif defect == "missing-marker":
                         row.remove(bound)
+                    elif defect == "duplicate-expanded":
+                        node(row, "delivery-expanded-" + PAIR["assignmentId"]).set("bounds", bound.get("bounds"))
+                    elif defect == "foreign-expanded":
+                        node(row, "delivery-expanded-" + uid(9)).set("bounds", bound.get("bounds"))
+                    elif defect == "disabled-expanded":
+                        bound.set("enabled", "false")
+                    elif defect == "nested-expanded":
+                        row.remove(bound)
+                        node(row).append(bound)
                     elif defect == "foreign-same-bounds":
                         node(row, "delivery-assignment-" + uid(9)).set("bounds", bound.get("bounds"))
                     elif defect == "duplicate-load":

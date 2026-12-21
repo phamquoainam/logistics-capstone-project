@@ -172,17 +172,19 @@ def flattened_content(row, load, headers, assignment, labels, parcel_panel):
     from xml.etree.ElementTree import Element
 
     expected = "delivery-assignment-" + assignment
-    require(headers == [expected])
+    require(headers in ([], [expected]))
     require([key(n) for n in row.iter("node") if key(n).startswith("delivery-assignment-")] == headers)
     expanded = [n for n in row.iter("node") if key(n).startswith("delivery-expanded-")]
     require(len(expanded) == 1 and key(expanded[0]) == "delivery-expanded-" + assignment)
     header = [n for n in row if key(n) == expected]
-    require(len(header) == 1)
-    markers = (expanded[0], header[0], load)
+    require(len(header) == len(headers))
+    markers = (expanded[0], load, *header)
     require(all(n in list(row) and n.get("enabled") == "true" for n in markers))
     require(len(expanded[0]) == len(load) == 0)
-    outer, header_box, load_box = map(node_bounds, markers)
-    require(contains_bounds(outer, header_box) and contains_bounds(outer, load_box))
+    outer, load_box = node_bounds(expanded[0]), node_bounds(load)
+    require(contains_bounds(outer, load_box))
+    if header:
+        require(contains_bounds(outer, node_bounds(header[0])))
     panel = load
     if parcel_panel:
         panels = nodes(row, "courier-delivery-completion")
@@ -248,7 +250,11 @@ def observe(tree, pair, step, reference=None):
     if key(row).startswith("delivery-expanded-"):
         require(key(row) == "delivery-expanded-" + pair["assignmentId"])
     else:
-        require(headers)
+        # A clipped anonymous Android row is usable only for flattened content:
+        # flattened_content below independently requires the unique current
+        # expanded full Assignment ID and same-parent bounded load/panel.
+        # Assignment and Station Release retain their visible-header rules.
+        require(headers or step not in ("assignment", "release") and len(load) == 0)
     if headers:
         require(headers == ["delivery-assignment-" + pair["assignmentId"]])
     if step == "assignment":
