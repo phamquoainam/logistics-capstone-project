@@ -197,6 +197,37 @@ class NativeCodStationTests {
         org.mockito.Mockito.verifyNoInteractions(db);
     }
 
+    @Test void beforeDeviceRejectStaleCustodyAndPartialScansEvenWhenBothSidesAgree() {
+        var db=org.mockito.Mockito.mock(javax.sql.DataSource.class);
+        var station=new NativeCodStation(db,org.mockito.Mockito.mock(JdbcOperationalStaffAdmission.class),
+                org.mockito.Mockito.mock(DestinationDeliveryFacts.class),id(),site,trip,receipt,labels,
+                new NativeCodCohortProof.Original(shipment,id(),50000,at,at.plusSeconds(30)));
+        var courier=id();
+        var ref=new Reference(id(),1);
+        var observer=org.mockito.Mockito.mock(NativeCodStation.FinalObserver.class);
+        assertThrows(IllegalStateException.class,()->new NativeCodStation.LoadOnly(station,courier,ref,
+                org.mockito.Mockito.mock(CourierNativeHttpsHost.LoadConsumer.class),(h,p,r)->fail()));
+        var leg=new NativeCodStation.LoadOnly(station,courier,ref,observer,(h,p,r)->fail());
+        var empty=new Progress(List.of());
+        var load=new Load(ref,site,courier,List.of(new Item(new Binding(second,shipment),9),
+                new Item(new Binding(first,shipment),7)));
+        var fresh=new Workspace(load,Side.COURIER,empty,false,false,null,false);
+        var validOps=new Workspace(load,Side.OPS,empty,false,false,null,false);
+        assertThrows(IllegalStateException.class,()->leg.preflight(db,ref,labels,r->fail(),true,"3310"));
+        for(var invalid:List.of(fresh,new Workspace(load,Side.OPS,new Progress(List.of(second)),false,false,null,false),
+                new Workspace(load,Side.OPS,empty,true,false,null,false)))
+            assertThrows(IllegalStateException.class,()->leg.checkBeforeDevice(fresh,invalid));
+        var stale=new Load(ref,site,courier,List.of(new Item(new Binding(first,shipment),9),
+                new Item(new Binding(second,shipment),7)));
+        assertThrows(IllegalStateException.class,()->leg.checkWorkspace(
+                new Workspace(stale,Side.COURIER,empty,false,false,null,false),false));
+        assertThrows(IllegalStateException.class,()->leg.checkWorkspace(
+                new Workspace(load,Side.COURIER,new Progress(List.of(first)),false,false,null,false),false));
+        leg.checkBeforeDevice(fresh,validOps);
+        assertThrows(IllegalStateException.class,()->leg.checkBeforeDevice(fresh,validOps));
+        org.mockito.Mockito.verifyNoInteractions(observer,db);
+    }
+
     @Test void observerFailureCannotAdvanceOrRetryAndAClosedLegCannotCollect() throws Exception {
         var db=org.mockito.Mockito.mock(javax.sql.DataSource.class);
         var admission=org.mockito.Mockito.mock(JdbcOperationalStaffAdmission.class);
@@ -216,16 +247,22 @@ class NativeCodStationTests {
             int scenario=mode;
             var calls=new java.util.concurrent.atomic.AtomicInteger();
             NativeCodCohortProof.CollectionDevice collection=(h,p,r)->fail();
-            var leg=new NativeCodStation.LoadOnly(station,courier,ref,new CourierNativeHttpsHost.LoadConsumer() {
+            var leg=new NativeCodStation.LoadOnly(station,courier,ref,new NativeCodStation.FinalObserver() {
                 public void accept(CourierNativeHttpsHost ignored){ fail(); }
-                public CourierNativeHttpsHost.LoadReceipts scanAndConfirmLoad(CourierNativeHttpsHost input) {
+                public CourierNativeHttpsHost.LoadReceipts scanVerifiedLoad(CourierNativeHttpsHost input,
+                        UUID actualTrip,Load actualLoad,List<Label> pair) {
                     assertSame(host,input);
+                    assertEquals(trip,actualTrip);
+                    assertEquals(done.load(),actualLoad);
+                    assertEquals(labels,pair);
                     calls.incrementAndGet();
                     if(scenario==0)throw new SecurityException();
                     if(scenario==1)return null;
                     return new CourierNativeHttpsHost.LoadReceipts(List.of(id(),id()),id());
                 }
             },collection);
+            leg.checkBeforeDevice(new Workspace(done.load(),Side.COURIER,done.scans(),false,false,null,false),
+                    new Workspace(done.load(),Side.OPS,done.scans(),false,false,null,false));
             var callbacks=new java.util.concurrent.atomic.AtomicInteger();
             ReleasedCompletionCohortConsumer.ReleaseStep step=r->{
                 callbacks.incrementAndGet();

@@ -248,7 +248,7 @@ final class DeliveryAssignmentNativePostgresCases {
         var scanner=System.getProperty("test.pod.real-av-port","");
         NativeCodCohortProof.requireDevice(collection,null,Boolean.getBoolean("test.pod.full-application"),scanner);
         assertTrue(scanner.matches("[1-9][0-9]{0,4}") && Integer.parseInt(scanner)<=65535);
-        assertNotNull(observer);
+        assertInstanceOf(NativeCodStation.FinalObserver.class,observer);
         assertFalse(observer instanceof NativeCodCohortProof.Device
                 || observer instanceof CourierNativeHttpsHost.RevocationConsumer
                 || observer instanceof NativeCodStation.LoadOnly);
@@ -287,9 +287,8 @@ final class DeliveryAssignmentNativePostgresCases {
                 c->port.opsRecover(releaseOps(ops,c),site,key,command,StationDeliveryRelease.View::workspace));
 
         var before=driverRead.run(StationDeliveryRelease.View::workspace);
-        load.checkWorkspace(before,false);
+        load.checkBeforeDevice(before,opsRead.run(StationDeliveryRelease.View::workspace));
         assertEquals(site,before.load().siteId());
-        assertEquals(before.load(),opsRead.run(StationDeliveryRelease.View::workspace).load());
         var until=station.bound(deadline);
         var result=new java.util.concurrent.atomic.AtomicReference<UUID>();
         var collected=CourierCompletionCustomerNativeHttpsRuntime.withHost(fixture,source,driver,port,ref,List.copyOf(labels),

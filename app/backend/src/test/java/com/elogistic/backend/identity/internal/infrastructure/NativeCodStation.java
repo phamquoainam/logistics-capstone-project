@@ -24,12 +24,22 @@ final class NativeCodStation {
         @Override public String toString() { return "Snapshot[redacted]"; }
     }
 
+    interface FinalObserver extends CourierNativeHttpsHost.LoadConsumer {
+        CourierNativeHttpsHost.LoadReceipts scanVerifiedLoad(CourierNativeHttpsHost host,
+                UUID tripId, Load current, List<Label> orderedLabels) throws Exception;
+
+        @Override default CourierNativeHttpsHost.LoadReceipts scanAndConfirmLoad(CourierNativeHttpsHost host) {
+            throw new IllegalStateException("E_FINAL_RECEIVING_REQUIRED");
+        }
+    }
+
     // The load observer ends at Station release. It cannot enter the collection callback.
     static final class LoadOnly implements CourierNativeHttpsHost.LoadConsumer {
         final NativeCodStation station;
         final UUID courier;
         final Reference reference;
-        private final CourierNativeHttpsHost.LoadConsumer observer;
+        private final FinalObserver observer;
+        private Load verified;
         private final NativeCodCohortProof.CollectionDevice collection;
         private boolean started, advanced, completing;
         private CourierNativeHttpsHost.LoadReceipts observed;
@@ -73,7 +83,8 @@ final class NativeCodStation {
             this.station=Objects.requireNonNull(station);
             this.courier=Objects.requireNonNull(courier);
             this.reference=Objects.requireNonNull(reference);
-            this.observer=Objects.requireNonNull(observer);
+            require(observer instanceof FinalObserver);
+            this.observer=(FinalObserver)observer;
             this.collection=Objects.requireNonNull(collection);
             require(!(collection instanceof CourierNativeHttpsHost.LoadConsumer));
             require(!courier.equals(station.staff) && !(observer instanceof LoadOnly)
@@ -83,13 +94,22 @@ final class NativeCodStation {
 
         void preflight(DataSource db, Reference ref, List<Label> pair,
                        ReleasedCompletionCohortConsumer.ReleaseStep step, boolean packaged, String scanner) {
-            require(pending==null && !started && packaged && scanner!=null && !scanner.isBlank()
+            require(verified!=null && pending==null && !started && packaged && scanner!=null && !scanner.isBlank()
                     && step!=null && !(step instanceof NativeDeliveryRevocation)
                     && db==station.source && reference.equals(ref) && station.labels.equals(pair));
             pending=step;
         }
         void checkWorkspace(Workspace workspace, boolean after) {
             checkWorkspace(workspace,reference,station.site,courier,station.labels,after);
+            if (!after) require(workspace.scans().parcelIds().isEmpty());
+            checkReceivingBindings(workspace.load(),station.receipt,station.labels);
+        }
+        void checkBeforeDevice(Workspace driver,Workspace ops) {
+            require(verified==null && !started);
+            checkWorkspace(driver,false);
+            require(ops.side()==Side.OPS && ops.load().equals(driver.load()) && ops.scans().parcelIds().isEmpty()
+                    && !ops.courierConfirmed() && !ops.opsConfirmed() && ops.completed()==null && !ops.canConfirm());
+            verified=driver.load();
         }
         static void checkWorkspace(Workspace w, Reference ref, UUID site, UUID courier,
                                    List<Label> labels, boolean after) {
@@ -104,7 +124,7 @@ final class NativeCodStation {
         @Override public CourierNativeHttpsHost.LoadReceipts scanAndConfirmLoad(CourierNativeHttpsHost host) throws Exception {
             require(pending!=null && !started && reference.equals(host.reference()) && station.labels.equals(host.labels()));
             started=true;
-            var receipts=Objects.requireNonNull(observer.scanAndConfirmLoad(host));
+            var receipts=Objects.requireNonNull(observer.scanVerifiedLoad(host,station.trip,verified,station.labels));
             host.requireCurrent();
             observed=receipts;
             return receipts;
@@ -215,6 +235,10 @@ final class NativeCodStation {
                 && ops.courierConfirmed() && driver.courierConfirmed() && !ops.opsConfirmed() && !driver.opsConfirmed()
                 && ops.completed()==null && driver.completed()==null && !ops.canConfirm() && !driver.canConfirm()
                 && ops.scans().parcelIds().isEmpty());
+        checkReceivingBindings(load,receipt,labels);
+    }
+
+    private static void checkReceivingBindings(Load load,ReceivingReceipt receipt,List<Label> labels) {
         NativeCodCohortProof.requirePair(labels,load.bindings().stream().map(b->b.parcelId()).toList());
         NativeCodCohortProof.requirePair(labels,receipt.items().stream().map(x->x.parcelId()).toList());
         var shipment=NativeCodCohortProof.shipment(labels);
