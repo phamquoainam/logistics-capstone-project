@@ -2,6 +2,7 @@ package com.elogistic.backend.dispatch.internal.infrastructure;
 
 import com.elogistic.backend.dispatch.api.CourierSites.ScopeChanged;
 import com.elogistic.backend.dispatch.api.CurrentDeliveryFacts.ActiveAssignment;
+import com.elogistic.backend.dispatch.api.DeliveryAssignments;
 import com.elogistic.backend.dispatch.api.DeliveryAssignments.CourierAccess;
 import com.elogistic.backend.dispatch.internal.application.CourierHandback;
 import com.elogistic.backend.dispatch.internal.application.CourierHandback.Command;
@@ -65,7 +66,10 @@ public final class JdbcCourierHandbackRecovery {
     /** Also usable to verify readback in the original writer's live callback. */
     public static Committed recoverLocked(StationReceivingScope scope, Object resource, Command command,
                                           JdbcCourierHandbackEvidence.Locked locked, HandbackRequestReads.History orders) {
-        if (locked.state() != KeyState.RECORDED) throw new ScopeChanged();
+        var state = locked.state();
+        if (state == KeyState.VERIFIED_UNUSED)
+            throw new DeliveryAssignments.Failure(DeliveryAssignments.Code.RESOURCE_NOT_FOUND);
+        if (state != KeyState.RECORDED) throw new IllegalStateException("COURIER_HANDBACK_UNAVAILABLE");
         CourierHandback.ConfirmationSource source = (actual, target) -> {
             var snapshot = locked.confirmation(actual, target.key(), target.original());
             var row = snapshot.row();

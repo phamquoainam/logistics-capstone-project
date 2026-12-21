@@ -152,7 +152,8 @@ public final class JdbcCourierHandbacks implements CourierHandbacks {
 
     @Override public Receipt recover(CourierAccess actor, Selection original, UUID key) {
         // Independent of pending status and current physical possession after Station receipt.
-        return receipt(original, history.recover(actor, original.stationId(), revision(original), key));
+        return receipt(original, history.recover(actor, original.stationId(), revision(original), key,
+                current -> requireExact(original, current)));
     }
 
     private Designation resolve(CourierAccess actor, UUID site, HandbackAssignments proof,

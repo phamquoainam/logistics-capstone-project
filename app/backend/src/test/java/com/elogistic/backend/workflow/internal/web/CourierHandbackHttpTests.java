@@ -3,6 +3,7 @@ package com.elogistic.backend.workflow.internal.web;
 import com.elogistic.backend.dispatch.api.CourierHandbacks;
 import com.elogistic.backend.dispatch.api.CourierHandbacks.*;
 import com.elogistic.backend.dispatch.api.CourierSites.ScopeChanged;
+import com.elogistic.backend.dispatch.api.DeliveryAssignments;
 import com.elogistic.backend.dispatch.api.DeliveryAssignments.CourierAccess;
 import com.elogistic.backend.identity.api.staff.CourierAdmission;
 import com.elogistic.backend.identity.api.staff.StaffRequestContext;
@@ -232,6 +233,14 @@ class CourierHandbackHttpTests {
         assertEquals(result.confirmedAt().toString(), json.get("confirmedAt").asString());
         verify(source).confirm(any(), eq(original), eq(key));
         verify(source).recover(any(), eq(original), eq(key));
+    }
+
+    @Test void unusedKeyDoesNotReportRevocationOrConfirmAgain() {
+        when(source.recover(any(), eq(original), eq(key)))
+                .thenThrow(new DeliveryAssignments.Failure(DeliveryAssignments.Code.RESOURCE_NOT_FOUND));
+        status(404, () -> http.receipt(site.toString(), ref.toString(), action(body)));
+        verify(source, never()).confirm(any(), any(), any());
+        assertEquals(0, actions);
     }
 
     @Test void unknownRevokedOrRolledBackRecoveryCannotFallBackToAWrite() {

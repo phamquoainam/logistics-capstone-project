@@ -1435,6 +1435,19 @@ Personal và Business qua Mobile đạt 6/6 ca tải lại với 412, 401 và 40
 Dữ liệu JDBC và mạng được mô phỏng. Còn kiểm PostgreSQL có dữ liệu,
 APK và biên nhận thực của trạm. Không thay đổi quyền hoặc custody.
 
+<a id="b284"></a>
+### Tra biên nhận khi khóa gốc được xác minh chưa dùng
+
+API tra cứu BC-077 kiểm đúng kiện, trạm và phiên bản phân công trong
+lệnh gốc. Khi V95 xác minh khóa chưa dùng, API trả 404. Thu hồi quyền
+vẫn trả 401 hoặc 403. Lệnh không khớp trả 412. Khi nguồn không xác minh
+được trạng thái, API trả 503. Mobile giữ lệnh gốc để tra và không gửi lại.
+
+Bộ ghép cô lập qua 12/12 ca HTTP với dữ liệu JDBC mô phỏng, gồm chặn
+lỗi phát hiện trước commit. Hồi quy Java đạt 133/133. Còn kiểm
+biên nhận thật của Courier và Station trên cùng lô, qua PostgreSQL
+và Android. Giữ TESTING cho nghiệm thu tích hợp.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.

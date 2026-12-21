@@ -8,9 +8,11 @@ import com.elogistic.backend.dispatch.internal.application.StationReceivingScope
 import com.elogistic.backend.orders.api.FailedDeliveryReads.Revision;
 import com.elogistic.backend.orders.api.HandbackRequestReads.CourierLookupAccess;
 import com.elogistic.backend.orders.api.HandbackRequestReads.CourierRecovery;
+import com.elogistic.backend.orders.api.HandbackRequestReads.Designation;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import javax.sql.DataSource;
 
 /** BC-077 TEST. Restore the exact server command in a new native transaction.
@@ -31,6 +33,10 @@ public final class JdbcCourierHandbackLookup {
     }
 
     public Committed recover(CourierAccess actor, UUID site, Revision request, UUID key) {
+        return recover(actor, site, request, key, original -> {});
+    }
+
+    Committed recover(CourierAccess actor, UUID site, Revision request, UUID key, Consumer<Designation> verifyOriginal) {
         if (request == null || key == null || key.equals(new UUID(0, 0))) throw new ScopeChanged();
         return stations.courierLookup(actor, site, (resource, courier, scope) -> {
             JdbcCourierHandbackEvidence.requireSeparateTransaction();
@@ -66,6 +72,8 @@ public final class JdbcCourierHandbackLookup {
                             || !courier.equals(original.courierId())) throw new ScopeChanged();
                     bound.entered = true;
                     scope.require(Operation.COURIER_HANDBACK_LOOKUP, courier, site, original.station().version());
+                    // Compare the supplied envelope even when there is no stored receipt to compare later.
+                    verifyOriginal.accept(original);
                     var reader = new JdbcCourierHandbackRecovery(data, "TEST", enabled, history);
                     bound.receipt = reader.recover(actor, new Command(key, original, true));
                     bound.current();

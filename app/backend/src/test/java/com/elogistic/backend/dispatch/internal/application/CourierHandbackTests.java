@@ -409,8 +409,13 @@ class CourierHandbackTests {
     @Test void lockedHistoryRequiresRecordedStateAndNeverCreatesAConfirmation() {
         var row = new RecordedLock();
         row.state = KeyState.VERIFIED_UNUSED;
-        assertThrows(ScopeChanged.class, () -> JdbcCourierHandbackRecovery.recoverLocked(
-                courier, tx, command(), row, (access, op, d) -> fail("absent V95")));
+        var missing = assertThrows(DeliveryAssignments.Failure.class,
+                () -> JdbcCourierHandbackRecovery.recoverLocked(
+                        courier, tx, command(), row, (access, op, d) -> fail("absent V95")));
+        assertEquals(DeliveryAssignments.Code.RESOURCE_NOT_FOUND, missing.code());
+        row.state = KeyState.UNAVAILABLE;
+        assertThrows(IllegalStateException.class, () -> JdbcCourierHandbackRecovery.recoverLocked(
+                courier, tx, command(), row, (access, op, d) -> fail("unavailable V95")));
         assertThrows(ScopeChanged.class, () -> new JdbcCourierHandbackRecovery(null, "LOCAL", () -> true, null));
         assertEquals(0, store.writes);
     }
