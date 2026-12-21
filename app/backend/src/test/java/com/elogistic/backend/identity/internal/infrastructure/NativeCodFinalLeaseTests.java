@@ -24,6 +24,7 @@ class NativeCodFinalLeaseTests {
         try(var missing=new org.springframework.context.support.GenericApplicationContext();
             var foreign=new org.springframework.context.support.GenericApplicationContext();
             var duplicate=new org.springframework.context.support.GenericApplicationContext();
+            var prototype=new org.springframework.context.support.GenericApplicationContext();
             var next=new org.springframework.context.support.GenericApplicationContext()){
             assertThrows(com.elogistic.backend.finance.api.CodReconciliationReceipts.Unavailable.class,()->coverage.install(missing));
             foreign.getBeanFactory().registerSingleton("dataSource",org.mockito.Mockito.mock(javax.sql.DataSource.class));
@@ -31,6 +32,13 @@ class NativeCodFinalLeaseTests {
             duplicate.getBeanFactory().registerSingleton("dataSource",source);
             duplicate.getBeanFactory().registerSingleton("anotherReviewStore",original);
             assertThrows(com.elogistic.backend.finance.api.CodReconciliationReceipts.Unavailable.class,()->coverage.install(duplicate));
+            prototype.getBeanFactory().registerSingleton("dataSource",source);
+            var definition=new org.springframework.beans.factory.support.GenericBeanDefinition();
+            definition.setBeanClass(original.getClass());
+            definition.setScope("prototype");
+            definition.setInstanceSupplier(()->original);
+            prototype.registerBeanDefinition("anotherReviewStore",definition);
+            assertThrows(com.elogistic.backend.finance.api.CodReconciliationReceipts.Unavailable.class,()->coverage.install(prototype));
             next.getBeanFactory().registerSingleton("dataSource",source);
             coverage.install(next);
             next.refresh();

@@ -49,7 +49,7 @@ public final class FreshCodReviewCoverage implements JdbcBusinessCodBookings.Fre
         var beans=host.getBeanFactory();
         if(host.isActive() || !beans.containsSingleton("dataSource") || beans.getSingleton("dataSource")!=source
                 || beans.containsSingleton("codReviewEvidence")
-                || beans.getBeanNamesForType(JdbcCodReviewEvidence.class,false,false).length!=0)
+                || beans.getBeanNamesForType(JdbcCodReviewEvidence.class,true,false).length!=0)
             throw new Unavailable();
         beans.registerSingleton("codReviewEvidence",store);
     }
