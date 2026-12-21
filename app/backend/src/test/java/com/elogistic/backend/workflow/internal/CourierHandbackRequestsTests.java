@@ -43,6 +43,9 @@ class CourierHandbackRequestsTests {
                     public Revision requireAssignedStation(Object resource, Release release, Revision attempt, Revision history) {
                         return assignments.requireAssignedStation(resource, release, attempt, history);
                     }
+                    public SuccessorStation requireExpiredStation(Object resource, Item original, Revision approval, Revision history) {
+                        return assignments.requireExpiredStation(resource, original, approval, history);
+                    }
                     public void requireReceivingStation(Object resource, Revision selected) {
                         requireCurrent(resource);
                         assertEquals(station, selected);
@@ -89,6 +92,64 @@ class CourierHandbackRequestsTests {
             proof.requireReceivingStation(tx, station);
             return reply;
         }).when(orders).request(any(), eq(key), anyList());
+    }
+
+    @Test void expiredApprovalUsesOnlyOriginalFailureAndTheLockedSuccessor() {
+        var service = workflow();
+        var initial = before(first);
+        var history = after(first).history();
+        var approved = new Expected(first.release(), first.attempt(), history);
+        var decision = revision(3);
+        var next = new Release(first.release().binding(), revision(1), courier, first.release().movementId(), 5);
+        var stationProof = new HandbackDesignationEvidence.SuccessorStation(station, next);
+        var designated = new Designation(request, station, shipment, courier,
+                List.of(new Item(next, first.attempt(), history)));
+        when(dispatch.requireExpiredStation(tx, initial, decision, history)).thenReturn(stationProof);
+        doAnswer(call -> {
+            HandbackDesignationEvidence proof = call.getArgument(0);
+            assertEquals(stationProof, proof.requireExpiredStation(tx, initial, decision, history));
+            proof.requireReceivingStation(tx, station);
+            return designated;
+        }).when(orders).requestExpired(any(), eq(key), eq(approved));
+        assertEquals(designated, service.requestExpired(actor, tx, dispatch, key, approved));
+        assertThrows(ScopeChanged.class, () -> escaped.requireExpiredStation(tx, initial, decision, history));
+        assertEquals(1, checked);
+        verify(orders).requestExpired(any(), eq(key), same(approved));
+        verify(orders, never()).request(any(), any(), any());
+        verify(dispatch, never()).requireAssignedStation(any(), any(), any(), any());
+    }
+
+    @Test void expiredApprovalRejectsSubstitutionsAndMissingOrRepeatedChecks() {
+        var service = workflow();
+        var history = after(first).history();
+        var approved = new Expected(first.release(), first.attempt(), history);
+        var initial = before(first);
+        var decision = revision(3);
+        var next = new Release(first.release().binding(), revision(1), courier, first.release().movementId(), 5);
+        var stationProof = new HandbackDesignationEvidence.SuccessorStation(station, next);
+        when(dispatch.requireExpiredStation(tx, initial, decision, history)).thenReturn(stationProof);
+        for (var wrong : List.of(first, second, failure(shipment, 5)))
+            assertThrows(ScopeChanged.class, () -> service.requestExpired(actor, tx, dispatch, key, wrong));
+        verifyNoInteractions(orders);
+        for (String defect : List.of("wrong-transaction", "wrong-item", "wrong-approval", "wrong-history",
+                "wrong-path", "missing", "repeat", "old-release", "revoked")) {
+            when(actor.accountId()).thenReturn(courier);
+            doAnswer(call -> {
+                HandbackDesignationEvidence proof = call.getArgument(0);
+                if (defect.equals("wrong-path")) proof.requireAssignedStation(tx, next, first.attempt(), history);
+                if (!defect.equals("missing")) {
+                    proof.requireExpiredStation(defect.equals("wrong-transaction") ? new Object() : tx,
+                            defect.equals("wrong-item") ? after(first) : initial,
+                            defect.equals("wrong-approval") ? revision(2) : decision,
+                            defect.equals("wrong-history") ? revision(3) : history);
+                    if (defect.equals("repeat")) proof.requireExpiredStation(tx, initial, decision, history);
+                }
+                if (defect.equals("revoked")) when(actor.accountId()).thenReturn(randomUUID());
+                return new Designation(request, station, shipment, courier,
+                        List.of(new Item(defect.equals("old-release") ? first.release() : next, first.attempt(), history)));
+            }).when(orders).requestExpired(any(), eq(key), eq(approved));
+            assertThrows(ScopeChanged.class, () -> service.requestExpired(actor, tx, dispatch, key, approved), defect);
+        }
     }
 
     @Test void eachMemberRequiresLiveBookingAndTheSameStationOnFirstWriteAndReplay() {

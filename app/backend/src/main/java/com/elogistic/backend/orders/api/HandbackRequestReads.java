@@ -51,13 +51,51 @@ public interface HandbackRequestReads {
 
     sealed interface Result permits Current, Unavailable {}
 
+    /** A single failure (history 2), its retained approval (history 3) and the physical holder's
+     * successor assignment. Never synthesize a failure for that assignment. */
+    record ExpiredSuccessor(Item original, Revision approval, Item effective) {
+        public ExpiredSuccessor {
+            var first=original.release();
+            var next=effective.release();
+            if(original.history().version()!=2 || approval.version()!=3 || effective.history().version()!=3
+                    || !original.history().id().equals(effective.history().id())
+                    || original.attempt().version()!=1 || !original.attempt().equals(effective.attempt())
+                    || next.assignment().version()!=1 || first.assignment().id().equals(next.assignment().id())
+                    || !first.binding().equals(next.binding()) || !first.courierId().equals(next.courierId())
+                    || !first.movementId().equals(next.movementId()) || first.custodyVersion()!=next.custodyVersion())
+                throw new IllegalArgumentException("INVALID_EXPIRED_SUCCESSOR");
+        }
+
+        private boolean matches(AttemptEvidence evidence) {
+            var first=evidence.failure();
+            return first.confirmedAttempts()==1 && first.source().maxAttempts()==2
+                    && first.source().policy().equals(new DeliveryRestrictionReads.Policy("CUR-07","2026-12-15"))
+                    && first.release().equals(original.release()) && first.attempt().equals(original.attempt())
+                    && first.source().history().equals(effective.history())
+                    && first.disposition() instanceof FailedDeliveryReads.Decision d
+                    && d.kind()==FailedDeliveryReads.Kind.REATTEMPT_APPROVED && d.reference().equals(approval)
+                    && (evidence.reason()==FailedDeliveryReads.Reason.RECIPIENT_ABSENT
+                        || evidence.reason()==FailedDeliveryReads.Reason.RECIPIENT_RESCHEDULED);
+        }
+        @Override public String toString(){return "ExpiredSuccessor[redacted]";}
+    }
+
     /** Internal evidence only. Consumers still recheck FailedDeliveryReads under the same locks. */
-    record Current(Designation designation, Map<Binding, AttemptEvidence> evidence) implements Result {
+    record Current(Designation designation, Map<Binding, AttemptEvidence> evidence,
+                   Optional<ExpiredSuccessor> expired) implements Result {
+        public Current(Designation designation,Map<Binding,AttemptEvidence> evidence) {
+            this(designation,evidence,Optional.empty());
+        }
         public Current {
             evidence = Map.copyOf(evidence);
             if (evidence.size() != designation.items().size()) throw new IllegalArgumentException("INCOMPLETE_HANDBACK");
             for (var item : designation.items()) {
                 var proof = evidence.get(item.release().binding());
+                if(expired.isPresent()){
+                    if(proof==null || designation.items().size()!=1 || !item.equals(expired.get().effective())
+                            || !expired.get().matches(proof))throw new IllegalArgumentException("EXPIRED_SUCCESSOR_MISMATCH");
+                    continue;
+                }
                 if (proof == null || !(proof.failure().disposition() instanceof FailedDeliveryReads.NoDecision)
                         || !item.release().equals(proof.failure().release())
                         || !item.attempt().equals(proof.failure().attempt())
@@ -90,6 +128,31 @@ public interface HandbackRequestReads {
      * and after the callback. Its independent private checks last through commit. */
     interface CourierLookupAccess {
         void requireLookup(Object resource, Revision request, UUID stationId, UUID courierId, UUID operationKey);
+    }
+
+    /** Issuer checks the active Courier session, exact Station and read scope on this resource.
+     * It retains independent private checks through commit. The callback is never retained by Orders. */
+    interface CandidateAccess {
+        void requireCurrent(Object resource, UUID stationId, UUID courierId);
+    }
+
+    /** Internal V93 references only, before filtering against Dispatch confirmation and Station receipt. */
+    record CandidatePage(List<Revision> requests, Optional<Revision> nextAfter) {
+        public CandidatePage {
+            requests = List.copyOf(requests);
+            Objects.requireNonNull(nextAfter);
+            if (nextAfter.isPresent() && (requests.isEmpty() || !nextAfter.get().equals(requests.getLast())))
+                throw new IllegalArgumentException("INVALID_HANDBACK_CURSOR");
+        }
+        @Override public String toString() { return "HandbackCandidates[redacted]"; }
+    }
+
+    interface CourierCandidates {
+        /** Scan in PostgreSQL UUID order. Pass the previous nextAfter verbatim, or empty on refresh.
+         * Revalidate each reference via read in this transaction, plus Assignment, custody and V95.
+         * Never disclose raw candidates or use this page as action proof. Propagate source failures. */
+        <T> T withCandidates(CandidateAccess access, UUID stationId, UUID courierId, Optional<Revision> after,
+                             int limit, Function<CandidatePage,T> projection);
     }
 
     interface CourierRecovery {
@@ -176,6 +239,14 @@ public interface HandbackRequestReads {
     }
 
     interface View {
+        default ExpiredSuccessor requireExpiredSuccessor(Object resource,Item expected) {
+            requireCurrent(resource);
+            if(!(result() instanceof Current current) || current.expired().isEmpty()
+                    || !current.expired().get().effective().equals(expected))
+                throw new IllegalStateException("EXPIRED_SUCCESSOR_UNAVAILABLE");
+            requireCurrent(resource);
+            return current.expired().get();
+        }
         /** No fallback to a missing receipt, a current failed attempt alone or a caller-supplied approval. */
         default Undelivered requireUndelivered(Object resource, Item expected) {
             throw new IllegalStateException("HANDBACK_PROOF_UNAVAILABLE");

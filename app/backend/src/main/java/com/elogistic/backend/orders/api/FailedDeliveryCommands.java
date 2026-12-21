@@ -56,4 +56,9 @@ public interface FailedDeliveryCommands {
     Receipt recover(Authority proof, FailureInput original);
     Revision approveReattempt(Dispatcher proof, UUID key, Expected expected);
     HandbackRequestReads.Designation request(HandbackDesignationEvidence proof, UUID key, List<Expected> items);
+    /** Explicit TEST-only designation for the original failure after its approved successor expired.
+     * The caller supplies the original release, first attempt and approved history v3. */
+    default HandbackRequestReads.Designation requestExpired(HandbackDesignationEvidence proof,UUID key,Expected original) {
+        throw new IllegalStateException("EXPIRED_SUCCESSOR_UNAVAILABLE");
+    }
 }

@@ -13,6 +13,8 @@ import com.elogistic.backend.orders.api.FailedDeliveryReads.AttemptEvidence;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.Decision;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.Release;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.Revision;
+import com.elogistic.backend.orders.api.HandbackDesignationEvidence.SuccessorStation;
+import com.elogistic.backend.orders.api.HandbackRequestReads;
 import com.elogistic.backend.orders.api.StationParcelReads;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -502,6 +504,31 @@ public final class JdbcDeliveryAssignments implements DeliveryAssignments {
                     return station;
                 }
 
+                // Orders owns expiry and admission. Resolve the successor only from the
+                // immutable V94 link, inside the active BC-077 assignment scope.
+                @Override public SuccessorStation requireExpiredStation(Object resource,
+                        HandbackRequestReads.Item original, Revision approval, Revision history) {
+                    requireCurrent(resource);
+                    if (original == null || original.attempt().version() != 1 || original.history().version() != 2
+                            || history == null || history.version() != 3 || !original.history().id().equals(history.id())
+                            || approval == null || approval.version() != 3
+                            || !scope.account.equals(original.release().courierId()))
+                        throw fail(PRECONDITION_STALE);
+                    var release = original.release();
+                    var linked = handbackSuccessor(original, approval);
+                    var assignment = readLocked(scope, linked.id(), true);
+                    var item = new Item(release.binding(), release.custodyVersion());
+                    if (assignment.version() != linked.version() || !assignment.items().equals(List.of(item)))
+                        throw fail(PRECONDITION_STALE);
+                    var effective = new Release(release.binding(), linked, scope.account, release.movementId(),
+                            release.custodyVersion());
+                    retainHolding(scope, available, item, effective, () -> {
+                        if (!linked.equals(handbackSuccessor(original, approval))) throw fail(PRECONDITION_STALE);
+                    });
+                    requireCurrent(resource);
+                    return new SuccessorStation(station, effective);
+                }
+
                 public void requireReattempt(Object resource, Revision designated, AttemptEvidence approval,
                                              AttemptEvidence second, DeliveryReattemptLink.OriginalRelease original) {
                     requireCurrent(resource);
@@ -540,6 +567,21 @@ public final class JdbcDeliveryAssignments implements DeliveryAssignments {
         /** Confirm the exact V94 successor against both Orders observations and the Station owner. */
         void requireReattempt(Object resource, Revision designated, AttemptEvidence approval,
                               AttemptEvidence second, DeliveryReattemptLink.OriginalRelease original);
+    }
+
+    private Revision handbackSuccessor(HandbackRequestReads.Item original, Revision approval) {
+        var release = original.release();
+        var rows = jdbc.query("""
+            SELECT assignment_id, assignment_version FROM dispatch.delivery_reattempt_link
+            WHERE original_id=? AND original_version=? AND shipment_id=? AND parcel_id=?
+              AND source_id=? AND attempt_id=? AND decision_id=? AND movement_id=? AND custody_version=?
+            """, (row, index) -> new Revision(row.getObject(1, UUID.class), row.getLong(2)),
+                release.assignment().id(), release.assignment().version(), release.binding().shipmentId(),
+                release.binding().parcelId(), original.history().id(), original.attempt().id(), approval.id(),
+                release.movementId(), release.custodyVersion());
+        if (rows.size() != 1 || rows.getFirst().version() != 1
+                || rows.getFirst().id().equals(release.assignment().id())) throw fail(PRECONDITION_STALE);
+        return rows.getFirst();
     }
 
     private DeliveryReattemptLink handbackLink(ActiveAssignment active, AttemptEvidence approval,

@@ -4,6 +4,7 @@ import com.elogistic.backend.dispatch.api.HandbackStations;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.Release;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.Revision;
 import com.elogistic.backend.orders.api.HandbackDesignationEvidence;
+import com.elogistic.backend.orders.api.HandbackRequestReads;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.Objects;
@@ -102,7 +103,7 @@ public final class JdbcHandbackStations implements HandbackStations {
     private final class Proof implements HandbackDesignationEvidence {
         private final Physical tx;
         private final Assignments assignments;
-        private boolean open = true, checked;
+        private boolean open = true, checked, expired;
         private Revision expected;
 
         Proof(Physical tx, Assignments assignments) {
@@ -119,12 +120,25 @@ public final class JdbcHandbackStations implements HandbackStations {
 
         @Override public Revision requireAssignedStation(Object resource, Release release, Revision attempt, Revision history) {
             requireCurrent(resource);
-            if (checked || release == null || attempt == null || history == null) throw unavailable();
+            if (checked || expired || release == null || attempt == null || history == null) throw unavailable();
             var station = assignments.requireAssignedStation(resource, release, attempt, history);
             requireCurrent(resource);
             if (station == null || expected != null && !expected.equals(station)) throw unavailable();
             expected = station;
             return station;
+        }
+
+        @Override public SuccessorStation requireExpiredStation(Object resource, HandbackRequestReads.Item original,
+                                                               Revision approval, Revision history) {
+            requireCurrent(resource);
+            if (checked || expected != null || expired || original == null || approval == null || history == null)
+                throw unavailable();
+            expired = true;
+            var result = assignments.requireExpiredStation(resource, original, approval, history);
+            requireCurrent(resource);
+            if (result == null || result.station() == null || result.effective() == null) throw unavailable();
+            expected = result.station();
+            return result;
         }
 
         @Override public void requireReceivingStation(Object resource, Revision station) {

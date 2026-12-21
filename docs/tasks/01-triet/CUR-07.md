@@ -1324,6 +1324,25 @@ giao thành công cho phân công mới.
 Jest 756/756 trên 23 bộ kiểm. Cần ghép [Release và Orders](https://github.com/phamquoainam/logistics-capstone-project/pull/219#issuecomment-7878417067)
 để kiểm bằng APK và PostgreSQL cho cùng kiện, cùng Courier và movement gốc.
 
+<a id="b278"></a>
+### B278 · Trả trạm khi phân công giao lại đã hết hạn
+
+[Orders #201](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7902480360)
+cung cấp ba API tại `3edebbda00611d8c8f8808ff4ea733323601be70`.
+Trong giao dịch BC-077, `CourierHandbackRequests.requestExpired` dùng lệnh gốc,
+lần thất bại đầu và lịch sử hiện hành v3. Orders quyết định đã đủ 24 giờ hay chưa.
+Dispatch đối chiếu lịch sử gốc v2, quyết định v3 và đúng một liên kết V94 tới
+phân công kế nhiệm v1 chỉ chứa kiện đó. Giữ nguyên Courier, movement và custody.
+Kiểm lại đơn non-COD, quyền `SITE_READ` và `DELIVERY_HANDBACK_CONFIRM`,
+người giữ kiện và khả năng nhận của đúng trạm đến commit. Từ chối nếu thiếu
+nguồn, thay kiện, thay người giữ hoặc trộn hai cách chỉ định trạm.
+
+SOURCE/TEST trên PR #144. Maven đạt 99/99 ca nghiệp vụ và 24/24 ca kiến trúc.
+Bộ kiểm cục bộ gọi mã Orders thật với SQL mô phỏng đạt 34/34 ca, gồm đọc lại
+cùng khóa mà không thêm dòng. Chưa mở API hay chuyển custody. Còn ghép
+OPS-11 V95.27, kiểm PostgreSQL sau 24 giờ thật và đối chiếu biên nhận trên
+Android và Station. Giữ riêng lịch sử migration của C268. Chờ đồng bộ develop.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.

@@ -2406,6 +2406,8 @@ REQUIRED[BASE + 'dispatch.internal.infrastructure.DeliveryReattemptsTests'] = [
 ]
 
 REQUIRED[BASE + 'workflow.internal.CourierHandbackRequestsTests'] = [
+    'expiredApprovalUsesOnlyOriginalFailureAndTheLockedSuccessor',
+    'expiredApprovalRejectsSubstitutionsAndMissingOrRepeatedChecks',
     'eachMemberRequiresLiveBookingAndTheSameStationOnFirstWriteAndReplay',
     'mixedDecisionVersionsDuplicateOrSkippedMembersAndSubstitutedReceiptsFailClosed',
     'otherActorInvalidPredecessorAndMixedShipmentCannotOpenOrders',
