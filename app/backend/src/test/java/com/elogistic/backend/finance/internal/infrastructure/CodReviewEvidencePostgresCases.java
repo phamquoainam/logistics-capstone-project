@@ -323,6 +323,10 @@ public final class CodReviewEvidencePostgresCases {
                     .withProperty("finance.reconciliation.close.enabled","true"));
             host.getBeanFactory().registerSingleton("dataSource",db);
             original.install(host);
+            original.installControlWorkflow(host,command->null,command->null,
+                    (holder,people,payer)->{throw new AssertionError("no dossier");});
+            assertThrows(Unavailable.class,()->original.installControlWorkflow(host,command->null,command->null,
+                    (holder,people,payer)->{}));
             host.register(com.elogistic.backend.testsupport.ReconciliationPreviewTestHost.class);
             host.refresh();
             var preview=host.getBean(CodReconciliationPreview.class);
@@ -343,6 +347,19 @@ public final class CodReviewEvidencePostgresCases {
                 }
                 public void requireDistinct(Object resource,UUID organization,List<UUID> actors) { fail("premature close"); }
             };
+            var controls=host.getBean(com.elogistic.backend.finance.api.CodControlRevisions.class);
+            var missingBinding=new Binding(Action.COD_CONTROL_RECORD,Operation.CONFIRM,org,id(),1,id());
+            var missingCommand=new Command(missingBinding,id(),1);
+            var missingAccess=new CodCaseAccess(){
+                public Assignment requireCurrent(Object resource,Binding operation){
+                    assertSame(TransactionSynchronizationManager.getResource(db),resource);
+                    assertEquals(missingBinding,operation);
+                    return new Assignment(actor,duty,1,operation);
+                }
+                public void requireDistinct(Object resource,Binding operation,List<UUID> people){fail("no dossier");}
+            };
+            assertThrows(Unavailable.class,()->tx.execute(t->controls.record(missingAccess,missingCommand)));
+            assertThrows(SecurityException.class,()->tx.execute(t->controls.receipt(missingAccess,missingCommand)));
             var read=admission.apply(CodReconciliationAccess.Action.READ);
             assertThrows(Unavailable.class,()->tx.execute(t->preview.preview(read,org,date)));
             assertThrows(com.elogistic.backend.finance.api.CodReconciliationReceipts.Conflict.class,

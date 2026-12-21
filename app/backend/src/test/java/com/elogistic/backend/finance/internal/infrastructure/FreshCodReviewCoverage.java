@@ -261,6 +261,40 @@ public final class FreshCodReviewCoverage implements JdbcBusinessCodBookings.Fre
     }
 
 
+    /** Bind only the owning internal dossier readers. HTTP supplies references,
+     * never control flags, balances or identities. Receipt lookup never publishes. */
+    void installControlWorkflow(org.springframework.context.ConfigurableApplicationContext host,
+            java.util.function.Function<Command,Dossier> shipments,
+            java.util.function.Function<Command,OrganizationDossier> organizations,
+            ReviewedFreightCharges.PayoutReview identity) {
+        var beans=host.getBeanFactory();
+        if(host.isActive() || beans.getSingleton("dataSource")!=source
+                || beans.getBeanNamesForType(CodControlRevisions.class,true,false).length!=0
+                || shipments==null || organizations==null || identity==null)throw new Unavailable();
+        beans.registerSingleton("reviewedEControls",new CodControlRevisions(){
+            public CodControlRevisions.Receipt record(CodCaseAccess access,Command command){
+                return perform(access,command,false);
+            }
+            public CodControlRevisions.Receipt receipt(CodCaseAccess access,Command command){
+                return perform(access,command,true);
+            }
+            private CodControlRevisions.Receipt perform(CodCaseAccess access,Command command,boolean recovery){
+                var holder=transactions.current();
+                try{
+                    if((command.binding().operation()==CodCaseAccess.Operation.RECEIPT)!=recovery
+                            || access.requireCurrent(holder,command.binding())==null)throw new SecurityException();
+                    var shipment=shipments.apply(command);
+                    var organization=organizations.apply(command);
+                    if((shipment==null)==(organization==null))throw new Unavailable();
+                    if(organization!=null)return organizationControl(access,command,organization,identity);
+                    if(!recovery)FreshCodReviewCoverage.this.record(access,command,shipment,identity);
+                    return control(access,command,shipment,identity);
+                }catch(RuntimeException | Error failure){holder.setRollbackOnly();throw failure;}
+            }
+        });
+    }
+
+
     /** No second transaction. The owner supplies a locked dossier for this invocation only. */
     JdbcCodReviewEvidence.Receipt record(CodCaseAccess access, Command command, Dossier file,
                                          ReviewedFreightCharges.PayoutReview identity) {
