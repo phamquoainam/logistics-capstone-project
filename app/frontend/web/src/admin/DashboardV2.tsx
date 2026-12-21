@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { adminSession, AdminSessionError } from './session';
 import { parseContextV2, parseDashboardV2, parseApplicationsV2, parseShipmentPageV2, parametersV2 } from './v2-data';
@@ -28,13 +28,24 @@ function Trend({ section, disabled, choose }: { section: SectionV2; disabled: bo
   const key = section.key === 'MERCHANT' ? 'APPLICATIONS_SUBMITTED' : section.key === 'FINANCE' ? 'CONFIRMED_FEES' : 'BOOKINGS', points = section.series.filter(p => p.metric === key), axis = chartAxis(points.map(p => p.value));
   return <svg className="ap-v2-trend" viewBox="0 0 700 200" role="img" aria-label={labels[key] + ' theo thời gian'}>{[0, 1, 2, 3].map(i => <line key={i} x1="20" x2="690" y1={20 + i * 50} y2={20 + i * 50} stroke="#dfe7f1" strokeDasharray="3 5" />)}{points.map((p, i) => { const width = 665 / points.length, height = chartPercent(p.value, axis.maximum) * 1.5, select = () => { if (!disabled) choose(key, p.from, new Date(Date.parse(p.to) - 86400000).toISOString().slice(0, 10)); };return <g key={p.from} role="button" tabIndex={disabled ? -1 : 0} aria-disabled={disabled} aria-label={`${p.from}: ${displayNumber(p.value)}`} onClick={select} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault();select(); } }}><rect x={20 + i * width} y="20" width={width} height="150" fill="transparent" /><rect x={20 + i * width + width * .15} y={170 - height} width={Math.max(1, width * .7)} height={height} rx="3" fill={section.key === 'MERCHANT' ? '#FF7A00' : '#0B2D5B'} /><title>{p.from}: {displayNumber(p.value)}</title></g>; })}</svg>;
 }
-function Detail({ row, report, context, metric, close }: { row: Shipment; report: DashboardV2; metric: string; context: AdminContext; close: () => void }) {
-  const [legacy, setLegacy] = useState<LegacyDashboard | null>(null), [error, setError] = useState('');
-  useEffect(() => { let active = true;void adminSession.read('dashboard', queryParameters(report.query), v => parseDashboard(v, context, report.query)).then(v => { if (active) setLegacy(v); }).catch(e => { if (active) setError(problem(e)); });return () => { active = false; }; }, [row.id, report, context]);
-  // The detail API needs its own snapshot, but must retain the selected KPI.
-  const source = legacy?.sections.flatMap(section => section.metrics).find(item => item.key === metric && item.drilldown);
-  if (error || (legacy && !source)) return <p role="alert">{error || 'Không thể xác minh chỉ số đã chọn. Hãy làm mới số liệu.'}</p>;
-  if (!legacy || !source) return <p role="status">Đang xác minh chi tiết…</p>;
+function Detail({ row, report, context, metric, close, onFailure }: {
+  row: Shipment; report: DashboardV2; metric: string; context: AdminContext;
+  close: () => void; onFailure: (message: string) => void;
+}) {
+  const [legacy, setLegacy] = useState<LegacyDashboard | null>(null);
+  useEffect(() => {
+    let active = true;
+    // The detail API needs its own snapshot, but must retain the selected KPI.
+    void adminSession.read('dashboard', queryParameters(report.query), v => parseDashboard(v, context, report.query))
+      .then(value => {
+        if (active) setLegacy(value);
+      })
+      .catch(failure => { if (active) onFailure(problem(failure)); });
+    return () => { active = false; };
+  }, [row.id, report, context, onFailure]);
+  if (!legacy) return <p role="status">Đang xác minh chi tiết…</p>;
+  const source = legacy.sections.flatMap(section => section.metrics).find(item => item.key === metric && item.drilldown);
+  if (!source) return <p role="alert">Không thể xác minh chỉ số đã chọn. Hãy làm mới số liệu.</p>;
   return <ShipmentOversight row={row} report={legacy} metric={source.key} close={close} />;
 }
 type Listing = { key: string; applications?: ApplicationPageV2; shipments?: Shipment[]; hasNext: boolean };
@@ -59,6 +70,10 @@ export default function DashboardV2View({ context, workPolicies }: { context: Ad
   const location = useLocation();
   const defaultQueue = tab === 'merchant' && !location.state?.merchantQueueClosed;
   const activeMetric = useRef<HTMLButtonElement>(null);
+  const detailFailed = useCallback((message: string) => {
+    setSelected(null);
+    setRowError(message);
+  }, []);
   function closeListing() {
     activeMetric.current?.focus();
     const next = new URLSearchParams(params);
@@ -116,8 +131,8 @@ export default function DashboardV2View({ context, workPolicies }: { context: Ad
       {tab === 'risk' && <OperationalRisk merchant={context.permissions.includes('ADMIN_MERCHANT_READ')} work={canReadWork} />}{tab === 'decisions' && (canReadWork ? <MerchantWork /> : <section className="ap-panel"><h2>Decisions</h2><p>Chưa có quyền công việc trong phạm vi hiện hành.</p></section>)}
       {requested && <section className="ap-panel"><div className="ap-v2-title"><h2>{canList && Object.hasOwn(labels, metric) ? labels[metric] : 'Danh sách chi tiết'}</h2><button className="ap-secondary" onClick={closeListing}>Đóng danh sách</button></div>{!canList && <p role="alert">Chỉ số hoặc trang không hợp lệ. Hãy đóng danh sách và chọn lại chỉ số.</p>}{canList && rowLoading && <p role="status">Đang đối chiếu snapshot…</p>}{canList && rowError && <p role="alert">{rowError}</p>}
         {list?.applications && <div className="ap-table-scroll"><table><thead><tr><th>Hồ sơ</th><th>Trạng thái hiện hành</th><th>Nộp lần đầu</th><th>Cập nhật</th><th>Thao tác</th></tr></thead><tbody>{list.applications.items.map(row => <tr key={row.id}><td><code>{row.id}</code></td><td>{stateLabels[row.state]}</td><td>{new Date(row.submittedAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</td><td>{new Date(row.updatedAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</td><td><Link to={'/admin/merchants/applications?applicationId=' + row.id}>Mở hồ sơ</Link></td></tr>)}</tbody></table>{list.applications.items.length === 0 && <p>Không có hồ sơ khớp chỉ số.</p>}</div>}
-        {list?.shipments && <div className="ap-table-scroll"><table><thead><tr><th>Mã vận đơn</th><th>Trạng thái</th><th>Kiện</th><th>Thao tác</th></tr></thead><tbody>{list.shipments.map(row => <tr key={row.id}><td>{row.code}</td><td>{row.status === 'BOOKED' ? 'Chờ bàn giao' : 'Đã tiếp nhận'}</td><td>{row.parcelCount}</td><td><button className="ap-secondary" onClick={() => setSelected(row)}>Chi tiết</button></td></tr>)}</tbody></table>{list.shipments.length === 0 && <p>Không có vận đơn khớp chỉ số.</p>}</div>}
-        {list && <nav aria-label="Phân trang snapshot"><button className="ap-secondary" disabled={page === 0 || rowLoading || stale} onClick={() => setParams(p => { const n = new URLSearchParams(p);n.set('page', String(page - 1));return n; })}>Trước</button><span>Trang {page + 1}</span><button className="ap-secondary" disabled={!list.hasNext || rowLoading || stale} onClick={() => setParams(p => { const n = new URLSearchParams(p);n.set('page', String(page + 1));return n; })}>Tiếp</button></nav>}{selected && list?.shipments?.includes(selected) && <Detail key={selected.id} row={selected} metric={metric} report={current} context={context} close={() => setSelected(null)} />}</section>}
+        {list?.shipments && <div className="ap-table-scroll"><table><thead><tr><th>Mã vận đơn</th><th>Trạng thái</th><th>Kiện</th><th>Thao tác</th></tr></thead><tbody>{list.shipments.map(row => <tr key={row.id}><td>{row.code}</td><td>{row.status === 'BOOKED' ? 'Chờ bàn giao' : 'Đã tiếp nhận'}</td><td>{row.parcelCount}</td><td><button className="ap-secondary" onClick={() => { setRowError(''); setSelected(row); }}>Chi tiết</button></td></tr>)}</tbody></table>{list.shipments.length === 0 && <p>Không có vận đơn khớp chỉ số.</p>}</div>}
+        {list && <nav aria-label="Phân trang snapshot"><button className="ap-secondary" disabled={page === 0 || rowLoading || stale} onClick={() => setParams(p => { const n = new URLSearchParams(p);n.set('page', String(page - 1));return n; })}>Trước</button><span>Trang {page + 1}</span><button className="ap-secondary" disabled={!list.hasNext || rowLoading || stale} onClick={() => setParams(p => { const n = new URLSearchParams(p);n.set('page', String(page + 1));return n; })}>Tiếp</button></nav>}{selected && list?.shipments?.includes(selected) && <Detail key={selected.id} row={selected} metric={metric} report={current} context={context} onFailure={detailFailed} close={() => setSelected(null)} />}</section>}
       {['overview', 'merchant', 'finance'].includes(tab) && <details className="ap-sources"><summary>Định nghĩa, mẫu số và nguồn dữ liệu</summary><p>ARGO_ADMIN_METRICS_2 · Asia/Ho_Chi_Minh. Cước xác nhận và UNPAID không phải doanh thu; chưa có COD, collection hay settlement. Phạm vi vùng vận hành chưa có nguồn chính thức.</p><p>Snapshot chỉ mở drill-through trong 15 phút; thay đổi nguồn hoặc thẩm quyền buộc làm mới. Thời điểm kiểm tra nguồn không phải thời điểm sự kiện.</p><div className="ap-table-scroll"><table className="ap-v2-metadata"><thead><tr><th>Metric</th><th>Tử số / Mẫu số</th><th>Sự kiện nguồn gần nhất</th><th>Kiểm tra nguồn</th><th>Freshness</th></tr></thead><tbody>{current.metricMetadata.map(m => <tr key={m.metricKey}><td>{labels[m.metricKey] ?? m.metricKey}</td><td>{m.numerator}{m.denominator === null ? ' · count/sum' : ' / ' + m.denominator}</td><td>{m.lastSourceEventAt ? new Date(m.lastSourceEventAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : 'Chưa có sự kiện đóng góp'}</td><td>{new Date(m.sourceCheckedAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</td><td>{m.freshness}</td></tr>)}</tbody></table></div></details>}
     </>}
     </div>

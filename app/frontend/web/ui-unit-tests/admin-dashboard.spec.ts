@@ -952,6 +952,29 @@ test('Dashboard v2 keeps the selected shipment metric through detail verificatio
   expect(calls.filter(path => path.startsWith('/api/v1/admin/shipments/'))).toHaveLength(2);
 });
 
+test('Dashboard v2 retries the same shipment after detail verification fails without replacing the KPI list', async ({ page, context }) => {
+  const { calls, query } = await dashboardV2Rows(context);
+  let checks = 0;
+  await context.route(url => url.origin === origin && url.pathname === '/api/v1/admin/dashboard', route => {
+    if (route.request().headers().accept === 'application/vnd.argopost.admin-dashboard.v2+json' || ++checks > 1) return route.fallback();
+    return route.fulfill({ status: 503, json: { code: 'SERVICE_UNAVAILABLE', message: 'Request rejected.' } });
+  });
+  await page.goto(origin + '/admin?from=' + query.from + '&to=' + query.to + '&metric=WAITING_HANDOVER');
+  const panel = page.getByRole('region', { name: 'Dashboard v2' });
+  const details = panel.getByRole('button', { name: 'Chi tiết', exact: true });
+  await expect(details).toHaveCount(2);
+  const first = details.first();
+  await first.click();
+  await expect(panel.getByRole('alert')).toContainText('Vui lòng thử lại');
+  expect(calls.some(path => path.startsWith('/api/v1/admin/shipments/'))).toBe(false);
+  await first.click();
+  await expect(panel.getByText('Số kiện', { exact: true })).toBeVisible();
+  await expect(panel.getByRole('alert')).toHaveCount(0);
+  expect(checks).toBe(2);
+  expect(calls.filter(path => path.startsWith('/api/v1/admin/shipments/'))).toHaveLength(1);
+  await expect(details).toHaveCount(2);
+});
+
 test('Dashboard v2 removes prior shipments while checking access again on reopening the same KPI', async ({ page, context }) => {
   let release!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });
