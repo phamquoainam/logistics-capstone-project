@@ -315,6 +315,13 @@ workflow cấp.
   với nguồn, phân công gốc và quyết định V93. Dispatch giữ kiểm tra riêng
   đến commit. Orders kiểm lại lịch sử trên cùng giao dịch dưới khóa terminal,
   không gọi lại callback đã hết hạn và không đọc bảng riêng của Dispatch.
+  Với quyết định v3, từng lần ghi mới phải nằm trong khoảng từ lúc duyệt
+  đến trước khi đủ 24 giờ kể từ thất bại đầu tiên. Đọc giờ PostgreSQL khi
+  xét ghi và kiểm lại trước commit. Nếu chạm hạn trong giao dịch thì rollback.
+  Giữ quyền tra cứu biên nhận gốc theo thẩm quyền hiện hành. Khi v3 hết hạn
+  mà chưa có kết quả lần hai, giữ nguyên người giữ kiện và quyết định đã ghi.
+  V93 chỉ lưu một quyết định trên mỗi lần thất bại. Không tạo lần thất bại
+  giả hoặc dùng lại v2 để lập yêu cầu trả trạm.
   Thiếu nguồn hoặc quyền thì chặn. Ca kiểm riêng lịch sử không chứng minh
   đã nghiệm thu camera, quét tệp hay chuyển DELIVERED.
 - Đối với trả trạm, Workflow gọi `HandbackStations.with` trước khóa holder.

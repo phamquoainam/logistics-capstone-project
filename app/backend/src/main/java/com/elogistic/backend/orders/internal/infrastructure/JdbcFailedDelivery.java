@@ -588,11 +588,15 @@ public final class JdbcFailedDelivery implements FailedDeliveryCommands, FailedD
         if (current.isEmpty()) return false;
         var observed=current.get();
         if (observed.decision()!=null) {
+            if (!FailedDeliveryPolicy.successorWriteAllowed(observed.firstFailure(),observed.approvedAt(),now()))
+                return false;
             tx.requireCommitted(Entry.APPROVAL,observed.attempt());
             proof.requireRecordedSuccessor(resource,observed.original(),release,observed.history(),observed.decision());
         }
         tx.retain(()->{
             if (!current.equals(ledger.completion(release))) throw invalid();
+            if (observed.decision()!=null && !FailedDeliveryPolicy.successorWriteAllowed(
+                    observed.firstFailure(),observed.approvedAt(),now())) throw invalid();
         });
         return true;
     }

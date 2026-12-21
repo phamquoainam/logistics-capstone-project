@@ -24,6 +24,22 @@ import static java.util.UUID.randomUUID;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FailedDeliveryPolicyTests {
+    @Test void successorWriteUsesFirstFailureEvenAfterEarlyApproval() {
+        var first=Instant.parse("2026-12-20T15:00:00.123456Z");
+        var approved=first.plusSeconds(120);
+        var cutoff=first.plusSeconds(86400);
+        assertTrue(successorWriteAllowed(first,approved,approved));
+        assertTrue(successorWriteAllowed(first,approved,cutoff.minusNanos(1000)));
+        assertFalse(successorWriteAllowed(first,approved,cutoff));
+        assertFalse(successorWriteAllowed(first,approved,cutoff.plusNanos(1000)));
+        assertFalse(successorWriteAllowed(first,cutoff.minusNanos(1000),cutoff));
+        assertFalse(successorWriteAllowed(first,first.minusNanos(1000),approved));
+        assertFalse(successorWriteAllowed(first,approved,approved.minusNanos(1000)));
+        assertFalse(successorWriteAllowed(null,approved,cutoff));
+        assertFalse(successorWriteAllowed(first,null,cutoff));
+        assertFalse(successorWriteAllowed(first,approved,null));
+    }
+
     private final Binding parcel = new Binding(randomUUID(), randomUUID());
     private final Release release = new Release(parcel, revision(), randomUUID(), randomUUID(), 2);
     private final Revision attempt = revision();

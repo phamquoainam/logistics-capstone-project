@@ -276,11 +276,13 @@ final class FailedDeliveryLedger {
 
     // V74 writes its own POD and terminal rows. Only compare the immutable V93 history here,
     // including during beforeCommit after the successful delivery has staged those rows.
-    record Completion(Release original, Revision history, UUID attempt, Revision decision) {}
+    record Completion(Release original, Revision history, UUID attempt, Revision decision,
+                      Instant firstFailure, Instant approvedAt) {}
 
     Optional<Completion> completion(Release release) {
         var rows=jdbc.query("""
-                SELECT s.id,s.assignment_id,s.assignment_version,a.id AS attempt,d.id AS decision
+                SELECT s.id,s.assignment_id,s.assignment_version,a.id AS attempt,d.id AS decision,
+                       a.failed_at,d.decided_at
                   FROM orders.failed_delivery_source s
                   LEFT JOIN orders.failed_delivery_attempt a ON a.source_id=s.id AND a.attempt_number=1
                   LEFT JOIN orders.failed_delivery_disposition d ON d.source_id=s.id AND d.attempt_id=a.id
@@ -300,7 +302,9 @@ final class FailedDeliveryLedger {
                     release.courierId(),release.movementId(),release.custodyVersion());
             UUID attempt=id(r,"attempt");
             return new Completion(original,new Revision(id(r,"id"),attempt==null ? 1 : 3),
-                    attempt,attempt==null ? null : new Revision(id(r,"decision"),3));
+                    attempt,attempt==null ? null : new Revision(id(r,"decision"),3),
+                    attempt==null ? null : r.getTimestamp("failed_at").toInstant(),
+                    attempt==null ? null : r.getTimestamp("decided_at").toInstant());
         },environment,release.binding().parcelId(),release.binding().shipmentId(),release.courierId(),
                 release.movementId(),release.custodyVersion(),POLICY.reference(),POLICY.version());
         if (rows.size()!=1) return Optional.empty();

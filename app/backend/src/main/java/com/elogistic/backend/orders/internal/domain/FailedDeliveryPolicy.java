@@ -72,6 +72,13 @@ public final class FailedDeliveryPolicy {
         return CUR07.equals(failed.source().policy()) && failed.source().maxAttempts() == CUR07_MAX_ATTEMPTS;
     }
 
+    /** Approval does not restart the clock. Only a new write needs this check. */
+    public static boolean successorWriteAllowed(Instant firstFailure, Instant approvedAt, Instant serverNow) {
+        return firstFailure != null && approvedAt != null && serverNow != null
+                && !approvedAt.isBefore(firstFailure) && !serverNow.isBefore(approvedAt)
+                && Duration.between(firstFailure,serverNow).compareTo(CUR07_WINDOW) < 0;
+    }
+
     /** CUR-07 for new non-COD cohorts only. Dispatch must still verify the live assignment and holder. */
     public static Review reviewCurrent(Result result, AttemptEvidence current,
                                        DeliveryRestrictionReads.Result restrictions, Instant serverNow) {
