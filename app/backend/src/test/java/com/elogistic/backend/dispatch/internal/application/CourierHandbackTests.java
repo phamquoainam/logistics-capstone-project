@@ -437,15 +437,10 @@ class CourierHandbackTests {
     private final class Recorded implements ConfirmationSource {
         StoredConfirmation row = stored(station, selected.items().size());
         boolean nonCod = true;
-        public StoredConfirmation requireRecorded(Object resource, Command target) {
+        public ConfirmationEvidence requireRecorded(Object resource, Command target) {
             identity.requireCurrent(resource);
             assertEquals(command(), target);
-            return row;
-        }
-        public boolean verifiedNonCod(Object resource, Command target) {
-            identity.requireCurrent(resource);
-            assertEquals(command(), target);
-            return nonCod;
+            return new ConfirmationEvidence(row, nonCod);
         }
     }
 

@@ -54,6 +54,10 @@ public final class JdbcCourierHandbackEvidence {
         @Override public String toString() { return "StoredHandback[redacted]"; }
     }
 
+    public record ReceiptSnapshot(Stored row, boolean verifiedNonCod) {
+        @Override public String toString() { return "ReceiptSnapshot[redacted]"; }
+    }
+
     /** Values are available only while the callback owns the locks. */
     public interface Locked {
         KeyState state();
@@ -61,6 +65,10 @@ public final class JdbcCourierHandbackEvidence {
         Stored stored();
         /** Orders ReceiptAccess method reference for a historical read in this callback only. */
         void requireRecorded(Object resource, UUID operationKey, Designation expected);
+        default ReceiptSnapshot confirmation(Object resource, UUID operationKey, Designation expected) {
+            requireRecorded(resource, operationKey, expected);
+            return new ReceiptSnapshot(stored(), original().verifiedNonCod());
+        }
         /** New confirmation only. Prove the entire original Release privately, even for a one-item successor. */
         void requireOriginalRelease(Object resource, DeliveryReattemptLink link, AttemptEvidence second);
         default void requireExpiredRelease(Object resource, DeliveryReattemptLink link, ExpiredSuccessor expired) {
@@ -259,6 +267,13 @@ public final class JdbcCourierHandbackEvidence {
             current();
             if (resource != tx.holder() || !key.equals(operationKey) || !original.equals(expected)
                     || !stored().operationKey().equals(operationKey)) throw unavailable();
+        }
+
+        @Override public ReceiptSnapshot confirmation(Object resource, UUID operationKey, Designation expected) {
+            // requireRecorded re-reads the complete COURIER_RECEIPT snapshot and checks the owner.
+            // Use the row and mode from that same read. Repeat on every check, including after Orders.
+            requireRecorded(resource, operationKey, expected);
+            return new ReceiptSnapshot(saved, snapshot.get("verifiedNonCod").asBoolean());
         }
 
         public Committed original() {

@@ -82,9 +82,13 @@ public final class CourierHandback {
      * Retain admission, Station, command, confirmation and independent non-COD checks
      * through commit. A missing source or an unverified mode cannot return a row.
      */
+    public record ConfirmationEvidence(StoredConfirmation row, boolean verifiedNonCod) {
+        @Override public String toString() { return "ConfirmationEvidence[redacted]"; }
+    }
+
+    @FunctionalInterface
     public interface ConfirmationSource {
-        StoredConfirmation requireRecorded(Object resource, Command command);
-        boolean verifiedNonCod(Object resource, Command command);
+        ConfirmationEvidence requireRecorded(Object resource, Command command);
     }
 
     /** Recovery only. No lookup of present custody and no use as a Current or scan proof. */
@@ -101,11 +105,12 @@ public final class CourierHandback {
                 var expected = command.original();
                 scope.require(StationReceivingScope.Operation.COURIER_HANDBACK, expected.courierId(),
                         expected.station().id(), expected.station().version());
-                var row = confirmations.requireRecorded(resource, command);
+                var proof = confirmations.requireRecorded(resource, command);
+                require(proof != null && proof.verifiedNonCod());
+                var row = proof.row();
                 require(row != null && (recorded == null || recorded.equals(row)));
                 row.requireHeader(command);
-                verifiedNonCod = confirmations.verifiedNonCod(resource, command);
-                require(verifiedNonCod);
+                verifiedNonCod = proof.verifiedNonCod();
                 recorded = row;
             }
 

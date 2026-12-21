@@ -1362,6 +1362,21 @@ quyền, đổi khóa hoặc phân công trước commit. Còn kiểm PostgreSQL
 V95.26 của B và V95.27, ca đủ 24 giờ, Android và biên nhận của Station sau
 khi chuyển giữ. Không dùng migration của C268. Chờ đồng bộ develop.
 
+<a id="b280"></a>
+### B280 · Tra lại biên nhận Courier bằng khóa gốc
+
+Mỗi lần đối chiếu lấy mã biên nhận và xác minh non-COD từ cùng kết quả
+`COURIER_RECEIPT`. Tiếp tục kiểm khóa gốc, quyền, trạm và lịch sử Orders
+trước và sau khi đối chiếu, giữ kiểm tra riêng trước commit. Không đọc
+người giữ hiện tại để khôi phục chứng từ và không gửi lại lệnh xác nhận.
+
+So với [B279](https://github.com/phamquoainam/logistics-capstone-project/commit/6c63dda41d140f5d7e9de6ec556fc9746a55a41b),
+ca tra đúng khóa gọi hàm đọc biên nhận 10 lần thay vì 31 lần trong bộ kiểm
+JDBC mô phỏng. Giữ 6 lần kiểm trạm và 4 lần đọc lịch sử Orders. Cả hai bản
+đạt 30/30 ca tra cứu, gồm 29 trường hợp từ chối. Maven đạt 132/132 và
+22/22 ca ghép mô phỏng của B279 vẫn đạt. Chưa đo thời gian PostgreSQL thật
+hoặc nghiệm thu sau chuyển giữ. Còn phụ thuộc V95.27, trạm và Android.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.

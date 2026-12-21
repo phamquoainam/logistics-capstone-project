@@ -66,17 +66,12 @@ public final class JdbcCourierHandbackRecovery {
     public static Committed recoverLocked(StationReceivingScope scope, Object resource, Command command,
                                           JdbcCourierHandbackEvidence.Locked locked, HandbackRequestReads.History orders) {
         if (locked.state() != KeyState.RECORDED) throw new ScopeChanged();
-        var source = new CourierHandback.ConfirmationSource() {
-            public StoredConfirmation requireRecorded(Object actual, Command target) {
-                locked.requireRecorded(actual, target.key(), target.original());
-                var row = locked.stored();
-                return new StoredConfirmation(row.id(), row.request(), row.shipmentId(), row.courierId(),
-                        row.station(), row.itemCount(), row.environment(), row.operationKey(), row.confirmedAt());
-            }
-            public boolean verifiedNonCod(Object actual, Command target) {
-                locked.requireRecorded(actual, target.key(), target.original());
-                return locked.original().verifiedNonCod();
-            }
+        CourierHandback.ConfirmationSource source = (actual, target) -> {
+            var snapshot = locked.confirmation(actual, target.key(), target.original());
+            var row = snapshot.row();
+            return new CourierHandback.ConfirmationEvidence(new StoredConfirmation(row.id(), row.request(),
+                    row.shipmentId(), row.courierId(), row.station(), row.itemCount(), row.environment(),
+                    row.operationKey(), row.confirmedAt()), snapshot.verifiedNonCod());
         };
         var history = CourierHandback.recordedHistory(scope, resource, command, source, orders);
         var recovered = CourierHandback.recover(scope, command, history, resource);
