@@ -99,6 +99,35 @@ public final class ReturnBindingPostgresCases {
         assertEquals("0", scalar(owner, "SELECT count(*) FROM dispatch.station_command_receipt"));
     }
 
+
+    /** Optional V95.26. No business rows or assignments are inserted. */
+    public static void verifyHandoverEmpty(Connection owner, Connection runtime) throws SQLException {
+        verifyEmpty(owner, runtime);
+        String trip = "null::dispatch.linehaul_trip";
+        String guard = "SELECT dispatch.require_return_handover(" + trip + ",'TEST')";
+        denied(owner, guard, "42501", "RETURN_TRIP_REQUIRED");
+        denied(runtime, guard, "42501", null);
+        // Even a well-shaped UUID pair cannot stand in for an issued trip.
+        denied(owner, guard.replace(trip, """
+            jsonb_populate_record(null::dispatch.linehaul_trip,
+                jsonb_build_object('id',gen_random_uuid(),'manifest_id',gen_random_uuid(),
+                    'state','ASSIGNED','version',1))
+            """), "42501", "RETURN_TRIP_REQUIRED");
+        String pair = "SELECT dispatch.return_handover_pair_matches(" + trip + ",?,gen_random_uuid())";
+        denied(runtime, pair.replace("?", "'{}'::jsonb"), "42501", null);
+        for (String expected : List.of("[]", "[{}]", "[{},{}]")) {
+            String input = "jsonb_build_object('shipmentId',gen_random_uuid(),'expected','" + expected + "'::jsonb)";
+            assertEquals("f", scalar(owner, pair.replace("?", input)));
+        }
+        assertEquals("t", scalar(owner, """
+            SELECT NOT prosecdef AND proowner=current_user::regrole
+                AND position('dispatch.require_return_handover(t,p_environment)' IN prosrc)>0
+              FROM pg_proc WHERE oid='dispatch.linehaul_handover_trip_versioned(uuid,uuid,bigint,text,text,uuid,uuid,boolean,boolean)'::regprocedure
+            """));
+        assertEquals("0", scalar(owner, "SELECT count(*) FROM dispatch.station_command_receipt"));
+    }
+
+
     private static String scalar(Connection connection, String sql) throws SQLException {
         try (var statement = connection.createStatement(); var result = statement.executeQuery(sql)) {
             assertTrue(result.next());

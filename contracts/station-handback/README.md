@@ -1381,6 +1381,38 @@ no allocation and incomplete evidence both reach `RETURN_PLAN_REQUIRED`
 privileges and settings. Validation and a second migration applied no
 further changes. No operational receipts were created. Log SHA-256
 `82125A211027E75B65B17C8C3CBE4A7777DCCFD83DB192AC81C5342BF02F281F`.
-A fresh authorized business case is still required for a successful
-manifest, assignment and recovery. This upgrade grants no transport or
-handover authority.
+
+[C1467](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7900403822)
+subsequently used a fresh Business TEST booking. Both sorts, manifest creation
+and seal, and trip assignment recovered the same five committed results in
+separate transactions. Both parcels remained at the holding Station. The
+cohort is closed. No onward transfer was exercised.
+
+### Return handover checks (V95.26, isolated TEST only, blocked)
+
+The optional `return-handover-migration` location is separate from planning
+and default migrations. Do not add it to an operating target. The original
+V82 admission resolves the trip for commands, recovery, replay and deferred
+validation. A committed T14 trip selects the check from its private receipt.
+The client cannot supply the planner or the return decision. Use the original
+route without rerouting, the approved pair and its sealed manifest, and the
+original driver. Before transfer both parcels must match their Station
+handback movements. After dual confirmation each must match its immediate
+outbound movement and the assigned driver. V82 remains responsible for
+both confirmations and scans. The [Android contract](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7900508938)
+keeps separate keys for each side and operation.
+
+**No positive T14 command is enabled.** V95.23 covers planning. The
+[post-assignment authority question](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7900448613)
+remains open for current disputes and requester authority through commit.
+Even a matching pair ends in `RETURN_HANDOVER_SOURCE_UNAVAILABLE` until
+that contract is resolved. Do not substitute the original approval for a
+live check or treat this as evidence of transport.
+
+In an empty isolated PG18 database, apply V95.23 through V95.26 and call
+`ReturnBindingPostgresCases.verifyHandoverEmpty` with owner and Runtime
+transactions, then roll back both. The upgrade preserved the V82 function
+identity and ACL. Validation and repeat migration passed. Missing trip,
+absent custody proof and direct Runtime calls were denied. Zero receipts.
+Log SHA-256 `F05CE69BA2F2487208119E8369C7901C7E60910A5524820EA96E8540E22574B0`.
+No Android, populated handover, race or transport acceptance is implied.
