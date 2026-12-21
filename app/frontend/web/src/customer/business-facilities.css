@@ -37,6 +37,14 @@
 .wf-tabs { display: flex; flex-wrap: wrap; gap: 10px; padding: 12px 0; margin-bottom: 10px; }
 .wf-tabs a, .wf-tabs > span { padding: 12px 16px; color: #0b2d5b; text-decoration: none; border-radius: 8px; }
 .wf-tabs > [aria-current] { background: #fff0e2; color: #984000; font-weight: 600; }
+.wf-tabs > .pw-secondary[aria-pressed="true"] {
+  background: var(--bw-soft);
+  color: var(--bw-accent-ink);
+  border-color: var(--bw-primary);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
 .wf-row-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .wf-form-fields { border: 0; padding: 20px; display: grid; gap: 24px; min-width: 0; }
 .wf-form-fields > fieldset { border: 1px solid #dce3ed; border-radius: 10px; padding: 20px; min-width: 0; }
@@ -98,6 +106,8 @@
 .fw-history { padding: 20px; border-top: 1px solid #e6ebf2; }
 .fw-history li { padding: 10px 0; display: grid; gap: 6px; font-size: 13px; }
 .fw-history time { color: #596b83; }
+.fw-history code { overflow-wrap: anywhere; }
+.fw-batch-created { display: block; margin-top: 4px; color: #596b83; font-size: 12px; }
 @media (max-width: 800px) {
  .fw-parcel, .fw-parcel fieldset { grid-template-columns: 1fr; }
  .fw-workspace { padding: 12px; }
