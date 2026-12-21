@@ -28,6 +28,8 @@ public final class SettlementProofChecks {
         var start = Instant.now().minusSeconds(3);
         var people = Map.of(actor, randomUUID(), approver, randomUUID(), other, randomUUID());
         verifyPlannedPayout(session, realm, start);
+        for (var action : List.of(Action.PREPARE, Action.APPROVE))
+            verifyPlannedCommand(session, realm, start, people, action);
         for (var action : Action.values()) {
             var op = new Operation(org, action, action == Action.READ ? null : randomUUID());
             var grants = EnumSet.of(SettlementPermission.COD_SETTLEMENT_READ);
@@ -103,6 +105,64 @@ public final class SettlementProofChecks {
                 if (mode.endsWith("revoke") || mode.endsWith("withdraw"))
                     assertEquals(TransactionSynchronization.STATUS_ROLLED_BACK, status.get());
             }
+        }
+    }
+
+    private static void verifyPlannedCommand(Session session, UUID realm, Instant start,
+                                             Map<UUID, UUID> people, Action action) throws Exception {
+        var actor = session.cashier();
+        var id = randomUUID();
+        var org = randomUUID();
+        var end = start.plusSeconds(150);
+        var op = new Operation(org, action, randomUUID());
+        var otherKey = new Operation(org, action, randomUUID());
+        var rights = Set.of(SettlementPermission.COD_SETTLEMENT_READ, action == Action.PREPARE
+                ? SettlementPermission.COD_SETTLEMENT_PREPARE : SettlementPermission.COD_SETTLEMENT_APPROVE);
+        var issuer = new IsolatedReconciliationIssuer(session.source(), people);
+        for (var only : rights) assertThrows(SecurityException.class, () ->
+                issuer.planSettlement(realm, org, actor, id, 2, action, start, end, Set.of(only)));
+        assertThrows(SecurityException.class, () ->
+                issuer.planSettlement(realm, org, actor, id, 2, action, start, Instant.MAX, rights));
+        issuer.planSettlement(realm, org, actor, id, 2, action, start, end, rights);
+        assertThrows(SecurityException.class, () ->
+                issuer.planSettlement(realm, org, actor, id, 2, action, start, end.plusSeconds(1), rights));
+        assertThrows(SecurityException.class, () -> issuer.revokeSettlement(id, 1));
+        var other = action == Action.PREPARE ? Action.APPROVE : Action.PREPARE;
+        for (var wrong : List.of(new Operation(org, other, randomUUID()), new Operation(randomUUID(), action, randomUUID()),
+                new Operation(org, Action.READ, null), new Operation(org, Action.PAYOUT, randomUUID())))
+            assertThrows(SecurityException.class, () -> session.settle(issuer, wrong, p -> fail("wrong scope")));
+
+        var expected = new Assignment(actor, id, 2, op);
+        // Losing the response after admission must never allow a new key.
+        assertThrows(IllegalStateException.class, () -> session.settle(issuer, op, proof -> {
+            assertEquals(expected, proof.requireCurrent(TransactionSynchronizationManager.getResource(session.source()), op));
+            throw new IllegalStateException("unknown outcome");
+        }));
+        assertThrows(SecurityException.class, () -> session.settle(issuer, otherKey, p -> fail("replacement")));
+        for (int i = 0; i < 2; i++)
+            assertEquals(expected, session.settle(issuer, op, proof ->
+                    proof.requireCurrent(TransactionSynchronizationManager.getResource(session.source()), op)));
+        issuer.revokeSettlement(id, 2);
+        assertThrows(SecurityException.class, () -> session.settle(issuer, op, p -> fail("revoked")));
+        for (var mode : List.of("actor", "expired", "future", "revoked", "withdrawn", "commit")) {
+            var candidate = new IsolatedReconciliationIssuer(session.source(), people);
+            candidate.planSettlement(realm, org, mode.equals("actor") ? session.courier() : actor, id, 2, action,
+                    mode.equals("future") ? start.plusSeconds(120) : start,
+                    mode.equals("expired") ? start.plusSeconds(1) : end, rights);
+            if (mode.equals("revoked")) candidate.revokeSettlement(id, 2);
+            if (mode.equals("withdrawn")) candidate.withdrawPerson(actor);
+            var status = new AtomicInteger(-1);
+            assertThrows(SecurityException.class, () -> session.settle(candidate, op, proof -> {
+                assertEquals("commit", mode);
+                var result = proof.requireCurrent(TransactionSynchronizationManager.getResource(session.source()), op);
+                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                    public int getOrder() { return Integer.MIN_VALUE; }
+                    public void beforeCommit(boolean readOnly) { candidate.revokeSettlement(id, 2); }
+                    public void afterCompletion(int outcome) { status.set(outcome); }
+                });
+                return result;
+            }), mode);
+            if (mode.equals("commit")) assertEquals(TransactionSynchronization.STATUS_ROLLED_BACK, status.get());
         }
     }
 

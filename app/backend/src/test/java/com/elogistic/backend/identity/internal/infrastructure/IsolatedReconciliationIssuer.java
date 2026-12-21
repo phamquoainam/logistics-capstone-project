@@ -371,7 +371,7 @@ public final class IsolatedReconciliationIssuer {
                 || permissions == null || !permissions.containsAll(Set.of(SettlementPermission.COD_SETTLEMENT_READ,
                         SettlementPermission.COD_PAYOUT_EXECUTE)) || !lock.tryLock()) throw denied();
         try {
-            if (committing != 0 || settlement != null || plan != null || !known(roster.payer())) throw denied();
+            if (committing != 0 || settlement != null || plan != null || commandPlan != null || !known(roster.payer())) throw denied();
             plan = new PayoutPlan(roster, from, until, Set.copyOf(permissions));
         } finally { lock.unlock(); }
     }
@@ -439,13 +439,54 @@ public final class IsolatedReconciliationIssuer {
                 r.version(), operation), plan.from(), plan.until(), plan.permissions());
     }
 
+    private record CommandPlan(UUID organization, UUID actor, UUID id, long version, CodSettlementAccess.Action action,
+                               Instant from, Instant until, Set<SettlementPermission> permissions) {
+        @Override public String toString() { return "CommandPlan[redacted]"; }
+    }
+    private CommandPlan commandPlan;
+
+    /** TEST owner fixes all authority before the browser generates the original command key. */
+    public void planSettlement(UUID environmentRealm, UUID organization, UUID actorId, UUID assignmentId,
+                               long version, CodSettlementAccess.Action action, Instant from, Instant until,
+                               Set<SettlementPermission> permissions) {
+        if (!realm.equals(environmentRealm) || !valid(organization) || !valid(assignmentId) || version < 1
+                || from == null || until == null || !from.isBefore(until) || Instant.MIN.equals(from)
+                || Instant.MAX.equals(until) || permissions == null
+                || (action != CodSettlementAccess.Action.PREPARE && action != CodSettlementAccess.Action.APPROVE))
+            throw denied();
+        var required = action == CodSettlementAccess.Action.PREPARE
+                ? SettlementPermission.COD_SETTLEMENT_PREPARE : SettlementPermission.COD_SETTLEMENT_APPROVE;
+        var rights = Set.copyOf(permissions);
+        if (!rights.contains(SettlementPermission.COD_SETTLEMENT_READ) || !rights.contains(required)
+                || !lock.tryLock()) throw denied();
+        try {
+            if (committing != 0 || settlement != null || plan != null || commandPlan != null || !known(actorId))
+                throw denied();
+            commandPlan = new CommandPlan(organization, actorId, assignmentId, version, action, from, until, rights);
+        } finally { lock.unlock(); }
+    }
+
+    private void bindCommand(CashierAdmission.Session session, CodSettlementAccess.Operation operation,
+                             ConnectionHolder holder) {
+        var duty = commandPlan;
+        if (committing != 0 || settlementRevoked || holder.isRollbackOnly() || duty.action() != operation.action()
+                || !duty.organization().equals(operation.organization()) || !duty.actor().equals(session.accountId()))
+            throw denied();
+        session.requireCurrent(holder);
+        requireActive(duty.actor(), duty.from(), duty.until(), null);
+        // Retain the original key through rollback or uncertain outcome. Replays use the normal proof below.
+        if (settlement != null || settlementRevoked || holder.isRollbackOnly()) throw denied();
+        settlement = new SettlementDuty(realm, new CodSettlementAccess.Assignment(duty.actor(), duty.id(),
+                duty.version(), operation), duty.from(), duty.until(), duty.permissions());
+    }
+
     private SettlementDuty settlement;
     private boolean settlementRevoked;
 
     public void assignSettlement(SettlementDuty selected) {
         if (selected == null || !lock.tryLock()) throw denied();
         try {
-            if (committing != 0 || plan != null || settlement != null || !realm.equals(selected.realm())
+            if (committing != 0 || plan != null || commandPlan != null || settlement != null || !realm.equals(selected.realm())
                     || !known(selected.assignment().actorId())) throw denied();
             settlement = selected;
         } finally { lock.unlock(); }
@@ -457,6 +498,8 @@ public final class IsolatedReconciliationIssuer {
             if (committing != 0 || settlementRevoked) throw denied();
             if (plan != null) {
                 if (!plan.roster().assignmentId().equals(id) || plan.roster().version() != version) throw denied();
+            } else if (commandPlan != null) {
+                if (!commandPlan.id().equals(id) || commandPlan.version() != version) throw denied();
             } else if (settlement == null || !settlement.assignment().assignmentId().equals(id)
                     || settlement.assignment().version() != version) throw denied();
             settlementRevoked = true;
@@ -474,6 +517,7 @@ public final class IsolatedReconciliationIssuer {
         boolean registered = false;
         try {
             if (plan != null && settlement == null) bindPayout(session, operation, holder);
+            if (commandPlan != null && settlement == null) bindCommand(session, operation, holder);
             var selected = settlement;
             if (committing != 0 || selected == null || !selected.assignment().operation().equals(operation)
                     || !session.accountId().equals(selected.assignment().actorId())) throw denied();
