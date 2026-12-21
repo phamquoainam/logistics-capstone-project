@@ -18,13 +18,39 @@ import static org.mockito.Mockito.*;
 /** Dispatch tests with the real browser request binder. Mock issuer results do
  * not establish genuine financial source, permission, HTTP or money acceptance. */
 class FinanceBrowserIssuerTests {
+    @Test void controlsRequireSeparateFiniteRecordAndOriginalReceiptIssuers() {
+        var org=UUID.randomUUID();var caseId=UUID.randomUUID();var key=UUID.randomUUID();
+        var confirm=new com.elogistic.backend.finance.api.CodCaseAccess.Binding(
+            com.elogistic.backend.finance.api.CodCaseAccess.Action.COD_CONTROL_RECORD,
+            com.elogistic.backend.finance.api.CodCaseAccess.Operation.CONFIRM,org,caseId,1,key);
+        var receipt=new com.elogistic.backend.finance.api.CodCaseAccess.Binding(confirm.action(),
+            com.elogistic.backend.finance.api.CodCaseAccess.Operation.RECEIPT,org,caseId,1,key);
+        var writer=mock(IsolatedReconciliationIssuer.class);
+        var reader=mock(IsolatedReconciliationIssuer.class);
+        assertThrows(SecurityException.class,()->new RemittanceIssuerFixture.ControlIssuers(Map.of(confirm,writer)));
+        assertThrows(SecurityException.class,()->new RemittanceIssuerFixture.ControlIssuers(Map.of(confirm,writer,receipt,writer)));
+        var duties=new HashMap<com.elogistic.backend.finance.api.CodCaseAccess.Binding,IsolatedReconciliationIssuer>();
+        duties.put(confirm,writer);duties.put(receipt,reader);
+        var roster=new RemittanceIssuerFixture.ControlIssuers(duties);
+        duties.clear();
+        assertEquals(2,roster.duties().size());
+        assertSame(writer,roster.duties().get(confirm));
+        assertSame(reader,roster.duties().get(receipt));
+        assertNull(roster.duties().get(new com.elogistic.backend.finance.api.CodCaseAccess.Binding(
+            confirm.action(),confirm.operation(),org,caseId,1,UUID.randomUUID())));
+        assertNull(roster.duties().get(new com.elogistic.backend.finance.api.CodCaseAccess.Binding(
+            receipt.action(),receipt.operation(),UUID.randomUUID(),caseId,1,key)));
+        verifyNoInteractions(writer,reader);
+    }
+
     @SuppressWarnings({"rawtypes","unchecked"})
     @Test void routesKeepOrganizationActionOriginalKeyAndCurrentBrowserRequest() throws Exception {
         // Explicit TEST-only wiring, no financial provider or automatic duty.
         try(var host=new org.springframework.context.annotation.AnnotationConfigApplicationContext()){
             var env=new org.springframework.mock.env.MockEnvironment()
                 .withProperty("shipping.pilot.environment","TEST")
-                .withProperty("identity.finance-charges.environment","TEST");
+                .withProperty("identity.finance-charges.environment","TEST")
+                .withProperty("finance.reconciliation.controls.enabled","true");
             env.setActiveProfiles("test");
             host.setEnvironment(env);
             var requests=ProductionStaffRequestAdmission.finance(mock(IdentityBrowserState.class),"https://127.0.0.1");
@@ -35,6 +61,15 @@ class FinanceBrowserIssuerTests {
                 mock(IsolatedReconciliationIssuer.class),mock(IsolatedReconciliationIssuer.class),
                 mock(IsolatedReconciliationIssuer.class),mock(IsolatedReconciliationIssuer.class),
                 mock(IsolatedReconciliationIssuer.class)));
+            var command=new com.elogistic.backend.finance.api.CodCaseAccess.Binding(
+                com.elogistic.backend.finance.api.CodCaseAccess.Action.COD_CONTROL_RECORD,
+                com.elogistic.backend.finance.api.CodCaseAccess.Operation.CONFIRM,
+                UUID.randomUUID(),UUID.randomUUID(),1,UUID.randomUUID());
+            var recovery=new com.elogistic.backend.finance.api.CodCaseAccess.Binding(command.action(),
+                com.elogistic.backend.finance.api.CodCaseAccess.Operation.RECEIPT,
+                command.scopeId(),command.caseId(),command.revision(),command.originalKey());
+            host.registerBean(RemittanceIssuerFixture.ControlIssuers.class,()->new RemittanceIssuerFixture.ControlIssuers(
+                Map.of(command,mock(IsolatedReconciliationIssuer.class),recovery,mock(IsolatedReconciliationIssuer.class))));
             host.register(RemittanceIssuerFixture.FinanceBrowserConfiguration.class);
             host.refresh();
             var ports=host.getBean(RemittanceIssuerFixture.BrowserAdmissions.class);
@@ -44,6 +79,10 @@ class FinanceBrowserIssuerTests {
             assertSame(ports.prepare(),host.getBean(com.elogistic.backend.workflow.internal.web.SettlementPreparationHttp.Admission.class));
             assertSame(ports.approve(),host.getBean(com.elogistic.backend.workflow.internal.web.SettlementApprovalHttp.Admission.class));
             assertSame(ports.payout(),host.getBean(com.elogistic.backend.workflow.internal.web.SettlementPayoutHttp.Admission.class));
+            var control=host.getBean(com.elogistic.backend.workflow.internal.web.ReconciliationControlHttp.Admission.class);
+            assertThrows(SecurityException.class,()->control.issue(null,
+                new com.elogistic.backend.finance.api.CodCaseAccess.Binding(command.action(),command.operation(),
+                    command.scopeId(),command.caseId(),command.revision(),UUID.randomUUID()),a->null));
         }
         var org=UUID.randomUUID();var key=UUID.randomUUID();
         String origin="https://127.0.0.1";

@@ -236,6 +236,15 @@ public final class IsolatedReconciliationIssuer {
         };
     }
 
+    /** The live FINANCE request already owns the transaction. Only the control routes enter here. */
+    public <T> T issueCase(CashierAdmission.Session session, Binding operation, Function<CodCaseAccess,T> work) {
+        if (operation == null || operation.action() != CodCaseAccess.Action.COD_CONTROL_RECORD || work == null)
+            throw denied();
+        var scope = operation.scopeId();
+        return issue(session, Action.READ, scope, read ->
+                caseProof(operation, holder -> read.requireCurrent(holder, scope).actorId(), work));
+    }
+
     /** TEST adapter for a preassigned preview. Admit the original signed request once.
      * Finance must still match the collection and the OPEN case under lock inside work. */
     public <T> T issueCourierPreview(RemittanceWorkflow workflow, StaffRequestContext.Request request,

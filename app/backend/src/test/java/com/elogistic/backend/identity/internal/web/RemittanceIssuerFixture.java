@@ -8,6 +8,7 @@ import com.elogistic.backend.workflow.internal.StationCashierAssignmentWorkflow;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import com.elogistic.backend.finance.api.CodReconciliationAccess;
+import com.elogistic.backend.finance.api.CodCaseAccess;
 import com.elogistic.backend.finance.api.RemittanceAccess;
 import com.elogistic.backend.finance.api.FreightAdjustmentAccess;
 import com.elogistic.backend.finance.api.CodSettlementAccess;
@@ -104,9 +105,45 @@ public final class RemittanceIssuerFixture {
                                  IsolatedReconciliationIssuer preparer, IsolatedReconciliationIssuer approver,
                                  IsolatedReconciliationIssuer payer) {}
 
+    /** Exact, preassigned record/recovery duties. A request cannot create or
+     * repurpose an issuer. Each operation retains its original finite duty. */
+    public record ControlIssuers(Map<CodCaseAccess.Binding,IsolatedReconciliationIssuer> duties) {
+        public ControlIssuers {
+            duties=Map.copyOf(duties);
+            if(duties.isEmpty())throw new SecurityException();
+            for(var binding:duties.keySet()) {
+                if(binding.action()!=CodCaseAccess.Action.COD_CONTROL_RECORD
+                        || binding.operation()==CodCaseAccess.Operation.PREVIEW)throw new SecurityException();
+                var paired=new CodCaseAccess.Binding(binding.action(),
+                    binding.operation()==CodCaseAccess.Operation.CONFIRM
+                        ?CodCaseAccess.Operation.RECEIPT:CodCaseAccess.Operation.CONFIRM,
+                    binding.scopeId(),binding.caseId(),binding.revision(),binding.originalKey());
+                if(!duties.containsKey(paired) || duties.get(paired)==duties.get(binding))
+                    throw new SecurityException();
+            }
+        }
+    }
+
     @org.springframework.boot.test.context.TestConfiguration(proxyBeanMethods=false)
     @org.springframework.context.annotation.Profile("test & !production & !prod & !demo & !migration")
     public static class FinanceBrowserConfiguration {
+        @org.springframework.context.annotation.Bean
+        @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
+            name="finance.reconciliation.controls.enabled",havingValue="true")
+        com.elogistic.backend.workflow.internal.web.ReconciliationControlHttp.Admission eControlAdmission(
+                com.elogistic.backend.identity.internal.ProductionFinanceChargesComposition.Services services,
+                java.util.List<ControlIssuers> candidates,org.springframework.core.env.Environment env){
+            if(candidates.size()!=1 || !"TEST".equals(env.getProperty("shipping.pilot.environment"))
+                    || !"TEST".equals(env.getProperty("identity.finance-charges.environment")))
+                throw new SecurityException();
+            var roster=candidates.getFirst();
+            return (request,binding,work)->{
+                var issuer=roster.duties().get(binding);
+                if(issuer==null)throw new SecurityException();
+                return browserControl(services.guard(),issuer,request,binding,work);
+            };
+        }
+
         @org.springframework.context.annotation.Bean
         BrowserAdmissions eFinanceAdmissions(
                 com.elogistic.backend.identity.internal.ProductionFinanceChargesComposition.Services services,
@@ -294,6 +331,20 @@ public final class RemittanceIssuerFixture {
         <T> T settle(IsolatedReconciliationIssuer issuer, CodSettlementAccess.Operation operation,
                      Function<CodSettlementAccess,T> work) throws Exception;
         <T> T execute(RemittanceAccess.Action operation, RemittanceWorkflow.Work<T> work) throws Exception;
+    }
+
+    public static <T> T browserControl(ProductionFinanceChargesGuard guard, IsolatedReconciliationIssuer issuer,
+            com.elogistic.backend.identity.api.staff.StaffRequestContext.Request request,
+            CodCaseAccess.Binding binding, Function<CodCaseAccess,T> work) {
+        if (binding == null || binding.action() != CodCaseAccess.Action.COD_CONTROL_RECORD || work == null)
+            throw new SecurityException();
+        var route = switch (binding.operation()) {
+            case CONFIRM -> ProductionStaffRequestAdmission.FinanceAction.CONTROL_RECORD;
+            case RECEIPT -> ProductionStaffRequestAdmission.FinanceAction.CONTROL_RECEIPT;
+            default -> throw new SecurityException();
+        };
+        return guard.organizationFinance(request, binding.scopeId(), route, binding.originalKey(),
+                session -> issuer.issueCase(session, binding, work));
     }
 
     @FunctionalInterface
