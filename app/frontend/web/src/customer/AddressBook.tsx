@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { customerClient, CustomerApiError } from './client';
@@ -64,6 +64,29 @@ export default function AddressBook() {
   const [query, setQuery] = useState({ search: '', kind: '' }), [search, setSearch] = useState(''), [kind, setKind] = useState(''), [page, setPage] = useState(0), [revision, setRevision] = useState(0);
   const [editor, setEditor] = useState<{ original?: PersonalAddress }>(), [archive, setArchive] = useState<PersonalAddress>(), [busy, setBusy] = useState(false), [uncertain, setUncertain] = useState(false), [error, setError] = useState(''), [success, setSuccess] = useState('');
   const pending = useRef<Command | undefined>(undefined), running = useRef(false), mounted = useRef(true);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const archiveDialog = useRef<HTMLDialogElement>(null);
+  const archiveTrigger = useRef<HTMLButtonElement>(null);
+  const archiveTitle = useRef<HTMLHeadingElement>(null);
+  const keepAddress = useRef<HTMLButtonElement>(null);
+  const archiveReceipt = useRef<HTMLButtonElement>(null);
+
+  useLayoutEffect(() => {
+    const dialog = archiveDialog.current;
+    if (!dialog) return;
+    if (archive) {
+      if (!dialog.open) dialog.showModal();
+      if (busy) archiveTitle.current?.focus();
+      else if (uncertain) archiveReceipt.current?.focus();
+      else keepAddress.current?.focus();
+    } else if (dialog.open) {
+      dialog.close();
+      const trigger = archiveTrigger.current;
+      if (trigger?.isConnected && !trigger.disabled) trigger.focus();
+      else heading.current?.focus();
+      archiveTrigger.current = null;
+    }
+  }, [archive, busy, uncertain]);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; pending.current = undefined; }; }, []);
   useEffect(() => { if (!uncertain) return; const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); }; window.addEventListener('beforeunload', warn); return () => window.removeEventListener('beforeunload', warn); }, [uncertain]);
   useEffect(() => {
@@ -71,7 +94,29 @@ export default function AddressBook() {
     customerClient.listAddresses(page, query.search, query.kind).then(value => { if (active) setData(value); }).catch(failure => { if (active) setLoadError(errorMessage(failure)); }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [page, query, revision]);
-  function completed(operation: AddressOperation) { pending.current = undefined; setUncertain(false); setEditor(undefined); setArchive(undefined); setError(''); setSuccess(operation === 'archivePersonalAddress' ? 'Đã lưu trữ địa chỉ.' : 'Đã lưu địa chỉ.'); setRevision(value => value + 1); }
+  function completed(operation: AddressOperation) {
+    pending.current = undefined;
+    if (operation === 'archivePersonalAddress') archiveTrigger.current = null;
+    setUncertain(false);
+    setEditor(undefined);
+    setArchive(undefined);
+    setError('');
+    setSuccess(operation === 'archivePersonalAddress' ? 'Đã lưu trữ địa chỉ.' : 'Đã lưu địa chỉ.');
+    setRevision(value => value + 1);
+  }
+  function cancelArchive() {
+    if (running.current || uncertain) return;
+    setArchive(undefined);
+    setError('');
+  }
+  function reloadCurrent() {
+    if (!window.confirm('Tải lại bản mới sẽ bỏ nội dung chưa lưu. Tiếp tục?')) return;
+    archiveTrigger.current = null;
+    setEditor(undefined);
+    setArchive(undefined);
+    setError('');
+    setRevision(value => value + 1);
+  }
   async function execute(command: Omit<Command, 'key'>) {
     if (running.current || pending.current) return; running.current = true; setBusy(true); setError(''); setSuccess('');
     const request = { ...command, key: crypto.randomUUID() }; pending.current = request;
@@ -96,17 +141,32 @@ export default function AddressBook() {
     } catch { if (mounted.current) setError('Chưa xác nhận được kết quả. Yêu cầu vẫn chưa xác định; không gửi thao tác mới hoặc tải lại trang.'); }
     finally { running.current = false; if (mounted.current) setBusy(false); }
   }
-  return <section className="ab-page"><div className="pw-page-heading"><div><span className="pw-eyebrow">ARGOPOST PERSONAL</span><h1 tabIndex={-1}>Sổ địa chỉ</h1><p>Giữ thông tin người gửi và người nhận trong không gian của riêng bạn.</p></div><button className="pw-primary" disabled={busy || uncertain || !!editor || !!archive} onClick={() => { setEditor({}); setError(''); setSuccess(''); }}>+ Thêm địa chỉ</button></div>
+  return <section className="ab-page"><div className="pw-page-heading"><div><span className="pw-eyebrow">ARGOPOST PERSONAL</span><h1 ref={heading} tabIndex={-1}>Sổ địa chỉ</h1><p>Giữ thông tin người gửi và người nhận trong không gian của riêng bạn.</p></div><button className="pw-primary" disabled={busy || uncertain || !!editor || !!archive} onClick={() => { setEditor({}); setError(''); setSuccess(''); }}>+ Thêm địa chỉ</button></div>
     <p className="ab-disclaimer">Liên hệ tự nhập, chưa xác minh. Vùng phục vụ được kiểm tra riêng khi báo giá.</p>
-    {success && <p className="cp-notice" role="status">{success}</p>}{error && <p className="cp-notice cp-error" role="alert">{error}</p>}
-    {uncertain && <button className="pw-secondary" disabled={busy} onClick={() => { void resolve(); }}>{busy ? 'Đang kiểm tra…' : 'Kiểm tra kết quả thao tác'}</button>}
+    {success && <p className="cp-notice" role="status">{success}</p>}{!archive && error && <p className="cp-notice cp-error" role="alert">{error}</p>}
+    {!archive && uncertain && <button className="pw-secondary" disabled={busy} onClick={() => { void resolve(); }}>{busy ? 'Đang kiểm tra…' : 'Kiểm tra kết quả thao tác'}</button>}
     {editor && <Editor key={editor.original ? `${editor.original.id}:${editor.original.version}` : 'new'} original={editor.original} busy={busy} uncertain={uncertain} submit={input => { void execute({ operation: editor.original ? 'updatePersonalAddress' : 'createPersonalAddress', input, ...(editor.original ? { target: editor.original.id, etag: '"v' + editor.original.version + '"' } : {}) }); }} cancel={() => { setEditor(undefined); setError(''); }} />}
-    {archive && <section className="pw-panel ab-archive" role="alertdialog" aria-labelledby="archive-address-title" aria-describedby="archive-address-description"><h2 id="archive-address-title">Lưu trữ địa chỉ này?</h2><p id="archive-address-description">Địa chỉ sẽ không còn trong sổ đang hoạt động. Nếu là mặc định, lựa chọn mặc định này được gỡ bỏ. Lịch sử vẫn được bảo toàn. Chính sách hiện tại chưa hỗ trợ khôi phục hoặc chỉnh sửa liên hệ đã lưu trữ. Thông tin trên vận đơn đã tạo không thay đổi.</p><div className="ab-actions"><button className="pw-secondary" disabled={busy || uncertain} onClick={() => setArchive(undefined)}>Giữ địa chỉ</button><button className="pw-primary" disabled={busy || uncertain} onClick={() => { void execute({ operation: 'archivePersonalAddress', target: archive.id, etag: '"v' + archive.version + '"' }); }}>Xác nhận lưu trữ</button></div></section>}
-    {!busy && !uncertain && error && (editor?.original || archive) && <button className="pw-secondary" onClick={() => { if (window.confirm('Tải lại bản mới sẽ bỏ nội dung chưa lưu. Tiếp tục?')) { setEditor(undefined); setArchive(undefined); setError(''); setRevision(value => value + 1); } }}>Tải lại bản hiện tại</button>}
+    <dialog ref={archiveDialog} className="pw-panel ab-archive" role="alertdialog" aria-labelledby="archive-address-title" aria-describedby="archive-address-target archive-address-description" onCancel={event => { event.preventDefault(); cancelArchive(); }}>
+      {archive && <>
+        <h2 ref={archiveTitle} id="archive-address-title" tabIndex={-1}>Lưu trữ địa chỉ này?</h2>
+        <p id="archive-address-target"><strong>{archive.label || archive.contactName}</strong></p>
+        <p id="archive-address-description">Địa chỉ sẽ không còn trong sổ đang hoạt động. Nếu là mặc định, lựa chọn mặc định này được gỡ bỏ. Lịch sử vẫn được bảo toàn. Chính sách hiện tại chưa hỗ trợ khôi phục hoặc chỉnh sửa liên hệ đã lưu trữ. Thông tin trên vận đơn đã tạo không thay đổi.</p>
+        {error && <p className="cp-notice cp-error" role="alert">{error}</p>}
+        {busy && <p role="status">{uncertain ? 'Đang kiểm tra kết quả…' : 'Đang lưu trữ địa chỉ…'}</p>}
+        <div className="ab-actions">
+          <button ref={keepAddress} className="pw-secondary" disabled={busy || uncertain} onClick={cancelArchive}>Giữ địa chỉ</button>
+          {uncertain
+            ? <button ref={archiveReceipt} className="pw-primary" disabled={busy} onClick={() => { void resolve(); }}>Kiểm tra kết quả thao tác</button>
+            : <button className="pw-primary" disabled={busy} onClick={() => { void execute({ operation: 'archivePersonalAddress', target: archive.id, etag: '"v' + archive.version + '"' }); }}>Xác nhận lưu trữ</button>}
+          {!busy && !uncertain && error && <button className="pw-secondary" onClick={reloadCurrent}>Tải lại bản hiện tại</button>}
+        </div>
+      </>}
+    </dialog>
+    {!busy && !uncertain && error && editor?.original && <button className="pw-secondary" onClick={reloadCurrent}>Tải lại bản hiện tại</button>}
     {!busy && !uncertain && error && !editor && !archive && <button className="pw-secondary" onClick={() => { setError(''); setRevision(v => v + 1); }}>Tải lại danh sách địa chỉ</button>}
     <form className="pw-panel ab-filters" onSubmit={event => { event.preventDefault(); setPage(0); setQuery({ search: search.trim(), kind }); }}><div><label htmlFor="address-search">Tìm liên hệ hoặc địa chỉ</label><input id="address-search" maxLength={160} value={search} onChange={e => setSearch(e.target.value)} placeholder="Tên, số điện thoại, địa chỉ…" /></div><div><label htmlFor="address-filter-kind">Loại địa chỉ</label><select id="address-filter-kind" value={kind} onChange={e => setKind(e.target.value)}><option value="">Tất cả</option><option value="SENDER">Người gửi</option><option value="RECIPIENT">Người nhận</option></select></div><button className="pw-secondary" type="submit">Tìm địa chỉ</button><button className="sd-link" type="button" onClick={() => { setSearch(''); setKind(''); setPage(0); setQuery({ search: '', kind: '' }); }}>Đặt lại bộ lọc</button></form>
     {loading ? <p role="status" className="pw-profile-loading">Đang tải sổ địa chỉ…</p> : loadError ? <div className="cp-notice cp-error"><p role="alert">{loadError}</p><button className="pw-secondary" onClick={() => setRevision(value => value + 1)}>Tải lại danh sách</button></div> : data && <>
-      {data.items.length === 0 ? <div className="pw-panel ab-empty"><h2>{page > 0 ? 'Trang này không còn liên hệ' : query.search || query.kind ? 'Không tìm thấy địa chỉ phù hợp' : 'Sổ địa chỉ của bạn đang trống'}</h2><p>{page > 0 ? 'Giữ bộ lọc và quay lại trang đầu để xem dữ liệu hiện tại.' : query.search || query.kind ? 'Thử thay đổi nội dung tìm kiếm hoặc bộ lọc.' : 'Thêm liên hệ đầu tiên để lưu thông tin người gửi hoặc người nhận.'}</p>{page > 0 && <button className="pw-secondary" onClick={() => setPage(0)}>Về trang đầu</button>}</div> : <div className="ab-list">{data.items.map(item => <article className="pw-panel ab-card" key={item.id}><div className="ab-card-heading"><span className="ab-kind">{item.kind === 'SENDER' ? 'Người gửi' : 'Người nhận'}</span>{item.isDefault && <span className="ab-default">✓ Mặc định</span>}<span className="pw-tag">Chưa xác minh</span></div><h2>{item.label ?? item.contactName}</h2>{item.label && <p className="ab-contact-name">{item.contactName}</p>}<p>{item.contactPhone}</p><address>{item.address.addressLine}<br />{item.address.locality}, {item.address.administrativeArea}, Việt Nam</address><div className="ab-actions"><button className="pw-primary" disabled={busy || uncertain || !!editor || !!archive} onClick={() => navigate('/personal/create?' + (item.kind === 'SENDER' ? 'senderAddressId=' : 'recipientAddressId=') + item.id)}>Dùng tạo vận đơn</button><button className="pw-secondary" disabled={busy || uncertain || !!editor || !!archive} onClick={() => { setEditor({ original: item }); setError(''); setSuccess(''); }}>Chỉnh sửa</button>{!item.isDefault && <button className="sd-link" disabled={busy || uncertain || !!editor || !!archive} onClick={() => { void execute({ operation: 'updatePersonalAddress', target: item.id, etag: '"v' + item.version + '"', input: { ...inputOf(item), isDefault: true } }); }}>Đặt mặc định</button>}<button className="ab-archive-button" disabled={busy || uncertain || !!editor || !!archive} onClick={() => { setArchive(item); setError(''); setSuccess(''); }}>Lưu trữ</button></div></article>)}</div>}
+      {data.items.length === 0 ? <div className="pw-panel ab-empty"><h2>{page > 0 ? 'Trang này không còn liên hệ' : query.search || query.kind ? 'Không tìm thấy địa chỉ phù hợp' : 'Sổ địa chỉ của bạn đang trống'}</h2><p>{page > 0 ? 'Giữ bộ lọc và quay lại trang đầu để xem dữ liệu hiện tại.' : query.search || query.kind ? 'Thử thay đổi nội dung tìm kiếm hoặc bộ lọc.' : 'Thêm liên hệ đầu tiên để lưu thông tin người gửi hoặc người nhận.'}</p>{page > 0 && <button className="pw-secondary" onClick={() => setPage(0)}>Về trang đầu</button>}</div> : <div className="ab-list">{data.items.map(item => <article className="pw-panel ab-card" key={item.id}><div className="ab-card-heading"><span className="ab-kind">{item.kind === 'SENDER' ? 'Người gửi' : 'Người nhận'}</span>{item.isDefault && <span className="ab-default">✓ Mặc định</span>}<span className="pw-tag">Chưa xác minh</span></div><h2>{item.label ?? item.contactName}</h2>{item.label && <p className="ab-contact-name">{item.contactName}</p>}<p>{item.contactPhone}</p><address>{item.address.addressLine}<br />{item.address.locality}, {item.address.administrativeArea}, Việt Nam</address><div className="ab-actions"><button className="pw-primary" disabled={busy || uncertain || !!editor || !!archive} onClick={() => navigate('/personal/create?' + (item.kind === 'SENDER' ? 'senderAddressId=' : 'recipientAddressId=') + item.id)}>Dùng tạo vận đơn</button><button className="pw-secondary" disabled={busy || uncertain || !!editor || !!archive} onClick={() => { setEditor({ original: item }); setError(''); setSuccess(''); }}>Chỉnh sửa</button>{!item.isDefault && <button className="sd-link" disabled={busy || uncertain || !!editor || !!archive} onClick={() => { void execute({ operation: 'updatePersonalAddress', target: item.id, etag: '"v' + item.version + '"', input: { ...inputOf(item), isDefault: true } }); }}>Đặt mặc định</button>}<button className="ab-archive-button" disabled={busy || uncertain || !!editor || !!archive} onClick={event => { archiveTrigger.current = event.currentTarget; setArchive(item); setError(''); setSuccess(''); }}>Lưu trữ</button></div></article>)}</div>}
       <nav className="ab-pagination" aria-label="Phân trang sổ địa chỉ"><button className="pw-secondary" disabled={page === 0 || busy || uncertain} onClick={() => setPage(value => value - 1)}>Trang trước</button><span>Trang {page + 1}</span><button className="pw-secondary" disabled={!data.hasNext || busy || uncertain} onClick={() => setPage(value => value + 1)}>Trang sau</button></nav>
     </>}
   </section>;
