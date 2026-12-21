@@ -635,6 +635,8 @@ REQUIRED[BASE + 'orders.internal.infrastructure.HandbackRequestViewTests'] = [
     'checksThreadTransactionLifetimeAndRevocation',
 ]
 REQUIRED[BASE + 'orders.internal.domain.FailedDeliveryPolicyTests'] = [
+    'expiredSuccessorRetainsOneFailureAndDistinctHistoryWithoutChangingHolder',
+    'successorWriteUsesFirstFailureEvenAfterEarlyApproval',
     'firstTwoFailuresPermitReviewOnlyAndThirdPrecludesAnotherAttempt',
     'policyLimitIsNotAProductConstant',
     'refusalNeverNeedsThreeFailuresAndAnAddressRequiresVerification',
@@ -2086,6 +2088,7 @@ REQUIRED[IDENTITY_GRANTS] += [
     "courierCompletionPersistsFreshBusinessAfterGenuineRelease",
     "courierCompletionNativeHttpsPersonalConsumerUsesOriginalReleasedRecords",
     "courierCompletionNativeHttpsBusinessConsumerUsesOriginalReleasedRecords",
+    "expiredSuccessorStoragePreservesOriginalKeysAndPrivileges",
     "failedDeliveryStorageFreshUpgradePreservesPrivilegesAndHistory",
     "failedDeliveryAndHandbackUseCurrentReleasedParcelProofs",
     "failedDeliveryBusinessRecoversOriginalHandbackWithoutRepeatingDisposition",
