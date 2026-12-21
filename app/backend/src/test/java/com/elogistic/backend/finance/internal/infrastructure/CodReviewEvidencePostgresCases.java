@@ -240,9 +240,8 @@ public final class CodReviewEvidencePostgresCases {
         return this;
     }
 
-    private void previewOriginal(boolean revoked) {
-        try (var host=new org.springframework.context.annotation.AnnotationConfigApplicationContext()) {
-            var env=new org.springframework.mock.env.MockEnvironment()
+    private static org.springframework.mock.env.MockEnvironment previewEnvironment() {
+        var env=new org.springframework.mock.env.MockEnvironment()
                     .withProperty("shipping.pilot.environment","TEST")
                     .withProperty("customer.rollout","SANDBOX")
                     .withProperty("shipping.pilot.delivery-completed-source-enabled","true")
@@ -252,13 +251,55 @@ public final class CodReviewEvidencePostgresCases {
                     .withProperty("identity.finance-charges.environment","TEST")
                     .withProperty("identity.finance-charges.enabled","true")
                     .withProperty("finance.reconciliation.preview.enabled","true");
-            env.setActiveProfiles("customer","identity","postgres");
-            host.setEnvironment(env);
+        env.setActiveProfiles("customer","identity","postgres");
+        return env;
+    }
+
+    public static void verifyOriginalHost(DataSource db,FreshCodReviewCoverage original,UUID org) {
+        try (var host=new org.springframework.context.annotation.AnnotationConfigApplicationContext()) {
+            host.setEnvironment(previewEnvironment().withProperty("finance.reconciliation.read.enabled","true")
+                    .withProperty("finance.reconciliation.close.enabled","true"));
+            host.getBeanFactory().registerSingleton("dataSource",db);
+            original.install(host);
+            host.register(com.elogistic.backend.testsupport.ReconciliationPreviewTestHost.class);
+            host.refresh();
+            var preview=host.getBean(CodReconciliationPreview.class);
+            var close=host.getBean(com.elogistic.backend.finance.api.CodReconciliationClose.class);
+            var receipts=host.getBean(com.elogistic.backend.finance.api.CodReconciliationReceipts.class);
+            assertSame(receipts,host.getBean(com.elogistic.backend.finance.api.CodReconciliationHistory.class));
+            var date=LocalDate.now(SettlementTestConfiguration.ZONE).plusDays(1);
+            var command=new com.elogistic.backend.finance.api.CodReconciliationReceipts.Original(org,date,id(),"a".repeat(64));
+            var tx=new TransactionTemplate(new JdbcTransactionManager(db));
+            var actor=id();
+            var duty=id();
+            java.util.function.Function<CodReconciliationAccess.Action,CodReconciliationAccess> admission=action->
+                    new CodReconciliationAccess(){
+                public Assignment requireCurrent(Object resource,UUID organization) {
+                    assertSame(org.springframework.transaction.support.TransactionSynchronizationManager.getResource(db),resource);
+                    assertEquals(org,organization);
+                    return new Assignment(actor,duty,1,org,action);
+                }
+                public void requireDistinct(Object resource,UUID organization,List<UUID> actors) { fail("premature close"); }
+            };
+            var read=admission.apply(CodReconciliationAccess.Action.READ);
+            assertThrows(Unavailable.class,()->tx.execute(t->preview.preview(read,org,date)));
+            assertThrows(com.elogistic.backend.finance.api.CodReconciliationReceipts.Conflict.class,
+                    ()->tx.execute(t->close.close(admission.apply(CodReconciliationAccess.Action.CLOSE),command)));
+            assertThrows(Unavailable.class,()->tx.execute(t->receipts.lookup(read,command)));
+            assertEquals(0,new JdbcTemplate(db).queryForObject("SELECT count(*) FROM finance.cod_reconciliation_period",Integer.class));
+        }
+    }
+
+    private void previewOriginal(boolean revoked) {
+        try (var host=new org.springframework.context.annotation.AnnotationConfigApplicationContext()) {
+            host.setEnvironment(previewEnvironment());
             host.registerBean(DataSource.class,()->ds);
             host.registerBean(JdbcCodReviewEvidence.class,this::store);
             host.register(com.elogistic.backend.testsupport.ReconciliationPreviewTestHost.class);
             host.refresh();
             var preview=host.getBean(CodReconciliationPreview.class);
+            assertTrue(host.getBeansOfType(com.elogistic.backend.finance.api.CodReconciliationClose.class).isEmpty());
+            assertTrue(host.getBeansOfType(com.elogistic.backend.finance.api.CodReconciliationReceipts.class).isEmpty());
             assertEquals(1,host.getBeansOfType(com.elogistic.backend.finance.api.ReconciliationDeliveryEvidence.class).size());
 
             var assignedReader=readerGrant==null?id():readerGrant.accountId();

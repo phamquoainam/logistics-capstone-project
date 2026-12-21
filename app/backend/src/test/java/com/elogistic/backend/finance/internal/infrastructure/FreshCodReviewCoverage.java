@@ -50,11 +50,18 @@ public final class FreshCodReviewCoverage implements JdbcBusinessCodBookings.Fre
      * DataSource or create another store for a later Finance phase. */
     public void install(org.springframework.context.ConfigurableApplicationContext host) {
         var beans=host.getBeanFactory();
+        var registered=beans.getBeanNamesForType(FreshCodReviewCoverage.class,true,false);
         if(host.isActive() || !beans.containsSingleton("dataSource") || beans.getSingleton("dataSource")!=source
                 || beans.containsSingleton("codReviewEvidence")
+                || (registered.length!=0 && (registered.length!=1 || beans.getSingleton("freshCodReviewCoverage")!=this))
                 || beans.getBeanNamesForType(JdbcCodReviewEvidence.class,true,false).length!=0)
             throw new Unavailable();
+        if (registered.length==0) beans.registerSingleton("freshCodReviewCoverage",this);
         beans.registerSingleton("codReviewEvidence",store);
+    }
+
+    boolean owns(DataSource db, JdbcCodReviewEvidence candidate) {
+        return source==db && store==candidate;
     }
 
     @Override public void bind(Object resource, UUID organization, UUID shipment, UUID obligation) {

@@ -1380,6 +1380,7 @@ assertEquals(applicant,jdbc.queryForObject("SELECT account_id FROM merchant.memb
                             .bind(TransactionSynchronizationManager.getResource(source),org,id,obligation)));
             assertThrows(com.elogistic.backend.finance.api.CodReconciliationReceipts.Unavailable.class,()->tx.executeWithoutResult(t->
                     coverage.bind(TransactionSynchronizationManager.getResource(source),org,id,obligation)));
+            com.elogistic.backend.finance.internal.infrastructure.CodReviewEvidencePostgresCases.verifyOriginalHost(source,coverage,org);
             var deniedCoverage=com.elogistic.backend.finance.api.CodReconciliationReceipts.Unavailable.class;
             tx.executeWithoutResult(t->coverage.requireCommitted(TransactionSynchronizationManager.getResource(source),id,obligation));
             assertThrows(deniedCoverage,()->tx.executeWithoutResult(t->coverage.requireCommitted(new Object(),id,obligation)));

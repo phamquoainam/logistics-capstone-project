@@ -15,7 +15,9 @@ class NativeCodFinalLeaseTests {
         Object original;
         try(var booking=new org.springframework.context.support.GenericApplicationContext()){
             booking.getBeanFactory().registerSingleton("dataSource",source);
+            booking.getBeanFactory().registerSingleton("freshCodReviewCoverage",coverage);
             coverage.install(booking);
+            assertSame(coverage,booking.getBeanFactory().getBean(coverage.getClass()));
             assertThrows(com.elogistic.backend.finance.api.CodReconciliationReceipts.Unavailable.class,()->coverage.install(booking));
             booking.refresh();
             original=booking.getBean("codReviewEvidence");
@@ -43,6 +45,7 @@ class NativeCodFinalLeaseTests {
             coverage.install(next);
             next.refresh();
             assertSame(original,next.getBean("codReviewEvidence"));
+            assertSame(coverage,next.getBean(coverage.getClass()));
         }
         org.mockito.Mockito.verifyNoInteractions(source);
     }
