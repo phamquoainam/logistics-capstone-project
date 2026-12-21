@@ -63,6 +63,34 @@ public final class RemittanceIssuerFixture {
                 session -> issuer.issueCase(session, binding, work));
     }
 
+    public static <T> T browserReviewEvidence(ProductionFinanceChargesGuard guard, IsolatedReconciliationIssuer issuer,
+            com.elogistic.backend.identity.api.staff.StaffRequestContext.Request request,
+            CodCaseAccess.Binding binding, Function<CodCaseAccess,T> work) {
+        if (binding == null || binding.action() != CodCaseAccess.Action.COD_CONTROL_RECORD || work == null)
+            throw new SecurityException();
+        var route = switch (binding.operation()) {
+            case CONFIRM -> ProductionStaffRequestAdmission.FinanceAction.REVIEW_RECORD;
+            case RECEIPT -> ProductionStaffRequestAdmission.FinanceAction.REVIEW_RECEIPT;
+            default -> throw new SecurityException();
+        };
+        return guard.organizationFinance(request, binding.scopeId(), route, binding.originalKey(),
+                session -> issuer.issueCase(session, binding, work));
+    }
+
+    public static <T> T browserFreight(ProductionFinanceChargesGuard guard, IsolatedReconciliationIssuer issuer,
+            com.elogistic.backend.identity.api.staff.StaffRequestContext.Request request,
+            UUID obligation, FreightAdjustmentAccess.Action action, UUID key,
+            BiFunction<FreightAdjustmentAccess, FreightAdjustmentAccess.Binding, T> work) {
+        if (action == null || key == null || work == null) throw new SecurityException();
+        var route = switch (action) {
+            case APPROVE -> ProductionStaffRequestAdmission.FinanceAction.FREIGHT_APPROVE;
+            case RECEIPT -> ProductionStaffRequestAdmission.FinanceAction.FREIGHT_RECEIPT;
+            default -> throw new SecurityException();
+        };
+        return guard.financeResource(request, obligation, route, key,
+                session -> issuer.issueFreight(session, obligation, action, key, work));
+    }
+
     @FunctionalInterface
     public interface Scenario {
         void run(Session session) throws Exception;

@@ -120,7 +120,7 @@ public final class ProductionFinanceChargesGuard extends OncePerRequestFilter {
         this(tokens, requests, staff, authenticator, authentication, activation, browser, limiter, origin,
                 environment, available, journalEnabled, journal, count, opening, closing, holder, reconciliation,
                 read, preview, close, settlement, settlementHistory, settlementReceipt, settlementPrepare,
-                settlementApprove, settlementPayout, () -> false);
+                settlementApprove, settlementPayout, () -> false, () -> false, () -> false);
     }
 
     public ProductionFinanceChargesGuard(ProductionAccessTokens tokens, ProductionStaffRequestAdmission requests,
@@ -132,7 +132,8 @@ public final class ProductionFinanceChargesGuard extends OncePerRequestFilter {
             CashierAdmission reconciliation, BooleanSupplier read, BooleanSupplier preview,
             BooleanSupplier close, BooleanSupplier settlement, BooleanSupplier settlementHistory,
             BooleanSupplier settlementReceipt, BooleanSupplier settlementPrepare,
-            BooleanSupplier settlementApprove, BooleanSupplier settlementPayout, BooleanSupplier controls) {
+            BooleanSupplier settlementApprove, BooleanSupplier settlementPayout, BooleanSupplier controls,
+            BooleanSupplier reviewEvidence, BooleanSupplier freight) {
         this.financeSwitches = Map.ofEntries(
                 Map.entry(ProductionStaffRequestAdmission.FinanceAction.READ, read),
                 Map.entry(ProductionStaffRequestAdmission.FinanceAction.PREVIEW, preview),
@@ -144,7 +145,11 @@ public final class ProductionFinanceChargesGuard extends OncePerRequestFilter {
                 Map.entry(ProductionStaffRequestAdmission.FinanceAction.SETTLEMENT_APPROVE, settlementApprove),
                 Map.entry(ProductionStaffRequestAdmission.FinanceAction.SETTLEMENT_PAYOUT, settlementPayout),
                 Map.entry(ProductionStaffRequestAdmission.FinanceAction.CONTROL_RECORD, controls),
-                Map.entry(ProductionStaffRequestAdmission.FinanceAction.CONTROL_RECEIPT, controls));
+                Map.entry(ProductionStaffRequestAdmission.FinanceAction.CONTROL_RECEIPT, controls),
+                Map.entry(ProductionStaffRequestAdmission.FinanceAction.REVIEW_RECORD, reviewEvidence),
+                Map.entry(ProductionStaffRequestAdmission.FinanceAction.REVIEW_RECEIPT, reviewEvidence),
+                Map.entry(ProductionStaffRequestAdmission.FinanceAction.FREIGHT_APPROVE, freight),
+                Map.entry(ProductionStaffRequestAdmission.FinanceAction.FREIGHT_RECEIPT, freight));
         this.reconciliation = reconciliation;
         this.holder = holder;
         this.closing = closing;
@@ -163,14 +168,22 @@ public final class ProductionFinanceChargesGuard extends OncePerRequestFilter {
     <T> T organizationFinance(com.elogistic.backend.identity.api.staff.StaffRequestContext.Request expected,
                              UUID organization, ProductionStaffRequestAdmission.FinanceAction action, UUID key,
                              java.util.function.Function<CashierAdmission.Session,T> work) {
+        if (action == ProductionStaffRequestAdmission.FinanceAction.FREIGHT_APPROVE
+                || action == ProductionStaffRequestAdmission.FinanceAction.FREIGHT_RECEIPT) throw new SecurityException();
+        return financeResource(expected, organization, action, key, work);
+    }
+
+    <T> T financeResource(com.elogistic.backend.identity.api.staff.StaffRequestContext.Request expected,
+                          UUID resourceId, ProductionStaffRequestAdmission.FinanceAction action, UUID key,
+                          java.util.function.Function<CashierAdmission.Session,T> work) {
         if (!"TEST".equals(environment) || reconciliation == null || requests.current() != expected
-                || !requests.matchesFinance(organization, action, key))
+                || !requests.matchesFinance(resourceId, action, key))
             throw new SecurityException();
         return reconciliation.execute(expected.encodedAccess(), expected.requestId(), work);
     }
 
     @Override protected void doFilterInternal(HttpServletRequest request,HttpServletResponse response,FilterChain chain)throws ServletException,IOException {
-        boolean organizationPost = false;
+        boolean financePost = false;
         UUID requestId=UUID.randomUUID();response.setHeader("Cache-Control","no-store");response.setHeader("X-Request-Id",requestId.toString());
         response.setHeader("X-Content-Type-Options","nosniff");response.setHeader("Referrer-Policy","no-referrer");
         try {
@@ -194,7 +207,7 @@ public final class ProductionFinanceChargesGuard extends OncePerRequestFilter {
                     response.setStatus(200);response.setContentType("application/json;charset=UTF-8");response.getWriter().write(JSON.writeValueAsString(result));return;
                 }
                 if ("TEST".equals(environment) && reconciliation != null && requests.bindFinance(path, financeSwitches)) {
-                    organizationPost = true;
+                    financePost = true;
                     reconciliation.execute(encoded, requestId, CashierAdmission.Session::accountId);
                 } else if ("TEST".equals(environment) && journal != null
                         && ProductionStaffRequestAdmission.journalStation(request) != null && journalEnabled.getAsBoolean()) {
@@ -231,7 +244,7 @@ public final class ProductionFinanceChargesGuard extends OncePerRequestFilter {
         }catch(Exception unavailable){
             Throwable cause=unavailable;
             for(int depth=0;depth<6&&cause!=null;depth++,cause=cause.getCause()){
-                if (organizationPost && cause instanceof SecurityException) {
+                if (financePost && cause instanceof SecurityException) {
                     deny(response,403,"AUTHORITY_REQUIRED");
                     return;
                 }

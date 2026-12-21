@@ -3,6 +3,7 @@ package com.elogistic.backend.identity.internal.web;
 import com.elogistic.backend.dispatch.internal.infrastructure.JdbcStationReceivingScope;
 import com.elogistic.backend.finance.api.RemittanceAccess.Action;
 import com.elogistic.backend.finance.api.CodCaseAccess;
+import com.elogistic.backend.finance.api.FreightAdjustmentAccess;
 import com.elogistic.backend.finance.api.CodSettlementAccess;
 import com.elogistic.backend.finance.api.CodReconciliationAccess;
 import com.elogistic.backend.identity.api.staff.CourierAdmission;
@@ -52,6 +53,8 @@ public final class CashierJournalPostgresCases {
     private final AtomicBoolean approve = new AtomicBoolean();
     private final AtomicBoolean payout = new AtomicBoolean();
     private final AtomicBoolean controls = new AtomicBoolean();
+    private final AtomicBoolean review = new AtomicBoolean();
+    private final AtomicBoolean freight = new AtomicBoolean();
     private final ProductionFinanceChargesComposition.Services services;
     private final RemittanceWorkflow workflow;
     private final DataSource source;
@@ -86,7 +89,8 @@ public final class CashierJournalPostgresCases {
                 ORIGIN, "TEST", Clock.systemUTC(), () -> true, () -> !count && !opening && !closing && !holder && !reconciliation && enabled.get(),
                 () -> count && enabled.get(), () -> opening && enabled.get(), () -> closing && enabled.get(),
                 () -> holder && enabled.get(), () -> reconciliation && enabled.get(),
-                preview::get, close::get, settlement::get, history::get, receipt::get, prepare::get, approve::get, payout::get, controls::get);
+                preview::get, close::get, settlement::get, history::get, receipt::get, prepare::get, approve::get, payout::get,
+                controls::get, review::get, freight::get);
         workflow = count || opening || closing || holder || reconciliation ? null : new RemittanceWorkflow(mock(CourierAdmission.class), services.journal(),
                 JdbcStationReceivingScope.remittanceStations(source, enabled::get));
     }
@@ -511,16 +515,20 @@ public final class CashierJournalPostgresCases {
             }
             client.verifyOrganizationPosts(actor, realm, org);
             client.verifySettlementPosts(actor, realm, org);
-            client.verifyControlPosts(actor, realm, org);
+            client.verifyControlPosts(actor, realm, org, false);
+            client.verifyControlPosts(actor, realm, org, true);
+            client.verifyFreightPosts(actor, realm, org);
         } finally {
             client.enabled.set(true);
             client.exchange(client.post(AUTH + "logout"), STOP, 204);
         }
     }
 
-    private void verifyControlPosts(UUID actor, UUID realm, UUID org) throws Exception {
+    private void verifyControlPosts(UUID actor, UUID realm, UUID org, boolean evidence) throws Exception {
+        var enabledRoute = evidence ? review : controls;
         var participant = UUID.randomUUID();
-        var prefix = "/api/v1/finance-operations/organizations/" + org + "/reconciliation/controls/";
+        var prefix = "/api/v1/finance-operations/organizations/" + org + "/reconciliation/"
+                + (evidence ? "review-evidence/" : "controls/");
         var action = CodCaseAccess.Action.COD_CONTROL_RECORD;
         var key = UUID.randomUUID();
         var caseId = UUID.randomUUID();
@@ -531,7 +539,7 @@ public final class CashierJournalPostgresCases {
                     : CodCaseAccess.Operation.CONFIRM, org, caseId, 1, key);
             for (String mode : List.of("off", "csrf", "missing_key", "ok", "no_read", "no_case",
                     "wrong_version", "missing_people", "revoke", "disable")) {
-                controls.set(!mode.equals("off"));
+                enabledRoute.set(!mode.equals("off"));
                 var http = post(prefix + (record ? "record" : "receipt"));
                 http.addHeader("Authorization", "Bearer " + access);
                 if (!mode.equals("missing_key")) http.addHeader("Idempotency-Key", key.toString());
@@ -558,11 +566,17 @@ public final class CashierJournalPostgresCases {
                 exchange(http, (q, r) -> {
                     var request = services.requests().current();
                     var guard = services.guard();
+                    assertThrows(SecurityException.class, () -> {
+                        if (evidence) RemittanceIssuerFixture.browserControl(guard, issuer, request, binding, p -> fail());
+                        else RemittanceIssuerFixture.browserReviewEvidence(guard, issuer, request, binding, p -> fail());
+                    });
                     for (var wrong : List.of(other, new CodCaseAccess.Binding(action, operation, org, caseId, 1, UUID.randomUUID()),
                             new CodCaseAccess.Binding(action, operation, UUID.randomUUID(), caseId, 1, key)))
-                        assertThrows(SecurityException.class, () ->
-                                RemittanceIssuerFixture.browserControl(guard, issuer, request, wrong, p -> fail()));
-                    RemittanceIssuerFixture.browserControl(guard, issuer, request, binding, proof -> {
+                        assertThrows(SecurityException.class, () -> {
+                            if (evidence) RemittanceIssuerFixture.browserReviewEvidence(guard, issuer, request, wrong, p -> fail());
+                            else RemittanceIssuerFixture.browserControl(guard, issuer, request, wrong, p -> fail());
+                        });
+                    java.util.function.Function<CodCaseAccess, Boolean> work = proof -> {
                         var resource = TransactionSynchronizationManager.getResource(source);
                         assertEquals(actor, proof.requireCurrent(resource, binding).actorId());
                         if (!mode.equals("missing_people")) proof.requireDistinct(resource, binding, List.of(participant));
@@ -570,17 +584,80 @@ public final class CashierJournalPostgresCases {
                             public int getOrder() { return Integer.MIN_VALUE; }
                             public void beforeCommit(boolean ignored) {
                                 if (mode.equals("revoke")) issuer.revokeCase(id, 1);
-                                if (mode.equals("disable")) controls.set(false);
+                                if (mode.equals("disable")) enabledRoute.set(false);
                             }
                             public void afterCompletion(int status) { rolledBack.set(status == STATUS_ROLLED_BACK); }
                         });
                         return true;
-                    });
+                    };
+                    if (evidence) RemittanceIssuerFixture.browserReviewEvidence(guard, issuer, request, binding, work);
+                    else RemittanceIssuerFixture.browserControl(guard, issuer, request, binding, work);
                 }, mode.equals("ok") ? 200 : 403);
                 assertEquals(Set.of("revoke", "disable", "missing_people").contains(mode), rolledBack.get(), mode);
             }
         }
-        controls.set(false);
+        enabledRoute.set(false);
+    }
+
+    private void verifyFreightPosts(UUID actor, UUID realm, UUID org) throws Exception {
+        UUID obligation = UUID.randomUUID(), shipment = UUID.randomUUID(), key = UUID.randomUUID();
+        String path = "/api/v1/finance-operations/freight/" + obligation;
+        for (var action : List.of(FreightAdjustmentAccess.Action.APPROVE, FreightAdjustmentAccess.Action.RECEIPT)) {
+            var approve = action == FreightAdjustmentAccess.Action.APPROVE;
+            var binding = new FreightAdjustmentAccess.Binding(org, shipment, obligation, action, key);
+            for (var mode : List.of("off", "no_key", "csrf", "ok", "read_only", "no_read", "wrong_key",
+                    "wrong_obligation", "revoke", "disable", "change_key")) {
+                freight.set(!mode.equals("off"));
+                var http = post(path + (approve ? "/approve" : "/receipt"));
+                http.addHeader("Authorization", "Bearer " + access);
+                if (!mode.equals("no_key")) http.addHeader("Idempotency-Key", key.toString());
+                if (mode.equals("csrf")) http.removeHeader("X-CSRF-Token");
+                if (Set.of("off", "csrf", "no_key").contains(mode)) {
+                    exchange(http, STOP, mode.equals("no_key") ? 400 : 403);
+                    continue;
+                }
+                var issuer = new IsolatedReconciliationIssuer(source, Map.of(actor, UUID.randomUUID()));
+                var id = UUID.randomUUID();
+                var rights = EnumSet.allOf(IsolatedReconciliationIssuer.FreightPermission.class);
+                if (mode.equals("read_only")) rights.remove(IsolatedReconciliationIssuer.FreightPermission.FREIGHT_ADJUSTMENT_APPROVE);
+                if (mode.equals("no_read")) rights.remove(IsolatedReconciliationIssuer.FreightPermission.FREIGHT_ADJUSTMENT_READ);
+                var assigned = new FreightAdjustmentAccess.Binding(org, shipment,
+                        mode.equals("wrong_obligation") ? UUID.randomUUID() : obligation, action,
+                        mode.equals("wrong_key") ? UUID.randomUUID() : key);
+                var start = Instant.now().minusSeconds(1);
+                issuer.assignFreight(new IsolatedReconciliationIssuer.FreightDuty(realm,
+                        new FreightAdjustmentAccess.Assignment(actor, id, 1, assigned), start, start.plusSeconds(120), rights));
+                var rollback = new AtomicBoolean();
+                exchange(http, (q, r) -> {
+                    var req = services.requests().current();
+                    var guard = services.guard();
+                    var opposite = approve ? FreightAdjustmentAccess.Action.RECEIPT : FreightAdjustmentAccess.Action.APPROVE;
+                    assertThrows(SecurityException.class, () -> RemittanceIssuerFixture.browserFreight(
+                            guard, issuer, req, obligation, opposite, key, (p, b) -> fail()));
+                    assertThrows(SecurityException.class, () -> RemittanceIssuerFixture.browserFreight(
+                            guard, issuer, req, org, action, key, (p, b) -> fail()));
+                    RemittanceIssuerFixture.browserFreight(guard, issuer, req, obligation, action, key, (proof, bound) -> {
+                        assertEquals(binding, bound);
+                        assertEquals(actor, proof.requireCurrent(TransactionSynchronizationManager.getResource(source), bound).actorId());
+                        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                            public int getOrder() { return Integer.MIN_VALUE; }
+                            public void beforeCommit(boolean ignored) {
+                                if (mode.equals("revoke")) issuer.revokeFreight(id, 1);
+                                if (mode.equals("disable")) freight.set(false);
+                                if (mode.equals("change_key")) {
+                                    http.removeHeader("Idempotency-Key");
+                                    http.addHeader("Idempotency-Key", UUID.randomUUID().toString());
+                                }
+                            }
+                            public void afterCompletion(int status) { rollback.set(status == STATUS_ROLLED_BACK); }
+                        });
+                        return true;
+                    });
+                }, mode.equals("ok") || !approve && mode.equals("read_only") ? 200 : mode.equals("change_key") ? 401 : 403);
+                assertEquals(Set.of("revoke", "disable", "change_key").contains(mode), rollback.get(), mode);
+            }
+        }
+        freight.set(false);
     }
 
     private void verifyOrganizationPosts(UUID actor, UUID realm, UUID org) throws Exception {

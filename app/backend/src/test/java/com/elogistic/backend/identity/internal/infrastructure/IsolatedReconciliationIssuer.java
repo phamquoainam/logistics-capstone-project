@@ -589,6 +589,19 @@ public final class IsolatedReconciliationIssuer {
         } finally { lock.unlock(); }
     }
 
+    /** Use only the assignment fixed before the request. Never infer the organization or shipment from HTTP. */
+    public <T> T issueFreight(CashierAdmission.Session session, UUID obligation, FreightAdjustmentAccess.Action action,
+            UUID key, java.util.function.BiFunction<FreightAdjustmentAccess, FreightAdjustmentAccess.Binding, T> work) {
+        if (work == null || !lock.tryLock()) throw denied();
+        try {
+            if (freight == null || freightRevoked) throw denied();
+            var binding = freight.assignment().binding();
+            if (!binding.obligation().equals(obligation) || binding.action() != action || key == null
+                    || !key.equals(binding.originalKey())) throw denied();
+            return issueFreight(session, binding, proof -> work.apply(proof, binding));
+        } finally { lock.unlock(); }
+    }
+
     /** A Cashier session alone cannot read the original Business freight. */
     public <T> T issueFreight(CashierAdmission.Session session, FreightAdjustmentAccess.Binding binding,
                               Function<FreightAdjustmentAccess,T> work) {
