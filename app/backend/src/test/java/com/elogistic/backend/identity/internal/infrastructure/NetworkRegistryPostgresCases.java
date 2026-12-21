@@ -39,7 +39,8 @@ final class NetworkRegistryPostgresCases {
             NativeCodCohortProof.Original booking,CourierNativeHttpsPreparation prepared,
             Instant realEnd,
             com.elogistic.backend.finance.internal.infrastructure.FreshCodReviewCoverage.CommittedRemittance remittance,
-            CurrentLegCommandPostgresCases.Scope workforce) {
+            CurrentLegCommandPostgresCases.Scope workforce,
+            com.elogistic.backend.finance.internal.infrastructure.EFinanceBusinessClockPostgresCases.Basis clock) {
         @Override public String toString(){return "FinanceContext[redacted]";}
     }
     private final FinanceContinuation financeContinuation;
@@ -332,6 +333,7 @@ final class NetworkRegistryPostgresCases {
                 assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM dispatch.pilot_custody WHERE station_code='SIM-DROP-A1'",Integer.class));
                 assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM finance.pilot_shipping_obligation WHERE state='UNPAID'",Integer.class));
                 NativeCodCohortProof.Original cod=null;
+                com.elogistic.backend.finance.internal.infrastructure.EFinanceBusinessClockPostgresCases.Basis businessClock=null;
                 if(codIntake){
                     // One COD Shipment only. The existing foreign-scan control stays non-COD.
                     var shipment=jdbc.queryForObject("""
@@ -349,6 +351,13 @@ final class NetworkRegistryPostgresCases {
                     }
                     var original=NativeCodCohortProof.readOriginal(source,shipment);
                     assertEquals(345678L,original.amountVnd());
+                    if(finalDevice!=null && Boolean.getBoolean("test.e.business-clock")) {
+                        finalDevice.requireCurrent();
+                        businessClock=com.elogistic.backend.finance.internal.infrastructure.EFinanceBusinessClockPostgresCases
+                            .begin(database,source,financeCoverage,shipment,original.obligation(),
+                                NativeCodCohortProof.deadline(finalDevice.authorityEnd(),original)
+                                    .truncatedTo(java.time.temporal.ChronoUnit.MICROS));
+                    }
                     var pair=jdbc.queryForList("SELECT id FROM orders.pilot_parcel WHERE shipment_id=?",UUID.class,shipment)
                             .stream().map(id->new com.elogistic.backend.orders.api.StationParcelReads.Label(id,shipment,
                             com.elogistic.backend.orders.internal.infrastructure.PilotLabelRenderer.barcode(id))).toList();
@@ -462,6 +471,7 @@ final class NetworkRegistryPostgresCases {
                     assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM finance.cod_review_evidence WHERE kind<>'COVERAGE'",Integer.class));
                     var originalCoverage=financeCoverage;var originalBooking=cod;
                     var originalObligation=cod.obligation();var originalShipment=cod.shipment();
+                    var originalClock=Objects.requireNonNull(businessClock);
                     financeReady=workforceScope->{
                         finalDevice.requireCurrent();
                         if(!financeStarted.compareAndSet(false,true))throw new IllegalStateException("E_FINANCE_SINGLE_CONTINUATION");
@@ -477,7 +487,7 @@ final class NetworkRegistryPostgresCases {
                                 || !NativeCodRemittance.clean(jdbc,view.manager(),view.courier(),
                                         view.station(),realEnd))throw NativeCodRemittance.denied();
                         financeContinuation.accept(new FinanceContext(fixture,source,originalCoverage,
-                                originalBooking,finalDevice,realEnd,view,workforceScope));
+                                originalBooking,finalDevice,realEnd,view,workforceScope,originalClock));
                         finalDevice.requireCurrent();
                         financeSnapshot.set(jdbc.queryForObject(financeDigest,String.class));
                     };

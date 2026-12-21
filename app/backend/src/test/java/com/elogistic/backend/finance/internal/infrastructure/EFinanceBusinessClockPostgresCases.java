@@ -14,6 +14,76 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Real PostgreSQL schema/ACL/clock checks. No collection or successful E claim. */
 public final class EFinanceBusinessClockPostgresCases {
     private EFinanceBusinessClockPostgresCases() {}
+
+    /** Original clock binding, not authorization. Security clocks always remain real. */
+    public record Basis(UUID organization,UUID shipment,UUID obligation,java.time.LocalDate day,
+                        java.time.Instant realEnd) {
+        @Override public String toString(){return "EClockBasis[redacted]";}
+    }
+
+    /** Explicit owner configuration after the original genuine Booking commit.
+     * No schema creation, grant, clock mutation or existing-row repair occurs here. */
+    public static Basis begin(Database db,DataSource source,FreshCodReviewCoverage original,
+            UUID shipment,UUID obligation,java.time.Instant realEnd) throws Exception {
+        requireTarget(db,source);
+        var jdbc=new JdbcTemplate(source);
+        new TransactionTemplate(new JdbcTransactionManager(source)).executeWithoutResult(t->
+            original.requireCommitted(TransactionSynchronizationManager.getResource(source),shipment,obligation));
+        UUID org=jdbc.queryForObject("SELECT organization_id FROM finance.cod_obligation WHERE id=? AND shipment_id=?",
+                UUID.class,obligation,shipment);
+        if(realEnd==null || !realEnd.isAfter(java.time.Instant.now())
+                || !realEnd.equals(realEnd.truncatedTo(java.time.temporal.ChronoUnit.MICROS)))
+            throw new IllegalStateException("E_CLOCK_ORIGINAL_DEADLINE_REQUIRED");
+        // All interpolated values are typed UUID/Instant. The existing owner helper
+        // selects the isolated migration owner; the DB trigger proves the binding.
+        db.ownerExecute("INSERT INTO finance.e_test_business_clock(organization_id,shipment_id,obligation_id,revision,"
+            +"business_date,real_anchor,business_anchor,real_end) VALUES('"+org+"','"+shipment+"','"+obligation
+            +"',1,(clock_timestamp() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date,clock_timestamp(),clock_timestamp(),'"
+            +realEnd+"')");
+        return basis(source,org,shipment,obligation,realEnd,1);
+    }
+
+    /** Call only after the before-cutoff denial has been observed. The original
+     * coverage and committed FIN03 readback are rechecked; SQL enforces both lease
+     * revocations, two PODs and the single forward step with the unchanged end. */
+    public static Basis advance(Database db,DataSource source,FreshCodReviewCoverage original,Basis expected,
+            FreshCodReviewCoverage.CommittedRemittance remittance) throws Exception {
+        requireTarget(db,source);
+        if(expected==null || remittance==null)throw new IllegalStateException("E_CLOCK_ORIGINAL_FIN03_REQUIRED");
+        if(!expected.equals(basis(source,expected.organization(),expected.shipment(),expected.obligation(),expected.realEnd(),1)))
+            throw new IllegalStateException("E_CLOCK_ORIGINAL_BASIS_REQUIRED");
+        var committed=new TransactionTemplate(new JdbcTransactionManager(source)).execute(t->
+            original.committedRemittance(expected.shipment(),expected.obligation()));
+        if(!remittance.equals(committed) || !expected.organization().equals(remittance.organization()))
+            throw new IllegalStateException("E_CLOCK_ORIGINAL_FIN03_REQUIRED");
+        db.ownerExecute("INSERT INTO finance.e_test_business_clock(organization_id,shipment_id,obligation_id,revision,"
+            +"business_date,real_anchor,business_anchor,real_end) SELECT organization_id,shipment_id,obligation_id,2,"
+            +"business_date,real_anchor,business_anchor,real_end FROM finance.e_test_business_clock WHERE organization_id='"
+            +expected.organization()+"' AND revision=1");
+        return basis(source,expected.organization(),expected.shipment(),expected.obligation(),expected.realEnd(),2);
+    }
+
+    private static void requireTarget(Database db,DataSource source) {
+        if(db==null || source==null || !db.name().matches("argopost_admin_uat_[a-f0-9]{12}")
+                || !Boolean.TRUE.equals(new JdbcTemplate(source).queryForObject("SELECT current_database()=? "
+                    +"AND current_user=? AND identity.local_staff_environment_matches('TEST')",Boolean.class,db.name(),db.runtime())))
+            throw new IllegalStateException("E_CLOCK_ISOLATED_SOURCE_REQUIRED");
+    }
+
+    private static Basis basis(DataSource source,UUID organization,UUID shipment,UUID obligation,
+            java.time.Instant realEnd,int revision) {
+        var result=new JdbcTemplate(source).query("""
+            SELECT business_date FROM finance.e_test_business_clock
+            WHERE organization_id=? AND shipment_id=? AND obligation_id=? AND real_end=? AND revision=?
+              AND clock_timestamp()<real_end AND real_anchor<=clock_timestamp()
+              AND (SELECT max(revision) FROM finance.e_test_business_clock WHERE organization_id=?)=?
+              AND (revision=1 AND business_anchor=real_anchor OR revision=2 AND
+                finance.e_test_business_now(organization_id)>=(business_date+1)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh')
+            """,(r,n)->new Basis(organization,shipment,obligation,r.getObject(1,java.time.LocalDate.class),realEnd),
+            organization,shipment,obligation,java.sql.Timestamp.from(realEnd),revision,organization,revision);
+        if(result.size()!=1)throw new IllegalStateException("E_CLOCK_ORIGINAL_BASIS_REQUIRED");
+        return result.getFirst();
+    }
     /** Upstream contract stubs in a separate owned V87 database. They test only
      * the actual clock DDL, advance guard and time mapping, never genuine FIN03. */
     public static void verifyAdvanceContract(Database db) throws Exception {
@@ -99,7 +169,8 @@ public final class EFinanceBusinessClockPostgresCases {
                 "classpath:merchant-statement-migration","classpath:cod-review-migration",
                 "classpath:e-business-clock-migration").target("98.9").load();
     }
-    public static void verify(Database db,UUID realm,DataSource source,UUID shipment) throws Exception {
+    public static void verify(Database db,UUID realm,DataSource source,UUID shipment,
+            FreshCodReviewCoverage original) throws Exception {
         var schema=schema(db,realm);
         var checksums=Arrays.stream(schema.info().applied()).map(m->m.getChecksum()).toList();
         assertEquals(1,schema.migrate().migrationsExecuted);
@@ -120,7 +191,14 @@ public final class EFinanceBusinessClockPostgresCases {
                 +"business_date,real_anchor,business_anchor,real_end) VALUES("+row
                 +",1,(clock_timestamp() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date,clock_timestamp(),clock_timestamp(),"
                 +"clock_timestamp()+interval '10 minutes')";
-        db.ownerExecute(values);
+        var end=java.time.Instant.now().plusSeconds(600).truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        var binding=begin(db,source,original,shipment,obligation,end);
+        assertEquals(org,binding.organization());
+        assertEquals(end,binding.realEnd());
+        assertThrows(java.sql.SQLException.class,()->begin(db,source,original,shipment,obligation,end));
+        assertThrows(IllegalStateException.class,()->advance(db,source,original,binding,null));
+        assertThrows(com.elogistic.backend.finance.api.CodReconciliationReceipts.Unavailable.class,()->begin(db,source,
+                new FreshCodReviewCoverage(source,org),shipment,obligation,end));
         assertTrue(jdbc.queryForObject("""
             SELECT revision=1 AND business_anchor=real_anchor
               AND business_anchor<((business_date+1)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh')

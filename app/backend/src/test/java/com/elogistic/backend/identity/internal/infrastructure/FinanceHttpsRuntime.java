@@ -421,6 +421,8 @@ final class FinanceHttpsRuntime {
                 var activation=Map.of("proofId",proof.group(1),"token",proof.group(2),"password",password);var activateHeaders=Map.of("X-CSRF-Token",csrf(finance),"Idempotency-Key",UUID.randomUUID().toString());
                 assertEquals(204,finance.call("POST","/api/v1/finance-auth/invitations/accept",activation,null,true,activateHeaders).statusCode(),"FINANCE_ACTIVATION_REQUIRED");
                 assertEquals(401,finance.call("GET","/api/v1/finance-auth/me",null,access,false,Map.of()).statusCode());
+                if(remittance)com.elogistic.backend.identity.internal.web.SettlementBrowserProofChecks
+                    .verify(source,fixture.protection(),target,email,password);
                 String ungranted=login(finance,email,password);assertEquals(403,finance.call("GET","/api/v1/finance-auth/me",null,ungranted,false,Map.of()).statusCode());
                 var metadata=browser.call("GET",base+"/finance-capabilities",null,access,false,Map.of());assertEquals(200,metadata.statusCode());assertEquals("\"v2\"",metadata.headers().firstValue("ETag").orElseThrow());
                 UUID organization=organization(fixture,password);var grant=new HashMap<String,Object>();grant.put("scopeKind","ORGANIZATION");grant.put("scopeId",organization);grant.put("organizationId",null);grant.put("permission","FINANCE_CHARGES_READ");grant.put("effectiveFrom",Instant.now().minusSeconds(1).toString());grant.put("effectiveTo",Instant.now().plusSeconds(3600).toString());grant.put("reason","Owned component Organization scope");

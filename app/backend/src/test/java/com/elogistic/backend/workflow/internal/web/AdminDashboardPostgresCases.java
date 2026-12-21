@@ -1393,7 +1393,7 @@ assertEquals(applicant,jdbc.queryForObject("SELECT account_id FROM merchant.memb
                             .requireCommitted(TransactionSynchronizationManager.getResource(source),id,obligation)));
             assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM finance.cod_review_evidence",Integer.class));
             assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM finance.cod_obligation",Integer.class));
-            com.elogistic.backend.finance.internal.infrastructure.EFinanceBusinessClockPostgresCases.verify(db,REALM,source,id);
+            com.elogistic.backend.finance.internal.infrastructure.EFinanceBusinessClockPostgresCases.verify(db,REALM,source,id,coverage);
         }
         assertEquals(2,jdbc.queryForObject("""
             SELECT count(*) FROM orders.pilot_shipment s

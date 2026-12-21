@@ -175,3 +175,10 @@ hoặc cước còn lại. Finance continuation chạy sau cleanup FIN-03, trư�
 original Native handle và Workforce scope đóng, trong cùng deadline/DataSource.
 Bundle Web build trước clock được gắn đúng Station và Organization ở owning TEST
 host; binding hiển thị không cấp quyền, server vẫn kiểm từng request.
+
+Trong E TEST opt-in, clock basis được owner khởi tạo sau original Booking commit,
+gắn đúng Organization/Shipment/obligation và deadline thực đã chốt. Continuation
+giữ basis gốc; chỉ advance một lần sau khi đối chiếu committed FIN-03 và quan sát
+close-before-cutoff bị từ chối. Guard V98.9 kiểm hai POD, thu/nộp/đếm/đóng ca,
+thu hồi quyền và cùng real_end; helper không tự advance, renew hoặc sửa timestamp.
+Missing, foreign hoặc expired basis phải chặn; thời gian bảo mật luôn là giờ thực.
