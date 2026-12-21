@@ -256,7 +256,58 @@ public final class CodReviewEvidencePostgresCases {
         return env;
     }
 
+    // Scoped negative test. A complete-shaped case file is not a cash receipt.
+    private static void rejectUncollected(DataSource db,FreshCodReviewCoverage original,UUID org) {
+        var sql=new JdbcTemplate(db);
+        var reviewer=id();
+        var bound=new Binding(Action.COD_CONTROL_RECORD,Operation.CONFIRM,org,id(),1,id());
+        var actor=new CodCaseAccess.Assignment(reviewer,id(),1,bound);
+        var driver=id();
+        var roster=new Roster(driver,driver,id(),id(),id(),id());
+        var people=new ReviewedFreightCharges.Participants(org,reviewer,reviewer,driver,driver,
+                roster.cashier(),roster.closer(),roster.approver(),roster.payer(),id(),1);
+        var proof=sql.queryForObject("""
+                SELECT shipment_id,obligation_id,source_id,source_version,encode(source_digest,'hex')
+                FROM finance.cod_review_evidence WHERE organization_id=? AND kind='COVERAGE'
+                """,(r,n)->new Review(new Scope(org,r.getObject(1,UUID.class),r.getObject(2,UUID.class)),
+                        new Document(r.getObject(3,UUID.class),r.getLong(4),r.getString(5)),doc("2"),
+                        LocalDate.now(SettlementTestConfiguration.ZONE),reviewer,1,0,Kind.CONTROL,
+                        Instant.now().truncatedTo(ChronoUnit.MICROS).plusSeconds(60),
+                        new Controls(false,true,false),null,roster),org);
+        var holds=doc("3");
+        var payments=doc("4");
+        var deductions=doc("5");
+        var file=new FreshCodReviewCoverage.Dossier(actor,proof,holds,payments,deductions,people);
+        assertThrows(Unavailable.class,()->new FreshCodReviewCoverage.Dossier(actor,proof,holds,null,deductions,people));
+        assertThrows(SecurityException.class,()->new FreshCodReviewCoverage.Dossier(
+                new CodCaseAccess.Assignment(driver,id(),1,bound),proof,holds,payments,deductions,people));
+        assertEquals(file.sealed(),file.sealed());
+        assertNotEquals(file.sealed().document(),new FreshCodReviewCoverage.Dossier(
+                actor,proof,holds,payments,doc("6"),people).sealed().document());
+        var access=new CodCaseAccess(){
+            public Assignment requireCurrent(Object resource,Binding requested) {
+                assertSame(TransactionSynchronizationManager.getResource(db),resource);
+                assertEquals(bound,requested);
+                return actor;
+            }
+            public void requireDistinct(Object resource,Binding requested,List<UUID> roles){fail("no cash");}
+        };
+        var command=new Command(bound,proof.document().id(),proof.document().version());
+        var checked=new java.util.concurrent.atomic.AtomicBoolean();
+        assertThrows(Unavailable.class,()->new TransactionTemplate(new JdbcTransactionManager(db)).execute(t->
+                original.record(access,command,file,(holder,participants,payer)->{
+                    assertSame(TransactionSynchronizationManager.getResource(db),holder);
+                    assertEquals(people,participants);
+                    checked.set(true);
+                })));
+        assertTrue(checked.get());
+        assertFalse(TransactionSynchronizationManager.hasResource(original));
+        assertEquals(1,sql.queryForObject("SELECT count(*) FROM finance.cod_review_evidence",Integer.class));
+        assertEquals(0,sql.queryForObject("SELECT count(*) FROM finance.cod_control_revision",Integer.class));
+    }
+
     public static void verifyOriginalHost(DataSource db,FreshCodReviewCoverage original,UUID org) {
+        rejectUncollected(db,original,org);
         try (var host=new org.springframework.context.annotation.AnnotationConfigApplicationContext()) {
             host.setEnvironment(previewEnvironment().withProperty("finance.reconciliation.read.enabled","true")
                     .withProperty("finance.reconciliation.close.enabled","true"));

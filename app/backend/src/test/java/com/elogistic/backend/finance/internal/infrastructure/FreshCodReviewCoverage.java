@@ -1,6 +1,11 @@
 package com.elogistic.backend.finance.internal.infrastructure;
 
+import com.elogistic.backend.finance.api.CodCaseAccess;
+import com.elogistic.backend.finance.api.CodCaseAccess.Assignment;
 import com.elogistic.backend.finance.api.CodCaseAccess.Binding;
+import com.elogistic.backend.finance.api.CodControlRevisions;
+import com.elogistic.backend.finance.api.CodControlRevisions.Command;
+import com.elogistic.backend.finance.internal.infrastructure.JdbcCodReviewEvidence.*;
 import com.elogistic.backend.finance.api.CodReconciliationReceipts.Unavailable;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -40,8 +45,15 @@ public final class FreshCodReviewCoverage implements JdbcBusinessCodBookings.Fre
                 return original(resource,scope);
             }
             public JdbcCodReviewEvidence.Review verified(Object resource, Binding binding, UUID document, long version) {
-                // An initial source document cannot approve controls, deductions or payout.
-                throw new Unavailable();
+                if(resource!=transactions.current() || !(TransactionSynchronizationManager.getResource(
+                        FreshCodReviewCoverage.this) instanceof Review proof)
+                        || !proof.scope().organization().equals(binding.scopeId())
+                        || !proof.document().id().equals(document) || proof.document().version()!=version)
+                    throw new Unavailable();
+                // The store already holds the organization lock. The supporting
+                // count and shift-close receipts are immutable after commit.
+                requireCash(proof);
+                return proof;
             }
         });
     }
@@ -165,6 +177,122 @@ public final class FreshCodReviewCoverage implements JdbcBusinessCodBookings.Fre
             },scope.obligation(),scope.organization(),scope.shipment(),committedDigest==null,committedDigest);
         if (rows.size()!=1 || resource!=transactions.current()) throw new Unavailable();
         return rows.getFirst();
+    }
+
+    /** Only the internal Finance reviewer supplies these versioned history documents.
+     * Never populated by HTTP, Booking, missing rows or the cashier. */
+    record Dossier(Assignment assigned, Review review, Document restrictionsAndDisputes,
+                   Document paymentsAndAdjustments, Document deductions,
+                   ReviewedFreightCharges.Participants people) {
+        Dossier {
+            if (assigned==null || review==null || people==null || restrictionsAndDisputes==null
+                    || paymentsAndAdjustments==null || deductions==null) throw new Unavailable();
+            var duty=assigned.binding();
+            if (people.assignmentId()==null || people.version()<1
+                    || duty.action()!=CodCaseAccess.Action.COD_CONTROL_RECORD
+                    || review.coverage().id().equals(review.document().id())
+                    || review.coverage().digest().equals(review.document().digest())) throw new Unavailable();
+            var roles=review.roster();
+            if (!duty.scopeId().equals(review.scope().organization()) || !people.organization().equals(duty.scopeId())
+                    || !assigned.actorId().equals(review.reviewer()) || !assigned.actorId().equals(people.controlReviewer())
+                    || !assigned.actorId().equals(people.balanceReviewer()) || roles.actors().contains(assigned.actorId())
+                    || !roles.equals(new Roster(people.collector(),people.submitter(),people.cashier(),
+                            people.closer(),people.deductionApprover(),people.payer()))) throw new SecurityException();
+        }
+
+        // Bind the immutable result to all the reviewed originals, including their versions.
+        Review sealed() {
+            var refs=new StringBuilder("FIN-E-EVIDENCE-TEST-1/");
+            for(var doc:java.util.List.of(review.coverage(),review.document(),restrictionsAndDisputes,
+                    paymentsAndAdjustments,deductions))
+                refs.append(doc.id()).append('/').append(doc.version()).append('/').append(doc.digest()).append('/');
+            var s=review.scope();
+            var r=review.roster();
+            var c=review.controls();
+            var a=review.balance();
+            for(var value:java.util.List.of(s.organization(),s.shipment(),s.obligation(),review.day(),review.reviewer(),
+                    review.previous(),review.controlPrior(),review.kind(),r.collector(),r.submitter(),r.cashier(),
+                    r.closer(),r.approver(),r.payer(),people.assignmentId(),people.version(),
+                    assigned.binding().caseId(),assigned.binding().revision())) refs.append(value).append('/');
+            if(c!=null)refs.append(c.disputed()).append('/').append(c.held()).append('/').append(c.restricted());
+            if(a!=null)refs.append(a.charge()).append('/').append(a.paid()).append('/').append(a.deducted());
+            refs.append('/').append(review.until());
+            var doc=new Document(review.document().id(),review.document().version(),digest(refs.toString()));
+            return new Review(s,review.coverage(),doc,review.day(),review.reviewer(),review.previous(),
+                    review.controlPrior(),review.kind(),review.until(),c,a,r);
+        }
+        @Override public String toString(){return "Dossier[redacted]";}
+    }
+
+    /** No second transaction. The owner supplies a locked dossier for this invocation only. */
+    JdbcCodReviewEvidence.Receipt record(CodCaseAccess access, Command command, Dossier file,
+                                         ReviewedFreightCharges.PayoutReview identity) {
+        return withReview(access,command,file,identity,()->store.record(access,command));
+    }
+
+    CodControlRevisions.Receipt control(CodCaseAccess access, Command command, Dossier file,
+                                        ReviewedFreightCharges.PayoutReview identity) {
+        var controls=new JdbcControlRevisions(source,"TEST",store);
+        return withReview(access,command,file,identity,()->command.binding().operation()==CodCaseAccess.Operation.RECEIPT
+                ?controls.receipt(access,command):controls.record(access,command));
+    }
+
+    private <T> T withReview(CodCaseAccess access, Command command, Dossier file,
+                             ReviewedFreightCharges.PayoutReview identity,java.util.function.Supplier<T> work) {
+        var holder=transactions.current();
+        try {
+            var b=command.binding();
+            if(file==null || identity==null || TransactionSynchronizationManager.hasResource(this)
+                    || !transactions.bound(holder,holder.getConnection()))throw new Unavailable();
+            if(!file.assigned().binding().equals(b) || !file.assigned().equals(access.requireCurrent(holder,b)))
+                throw new SecurityException();
+            var proof=file.sealed();
+            var scope=proof.scope();
+            requireCommitted(holder,scope.shipment(),scope.obligation());
+            if(!committed.origin().equals(proof.coverage()) || !scope.organization().equals(organization)
+                    || !proof.document().id().equals(command.evidence())
+                    || proof.document().version()!=command.evidenceVersion()) throw new Unavailable();
+            identity.requireCurrent(holder,file.people(),java.util.Optional.empty());
+            TransactionSynchronizationManager.bindResource(this,proof);
+            try { return work.get(); }
+            finally { TransactionSynchronizationManager.unbindResource(this); }
+        } catch (RuntimeException | Error failure) {
+            holder.setRollbackOnly();
+            throw failure;
+        }
+    }
+
+    // The signed reviewer cannot choose different cash participants. Match the
+    // immutable, committed FIN-02/03 receipts under the same organization lock.
+    private void requireCash(Review proof) {
+        var s=proof.scope();
+        var r=proof.roster();
+        var cutoff=new com.elogistic.backend.finance.internal.domain.CodReconciliationDay(
+                proof.day(),SettlementTestConfiguration.ZONE).cutoff();
+        if (!Boolean.TRUE.equals(jdbc.queryForObject("""
+            SELECT count(*)=1 FROM finance.cod_obligation o
+            JOIN finance.cod_collection c ON c.obligation_id=o.id AND c.environment=o.environment
+            JOIN finance.cod_remittance_item i ON i.collection_id=c.id AND i.previous_request_id IS NULL
+            JOIN finance.cod_remittance_request m ON m.id=i.request_id AND m.environment=c.environment
+            JOIN finance.cod_count_receipt t ON t.request_id=m.id AND t.environment=m.environment
+            JOIN finance.cod_count_item k ON k.request_id=m.id AND k.collection_id=c.id
+            JOIN finance.cod_shift_close_item x ON x.request_id=m.id AND x.collection_id=c.id
+                AND x.shift_id=m.shift_id AND x.count_receipt_id=t.id AND x.holder='CASHIER'
+            JOIN finance.cod_cashier_shift_revision z ON z.shift_id=x.shift_id AND z.revision=x.close_version
+                AND z.closed AND z.cashier_id=t.cashier_id AND z.environment=t.environment
+            WHERE o.organization_id=? AND o.shipment_id=? AND o.id=? AND o.environment='TEST'
+              AND c.courier_id=? AND m.courier_id=c.courier_id AND m.courier_id=? AND t.cashier_id=?
+              AND c.received_vnd=o.amount_vnd AND i.declared_vnd=o.amount_vnd AND i.due_vnd=o.amount_vnd
+              AND k.counted_vnd=o.amount_vnd AND k.accepted_vnd=o.amount_vnd AND k.discrepancy_id IS NULL
+              AND k.outstanding_vnd=0 AND k.excess_vnd=0
+              AND c.collected_at<=m.recorded_at AND m.recorded_at<=t.recorded_at AND t.recorded_at<=z.recorded_at
+              AND z.recorded_at<? AND z.xmin IS DISTINCT FROM pg_current_xact_id_if_assigned()::xid
+              AND c.xmin IS DISTINCT FROM pg_current_xact_id_if_assigned()::xid
+              AND m.xmin IS DISTINCT FROM pg_current_xact_id_if_assigned()::xid
+              AND t.xmin IS DISTINCT FROM pg_current_xact_id_if_assigned()::xid
+              AND (SELECT count(*) FROM finance.cod_collection_item WHERE collection_id=c.id)=2
+            """,Boolean.class,s.organization(),s.shipment(),s.obligation(),r.collector(),r.submitter(),
+                r.cashier(),java.sql.Timestamp.from(cutoff)))) throw new Unavailable();
     }
 
     private static String digest(String original) {
