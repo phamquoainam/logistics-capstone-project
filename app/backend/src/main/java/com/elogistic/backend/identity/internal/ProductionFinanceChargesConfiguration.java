@@ -62,9 +62,22 @@ public class ProductionFinanceChargesConfiguration {
             for(byte[] key:verifiers.values())if(Arrays.equals(limiter,key))throw new IllegalArgumentException();
             for(byte[] key:encryptors.values())if(Arrays.equals(limiter,key))throw new IllegalArgumentException();
             var protection=new InvitationProtection(verifiers,environment.getRequiredProperty("customer.security.current-proof-key"),encryptors,environment.getRequiredProperty("customer.security.current-encryption-key"));
-            return ProductionFinanceChargesComposition.create(source,tokens,protection,new JdbcIdentityRateLimiter(source,limiter),ProductionCustomerConfiguration.customerTransport(environment,clock),environment.getRequiredProperty("customer.security.origin"),current,clock,available,()->journalEnabled(environment),()->countEnabled(environment),()->openingEnabled(environment),()->closingEnabled(environment),()->holderEnabled(environment));
+            return ProductionFinanceChargesComposition.create(source,tokens,protection,new JdbcIdentityRateLimiter(source,limiter),ProductionCustomerConfiguration.customerTransport(environment,clock),environment.getRequiredProperty("customer.security.origin"),current,clock,available,()->journalEnabled(environment),()->countEnabled(environment),()->openingEnabled(environment),()->closingEnabled(environment),()->holderEnabled(environment),
+                    testRoute(environment, "finance.reconciliation.read.enabled"),
+                    testRoute(environment, "finance.reconciliation.preview.enabled"),
+                    testRoute(environment, "finance.reconciliation.close.enabled"),
+                    testRoute(environment, "finance.settlement.preview.enabled"),
+                    testRoute(environment, "finance.settlement.history.enabled"),
+                    testRoute(environment, "finance.settlement.receipt.enabled"),
+                    testRoute(environment, "finance.settlement.prepare.enabled"),
+                    testRoute(environment, "finance.settlement.approve.enabled"),
+                    testRoute(environment, "finance.settlement.payout.enabled"));
         }catch(Exception unavailable){throw new IllegalStateException("FINANCE_RUNTIME_CONFIGURATION_INVALID");}
         finally{verifiers.values().forEach(k->Arrays.fill(k,(byte)0));encryptors.values().forEach(k->Arrays.fill(k,(byte)0));if(limiter!=null)Arrays.fill(limiter,(byte)0);}
+    }
+    // Keep the supplier live for the guard's transaction recheck, including after startup.
+    static java.util.function.BooleanSupplier testRoute(Environment env, String property) {
+        return () -> "true".equals(env.getProperty(property)) && cashierTest(env);
     }
     static boolean openingEnabled(Environment env) {
         return "true".equals(env.getProperty("shipping.pilot.cashier-opening-enabled")) && cashierTest(env);
