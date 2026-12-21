@@ -303,6 +303,35 @@ public final class CodReviewEvidencePostgresCases {
                     checked.set(true);
                 })));
         assertTrue(checked.get());
+        // Actual original Booking coverage is retained. Supplying typed review
+        // references installs the genuine owner adapters but cannot replace cash.
+        java.util.function.Function<Document,FreshCodReviewCoverage.DocumentReference> ref=d->
+                new FreshCodReviewCoverage.DocumentReference(d.id(),d.version(),d.digest());
+        var files=new FreshCodReviewCoverage.ReviewedSources(proof.scope().shipment(),proof.scope().obligation(),
+                proof.day(),proof.until(),ref.apply(holds),ref.apply(payments),ref.apply(deductions),
+                new FreshCodReviewCoverage.ControlsFile(ref.apply(proof.document()),false,true,false),
+                new FreshCodReviewCoverage.ControlsFile(ref.apply(doc("e")),false,true,false),
+                new FreshCodReviewCoverage.BalanceFile(ref.apply(doc("f")),
+                        sql.queryForObject("SELECT amount_vnd FROM finance.pilot_shipping_obligation WHERE shipment_id=?",
+                                Long.class,proof.scope().shipment()),0,0));
+        try(var host=new org.springframework.context.support.GenericApplicationContext()){
+            host.getBeanFactory().registerSingleton("dataSource",db);
+            original.install(host);
+            original.installReviewedWorkflow(host,files,java.util.Map.of(bound,actor),people,
+                    (holder,participants,payer)->assertEquals(people,participants));
+            assertThrows(Unavailable.class,()->original.installReviewedWorkflow(
+                    host,files,java.util.Map.of(bound,actor),people,(holder,participants,payer)->{}));
+            host.refresh();
+            var records=host.getBean(com.elogistic.backend.finance.api.CodReviewRecords.class);
+            assertNotNull(host.getBean(com.elogistic.backend.finance.api.CodControlRevisions.class));
+            assertThrows(Unavailable.class,()->new TransactionTemplate(new JdbcTransactionManager(db))
+                    .execute(t->records.record(access,command)));
+            assertThrows(Unavailable.class,()->original.installReviewedWorkflow(
+                    host,files,java.util.Map.of(bound,actor),people,(holder,participants,payer)->{}));
+        }
+        assertEquals(1,sql.queryForObject("SELECT count(*) FROM finance.cod_review_evidence WHERE kind='COVERAGE'",Integer.class));
+        assertEquals(0,sql.queryForObject("SELECT count(*) FROM finance.cod_review_evidence WHERE kind<>'COVERAGE'",Integer.class));
+        assertEquals(0,sql.queryForObject("SELECT count(*) FROM finance.cod_control_revision",Integer.class));
         assertThrows(Unavailable.class,()->new FreshCodReviewCoverage.OrganizationDossier(file,proof.document(),
                 new Controls(false,false,false),0));
         var organizationFile=new FreshCodReviewCoverage.OrganizationDossier(file,doc("7"),

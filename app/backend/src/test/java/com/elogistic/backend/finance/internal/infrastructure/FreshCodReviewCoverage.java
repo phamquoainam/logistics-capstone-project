@@ -179,6 +179,101 @@ public final class FreshCodReviewCoverage implements JdbcBusinessCodBookings.Fre
         return rows.getFirst();
     }
 
+    /** TEST composition references, never HTTP inputs or a claim of source completeness. */
+    public record DocumentReference(UUID id,long version,String digest) {
+        Document value(){return new Document(id,version,digest);}
+        @Override public String toString(){return "DocumentReference[redacted]";}
+    }
+    public record ControlsFile(DocumentReference document,boolean disputed,boolean held,boolean restricted) {
+        Controls value(){return new Controls(disputed,held,restricted);}
+        @Override public String toString(){return "ControlsFile[redacted]";}
+    }
+    public record BalanceFile(DocumentReference document,long charge,long paid,long deducted) {
+        Balance value(){return new Balance(charge,paid,deducted);}
+        @Override public String toString(){return "BalanceFile[redacted]";}
+    }
+    public record ReviewedSources(UUID shipment,UUID obligation,java.time.LocalDate day,java.time.Instant until,
+            DocumentReference restrictionsAndDisputes,DocumentReference paymentsAndAdjustments,
+            DocumentReference deductions,ControlsFile shipmentControls,ControlsFile organizationControls,
+            BalanceFile balance) {
+        @Override public String toString(){return "ReviewedSources[redacted]";}
+    }
+
+    /**
+     * Original-fixture bridge for already independently reviewed Finance files.
+     * The owner supplies provenance and separate results; this method does not
+     * derive CLEAR or a balance from Booking, receipts, missing rows or a body.
+     * It exposes no private Main DTO and issues no duty, grant or command.
+     */
+    public void installReviewedWorkflow(org.springframework.context.ConfigurableApplicationContext host,
+            ReviewedSources files,java.util.Map<Binding,Assignment> selected,
+            ReviewedFreightCharges.Participants people,ReviewedFreightCharges.PayoutReview identity) {
+        var beans=host.getBeanFactory();
+        if(host.isActive() || beans.getSingleton("dataSource")!=source
+                || beans.getBeanNamesForType(com.elogistic.backend.finance.api.CodReviewRecords.class,true,false).length!=0
+                || beans.getBeanNamesForType(CodControlRevisions.class,true,false).length!=0)
+            throw new Unavailable();
+        var assignments=java.util.Map.copyOf(selected);
+        Committed basis;
+        synchronized(this){basis=uncertain || issued!=null?null:committed;}
+        if(files==null || people==null || identity==null || basis==null || assignments.isEmpty()
+                || !organization.equals(people.organization())
+                || !people.controlReviewer().equals(people.balanceReviewer())
+                || !files.shipment().equals(basis.scope().shipment())
+                || !files.obligation().equals(basis.scope().obligation())
+                || files.day()==null || files.until()==null
+                || files.restrictionsAndDisputes()==null || files.paymentsAndAdjustments()==null
+                || files.deductions()==null || files.shipmentControls()==null || files.organizationControls()==null
+                || files.balance()==null)throw new Unavailable();
+        var refs=java.util.List.of(files.restrictionsAndDisputes(),files.paymentsAndAdjustments(),files.deductions(),
+                files.shipmentControls().document(),files.organizationControls().document(),files.balance().document());
+        var documents=refs.stream().map(DocumentReference::value).toList();
+        if(documents.stream().map(Document::id).distinct().count()!=documents.size()
+                || documents.stream().anyMatch(d->d.id().equals(basis.origin().id())
+                    || d.digest().equals(basis.origin().digest())))throw new Unavailable();
+        files.balance().value();
+        var first=assignments.keySet().iterator().next();
+        for(var entry:assignments.entrySet()){
+            var b=entry.getKey();var a=entry.getValue();
+            if(!b.equals(a.binding()) || b.action()!=CodCaseAccess.Action.COD_CONTROL_RECORD
+                    || !b.scopeId().equals(organization) || !b.caseId().equals(first.caseId())
+                    || b.revision()!=first.revision() || !a.actorId().equals(people.controlReviewer()))
+                throw new SecurityException();
+        }
+        // The immutable source references are shared across separate finite
+        // record/recovery admissions. Keys and operations remain distinct.
+        java.util.function.BiFunction<Command,Kind,Dossier> file=(command,kind)->{
+            var assigned=assignments.get(command.binding());
+            if(assigned==null)return null;
+            var control=files.shipmentControls();
+            var document=kind==Kind.CONTROL?control.document():files.balance().document();
+            var review=new Review(basis.scope(),basis.origin(),document.value(),files.day(),
+                    people.controlReviewer(),kind==Kind.CONTROL?1:2,0,kind,files.until(),
+                    kind==Kind.CONTROL?control.value():null,kind==Kind.BALANCE?files.balance().value():null,
+                    new Roster(people.collector(),people.submitter(),people.cashier(),people.closer(),
+                            people.deductionApprover(),people.payer()));
+            return new Dossier(assigned,review,files.restrictionsAndDisputes().value(),
+                    files.paymentsAndAdjustments().value(),files.deductions().value(),people);
+        };
+        java.util.function.Function<Command,Dossier> shipment=command->{
+            var ref=files.shipmentControls().document();
+            return command.evidence().equals(ref.id()) && command.evidenceVersion()==ref.version()
+                    ?file.apply(command,Kind.CONTROL):null;
+        };
+        java.util.function.Function<Command,OrganizationDossier> org=command->{
+            var ref=files.organizationControls().document();
+            var original=file.apply(command,Kind.CONTROL);
+            return original!=null && command.evidence().equals(ref.id()) && command.evidenceVersion()==ref.version()
+                    ?new OrganizationDossier(original,ref.value(),files.organizationControls().value(),0):null;
+        };
+        installReviewWorkflow(host,command->{
+            var ref=files.balance().document();
+            return command.evidence().equals(ref.id()) && command.evidenceVersion()==ref.version()
+                    ?file.apply(command,Kind.BALANCE):shipment.apply(command);
+        },identity);
+        installControlWorkflow(host,shipment,org,identity);
+    }
+
     /** Only the internal Finance reviewer supplies these versioned history documents.
      * Never populated by HTTP, Booking, missing rows or the cashier. */
     record Dossier(Assignment assigned, Review review, Document restrictionsAndDisputes,
