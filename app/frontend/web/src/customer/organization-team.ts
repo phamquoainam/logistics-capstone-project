@@ -1,4 +1,5 @@
-import type { BusinessContext, BusinessPermission } from './business-data';
+import type { BusinessContext } from './business-data';
+import type { TeamPermission, TeamRoleTemplates } from './organization-team-data';
 
 export const teamRoleLabels: Record<BusinessContext['role'], string> = { OWNER: 'Chủ doanh nghiệp', MANAGER: 'Quản lý', OPERATOR: 'Nhân viên vận hành' };
 const blockedManager = ['dashboard.finance.read', 'shipment.finance.read', 'shipment.export.pii'];
@@ -6,13 +7,22 @@ const blockedOperator = [...blockedManager, 'dashboard.staff.read', 'shipment.te
 
 // Shared by invitations and access changes. The server checks old and new grants
 // against the acting member's current permissions and facility scope.
-export function canDelegateToRole(role: 'MANAGER' | 'OPERATOR', permission: BusinessPermission) {
+export const financeTeamReads: readonly TeamPermission[] = ['dashboard.finance.read', 'shipment.finance.read', 'cod.statement.read'];
+export function ownTeamPermissions(context: BusinessContext): TeamPermission[] {
+  return context.statementRead ? [...context.permissions, 'cod.statement.read'] : context.permissions;
+}
+export function financeTeamDelegation(context: BusinessContext, templates?: TeamRoleTemplates) {
+  return context.role === 'OWNER' && templates?.items.some(t => t.role === 'OPERATOR' && t.allowedPermissions.includes('cod.statement.read')) === true;
+}
+export function canDelegateToRole(role: 'MANAGER' | 'OPERATOR', permission: TeamPermission, financeEnabled = false) {
+  if (financeTeamReads.includes(permission)) return financeEnabled && role === 'OPERATOR';
   const blocked = role === 'MANAGER' ? blockedManager : blockedOperator;
   return !permission.startsWith('team.') && !permission.startsWith('support.') && !blocked.includes(permission);
 }
 
 type Capability = { group: string; label: string };
-export const teamCapabilities: Record<BusinessPermission, Capability> = {
+export const teamCapabilities: Record<TeamPermission, Capability> = {
+  'cod.statement.read': { group: 'Tài chính doanh nghiệp', label: 'Xem sao kê COD của doanh nghiệp' },
   'support.read': { group: 'Hỗ trợ doanh nghiệp', label: 'Xem Ticket trong phạm vi được cấp' },
   'support.write': { group: 'Hỗ trợ doanh nghiệp', label: 'Tạo và phản hồi Ticket' },
   'support.assign': { group: 'Hỗ trợ doanh nghiệp', label: 'Phân công phối hợp nội bộ' },
@@ -61,8 +71,8 @@ export function currentTeamContext(contexts: BusinessContext[], expected: Busine
 
 export function teamCapabilityGroups(context: BusinessContext, search = '') {
   const needle = search.trim().toLocaleLowerCase('vi');
-  const groups = new Map<string, { permission: BusinessPermission; label: string }[]>();
-  for (const permission of context.permissions) {
+  const groups = new Map<string, { permission: TeamPermission; label: string }[]>();
+  for (const permission of ownTeamPermissions(context)) {
     const item = teamCapabilities[permission];
     if (!item || !(item.label + ' ' + item.group + ' ' + permission).toLocaleLowerCase('vi').includes(needle)) continue;
     const items = groups.get(item.group) ?? []; items.push({ permission, label: item.label }); groups.set(item.group, items);

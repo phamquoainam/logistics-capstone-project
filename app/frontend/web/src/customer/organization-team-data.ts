@@ -3,7 +3,8 @@ import type { BusinessPermission } from './business-data';
 export type TeamMember = { membershipId: string; displayName: string; role: 'OWNER' | 'MANAGER' | 'OPERATOR'; state: 'ACTIVE' | 'SUSPENDED' | 'REVOKED'; authorityVersion: number; version: number; createdAt: string; updatedAt: string };
 export type TeamQuery = { search: string; role: TeamMember['role'] | null; state: TeamMember['state'] | null; facilityId: string | null; page: number; size: number };
 export type TeamMemberPage = { items: TeamMember[]; page: number; size: number; hasNext: boolean };
-export type TeamGrant = { permission: BusinessPermission; scope: 'ORGANIZATION' | 'FACILITY'; facilityId: string | null };
+export type TeamPermission = BusinessPermission | 'cod.statement.read';
+export type TeamGrant = { permission: TeamPermission; scope: 'ORGANIZATION' | 'FACILITY'; facilityId: string | null };
 export function missingTeamGrantReads(grants: TeamGrant[]): BusinessPermission[] {
   const missing = new Set<BusinessPermission>();
   for (const g of grants) {
@@ -18,7 +19,7 @@ export function missingTeamGrantReads(grants: TeamGrant[]): BusinessPermission[]
   return [...missing];
 }
 export type TeamMemberDetail = TeamMember & { grants: TeamGrant[] };
-export type TeamRoleTemplates = { items: { role: TeamMember['role']; version: number; allowedPermissions: BusinessPermission[] }[] };
+export type TeamRoleTemplates = { items: { role: TeamMember['role']; version: number; allowedPermissions: TeamPermission[] }[] };
 const fields = ['membershipId', 'displayName', 'role', 'state', 'authorityVersion', 'version', 'createdAt', 'updatedAt'];
 function check(ok: unknown): asserts ok { if (!ok) throw new Error('TEAM_RESPONSE_INVALID'); }
 function object(v: unknown, keys: string[]): asserts v is Record<string, unknown> { check(v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length === keys.length && keys.every(k => Object.hasOwn(v, k))); }
@@ -37,12 +38,12 @@ export function teamMembers(value: unknown, q: TeamQuery): TeamMemberPage {
 }
 export function teamMember(value: unknown, id: string): TeamMemberDetail {
   member(value, true); check(value.membershipId === id); const grants = (value as TeamMemberDetail).grants; check(Array.isArray(grants) && grants.length <= 200);
-  const keys = new Set(); for (const g of grants) { object(g, ['permission', 'scope', 'facilityId']); check(businessPermissions.includes(g.permission as BusinessPermission) && ['ORGANIZATION', 'FACILITY'].includes(String(g.scope))); check((g.scope === 'ORGANIZATION') === (g.facilityId === null)); if (g.facilityId !== null) uuid(g.facilityId); const key = JSON.stringify([g.permission, g.scope, g.facilityId]); check(!keys.has(key)); keys.add(key); }
+  const keys = new Set(); for (const g of grants) { object(g, ['permission', 'scope', 'facilityId']); check((businessPermissions.includes(g.permission as BusinessPermission) || g.permission === 'cod.statement.read' && g.scope === 'ORGANIZATION' && g.facilityId === null) && ['ORGANIZATION', 'FACILITY'].includes(String(g.scope))); check((g.scope === 'ORGANIZATION') === (g.facilityId === null)); if (g.facilityId !== null) uuid(g.facilityId); const key = JSON.stringify([g.permission, g.scope, g.facilityId]); check(!keys.has(key)); keys.add(key); }
   return value as TeamMemberDetail;
 }
 export function teamRoleTemplates(value: unknown): TeamRoleTemplates {
   object(value, ['items']); check(Array.isArray(value.items) && value.items.length === 3); const roles = new Set();
-  for (const row of value.items) { object(row, ['role', 'version', 'allowedPermissions']); check(['OWNER', 'MANAGER', 'OPERATOR'].includes(String(row.role)) && !roles.has(row.role)); roles.add(row.role); check(row.version === 1 && Array.isArray(row.allowedPermissions) && new Set(row.allowedPermissions).size === row.allowedPermissions.length && row.allowedPermissions.every(p => businessPermissions.includes(p as BusinessPermission) && !String(p).startsWith('team.') && !String(p).startsWith('support.'))); }
+  for (const row of value.items) { object(row, ['role', 'version', 'allowedPermissions']); check(['OWNER', 'MANAGER', 'OPERATOR'].includes(String(row.role)) && !roles.has(row.role)); roles.add(row.role); check(row.version === 1 && Array.isArray(row.allowedPermissions) && new Set(row.allowedPermissions).size === row.allowedPermissions.length && row.allowedPermissions.every(p => (businessPermissions.includes(p as BusinessPermission) || p === 'cod.statement.read' && row.role !== 'MANAGER') && !String(p).startsWith('team.') && !String(p).startsWith('support.'))); }
   return value as TeamRoleTemplates;
 }
 export type TeamDecision = { invitationId: string; outcome: 'ACCEPTED' | 'DECLINED'; membershipId: string | null };

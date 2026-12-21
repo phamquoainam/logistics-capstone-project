@@ -2,7 +2,8 @@ import { useRef, useState } from 'react';
 import type { BusinessContext } from './business-data';
 import type { TeamMemberDetail, TeamGrant } from './organization-team-data';
 import { customerClient, CustomerApiError } from './client';
-import { canDelegateToRole, teamCapabilities } from './organization-team';
+import { canDelegateToRole, teamCapabilities, ownTeamPermissions, financeTeamDelegation } from './organization-team';
+import { useTeamRoleTemplates } from './use-team-role-templates';
 import { missingTeamGrantReads } from './organization-team-data';
 type Operation = 'access' | 'suspend' | 'resume' | 'revoke';
 const title: Record<Operation, string> = { access: 'Cập nhật quyền', suspend: 'Tạm khóa Membership', resume: 'Mở lại Membership', revoke: 'Thu hồi Membership' };
@@ -12,17 +13,19 @@ export function OrganizationTeamMemberActions({ context, original, saved }: { co
   const [operation, setOperation] = useState<Operation>(), [role, setRole] = useState<'MANAGER' | 'OPERATOR'>(original.role === 'MANAGER' ? 'MANAGER' : 'OPERATOR');
   const [grants, setGrants] = useState(original.grants), [reason, setReason] = useState(''), [password, setPassword] = useState(''), [busy, setBusy] = useState(false), [uncertain, setUncertain] = useState(false), [error, setError] = useState('');
   const pending = useRef<Command | undefined>(undefined), running = useRef(false);
+  const templates = useTeamRoleTemplates(context);
+  const financeEnabled = financeTeamDelegation(context, templates?.value);
   const selected = new Set(grants.map(grantKey));
-  const incompatible = grants.filter(g => !canDelegateToRole(role, g.permission));
-  const orgOptions = context.permissions.filter(p => canDelegateToRole(role, p))
+  const incompatible = grants.filter(g => !canDelegateToRole(role, g.permission, financeEnabled));
+  const orgOptions = ownTeamPermissions(context).filter(p => canDelegateToRole(role, p, financeEnabled))
     .map(permission => ({ permission, scope: 'ORGANIZATION' as const, facilityId: null }));
   const options = [...new Map([...original.grants, ...orgOptions, ...incompatible]
     .map(g => [grantKey(g), g])).values()]
-    .filter(g => selected.has(grantKey(g)) || canDelegateToRole(role, g.permission));
+    .filter(g => selected.has(grantKey(g)) || canDelegateToRole(role, g.permission, financeEnabled));
   const needsReview = operation === 'access' && incompatible.length > 0 && !uncertain;
   const permitted = context.role === 'OWNER' && context.membershipId !== original.membershipId && original.role !== 'OWNER' && original.state !== 'REVOKED';
   if (!permitted) return null;
-  const manage = context.permissions.includes('team.membership.manage'), edit = context.permissions.includes('team.access.manage') && original.state === 'ACTIVE' && original.grants.every(g => original.role !== 'OWNER' && canDelegateToRole(original.role, g.permission));
+  const manage = context.permissions.includes('team.membership.manage'), edit = context.permissions.includes('team.access.manage') && original.state === 'ACTIVE' && original.grants.every(g => original.role !== 'OWNER' && canDelegateToRole(original.role, g.permission, financeEnabled));
   if (!manage && !edit) return null;
   async function submit() {
     if (!operation || running.current || needsReview) return;

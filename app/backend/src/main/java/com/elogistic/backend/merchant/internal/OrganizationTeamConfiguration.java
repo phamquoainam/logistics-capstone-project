@@ -12,6 +12,8 @@ public class OrganizationTeamConfiguration {
           &&env.getProperty("business.workspace.enabled",Boolean.class,false)
           &&Set.of("LOCAL","TEST").contains(env.getProperty("business.workspace.environment","DISABLED"))
           &&"SANDBOX".equals(env.getProperty("customer.rollout"))&&!env.acceptsProfiles(Profiles.of("production","prod"));
-        return new JdbcOrganizationTeam(source,enabled,fingerprints,clock);
+        boolean finance=enabled&&"TEST".equals(env.getProperty("business.workspace.environment"))
+            &&env.getProperty("business.team.finance-invitation.enabled",Boolean.class,false);
+        return new JdbcOrganizationTeam(source,enabled,fingerprints,clock,finance);
     }
 }

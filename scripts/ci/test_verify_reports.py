@@ -370,8 +370,8 @@ class ReportGuardTests(unittest.TestCase):
         # Two page-integrity checks cover the physical source and the eligibility consumer.
         # Four notice checks and three post-delivery pool regressions run in both modes.
         # Independent control and balance review adds one mandatory test to each database mode.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1592, 17),
-                                      ('postgres', 2292, 5), ('foundation', 5, 0)]:
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1595, 17),
+                                      ('postgres', 2297, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))

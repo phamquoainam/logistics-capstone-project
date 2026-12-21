@@ -9,6 +9,46 @@ async function fixture(context: BrowserContext, permissions: BusinessPermission[
   await businessToolsFixture(context);
   await context.route('**/api/v1/customer/business-contexts', route => route.fulfill({ contentType: 'application/json', headers: { 'Cache-Control': 'no-store' }, body: JSON.stringify({ schemaVersion: 'BUSINESS_CONTEXTS_V1', items: [{ ...businessContextsFixture[0], role, permissions }] }) }));
 }
+test('Finance invitation offers only Owner-held explicit Organization reads after server opt-in', async ({ page, context }) => {
+  await fixture(context, ['dashboard.read', 'shipment.draft.read', 'dashboard.finance.read', 'shipment.finance.read', 'team.invite']);
+  await context.route('**/api/v1/customer/business-contexts', route => route.fulfill({ contentType: 'application/json',
+    headers: { 'Cache-Control': 'no-store' },
+    body: JSON.stringify({ schemaVersion: 'BUSINESS_CONTEXTS_V1', items: [{ ...businessContextsFixture[0], role: 'OWNER',
+      permissions: ['dashboard.read', 'shipment.draft.read', 'dashboard.finance.read', 'shipment.finance.read', 'cod.statement.read', 'team.invite'] }] }) }));
+  let enabled = false; const calls: { grants: { permission: string; scope: string; facilityId: null }[] }[] = [];
+  await context.route('**/team/role-templates', route => route.fulfill({ contentType: 'application/json', headers: { 'Cache-Control': 'no-store' }, body: JSON.stringify({
+    items: ['OWNER', 'MANAGER', 'OPERATOR'].map(role => ({ role, version: 1,
+      allowedPermissions: role !== 'MANAGER' && enabled ? ['dashboard.read', 'cod.statement.read'] : ['dashboard.read'] })),
+  }) }));
+  await context.route('**/team/invitations**', route => {
+    const request = route.request(), body = request.postDataJSON();
+    if (new URL(request.url()).pathname.endsWith('/search')) return route.fulfill({ contentType: 'application/json', headers: { 'Cache-Control': 'no-store' }, body: JSON.stringify({ items: [], page: body.page, size: body.size, hasNext: false }) });
+    calls.push(body);
+    return route.fulfill({ status: 201, contentType: 'application/json', headers: { ETag: '"v1"', 'Cache-Control': 'no-store' }, body: JSON.stringify({
+      id: toolsId(912), maskedEmail: 's***@example.invalid', role: 'OPERATOR', grants: body.grants, state: 'PENDING', version: 1,
+      createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 259200000).toISOString(), deliveryState: 'QUEUED',
+    }) });
+  });
+  await page.goto('/merchant/' + organizationA + '/team');
+  const panel = page.getByRole('region', { name: 'Lời mời thành viên', exact: true });
+  await panel.getByText('Quyền được mời (1)', { exact: true }).click();
+  await expect(panel.getByLabel('Xem sao kê COD của doanh nghiệp', { exact: true })).toHaveCount(0);
+  enabled = true; await page.reload();
+  await panel.getByText('Quyền được mời (1)', { exact: true }).click();
+  await expect(panel.getByLabel('Xem sao kê COD của doanh nghiệp', { exact: true })).toBeVisible();
+  await expect(panel.getByLabel('Xem sao kê COD của doanh nghiệp', { exact: true })).not.toBeChecked();
+  for (const permission of ['shipment.draft.read', 'dashboard.finance.read', 'shipment.finance.read', 'cod.statement.read'] as const)
+    await panel.getByLabel(teamCapabilities[permission].label, { exact: true }).check();
+  await panel.getByLabel('Email người nhận', { exact: true }).fill('synthetic@example.invalid');
+  await panel.getByLabel('Lý do quản trị', { exact: true }).fill('Explicit Finance reader');
+  await panel.getByRole('button', { name: 'Gửi lời mời', exact: true }).click();
+  await expect(panel.getByRole('status').filter({ hasText: 'Đã lưu lời mời' })).toBeVisible();
+  expect(calls).toHaveLength(1);
+  expect(calls[0].grants.map(g => g.permission).sort()).toEqual(['dashboard.read', 'shipment.draft.read', 'dashboard.finance.read', 'shipment.finance.read', 'cod.statement.read'].sort());
+  expect(calls[0].grants.every(g => g.scope === 'ORGANIZATION' && g.facilityId === null)).toBe(true);
+  await panel.getByRole('combobox', { name: 'Vai trò được mời', exact: true }).selectOption('MANAGER');
+  await expect(panel.getByLabel('Xem sao kê COD của doanh nghiệp', { exact: true })).toHaveCount(0);
+});
 test('invite lost response reuses exact command and only explicit operational grants', async ({ page, context }) => {
   await fixture(context, ['dashboard.read', 'team.invite']);
   const calls: { key?: string; body: unknown }[] = []; let invitation: unknown;

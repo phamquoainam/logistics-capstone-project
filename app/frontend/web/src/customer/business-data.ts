@@ -32,7 +32,8 @@ export function parseBusinessContexts(value: unknown): BusinessContext[] {
     check(!organizations.has(row.organizationId) && !memberships.has(row.membershipId)); organizations.add(row.organizationId); memberships.add(row.membershipId);
     check(['OWNER', 'MANAGER', 'OPERATOR'].includes(String(row.role))); array(row.permissions); check(row.permissions.includes('dashboard.read') && new Set(row.permissions).size === row.permissions.length && row.permissions.every(p => p === 'cod.statement.read' || businessPermissions.includes(p as BusinessPermission)));
   }
-  // Navigation hint only. Never expose this dedicated right to the delegated Team editor.
+  // Keep the dedicated read outside generic BusinessPermission. The Team editor
+  // requires the approved server role catalog before offering explicit delegation.
   return (value.items as BusinessContext[]).map(row => {
     const permissions: readonly string[] = row.permissions;
     if (!permissions.includes('cod.statement.read')) return row;
