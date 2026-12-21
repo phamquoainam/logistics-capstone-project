@@ -390,6 +390,16 @@ public final class CodReviewEvidencePostgresCases {
         assertThrows(Unavailable.class,()->checkClose(day,id()));
         var current=balanceFor(control,second.id(),0);
         verifyPair(current);
+        // Real V98.7/PG query compatibility. Metadata alone never invents a
+        // matched period, collection, remittance or Cashier receipt.
+        var planned=new ReviewedFreightCharges.Participants(scope.organization(),reviewer,reviewer,
+                roster.collector(),roster.submitter(),roster.cashier(),roster.closer(),roster.approver(),
+                roster.payer(),current.checks().roster().payoutAssignment(),1);
+        var committed=ReviewedFreightCharges.committedBalances(ds,scope.shipment(),planned);
+        var document=new com.elogistic.backend.finance.api.FreightAdjustmentAccess.Binding(scope.organization(),
+                scope.shipment(),current.obligation(),com.elogistic.backend.finance.api.FreightAdjustmentAccess.Action.PREVIEW,null);
+        assertThrows(IllegalStateException.class,()->tx.execute(t->committed.locked(
+                org.springframework.transaction.support.TransactionSynchronizationManager.getResource(ds),document,current.review())));
         assertThrows(IllegalStateException.class,()->verifyPair(balanceFor(control,first.id(),0)));
         assertThrows(IllegalStateException.class,()->verifyPair(balanceFor(control,second.id(),1)));
         assertThrows(IllegalStateException.class,()->verifyPair(balanceFor(balance,second.id(),0)));
