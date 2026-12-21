@@ -1,4 +1,5 @@
 import { settlementReceipt, settlementHistory, settlementPreview, type SettlementCommand, type Settlement, type SettlementPreview } from './settlement-history';
+import { reviewInstruction, reviewReceipt, type ReviewInstruction } from './finance-review-data';
 import { businessDate, previewSummary, closeReceipt, type ReconciliationPreview, historyBody, historyPage, type HistoryCursor, type HistoryQuery, type HistoryView, type Period } from './reconciliation-data';
 import { clearOperationsInvitation, withOperationsInvitation } from './operations-invitation-proof';
 import { claimEvidenceList, evidenceTransfer } from './claim-evidence';
@@ -27,7 +28,8 @@ function staffTransport(ports: Ports, purpose: string, prefix: string, forget: (
     try { response = await ports.fetch('/api/v1/' + path, { method, headers: body === undefined ? headers : { ...headers, 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body), credentials: 'same-origin', mode: 'same-origin', redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(30000) }); }
     catch { throw new CustomerApiError(method === 'GET' ? 'NETWORK_UNAVAILABLE' : 'OUTCOME_UNKNOWN'); }
     const settlement = purpose === 'FINANCE' && (path.endsWith('/settlements/history') || path.endsWith('/settlements/receipt'));
-    const protectedRead = purpose === 'FINANCE' && (path.includes('/reconciliation/') || path.includes('/settlements/'));
+    const protectedRead = purpose === 'FINANCE' && (path.includes('/reconciliation/') || path.includes('/settlements/')
+      || path.startsWith('finance-operations/freight/'));
     const cashier = (purpose === 'OPERATIONS' && path.includes('/cashier-shifts/'))
       || (purpose === 'FINANCE' && path.includes('/remittances/'));
     if ((protectedRead || cashier) && response.ok
@@ -239,6 +241,41 @@ export function reconciliationSession(organization: string, ports: Ports = finan
   type Instruction = SettlementCommand & { key: string; account: string; receiptId?: string };
   // Only the same signed-in account can look up its unresolved command in this tab.
   const pending = new Map<string,Command | Instruction>();
+  type Reference = { account: string; key: string; original: ReviewInstruction };
+  const references = new Map<string,Reference>();
+  function ownReference() { return access && access.expires > ports.now() ? references.get(access.accountId) : undefined; }
+  function sendReference(command: Reference, lookup: boolean) {
+    const issued = access;
+    let sent = false;
+    return ports.lock(async () => {
+      const current = () => {
+        if (!issued || access !== issued || issued.expires <= ports.now() || issued.accountId !== command.account)
+          throw new CustomerApiError('SESSION_INVALID', 401);
+        if (references.get(command.account) !== command || pending.has(command.account)) throw invalid();
+        return issued;
+      };
+      current();
+      const proof = await csrf();
+      current();
+      const original = command.original;
+      const target = original.kind === 'FREIGHT'
+        ? 'finance-operations/freight/' + original.input.obligationId + '/' + (lookup ? 'receipt' : 'approve')
+        : path + '/reconciliation/' + (original.kind === 'CONTROL' ? 'controls/' : 'review-evidence/') + (lookup ? 'receipt' : 'record');
+      const body = original.kind === 'FREIGHT'
+        ? { reviewId: original.input.reviewId, reviewRevision: original.input.reviewRevision } : original.input;
+      sent = true;
+      const result = await request(target, 'POST', body, { Authorization: 'Bearer ' + current().token,
+        'X-CSRF-Token': proof, 'Idempotency-Key': command.key });
+      current();
+      const receipt = reviewReceipt(result, original.kind);
+      references.delete(command.account);
+      return receipt;
+    }).catch(error => {
+      if (!lookup && references.get(command.account) === command && (!sent || (error instanceof CustomerApiError
+        && [400,401,403,409].includes(error.status)))) references.delete(command.account);
+      throw error;
+    });
+  }
   function ownPending() {
     return access && access.expires > ports.now() ? pending.get(access.accountId) : undefined;
   }
@@ -309,6 +346,26 @@ export function reconciliationSession(organization: string, ports: Ports = finan
     });
   }
   return {
+    pendingReview: () => ownReference()?.original,
+    confirmReview: (input: ReviewInstruction, originalKey: string) => {
+      if (!access || access.expires <= ports.now()) throw new CustomerApiError('SESSION_INVALID', 401);
+      if (pending.has(access.accountId) || ownReference()) throw invalid();
+      const command: Reference = { account: access.accountId, key: requireId(originalKey), original: reviewInstruction(input) };
+      references.set(command.account, command);
+      return sendReference(command, false);
+    },
+    recoverReview: () => {
+      const command = ownReference();
+      if (!command) throw invalid();
+      return sendReference(command, true);
+    },
+    lookupReview: (input: ReviewInstruction, originalKey: string) => {
+      if (!access || access.expires <= ports.now()) throw new CustomerApiError('SESSION_INVALID', 401);
+      if (pending.has(access.accountId) || ownReference()) throw invalid();
+      const command: Reference = { account: access.accountId, key: requireId(originalKey), original: reviewInstruction(input) };
+      references.set(command.account, command);
+      return sendReference(command, true);
+    },
     start: (credentials?: { email: string; password: string }) => ports.lock(async () => {
       access = undefined;
       reviewed = undefined;
@@ -332,14 +389,14 @@ export function reconciliationSession(organization: string, ports: Ports = finan
     },
     prepareSettlement: (summary: SettlementPreview) => {
       if (!access || access.expires <= ports.now()) throw new CustomerApiError('SESSION_INVALID', 401);
-      if (pending.has(access.accountId) || !estimate || estimate !== summary || BigInt(estimate.netVnd) < 0n) throw invalid();
+      if (pending.has(access.accountId) || ownReference() || !estimate || estimate !== summary || BigInt(estimate.netVnd) < 0n) throw invalid();
       const command: Instruction = { key: crypto.randomUUID(), account: access.accountId, data: estimate, action: 'PREPARE' };
       pending.set(command.account, command);
       return submitSettlement(command, false);
     },
     advanceSettlement: (action: 'APPROVE' | 'PAYOUT', data: Settlement) => {
       if (!access || access.expires <= ports.now()) throw new CustomerApiError('SESSION_INVALID', 401);
-      if (pending.has(access.accountId) || !history || history !== data
+      if (pending.has(access.accountId) || ownReference() || !history || history !== data
           || (action === 'APPROVE' ? data.events.at(-1)?.stage !== 'PREPARED'
             : action !== 'PAYOUT' || data.events.at(-1)?.stage !== 'APPROVED' || data.netVnd === '0')) throw invalid();
       const command: Instruction = { key: crypto.randomUUID(), account: access.accountId, data, action };
@@ -373,7 +430,7 @@ export function reconciliationSession(organization: string, ports: Ports = finan
     },
     close: (summary: ReconciliationPreview) => {
       if (!access || access.expires <= ports.now()) throw new CustomerApiError('SESSION_INVALID', 401);
-      if (pending.has(access.accountId) || !reviewed || reviewed !== summary) throw invalid();
+      if (pending.has(access.accountId) || ownReference() || !reviewed || reviewed !== summary) throw invalid();
       const command = { key: crypto.randomUUID(), summary, account: access.accountId };
       pending.set(command.account, command);
       reviewed = undefined;

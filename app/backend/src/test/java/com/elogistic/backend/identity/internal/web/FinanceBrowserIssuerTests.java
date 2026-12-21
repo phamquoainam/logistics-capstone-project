@@ -18,6 +18,72 @@ import static org.mockito.Mockito.*;
 /** Dispatch tests with the real browser request binder. Mock issuer results do
  * not establish genuine financial source, permission, HTTP or money acceptance. */
 class FinanceBrowserIssuerTests {
+    @SuppressWarnings({"rawtypes","unchecked"})
+    @Test void reviewAndFreightKeepDifferentResourceKindsKeysAndOriginalRequest()throws Exception{
+        var org=UUID.randomUUID();var obligation=UUID.randomUUID();var key=UUID.randomUUID();
+        String origin="https://127.0.0.1";
+        for(String suffix:List.of("review-evidence/record","review-evidence/receipt","freight/approve","freight/receipt")){
+            boolean freight=suffix.startsWith("freight/");
+            var requests=ProductionStaffRequestAdmission.finance(mock(IdentityBrowserState.class),origin);
+            var signed=mock(CashierAdmission.Session.class);var admission=mock(CashierAdmission.class);
+            doAnswer(call->((Function)call.getArgument(2)).apply(signed)).when(admission).execute(anyString(),any(),any());
+            var issuer=mock(IsolatedReconciliationIssuer.class);
+            when(issuer.issueCase(eq(signed),any(),any())).thenReturn("review");
+            when(issuer.issueFreight(eq(signed),any(),any())).thenReturn("freight");
+            var enabled=new java.util.concurrent.atomic.AtomicBoolean(true);
+            java.util.function.BooleanSupplier on=enabled::get;
+            var guard=new ProductionFinanceChargesGuard(mock(ProductionAccessTokens.class),requests,
+                mock(FinanceChargesAdmission.class),mock(FinanceRequestAuthentication.class),
+                mock(ProductionAuthenticationHttp.class),mock(StaffInvitationActivation.class),mock(IdentityBrowserState.class),
+                mock(IdentityRateLimiter.class),origin,"TEST",on,on,null,null,null,null,null,admission,
+                on,on,on,on,on,on,on,on,on,on,on,on);
+            var route=freight?"/api/v1/finance-operations/freight/"+obligation+"/"+suffix.substring(8)
+                :"/api/v1/finance-operations/organizations/"+org+"/reconciliation/"+suffix;
+            var http=new MockHttpServletRequest("POST",route);
+            http.setSecure(true);http.setContentType("application/json");
+            http.addHeader("Authorization","Bearer access");http.addHeader("Origin",origin);
+            http.addHeader("X-CSRF-Token","challenge");http.addHeader("Idempotency-Key",key.toString());
+            http.setCookies(new Cookie("__Host-argopost.finance.csrf","cookie"));
+            var switches=new EnumMap<ProductionStaffRequestAdmission.FinanceAction,java.util.function.BooleanSupplier>(
+                ProductionStaffRequestAdmission.FinanceAction.class);
+            for(var action:ProductionStaffRequestAdmission.FinanceAction.values())switches.put(action,on);
+            try(var ignored=requests.enter(UUID.randomUUID(),"access",UUID.randomUUID(),http)){
+                assertTrue(requests.bindFinance(route,switches));
+                var request=requests.current();
+                if(freight){
+                    var action=suffix.endsWith("approve")?com.elogistic.backend.finance.api.FreightAdjustmentAccess.Action.APPROVE
+                        :com.elogistic.backend.finance.api.FreightAdjustmentAccess.Action.RECEIPT;
+                    var binding=new com.elogistic.backend.finance.api.FreightAdjustmentAccess.Binding(org,UUID.randomUUID(),obligation,action,key);
+                    assertEquals("freight",RemittanceIssuerFixture.browserFreight(guard,issuer,request,binding,a->null));
+                    clearInvocations(issuer);
+                    assertFalse(requests.matchesFinance(obligation,action==com.elogistic.backend.finance.api.FreightAdjustmentAccess.Action.APPROVE
+                        ?ProductionStaffRequestAdmission.FinanceAction.FREIGHT_APPROVE:ProductionStaffRequestAdmission.FinanceAction.FREIGHT_RECEIPT,key));
+                    assertThrows(SecurityException.class,()->RemittanceIssuerFixture.browserFreight(guard,issuer,request,
+                        new com.elogistic.backend.finance.api.FreightAdjustmentAccess.Binding(org,binding.shipment(),UUID.randomUUID(),action,key),a->null));
+                    assertThrows(SecurityException.class,()->RemittanceIssuerFixture.browserFreight(guard,issuer,request,
+                        new com.elogistic.backend.finance.api.FreightAdjustmentAccess.Binding(org,binding.shipment(),obligation,action,UUID.randomUUID()),a->null));
+                    enabled.set(false);
+                    assertThrows(RuntimeException.class,()->RemittanceIssuerFixture.browserFreight(guard,issuer,request,binding,a->null));
+                }else{
+                    var op=suffix.endsWith("record")?com.elogistic.backend.finance.api.CodCaseAccess.Operation.CONFIRM
+                        :com.elogistic.backend.finance.api.CodCaseAccess.Operation.RECEIPT;
+                    var binding=new com.elogistic.backend.finance.api.CodCaseAccess.Binding(
+                        com.elogistic.backend.finance.api.CodCaseAccess.Action.COD_CONTROL_RECORD,op,org,UUID.randomUUID(),1,key);
+                    assertEquals("review",RemittanceIssuerFixture.browserReview(guard,issuer,request,binding,a->null));
+                    clearInvocations(issuer);
+                    assertFalse(requests.matchesFreight(org,ProductionStaffRequestAdmission.FinanceAction.FREIGHT_APPROVE,key));
+                    assertThrows(SecurityException.class,()->RemittanceIssuerFixture.browserReview(guard,issuer,request,
+                        new com.elogistic.backend.finance.api.CodCaseAccess.Binding(binding.action(),op,UUID.randomUUID(),binding.caseId(),1,key),a->null));
+                    assertThrows(SecurityException.class,()->RemittanceIssuerFixture.browserReview(guard,issuer,
+                        new StaffRequestContext.Request(request.requestId(),request.encodedAccess()),binding,a->null));
+                    enabled.set(false);
+                    assertThrows(RuntimeException.class,()->RemittanceIssuerFixture.browserReview(guard,issuer,request,binding,a->null));
+                }
+                verifyNoInteractions(issuer);
+            }
+        }
+    }
+
     @Test void controlsRequireSeparateFiniteRecordAndOriginalReceiptIssuers() {
         var org=UUID.randomUUID();var caseId=UUID.randomUUID();var key=UUID.randomUUID();
         var confirm=new com.elogistic.backend.finance.api.CodCaseAccess.Binding(

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import InternalShell from '../internal/InternalShell';
+import FinanceReviewActions from './FinanceReviewActions';
 import { CustomerApiError } from './client';
 import { reconciliationSession } from './staff-client';
 import { settlementFreight } from './settlement-history';
@@ -340,6 +341,7 @@ function History({ client, expire }: { client: Client; expire: () => void }) {
   return <section className="fc-workbench rc-workbench">
     <header><h1>Đối soát COD</h1><p>{canPreview ? 'Xem trước kỳ mở hoặc tra cứu kỳ đã chốt theo ngày nghiệp vụ ở Việt Nam.'
       : 'Tra cứu số tiền và chứng từ tại thời điểm chốt kỳ theo ngày nghiệp vụ ở Việt Nam.'}</p></header>
+    <FinanceReviewActions client={client} expire={expire} />
     {canReadSettlement && unresolved && !closing && <section className="rc-confirm rc-pending" aria-label="Quyết toán cần xác minh">
       <p>Chờ kết quả {unresolved.action === 'PAYOUT' ? 'chi mô phỏng' : unresolved.action === 'APPROVE' ? 'duyệt quyết toán' : 'lập quyết toán'} ngày {formatDay(unresolved.date)}. Giữ trang này mở và tra lệnh gốc trước khi thao tác tiếp.</p>
       <button type="button" className="ap-secondary" disabled={busy} onClick={() => void processSettlement()}>Tra biên nhận quyết toán</button>

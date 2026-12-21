@@ -124,9 +124,59 @@ public final class RemittanceIssuerFixture {
         }
     }
 
+    public record ReviewIssuers(ControlIssuers paired) {
+        public ReviewIssuers { java.util.Objects.requireNonNull(paired); }
+    }
+    public record FreightIssuers(Map<FreightAdjustmentAccess.Binding,IsolatedReconciliationIssuer> duties) {
+        public FreightIssuers {
+            duties=Map.copyOf(duties);
+            if(duties.isEmpty())throw new SecurityException();
+            for(var binding:duties.keySet()){
+                if(binding.action()==FreightAdjustmentAccess.Action.PREVIEW)throw new SecurityException();
+                var paired=new FreightAdjustmentAccess.Binding(binding.organization(),binding.shipment(),binding.obligation(),
+                    binding.action()==FreightAdjustmentAccess.Action.APPROVE
+                        ?FreightAdjustmentAccess.Action.RECEIPT:FreightAdjustmentAccess.Action.APPROVE,binding.originalKey());
+                if(!duties.containsKey(paired) || duties.get(paired)==duties.get(binding))throw new SecurityException();
+            }
+        }
+    }
+
     @org.springframework.boot.test.context.TestConfiguration(proxyBeanMethods=false)
     @org.springframework.context.annotation.Profile("test & !production & !prod & !demo & !migration")
     public static class FinanceBrowserConfiguration {
+        @org.springframework.context.annotation.Bean
+        @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
+            name="finance.reconciliation.review-evidence.enabled",havingValue="true")
+        com.elogistic.backend.workflow.internal.web.ReconciliationReviewEvidenceHttp.Admission eReviewAdmission(
+                com.elogistic.backend.identity.internal.ProductionFinanceChargesComposition.Services services,
+                java.util.List<ReviewIssuers> candidates,org.springframework.core.env.Environment env){
+            if(candidates.size()!=1 || !"TEST".equals(env.getProperty("shipping.pilot.environment"))
+                    || !"TEST".equals(env.getProperty("identity.finance-charges.environment")))throw new SecurityException();
+            var roster=candidates.getFirst().paired();
+            return (request,binding,work)->{
+                var issuer=roster.duties().get(binding);
+                if(issuer==null)throw new SecurityException();
+                return browserReview(services.guard(),issuer,request,binding,work);
+            };
+        }
+        @org.springframework.context.annotation.Bean
+        @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
+            name="finance.freight.deduction-approval.enabled",havingValue="true")
+        com.elogistic.backend.workflow.internal.web.FreightDeductionHttp.Admission eFreightAdmission(
+                com.elogistic.backend.identity.internal.ProductionFinanceChargesComposition.Services services,
+                java.util.List<FreightIssuers> candidates,org.springframework.core.env.Environment env){
+            if(candidates.size()!=1 || !"TEST".equals(env.getProperty("shipping.pilot.environment"))
+                    || !"TEST".equals(env.getProperty("identity.finance-charges.environment")))throw new SecurityException();
+            var roster=candidates.getFirst();
+            return (request,obligation,action,key,work)->{
+                var matches=roster.duties().entrySet().stream().filter(e->e.getKey().obligation().equals(obligation)
+                    && e.getKey().action()==action && e.getKey().originalKey().equals(key)).toList();
+                if(matches.size()!=1)throw new SecurityException();
+                var selected=matches.getFirst();
+                return browserFreight(services.guard(),selected.getValue(),request,selected.getKey(),
+                    access->work.apply(access,selected.getKey()));
+            };
+        }
         @org.springframework.context.annotation.Bean
         @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
             name="finance.reconciliation.controls.enabled",havingValue="true")
@@ -345,6 +395,33 @@ public final class RemittanceIssuerFixture {
         };
         return guard.organizationFinance(request, binding.scopeId(), route, binding.originalKey(),
                 session -> issuer.issueCase(session, binding, work));
+    }
+
+    public static <T> T browserReview(ProductionFinanceChargesGuard guard, IsolatedReconciliationIssuer issuer,
+            com.elogistic.backend.identity.api.staff.StaffRequestContext.Request request,
+            CodCaseAccess.Binding binding,Function<CodCaseAccess,T> work){
+        if(binding==null || binding.action()!=CodCaseAccess.Action.COD_CONTROL_RECORD || work==null)
+            throw new SecurityException();
+        var action=switch(binding.operation()){
+            case CONFIRM -> ProductionStaffRequestAdmission.FinanceAction.REVIEW_RECORD;
+            case RECEIPT -> ProductionStaffRequestAdmission.FinanceAction.REVIEW_RECEIPT;
+            default -> throw new SecurityException();
+        };
+        return guard.organizationFinance(request,binding.scopeId(),action,binding.originalKey(),
+            session->issuer.issueCase(session,binding,work));
+    }
+
+    public static <T> T browserFreight(ProductionFinanceChargesGuard guard,IsolatedReconciliationIssuer issuer,
+            com.elogistic.backend.identity.api.staff.StaffRequestContext.Request request,
+            FreightAdjustmentAccess.Binding binding,Function<FreightAdjustmentAccess,T> work){
+        if(binding==null || work==null)throw new SecurityException();
+        var action=switch(binding.action()){
+            case APPROVE -> ProductionStaffRequestAdmission.FinanceAction.FREIGHT_APPROVE;
+            case RECEIPT -> ProductionStaffRequestAdmission.FinanceAction.FREIGHT_RECEIPT;
+            default -> throw new SecurityException();
+        };
+        return guard.freightFinance(request,binding.obligation(),action,binding.originalKey(),
+            session->issuer.issueFreight(session,binding,work));
     }
 
     @FunctionalInterface

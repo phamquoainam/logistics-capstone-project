@@ -111,6 +111,8 @@ final class FinanceHttpsRuntime {
         com.elogistic.backend.workflow.internal.web.ReconciliationReceiptHttp.class,
         com.elogistic.backend.workflow.internal.web.ReconciliationCloseHttp.class,
         com.elogistic.backend.workflow.internal.web.ReconciliationControlHttp.class,
+        com.elogistic.backend.workflow.internal.web.ReconciliationReviewEvidenceHttp.class,
+        com.elogistic.backend.workflow.internal.web.FreightDeductionHttp.class,
         com.elogistic.backend.workflow.internal.web.SettlementPreviewHttp.class,
         com.elogistic.backend.workflow.internal.web.SettlementHistoryHttp.class,
         com.elogistic.backend.workflow.internal.web.SettlementReceiptHttp.class,
@@ -158,7 +160,8 @@ final class FinanceHttpsRuntime {
             var properties=settings(fixture,dir,password,port,origin,inbox);
             properties.put("shipping.pilot.cod-review-coverage-enabled",true);
             for(String name:List.of("reconciliation.read","reconciliation.preview","reconciliation.close",
-                    "reconciliation.controls","settlement.preview","settlement.history","settlement.receipt",
+                    "reconciliation.controls","reconciliation.review-evidence","freight.deduction-approval",
+                    "settlement.preview","settlement.history","settlement.receipt",
                     "settlement.prepare","settlement.approve","settlement.payout"))
                 properties.put("finance."+name+".enabled",true);
             try(var host=settlementHost(source,people,properties,context->{
@@ -174,6 +177,20 @@ final class FinanceHttpsRuntime {
                     issuer,issuer,issuer,issuer,issuer));
                 beans.registerSingleton("originalControlIssuers",new com.elogistic.backend.identity.internal.web.RemittanceIssuerFixture.ControlIssuers(
                     Map.of(command,recordIssuer,recovery,receiptIssuer)));
+                beans.registerSingleton("originalReviewIssuers",new com.elogistic.backend.identity.internal.web.RemittanceIssuerFixture.ReviewIssuers(
+                    new com.elogistic.backend.identity.internal.web.RemittanceIssuerFixture.ControlIssuers(Map.of(command,recordIssuer,recovery,receiptIssuer))));
+                var freight=new com.elogistic.backend.finance.api.FreightAdjustmentAccess.Binding(org,shipment,UUID.randomUUID(),
+                    com.elogistic.backend.finance.api.FreightAdjustmentAccess.Action.APPROVE,UUID.randomUUID());
+                var freightReceipt=new com.elogistic.backend.finance.api.FreightAdjustmentAccess.Binding(org,shipment,freight.obligation(),
+                    com.elogistic.backend.finance.api.FreightAdjustmentAccess.Action.RECEIPT,freight.originalKey());
+                beans.registerSingleton("originalFreightIssuers",new com.elogistic.backend.identity.internal.web.RemittanceIssuerFixture.FreightIssuers(
+                    Map.of(freight,recordIssuer,freightReceipt,receiptIssuer)));
+                beans.registerSingleton("unpublishedReviewSource",new com.elogistic.backend.finance.api.CodReviewRecords(){
+                    public Receipt record(com.elogistic.backend.finance.api.CodCaseAccess access,
+                            com.elogistic.backend.finance.api.CodControlRevisions.Command input){throw new com.elogistic.backend.finance.api.CodReconciliationReceipts.Unavailable();}
+                    public Receipt receipt(com.elogistic.backend.finance.api.CodCaseAccess access,
+                            com.elogistic.backend.finance.api.CodControlRevisions.Command input){throw new com.elogistic.backend.finance.api.CodReconciliationReceipts.Unavailable();}
+                });
                 // No source has attested a dossier. Refuse instead of manufacturing
                 // a CLEAR revision merely to make the host start.
                 beans.registerSingleton("unpublishedControlSource",new com.elogistic.backend.finance.api.CodControlRevisions(){
@@ -186,9 +203,12 @@ final class FinanceHttpsRuntime {
                 for(Class<?> type:List.of(com.elogistic.backend.finance.api.CodReconciliationPreview.class,
                         com.elogistic.backend.finance.api.CodReconciliationClose.class,
                         com.elogistic.backend.workflow.internal.web.ReconciliationControlHttp.class,
+                        com.elogistic.backend.workflow.internal.web.ReconciliationReviewEvidenceHttp.class,
+                        com.elogistic.backend.workflow.internal.web.FreightDeductionHttp.class,
                         com.elogistic.backend.workflow.internal.web.SettlementPayoutHttp.class))
                     assertEquals(1,host.getBeanNamesForType(type).length,type.getSimpleName());
-                for(String route:List.of("reconciliation/controls/record","reconciliation/controls/receipt","settlements/payout")){
+                for(String route:List.of("reconciliation/controls/record","reconciliation/controls/receipt",
+                        "reconciliation/review-evidence/record","reconciliation/review-evidence/receipt","settlements/payout")){
                     var response=client.call("POST","/api/v1/finance-operations/organizations/"+org+"/"+route,Map.of(),null,false,Map.of());
                     assertEquals(401,response.statusCode(),route);
                     assertEquals("no-store",response.headers().firstValue("Cache-Control").orElseThrow());
@@ -214,6 +234,7 @@ final class FinanceHttpsRuntime {
         java.util.Objects.requireNonNull(originalSources);
         for(var flag:List.of("finance.reconciliation.read.enabled","finance.reconciliation.preview.enabled",
                 "finance.reconciliation.close.enabled","finance.reconciliation.controls.enabled",
+                "finance.reconciliation.review-evidence.enabled","finance.freight.deduction-approval.enabled",
                 "finance.settlement.preview.enabled","finance.settlement.history.enabled",
                 "finance.settlement.receipt.enabled","finance.settlement.prepare.enabled","finance.settlement.approve.enabled",
                 "finance.settlement.payout.enabled"))

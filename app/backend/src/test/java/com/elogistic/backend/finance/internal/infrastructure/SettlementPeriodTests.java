@@ -466,7 +466,7 @@ public class SettlementPeriodTests {
         });
         for (var change:List.of("actor_id=random_uuid()","organization_id=random_uuid()","shipment_id=random_uuid()",
                 "obligation_id=random_uuid()","id=random_uuid()","valid_until=clock_timestamp()","business_date=null",
-                "charge_vnd=53001","paid_vnd=1","deducted_vnd=1","xmin=2","revision=5")) {
+                "charge_vnd=53001","paid_vnd=1","deducted_vnd=1","xmin=2","revision=5","source_version=2")) {
             tx.executeWithoutResult(s -> {
                 db.update("update finance.cod_review_evidence set "+change+" where kind='BALANCE'");
                 assertThrows(IllegalStateException.class,()->periods.summarize(proof,org,date),change);
@@ -489,6 +489,59 @@ public class SettlementPeriodTests {
         assertEquals(97000,verified.netVnd());
         assertEquals(0,journalSize());
         assertEquals(1,freightCount());
+        verifyCommittedReviewReader();
+    }
+
+    private void verifyCommittedReviewReader(){
+        var roles=new ReviewedFreightCharges.Participants(org,reviewer,reviewer,courier,courier,cashier,
+                closer,assignment.actorId(),executor,payoutDuty,1);
+        JdbcFreightDeductionApproval.Balances reader;
+        try(var host=new org.springframework.context.support.GenericApplicationContext()){
+            host.setEnvironment(testPolicy());host.getBeanFactory().registerSingleton("dataSource",source);
+            ReviewedFreightCharges.installCommittedBalances(host,freight.shipment(),roles);
+            assertThrows(IllegalStateException.class,()->ReviewedFreightCharges.installCommittedBalances(host,freight.shipment(),roles));
+            host.refresh();
+            reader=host.getBean("committedEReviewBalances",JdbcFreightDeductionApproval.Balances.class);
+            assertThrows(IllegalStateException.class,()->ReviewedFreightCharges.installCommittedBalances(host,freight.shipment(),roles));
+        }
+        try(var disabled=new org.springframework.context.support.GenericApplicationContext()){
+            disabled.getBeanFactory().registerSingleton("dataSource",source);
+            assertThrows(IllegalStateException.class,()->ReviewedFreightCharges.installCommittedBalances(disabled,freight.shipment(),roles));
+        }
+        java.util.function.Supplier<Balance> read=()->tx.execute(s->reader.locked(
+                TransactionSynchronizationManager.getResource(source),freight,evidence));
+        var value=read.get();
+        assertEquals(53000,value.chargeVnd());
+        assertEquals(0,value.paidVnd());assertEquals(0,value.deductedVnd());
+        assertEquals(53000,value.requestedVnd());assertEquals(period,value.period());
+        assertEquals(checks,value.checks());assertEquals(evidence,value.review());
+        assertThrows(IllegalStateException.class,()->reader.locked(new Object(),freight,evidence));
+        assertThrows(SecurityException.class,()->tx.execute(s->reader.locked(
+                TransactionSynchronizationManager.getResource(source),new Binding(randomUUID(),freight.shipment(),
+                freight.obligation(),freight.action(),null),evidence)));
+        assertThrows(IllegalStateException.class,()->tx.execute(s->reader.locked(
+                TransactionSynchronizationManager.getResource(source),freight,
+                new JdbcFreightDeductionApproval.Review(randomUUID(),1))));
+        // UNPAID is only the original binding. The independent BALANCE supplies the amount.
+        tx.executeWithoutResult(s->{
+            db.update("update finance.cod_review_evidence set paid_vnd=100 where kind='BALANCE'");
+            var observed=reader.locked(TransactionSynchronizationManager.getResource(source),freight,evidence);
+            assertEquals(100,observed.paidVnd());assertEquals(52900,observed.requestedVnd());
+            s.setRollbackOnly();
+        });
+        for(String change:List.of("delete from finance.cod_review_evidence where kind='COVERAGE'",
+                "update finance.cod_review_evidence set held=true where kind='CONTROL'",
+                "update finance.cod_review_evidence set source_version=2 where kind='BALANCE'",
+                "update finance.cod_review_evidence set valid_until=clock_timestamp() where kind='BALANCE'",
+                "update finance.cod_count_receipt set cashier_id=random_uuid()")){
+            tx.executeWithoutResult(s->{db.update(change);assertThrows(IllegalStateException.class,read::get,change);s.setRollbackOnly();});
+        }
+        assertThrows(IllegalStateException.class,()->tx.execute(s->{
+            var observed=reader.locked(TransactionSynchronizationManager.getResource(source),freight,evidence);
+            db.update("update finance.cod_review_evidence set deducted_vnd=1 where kind='BALANCE'");
+            return observed;
+        }));
+        assertEquals(value,read.get());
     }
 
     private void verifySettlementHost(boolean reviewedFreight) {
@@ -588,6 +641,14 @@ public class SettlementPeriodTests {
                 assertThrows(SecurityException.class,()->tx.execute(s -> posting.post(signer,original,intent.reference())));
                 assertEquals(0,db.queryForObject("select count(*) from finance.cod_simulated_payout_receipt",Integer.class));
                 denyReview.set(false);
+                // The live balance may be unchanged when its supporting proof is revoked.
+                assertThrows(IllegalStateException.class,()->tx.executeWithoutResult(s -> {
+                    posting.post(signer,original,intent.reference());
+                    db.update("insert into finance.cod_review_evidence(obligation_id,kind,revision) values(?,'REVOKE',4)",first);
+                }));
+                assertEquals(0,db.queryForObject("select count(*) from finance.cod_simulated_payout_receipt",Integer.class));
+                assertEquals(0,db.queryForObject("select count(*) from finance.cod_review_evidence where kind='REVOKE'",Integer.class));
+                assertEquals(List.of(signer.issued,signer.issued),issued);
                 var before=active.get();
                 assertThrows(IllegalStateException.class,()->tx.executeWithoutResult(s -> {
                     posting.post(signer, original, intent.reference());
@@ -598,7 +659,8 @@ public class SettlementPeriodTests {
                 active.set(before);
             }
             var result = tx.execute(s -> posting.post(signer, original, intent.reference()));
-            if (reviewedFreight) assertEquals(List.of(signer.issued,signer.issued,signer.issued),issued);
+            // Request, revoked proof, changed balance and final posting all check the same payer.
+            if (reviewedFreight) assertEquals(List.of(signer.issued,signer.issued,signer.issued,signer.issued),issued);
             // A posting without a reconciled result event cannot discharge the reserved freight.
             assertEquals(reserved, SettlementFreight.history(tx.execute(s ->
                     histories.onDate(new Proof(executor, read), org, date)).orElseThrow()));

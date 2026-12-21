@@ -99,7 +99,7 @@ public final class ReviewedFreightCharges implements JdbcSettlementApproval.Char
                          AND h.revision=1 AND h.shipment_id=b.shipment_id AND h.organization_id=b.organization_id
                     WHERE o.organization_id=? AND o.shipment_id=? AND o.quote_id=? AND f.id=?
                       AND o.environment='TEST' AND o.policy_version='BUSINESS_COD_CASH_V1'
-                      AND b.id=? AND b.business_date=? AND b.actor_id=? AND c.source_id=? AND c.source_version=?
+                      AND b.id=? AND b.source_version=? AND b.business_date=? AND b.actor_id=? AND c.source_id=? AND c.source_version=?
                       AND b.charge_vnd=f.amount_vnd AND b.charge_vnd=? AND b.paid_vnd=? AND b.deducted_vnd=?
                       AND NOT c.disputed AND NOT c.held AND NOT c.restricted
                       AND c.valid_until>clock_timestamp() AND b.valid_until>clock_timestamp()
@@ -109,7 +109,7 @@ public final class ReviewedFreightCharges implements JdbcSettlementApproval.Char
                       AND NOT EXISTS (SELECT 1 FROM finance.cod_review_evidence later
                                       WHERE later.obligation_id=o.id AND later.revision>b.revision))
                 """,Boolean.class,value.organization(),value.shipment(),value.quote(),value.obligation(),
-                value.review().sourceReceipt(),value.businessDate(),checks.balanceReviewer(),control.sourceReceipt(),
+                value.review().sourceReceipt(),value.review().revision(),value.businessDate(),checks.balanceReviewer(),control.sourceReceipt(),
                 control.revision(),value.chargeVnd(),value.paidVnd(),value.deductedVnd()))) throw unavailable();
     }
 
@@ -192,7 +192,7 @@ public final class ReviewedFreightCharges implements JdbcSettlementApproval.Char
               JOIN finance.cod_collection cash ON cash.id=l.collection_id AND cash.obligation_id=o.id
               JOIN finance.cod_remittance_request remit ON remit.id=l.request_id AND remit.courier_id=cash.courier_id
               JOIN finance.cod_count_receipt tally ON tally.id=l.count_receipt_id AND tally.request_id=remit.id
-             WHERE f.id=? AND f.organization_id=? AND f.shipment_id=? AND b.id=?
+             WHERE f.id=? AND f.organization_id=? AND f.shipment_id=? AND b.id=? AND b.source_version=?
                AND f.owner_type='BUSINESS' AND f.currency='VND' AND f.policy_version='BR13-BUSINESS-LOCAL-01'
                AND f.payer='SENDER' AND f.method='CASH_ON_HANDOVER' AND f.state='UNPAID'
                AND o.environment='TEST' AND o.policy_version='BUSINESS_COD_CASH_V1' AND o.currency='VND'
@@ -220,7 +220,7 @@ public final class ReviewedFreightCharges implements JdbcSettlementApproval.Char
                         r.getDate("business_date").toLocalDate(),java.time.ZoneId.of(r.getString("zone_id")),charge,paid,deducted,
                         Math.subtractExact(Math.subtractExact(charge,paid),deducted),"OUTSTANDING_FREIGHT",
                         com.elogistic.backend.finance.internal.domain.SettlementCalculation.Control.CLEAR,checks);
-            },document.obligation(),document.organization(),document.shipment(),review.sourceReceipt());
+            },document.obligation(),document.organization(),document.shipment(),review.sourceReceipt(),review.revision());
         if(rows.size()!=1)throw unavailable();
         return rows.getFirst();
     }

@@ -20,23 +20,31 @@ import java.util.UUID;
 /** Staff-only request scope; never enters Customer ThreadLocal or accepts Customer cookies. */
 public final class ProductionStaffRequestAdmission implements CustomerRequestAdmission,StaffRequestContext {
     enum FinanceAction { READ, PREVIEW, CLOSE, SETTLEMENT, SETTLEMENT_HISTORY, SETTLEMENT_RECEIPT, SETTLEMENT_PREPARE,
-        SETTLEMENT_APPROVE, SETTLEMENT_PAYOUT, CONTROL_RECORD, CONTROL_RECEIPT }
-    private record BoundFinance(UUID organization, FinanceAction action, UUID originalKey) {}
+        SETTLEMENT_APPROVE, SETTLEMENT_PAYOUT, CONTROL_RECORD, CONTROL_RECEIPT,
+        REVIEW_RECORD, REVIEW_RECEIPT, FREIGHT_APPROVE, FREIGHT_RECEIPT }
+    private record BoundFinance(UUID scope, boolean freight, FinanceAction action, UUID originalKey) {}
     private record State(Request request, UUID session, HttpServletRequest http, Runnable recheck, BoundFinance finance) {}
 
     /** Match a canonical POST before selecting its own switch. Never infer an action from the body. */
     boolean bindFinance(String path, java.util.Map<FinanceAction,java.util.function.BooleanSupplier> switches) {
         var state = current.get();
         var http = financeRequest();
-        String prefix = "/api/v1/finance-operations/organizations/";
+        boolean freight=path.startsWith("/api/v1/finance-operations/freight/");
+        String prefix = freight?"/api/v1/finance-operations/freight/":"/api/v1/finance-operations/organizations/";
         int end = prefix.length() + 36;
         if (!"POST".equals(http.getMethod()) || !path.startsWith(prefix) || path.length() <= end) return false;
-        var action = switch (path.substring(end)) {
+        var action = freight?switch(path.substring(end)){
+            case "/approve" -> FinanceAction.FREIGHT_APPROVE;
+            case "/receipt" -> FinanceAction.FREIGHT_RECEIPT;
+            default -> null;
+        }:switch (path.substring(end)) {
             case "/reconciliation/receipt", "/reconciliation/history", "/reconciliation/exceptions" -> FinanceAction.READ;
             case "/reconciliation/preview" -> FinanceAction.PREVIEW;
             case "/reconciliation/close" -> FinanceAction.CLOSE;
             case "/reconciliation/controls/record" -> FinanceAction.CONTROL_RECORD;
             case "/reconciliation/controls/receipt" -> FinanceAction.CONTROL_RECEIPT;
+            case "/reconciliation/review-evidence/record" -> FinanceAction.REVIEW_RECORD;
+            case "/reconciliation/review-evidence/receipt" -> FinanceAction.REVIEW_RECEIPT;
             case "/settlements/preview" -> FinanceAction.SETTLEMENT;
             case "/settlements/history" -> FinanceAction.SETTLEMENT_HISTORY;
             case "/settlements/receipt" -> FinanceAction.SETTLEMENT_RECEIPT;
@@ -68,12 +76,14 @@ public final class ProductionStaffRequestAdmission implements CustomerRequestAdm
             case SETTLEMENT_HISTORY, SETTLEMENT_RECEIPT -> FinanceAction.SETTLEMENT;
             default -> action;
         };
-        current.set(new State(state.request(), state.session(), http, check, new BoundFinance(org, proof, original)));
+        current.set(new State(state.request(), state.session(), http, check, new BoundFinance(org, freight, proof, original)));
         return true;
     }
 
     private static boolean command(FinanceAction action) {
         return action == FinanceAction.CONTROL_RECORD || action == FinanceAction.CONTROL_RECEIPT
+                || action == FinanceAction.REVIEW_RECORD || action == FinanceAction.REVIEW_RECEIPT
+                || action == FinanceAction.FREIGHT_APPROVE || action == FinanceAction.FREIGHT_RECEIPT
                 || action == FinanceAction.CLOSE || action == FinanceAction.SETTLEMENT_PREPARE
                 || action == FinanceAction.SETTLEMENT_APPROVE || action == FinanceAction.SETTLEMENT_PAYOUT;
     }
@@ -83,8 +93,18 @@ public final class ProductionStaffRequestAdmission implements CustomerRequestAdm
         if (state == null || state.finance() == null) return false;
         state.recheck().run();
         var bound = state.finance();
-        return bound.organization().equals(organization) && bound.action() == action
+        return !bound.freight() && bound.scope().equals(organization) && bound.action() == action
                 && (command(action) ? key != null && key.equals(bound.originalKey()) : key == null);
+    }
+
+    boolean matchesFreight(UUID obligation,FinanceAction action,UUID key){
+        var state=current.get();
+        if(state==null || state.finance()==null)return false;
+        state.recheck().run();
+        var bound=state.finance();
+        return bound.freight() && bound.scope().equals(obligation)
+            && (action==FinanceAction.FREIGHT_APPROVE || action==FinanceAction.FREIGHT_RECEIPT)
+            && bound.action()==action && key!=null && key.equals(bound.originalKey());
     }
 
     void bindCashierAssignment(String path, java.util.function.BooleanSupplier enabled) {

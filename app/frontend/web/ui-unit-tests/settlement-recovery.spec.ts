@@ -21,6 +21,9 @@ test.beforeAll(async () => {
       'import.meta.env.VITE_SETTLEMENT_HISTORY': '"TEST"',
       'import.meta.env.VITE_SETTLEMENT_PAYOUT': '"TEST"',
       'import.meta.env.VITE_MERCHANT_STATEMENTS': '"TEST"',
+      'import.meta.env.VITE_FINANCE_REVIEW_EVIDENCE': '"TEST"',
+      'import.meta.env.VITE_FINANCE_CONTROL_REVISIONS': '"TEST"',
+      'import.meta.env.VITE_FREIGHT_DEDUCTION_APPROVAL': '"TEST"',
     },
     build: { write: false },
   });
@@ -31,6 +34,63 @@ test.beforeAll(async () => {
       : { body: typeof file.source === 'string' ? file.source : Buffer.from(file.source),
         contentType: file.fileName.endsWith('.html') ? 'text/html' : 'text/css' });
   }
+});
+
+for (const width of [1280,390]) test('Finance review keeps one original write and looks up before freight approval at '+width,async({page})=>{
+  await page.setViewportSize({width,height:844});
+  const calls:{path:string;body:unknown;key:string|undefined}[]=[];
+  const unexpected:string[]=[];
+  await page.route('**/*',route=>{
+    const request=route.request(),url=new URL(request.url()),path=url.pathname;
+    if(url.origin!==origin || url.search){unexpected.push('foreign/query');return route.abort();}
+    if(!path.startsWith('/api/')){
+      const asset=assets.get(path.startsWith('/finance/')?'/index.html':path);
+      return asset?route.fulfill(asset):route.abort();
+    }
+    if(path==='/api/v1/finance-auth/csrf')return route.fulfill({json:{csrfToken:'s'.repeat(24)}});
+    if(path==='/api/v1/finance-auth/login')return route.fulfill({json:{accountId:id(60),accessToken:'x'.repeat(120),expiresAt:new Date(Date.now()+300000).toISOString()}});
+    calls.push({path,body:request.postDataJSON(),key:request.headers()['idempotency-key']});
+    if(path.endsWith('/review-evidence/record'))return route.abort('failed');
+    if(path.endsWith('/review-evidence/receipt'))return route.fulfill({headers:{'Cache-Control':'no-store'},json:{id:id(66),revision:2}});
+    if(path===`/api/v1/finance-operations/freight/${id(67)}/approve`)
+      return route.fulfill({headers:{'Cache-Control':'no-store'},json:{id:id(69),revision:1,approvedVnd:'53000'}});
+    unexpected.push(path);return route.abort();
+  });
+  await page.goto(origin+'/finance/reconciliation');
+  await page.getByLabel('Email nhân viên').fill('reviewer@example.invalid');
+  await page.getByLabel('Mật khẩu',{exact:true}).fill('Synthetic-Password-Only');
+  await page.getByRole('button',{name:'Đăng nhập',exact:true}).click();
+  const form=page.getByRole('region',{name:'Xác nhận hồ sơ Finance',exact:true});
+  await form.getByLabel('Mã hồ sơ được phân công').fill(id(61));
+  await form.getByLabel('Phiên bản hồ sơ',{exact:true}).fill('1');
+  await form.getByLabel('Mã chứng từ đối chứng').fill(id(62));
+  await form.getByLabel('Phiên bản chứng từ',{exact:true}).fill('1');
+  await form.getByLabel('Mã thao tác được phân công').fill(id(65));
+  await form.getByRole('checkbox').check();
+  await form.getByRole('button',{name:'Xác nhận hồ sơ',exact:true}).click();
+  await expect(form.getByText('Yêu cầu đang chờ xác minh kết quả')).toBeVisible();
+  await expect(form.getByRole('button',{name:'Xác nhận hồ sơ',exact:true})).toHaveCount(0);
+  await form.getByRole('button',{name:'Tra biên nhận gốc',exact:true}).click();
+  await expect(form.getByRole('status')).toHaveText('Đã có biên nhận xác nhận');
+  await form.getByRole('combobox',{name:'Nghiệp vụ',exact:true}).selectOption('FREIGHT');
+  await form.getByLabel('Mã nghĩa vụ cước').fill(id(67));
+  await form.getByLabel('Mã biên nhận đối chứng số dư').fill(id(68));
+  await form.getByLabel('Phiên bản chứng từ',{exact:true}).fill('1');
+  await form.getByLabel('Mã thao tác được phân công').fill(id(70));
+  await form.getByRole('checkbox').check();
+  await form.getByLabel('Phiên bản chứng từ',{exact:true}).fill('2');
+  await expect(form.getByRole('checkbox')).not.toBeChecked();
+  await form.getByLabel('Phiên bản chứng từ',{exact:true}).fill('1');
+  await form.getByRole('checkbox').check();
+  await form.getByRole('button',{name:'Duyệt cước khấu trừ',exact:true}).click();
+  await expect(form.getByRole('status')).toHaveText('Đã có biên nhận xác nhận');
+  await expect(form.getByText(/53.000/)).toBeVisible();
+  expect(calls.map(c=>c.path.split('/').at(-1))).toEqual(['record','receipt','approve']);
+  expect(calls[0].body).toEqual(calls[1].body);
+  expect(calls.map(c=>c.key)).toEqual([id(65),id(65),id(70)]);
+  expect(calls[2].body).toEqual({reviewId:id(68),reviewRevision:1});
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
+  expect(unexpected).toEqual([]);
 });
 
 for (const width of [1280, 390]) test('Cashier and reconciliation keep their own admission after navigation at ' + width, async ({page}) => {

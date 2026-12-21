@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { historyBody, historyPage, previewSummary } from '../src/customer/reconciliation-data';
 import { reconciliationSession } from '../src/customer/staff-client';
 import { settlementFreight, settlementHistory, settlementPreview } from '../src/customer/settlement-history';
+import { reviewReceipt } from '../src/customer/finance-review-data';
 
 const org = '10000000-0000-4000-8000-000000000001';
 const a = '10000000-0000-4000-8000-000000000023', b = 'f0000000-0000-4000-8000-000000000011';
@@ -14,6 +15,56 @@ const discrepancy = { ...pending, shipmentId: b, collectionId: a, countReceiptId
 const data = { period, lines: [pending, discrepancy], nextShipment: null };
 
 const ref = (n: number) => '10000000-0000-4000-8000-' + String(n).padStart(12, '0');
+test('review publication preserves the assigned key and only looks up after an uncertain write', async () => {
+  let actor = a;
+  let response: () => Response = () => { throw new TypeError('connection lost'); };
+  const { client, calls } = transport(() => response(), () => actor);
+  const instruction = { kind: 'REVIEW' as const, input: { caseId: ref(40), caseRevision: 1, evidenceId: ref(41), evidenceVersion: 1 } };
+  const original = structuredClone(instruction.input);
+  await client.start();
+  await expect(client.confirmReview(instruction, ref(42))).rejects.toThrow('OUTCOME_UNKNOWN');
+  instruction.input.caseRevision = 99;
+  expect(() => client.confirmReview(instruction, ref(43))).toThrow();
+  expect(client.pendingReview()?.input).toEqual(original);
+  await client.logout(); actor = b; await client.start();
+  expect(client.pendingReview()).toBeUndefined(); expect(() => client.recoverReview()).toThrow();
+  actor = a; await client.start();
+  response = () => safe({ id: ref(44), revision: 2 });
+  expect(await client.recoverReview()).toEqual({ id: ref(44), revision: 2 });
+  const operations = calls.filter(c => c.path.includes('/review-evidence/'));
+  expect(operations.map(c => c.path.split('/').at(-1))).toEqual(['record','receipt']);
+  for (const operation of operations) {
+    expect(JSON.parse(String(operation.init.body))).toEqual(original);
+    expect(new Headers(operation.init.headers).get('Idempotency-Key')).toBe(ref(42));
+    expect(operation.path).not.toContain('?'); expect(operation.init.cache).toBe('no-store');
+  }
+});
+test('freight approval and manual receipt lookup never send Organization, Shipment or money', async () => {
+  const receipt = { id: ref(45), revision: 1, approvedVnd: '53000' };
+  const { client, calls } = transport(() => safe(receipt));
+  const input = { kind: 'FREIGHT' as const, input: { obligationId: ref(46), reviewId: ref(47), reviewRevision: 1 } };
+  await client.start();
+  expect(await client.confirmReview(input, ref(48))).toEqual(receipt);
+  expect(await client.lookupReview(input, ref(48))).toEqual(receipt);
+  const operations = calls.filter(c => c.path.includes('/freight/'));
+  expect(operations.map(c => c.path.split('/').at(-1))).toEqual(['approve','receipt']);
+  for (const operation of operations) {
+    expect(JSON.parse(String(operation.init.body))).toEqual({ reviewId: ref(47), reviewRevision: 1 });
+    expect(new Headers(operation.init.headers).get('Idempotency-Key')).toBe(ref(48));
+  }
+});
+test('review receipts keep control results separate and reject cached or over-disclosed responses', async () => {
+  expect(reviewReceipt({ id: ref(50), revision: 2 }, 'REVIEW')).toEqual({ id: ref(50), revision: 2 });
+  expect(reviewReceipt({ id: ref(50), revision: 2, recordedAt: '2026-12-22T01:00:00Z', blocked: true }, 'CONTROL').blocked).toBe(true);
+  expect(() => reviewReceipt({ id: ref(50), revision: 2, blocked: false }, 'REVIEW')).toThrow();
+  const instruction = { kind: 'REVIEW' as const, input: { caseId: ref(40), caseRevision: 1, evidenceId: ref(41), evidenceVersion: 1 } };
+  const { client, calls } = transport(() => Response.json({ id: ref(50), revision: 2 }));
+  await client.start();
+  await expect(client.confirmReview(instruction, ref(42))).rejects.toThrow('RESPONSE_INVALID');
+  expect(client.pendingReview()).toBeDefined();
+  await expect(client.recoverReview()).rejects.toThrow('RESPONSE_INVALID');
+  expect(calls.filter(c => c.path.endsWith('/record'))).toHaveLength(1);
+});
 const stages = ['PREPARED', 'APPROVED', 'PAYOUT_REQUESTED', 'SUCCEEDED'];
 const events = stages.map((stage, i) => ({ reference: ref(i + 10), stage,
   recordedAt: '2026-12-18T03:45:02.00000' + i + 'Z', resultReceipt: i === 3 ? ref(20) : null }));
