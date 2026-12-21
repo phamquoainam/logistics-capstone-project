@@ -301,6 +301,16 @@ public final class CodReviewEvidencePostgresCases {
                     checked.set(true);
                 })));
         assertTrue(checked.get());
+        assertThrows(Unavailable.class,()->new FreshCodReviewCoverage.OrganizationDossier(file,proof.document(),
+                new Controls(false,false,false),0));
+        var organizationFile=new FreshCodReviewCoverage.OrganizationDossier(file,doc("7"),
+                new Controls(false,true,false),0);
+        var organizationCommand=new Command(bound,organizationFile.document().id(),organizationFile.document().version());
+        assertThrows(Unavailable.class,()->new TransactionTemplate(new JdbcTransactionManager(db)).execute(t->
+                original.organizationControl(access,organizationCommand,organizationFile,(holder,participants,payer)->{
+                    assertSame(TransactionSynchronizationManager.getResource(db),holder);
+                    assertEquals(people,participants);
+                })));
         assertFalse(TransactionSynchronizationManager.hasResource(original));
         assertEquals(1,sql.queryForObject("SELECT count(*) FROM finance.cod_review_evidence",Integer.class));
         assertEquals(0,sql.queryForObject("SELECT count(*) FROM finance.cod_control_revision",Integer.class));

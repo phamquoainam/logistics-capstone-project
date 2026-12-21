@@ -224,6 +224,43 @@ public final class FreshCodReviewCoverage implements JdbcBusinessCodBookings.Fre
         @Override public String toString(){return "Dossier[redacted]";}
     }
 
+    /** A separate reviewed result for the Organization. A Shipment clearance
+     * cannot stand in for this document. The same finite reviewer must own both. */
+    record OrganizationDossier(Dossier shipment, Document document, Controls controls, long previous) {
+        OrganizationDossier {
+            if(shipment==null || document==null || controls==null || previous<0
+                    || shipment.review().kind()!=Kind.CONTROL
+                    || document.id().equals(shipment.review().document().id())
+                    || document.digest().equals(shipment.review().document().digest()))
+                throw new Unavailable();
+        }
+        @Override public String toString(){return "OrganizationDossier[redacted]";}
+    }
+
+    CodControlRevisions.Receipt organizationControl(CodCaseAccess access, Command command,
+            OrganizationDossier file,ReviewedFreightCharges.PayoutReview identity) {
+        if(file==null)throw new Unavailable();
+        var original=file.shipment();
+        return withReview(access,command,original,identity,file.document(),()->{
+            var writer=new JdbcControlRevisions(source,"TEST",(resource,requested)->{
+                if(!command.equals(requested))throw new Unavailable();
+                // Re-read the independently committed Shipment review; it supplies
+                // current participant identities, not the Organization outcome.
+                var metadata=new Command(requested.binding(),original.review().document().id(),
+                        original.review().document().version());
+                var bound=store.lock(resource,metadata);
+                var result=file.controls();
+                return new JdbcControlRevisions.Decision(bound.organization(),bound.caseId(),bound.caseRevision(),
+                        bound.reviewer(),file.document().id(),file.document().version(),java.util.Optional.empty(),
+                        file.previous(),bound.validUntil(),result.disputed(),result.held(),result.restricted(),
+                        bound.participants());
+            });
+            return command.binding().operation()==CodCaseAccess.Operation.RECEIPT
+                    ?writer.receipt(access,command):writer.record(access,command);
+        });
+    }
+
+
     /** No second transaction. The owner supplies a locked dossier for this invocation only. */
     JdbcCodReviewEvidence.Receipt record(CodCaseAccess access, Command command, Dossier file,
                                          ReviewedFreightCharges.PayoutReview identity) {
@@ -239,10 +276,15 @@ public final class FreshCodReviewCoverage implements JdbcBusinessCodBookings.Fre
 
     private <T> T withReview(CodCaseAccess access, Command command, Dossier file,
                              ReviewedFreightCharges.PayoutReview identity,java.util.function.Supplier<T> work) {
+        return withReview(access,command,file,identity,file==null?null:file.review().document(),work);
+    }
+
+    private <T> T withReview(CodCaseAccess access, Command command, Dossier file,
+            ReviewedFreightCharges.PayoutReview identity,Document reference,java.util.function.Supplier<T> work) {
         var holder=transactions.current();
         try {
             var b=command.binding();
-            if(file==null || identity==null || TransactionSynchronizationManager.hasResource(this)
+            if(file==null || reference==null || identity==null || TransactionSynchronizationManager.hasResource(this)
                     || !transactions.bound(holder,holder.getConnection()))throw new Unavailable();
             if(!file.assigned().binding().equals(b) || !file.assigned().equals(access.requireCurrent(holder,b)))
                 throw new SecurityException();
@@ -250,8 +292,8 @@ public final class FreshCodReviewCoverage implements JdbcBusinessCodBookings.Fre
             var scope=proof.scope();
             requireCommitted(holder,scope.shipment(),scope.obligation());
             if(!committed.origin().equals(proof.coverage()) || !scope.organization().equals(organization)
-                    || !proof.document().id().equals(command.evidence())
-                    || proof.document().version()!=command.evidenceVersion()) throw new Unavailable();
+                    || !reference.id().equals(command.evidence())
+                    || reference.version()!=command.evidenceVersion()) throw new Unavailable();
             identity.requireCurrent(holder,file.people(),java.util.Optional.empty());
             TransactionSynchronizationManager.bindResource(this,proof);
             try { return work.get(); }
