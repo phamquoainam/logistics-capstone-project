@@ -261,8 +261,9 @@ public final class FreshCodReviewCoverage implements JdbcBusinessCodBookings.Fre
     }
 
 
-    /** Bind only the owning internal dossier readers. HTTP supplies references,
-     * never control flags, balances or identities. Receipt lookup never publishes. */
+    /** Bind only the owning internal dossier readers. The existing control
+     * endpoint consumes an already published review; it cannot publish CONTROL
+     * or BALANCE metadata. HTTP supplies references, never flags or amounts. */
     void installControlWorkflow(org.springframework.context.ConfigurableApplicationContext host,
             java.util.function.Function<Command,Dossier> shipments,
             java.util.function.Function<Command,OrganizationDossier> organizations,
@@ -287,7 +288,6 @@ public final class FreshCodReviewCoverage implements JdbcBusinessCodBookings.Fre
                     var organization=organizations.apply(command);
                     if((shipment==null)==(organization==null))throw new Unavailable();
                     if(organization!=null)return organizationControl(access,command,organization,identity);
-                    if(!recovery)FreshCodReviewCoverage.this.record(access,command,shipment,identity);
                     return control(access,command,shipment,identity);
                 }catch(RuntimeException | Error failure){holder.setRollbackOnly();throw failure;}
             }
