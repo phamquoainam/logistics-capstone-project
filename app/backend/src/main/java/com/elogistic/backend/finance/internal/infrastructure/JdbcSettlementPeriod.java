@@ -297,7 +297,7 @@ final class JdbcSettlementPeriod implements CodSettlementPreview, CodSettlementP
               JOIN finance.cod_obligation o ON o.id=l.obligation_id AND o.shipment_id=l.shipment_id
                    AND o.organization_id=p.organization_id AND o.amount_vnd=l.expected_vnd
              WHERE p.organization_id=? AND p.business_date=? AND p.zone_id=? AND p.revision=1
-               AND p.policy_version='DEC-19' AND p.closed_at>=p.ends_at AND p.closed_at<=clock_timestamp()
+               AND p.policy_version='DEC-19' AND p.closed_at>=p.ends_at AND p.closed_at<=?
                AND o.currency='VND' AND o.environment='TEST' AND o.policy_version='BUSINESS_COD_CASH_V1'
                AND p.xmin IS DISTINCT FROM CAST(pg_current_xact_id_if_assigned() AS xid)
                AND l.xmin IS DISTINCT FROM CAST(pg_current_xact_id_if_assigned() AS xid)
@@ -333,7 +333,7 @@ final class JdbcSettlementPeriod implements CodSettlementPreview, CodSettlementP
             } while (rs.next());
             if (expected!=obligations.size() || sum!=total) throw unavailable();
             return new Closed(id,HexFormat.of().formatHex(digest),Collections.unmodifiableSet(lines),sum);
-        },organization,date,zone.getId());
+        },organization,date,zone.getId(),FinanceBusinessTime.now(jdbc,organization));
     }
 
     static Map<Optional<UUID>,Decision> controls(JdbcTemplate jdbc,UUID organization, UUID period, int count) {

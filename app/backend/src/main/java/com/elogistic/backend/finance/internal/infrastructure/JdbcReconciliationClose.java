@@ -52,8 +52,8 @@ final class JdbcReconciliationClose implements CodReconciliationClose {
             }
 
             var day = new CodReconciliationDay(command.day(),zone);
-            if (!Boolean.TRUE.equals(jdbc.queryForObject("SELECT clock_timestamp() >= ?",Boolean.class,
-                    Timestamp.from(day.cutoff())))) throw new Conflict();
+            if (FinanceBusinessTime.now(jdbc,command.organization()).toInstant().isBefore(day.cutoff()))
+                throw new Conflict();
             if (!jdbc.query("""
                     SELECT id FROM finance.cod_reconciliation_period
                     WHERE organization_id=? AND business_date>=? LIMIT 1
