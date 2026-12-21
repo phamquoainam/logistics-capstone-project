@@ -233,7 +233,11 @@ public final class JdbcStationHandbackCommands {
         }
         @Override public void requireCurrent(Object actual, Release release) {
             requireCurrent(actual, target);
-            if (facts.designation().items().stream().noneMatch(i -> i.release().equals(release))) throw unavailable();
+            if (facts.designation().items().stream().anyMatch(i -> i.release().equals(release))) return;
+            if (current == null || !(current.result() instanceof HandbackRequestReads.Current live)
+                    || !facts.designation().equals(live.designation()) || live.expired().isEmpty()
+                    || !live.expired().get().original().release().equals(release)) throw unavailable();
+            current.requireCurrent(actual);
         }
         @Override public void requireDesignation(Object actual, Designation selected) {
             requireCurrent(actual, target);
@@ -284,7 +288,13 @@ public final class JdbcStationHandbackCommands {
             var items = facts.designation().items().stream()
                     .sorted(Comparator.comparing(i -> i.release().binding().parcelId().toString())).toList();
             // Orders owns terminal absence and POD. Take every proof before any Dispatch lock.
-            for (var item : items) {
+            if (!(current.result() instanceof HandbackRequestReads.Current live)
+                    || !facts.designation().equals(live.designation())) throw unavailable();
+            if (live.expired().isPresent()) {
+                var expired = current.requireExpiredSuccessor(resource, items.getFirst());
+                if (!live.expired().get().equals(expired) || !facts.retries().isEmpty()) throw unavailable();
+                JdbcHandbackOriginalRelease.verifyExpired(jdbc, resource, actor, target, expired);
+            } else for (var item : items) {
                 var proof = current.requireUndelivered(resource, item);
                 var retry = facts.retries().get(item.release().binding());
                 if (!item.release().equals(proof.current().failure().release())

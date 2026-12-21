@@ -310,9 +310,16 @@ public final class StationHandbackReview {
         for (var item : request.items()) {
             var release = releaseOf(item);
             var retained = designated.evidence().get(release.binding());
-            if (!matches(item, release, retained, confirmation)) return Result.UNAVAILABLE;
-            access.requireCurrent(resource, release);
-            var verified = orders.read(access, release, view -> {
+            // Current validates the single first failure, approval v3 and successor v1.
+            // Orders still indexes that failure by the original release. Custody uses the successor.
+            if (designated.expired().isPresent()) {
+                var proof = labels.requireExpiredSuccessor(resource, selection.items().getFirst());
+                if (!designated.expired().get().equals(proof)
+                        || retained.failedAt().isAfter(confirmation.confirmedAt())) return Result.UNAVAILABLE;
+            } else if (!matches(item, release, retained, confirmation)) return Result.UNAVAILABLE;
+            var failedRelease = retained.failure().release();
+            access.requireCurrent(resource, failedRelease);
+            var verified = orders.read(access, failedRelease, view -> {
                 if (view == null) return false;
                 view.requireCurrent(resource);
                 boolean current = retained.failure().equals(view.result())
@@ -330,8 +337,8 @@ public final class StationHandbackReview {
         int retries = 0;
         for (var item : request.items()) {
             var release = releaseOf(item);
-            access.requireCurrent(resource, release);
             var evidence = designated.evidence().get(release.binding());
+            access.requireCurrent(resource, evidence.failure().release());
             if (evidence.failure().confirmedAttempts() == 2) {
                 retries++;
                 if (!matchesRetry(item, evidence, observed.retries().get(release.binding())))

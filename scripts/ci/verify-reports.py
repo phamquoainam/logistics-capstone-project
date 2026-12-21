@@ -2027,8 +2027,18 @@ REQUIRED[BASE + 'dispatch.internal.application.StationHandbackReviewTests'] = [
     'missingReplacedAndMismatchedEvidenceStopsBeforePhysicalRead',
     'unavailableOrExplicitNoFailureNeverAllowsReceivingEvenWithAnOldProof',
     'aPriorApprovalOrFailureAfterTheCourierConfirmationCannotStartAHandback',
+    'expiredApprovalReadsOriginalFailureAndKeepsSuccessorInCustody',
+    'expiredApprovalNeverSubstitutesTheOriginalAssignmentOrASecondFailure',
+    'expiredApprovalNeedsTheSameFailureAndApprovalThroughTheHolderRead',
     'secondFailureRequiresTheRealLinkAndOriginalTwoSidedRelease',
     'detectsViewLossAndRevocationAcrossThePhysicalCallback',
+]
+REQUIRED[BASE + 'dispatch.internal.infrastructure.HandbackLineageContractTests'] = [
+    'expiredCarriesExactlyFourteenFieldsAndNoInventedAttempt',
+    'failsClosedOnMissingOrRejectedProof',
+    'wrongClerkStopsBeforeQuery',
+    'lossOfAuthorityAfterQueryRejectsPositiveProof',
+    'actualSecondFailureRetainsTheOriginalProofFormat',
 ]
 REQUIRED[BASE + 'dispatch.internal.domain.StationHandbackTests'] = [
     'aPendingParcelIsNeverAnExactReceiptEvenWhenItWouldCompleteTheLoad',

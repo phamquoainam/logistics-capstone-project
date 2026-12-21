@@ -128,6 +128,34 @@ public final class ReturnBindingPostgresCases {
     }
 
 
+    /** B only. Run after Orders V95.26 and Dispatch V95.27, without the C handover location. */
+    public static void verifyExpiredSuccessorEmpty(Connection owner, Connection runtime) throws SQLException {
+        verifyEmpty(owner, runtime);
+        assertEquals("3", scalar(owner, """
+                SELECT count(*) FROM pg_attribute WHERE attrelid='orders.handback_request_item'::regclass
+                AND attname IN ('expired_approval_id','successor_assignment_id','legacy_request_id')
+                AND NOT attisdropped AND atttypid='uuid'::regtype
+                """));
+        assertEquals("4", scalar(runtime, """
+                SELECT count(*) FROM pg_proc WHERE pronamespace='dispatch'::regnamespace
+                AND proname IN ('handback_designation','require_handback_state',
+                    'handback_before_station_history_read','handback_before_current_return')
+                AND NOT has_function_privilege(current_user,oid,'EXECUTE')
+                AND position('expired_approval_id' IN prosrc)>0
+                """));
+        String lookup = "SELECT dispatch.handback_designation(gen_random_uuid(),gen_random_uuid(),1,gen_random_uuid())";
+        assertNull(scalar(owner, lookup));
+        denied(runtime, lookup, "42501", null);
+        denied(owner, """
+                SELECT dispatch.require_handback_state(gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),
+                    transaction_timestamp(),NULL)
+                """, "23514", "HANDBACK_SOURCE_REQUIRED");
+        for (String table : List.of("orders.handback_request", "dispatch.handback_courier_confirmation",
+                "dispatch.station_handback_receipt", "dispatch.custody_movement"))
+            assertEquals("0", scalar(owner, "SELECT count(*) FROM " + table));
+    }
+
+
     private static String scalar(Connection connection, String sql) throws SQLException {
         try (var statement = connection.createStatement(); var result = statement.executeQuery(sql)) {
             assertTrue(result.next());

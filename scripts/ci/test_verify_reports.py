@@ -369,8 +369,8 @@ class ReportGuardTests(unittest.TestCase):
         # Three terminal-delivery source cases cover blockers, mixed pages and unavailable facts.
         # Two page-integrity checks cover the physical source and the eligibility consumer.
         # Both backend profiles include the three T14 planning checks.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1582, 17),
-                                      ('postgres', 2281, 5), ('foundation', 5, 0)]:
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1590, 17),
+                                      ('postgres', 2289, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))

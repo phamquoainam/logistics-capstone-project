@@ -196,11 +196,14 @@ public final class JdbcStationHandbackQueue {
                 var expected = new HashSet<UUID>();
                 var retries = new HashMap<Binding, HandbackRequestReads.Undelivered>();
                 for (var item : designation.items()) {
+                    if (!expected.add(item.release().binding().parcelId())) throw unavailable();
+                    if (live.expired().isPresent()) {
+                        if (!live.expired().get().equals(view.requireExpiredSuccessor(tx, item))) throw unavailable();
+                        continue;
+                    }
                     var proof = view.requireUndelivered(tx, item);
-                    var parcel = item.release().binding().parcelId();
                     if (detail && proof.approval().isPresent()) retries.put(item.release().binding(), proof);
-                    if (!proof.current().equals(live.evidence().get(item.release().binding()))
-                            || !expected.add(parcel)) throw unavailable();
+                    if (!proof.current().equals(live.evidence().get(item.release().binding()))) throw unavailable();
                 }
                 view.requireCurrent(tx);
                 access.requireCurrent(tx, request);

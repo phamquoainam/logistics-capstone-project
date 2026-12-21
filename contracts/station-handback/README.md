@@ -1404,9 +1404,9 @@ keeps separate keys for each side and operation.
 
 **No positive T14 command is enabled.** V95.23 covers planning. The
 [post-assignment authority question](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7900448613)
-remains open for current disputes and requester authority through commit.
+now has an [Orders callback](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7901080027) for disputes and requester authority through commit.
 Even a matching pair ends in `RETURN_HANDOVER_SOURCE_UNAVAILABLE` until
-that contract is resolved. Do not substitute the original approval for a
+the command and direct SQL path both enforce it. Do not substitute the original approval for a
 live check or treat this as evidence of transport.
 
 In an empty isolated PG18 database, apply V95.23 through V95.26 and call
@@ -1416,3 +1416,40 @@ identity and ACL. Validation and repeat migration passed. Missing trip,
 absent custody proof and direct Runtime calls were denied. Zero receipts.
 Log SHA-256 `F05CE69BA2F2487208119E8369C7901C7E60910A5524820EA96E8540E22574B0`.
 No Android, populated handover, race or transport acceptance is implied.
+
+## B273 · expired successor in isolated TEST
+
+Use Orders `expired-successor-migration` from [#201 cb73aa86](https://github.com/phamquoainam/logistics-capstone-project/commit/cb73aa8654d2f48b609584b8e28f5948a7894b31)
+after the V95.25 baseline. Then include `expired-successor-dispatch-migration`
+for V95.27. Keep the C-only `return-handover-migration` out of this database.
+Both scenarios have an isolated V95.26. Never replace a previously applied script.
+
+For a single failed parcel with an expired approval, Orders validates the
+24-hour cutoff, the original failure (history 2), approval (history 3), and
+absence of a second delivery or POD. Station reads the failure by its original
+release and validates the current V94 successor at the same site with the
+same Courier, movement and custody version. A valid second failure still
+requires its own evidence. The normal reattempt goes directly to delivery.
+
+The existing `COURIER_RECEIPT` mode compares exactly these `originalRelease`
+keys for expiry, with the original operation key and `stored=true`:
+`parcel`, `original`, `version`, `releaseKey`, `firstAttempt`, `approval`,
+`revision`, `firstReason`, `firstAt`, `assignedAt`, `successor`, `successorVersion`.
+The last field is 1. Omit `secondReason` and `secondAt`. Likewise the internal
+`STATION_ORIGINAL_PROOF` omits `secondAttempt` for this branch only.
+
+In an empty isolated PG18 database call
+`ReturnBindingPostgresCases.verifyExpiredSuccessorEmpty(owner, runtime)`
+with two transactions and roll both back. Upgrade, validation, repeat migration,
+function identity, permissions and denials passed (log `43D51634A69F`).
+This does not establish real 24-hour expiry, populated recovery or Android
+acceptance. Those require the joined Orders and Courier producers and a
+committed eligible parcel.
+
+The joined B281 check used Orders `cb73aa86` and Courier `bcef8503` with
+the Station sources here (105/105 JUnit, log SHA256 `D192F9238B40`).
+Take `DeliveryReattemptLink`, `HandbackStations`, `JdbcHandbackStations`
+and `CourierHandbackRequests` from the same Courier revision as the
+confirmation and recovery code. Use its single `JdbcCourierHandbackEvidence`
+(blob `0eb70504`) for both sides. Mixing the earlier Station interfaces
+with the new Courier code fails compilation.

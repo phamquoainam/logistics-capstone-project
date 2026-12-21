@@ -7,6 +7,10 @@ import com.elogistic.backend.dispatch.api.LinehaulHandover.OpsAccess;
 import com.elogistic.backend.dispatch.api.StationDeliveryRelease;
 import com.elogistic.backend.dispatch.internal.application.StationHandbackReview.Reattempt;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.Decision;
+import com.elogistic.backend.orders.api.FailedDeliveryReads.Release;
+import com.elogistic.backend.orders.api.FailedDeliveryReads.Revision;
+import com.elogistic.backend.orders.api.HandbackRequestReads.ExpiredSuccessor;
+import com.elogistic.backend.dispatch.internal.application.StationHandbackReview.Target;
 import com.elogistic.backend.orders.api.HandbackRequestReads.Undelivered;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -30,10 +34,22 @@ final class JdbcHandbackOriginalRelease {
         var approval = proof.approval().orElseThrow();
         var first = approval.failure();
         var second = proof.current().failure();
-        var prior = first.release();
-        var current = second.release();
-        if (!target.clerk().equals(clerk.accountId()) || !(first.disposition() instanceof Decision decision))
-            throw unavailable();
+        if (!(first.disposition() instanceof Decision decision)) throw unavailable();
+        verifyLineage(jdbc, tx, clerk, target, first.release(), second.release(), first.source().history().id(),
+                first.attempt().id(), decision.reference(), second.attempt().id());
+    }
+
+    static void verifyExpired(JdbcTemplate jdbc, Object tx, OpsAccess clerk, Target target, ExpiredSuccessor expired) {
+        var first = expired.original();
+        verifyLineage(jdbc, tx, clerk, target, first.release(), expired.effective().release(),
+                first.history().id(), first.attempt().id(), expired.approval(), null);
+    }
+
+    private static void verifyLineage(JdbcTemplate jdbc, Object tx, OpsAccess clerk, Target target,
+                                      Release prior, Release current, UUID source, UUID firstAttempt,
+                                      Revision approval, UUID secondAttempt) {
+        clerk.requireCurrent(tx);
+        if (!target.clerk().equals(clerk.accountId())) throw unavailable();
         var input = JSON.createObjectNode();
         input.put("confirmation", target.confirmationId().toString());
         input.put("stationVersion", target.stationVersion());
@@ -45,11 +61,11 @@ final class JdbcHandbackOriginalRelease {
         input.put("version", prior.assignment().version());
         input.put("successor", current.assignment().id().toString());
         input.put("successorVersion", current.assignment().version());
-        input.put("source", first.source().history().id().toString());
-        input.put("firstAttempt", first.attempt().id().toString());
-        input.put("approval", decision.reference().id().toString());
-        input.put("revision", decision.reference().version());
-        input.put("secondAttempt", second.attempt().id().toString());
+        input.put("source", source.toString());
+        input.put("firstAttempt", firstAttempt.toString());
+        input.put("approval", approval.id().toString());
+        input.put("revision", approval.version());
+        if (secondAttempt != null) input.put("secondAttempt", secondAttempt.toString());
         var matched = jdbc.queryForObject("""
                 SELECT dispatch.station_handback_read(?,?,?,'TEST',?,'STATION_ORIGINAL_PROOF',?::jsonb)::text
                 """, String.class, clerk.accountId(), clerk.sessionId(), clerk.securityVersion(),

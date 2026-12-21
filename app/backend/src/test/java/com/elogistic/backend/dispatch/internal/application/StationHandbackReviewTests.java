@@ -171,6 +171,8 @@ class StationHandbackReviewTests {
         return new Reattempt(link, load, new StationDeliveryRelease.Result(workspace, receipt));
     }
 
+    private HandbackRequestReads.ExpiredSuccessor expired;
+
     private StationHandback.Result check(
             ActiveAssignment assignment, AttemptEvidence designated, Map<Binding, Reattempt> links,
             boolean nonCod, boolean revokeInCallback) {
@@ -180,10 +182,11 @@ class StationHandbackReviewTests {
         var confirmation = new Confirmation(confirmationId, request, driver, first.plusSeconds(600));
         var facts = new ParcelFact(b, new Present<>(assignment), new None<>());
         var target = new Target(station, stationVersion, clerk, new Revision(request.id(), request.version()), confirmationId);
-        var item = new HandbackRequestReads.Item(designated.failure().release(), fail, history.history());
+        var item = expired != null ? expired.effective()
+                : new HandbackRequestReads.Item(designated.failure().release(), fail, history.history());
         var selected = new HandbackRequestReads.Designation(target.request(), new Revision(station, 3),
                 shipment, driver, List.of(item));
-        var requests = new Requests(new HandbackRequestReads.Current(selected, Map.of(b, designated)));
+        var requests = new Requests(new HandbackRequestReads.Current(selected, Map.of(b, designated), Optional.ofNullable(expired)));
         var source = new CourierSource() {
             public void requireCurrent(Object resource, Target selected) {
                 assertSame(tx, resource);
@@ -810,6 +813,46 @@ class StationHandbackReviewTests {
         orders.current = refusal(original, 1, initialAttempt, first.plusSeconds(601));
         assertEquals(UNAVAILABLE, check(original, orders.current, Map.of(), true, false));
         assertEquals(0, physicalReads);
+    }
+
+    private AttemptEvidence expiredApproval() {
+        var approval = new Revision(randomUUID(), 3);
+        var decided = new FailedDeliveryReads.Source(new Revision(history.history().id(), 3),
+                DeliveryReattemptLink.POLICY, 2);
+        expired = new HandbackRequestReads.ExpiredSuccessor(
+                new HandbackRequestReads.Item(release(original), initialAttempt, history.history()), approval,
+                new HandbackRequestReads.Item(release(next), initialAttempt, decided.history()));
+        var decision = new Decision(approval, initialAttempt, Kind.REATTEMPT_APPROVED);
+        return new AttemptEvidence(new Failed(release(original), decided, 1, initialAttempt, decision),
+                Reason.RECIPIENT_RESCHEDULED, VerifiedContact.verify(RECIPIENT_REQUESTED_RESCHEDULE, NOT_VERIFIED),
+                true, first.minusSeconds(86400));
+    }
+
+    @Test void expiredApprovalReadsOriginalFailureAndKeepsSuccessorInCustody() {
+        orders.current = expiredApproval();
+        assertEquals(EXACT_SET, check(next, orders.current, Map.of(), true, false));
+        assertEquals(1, physicalReads);
+        assertEquals(1, recordedChecks);
+    }
+
+    @Test void expiredApprovalNeverSubstitutesTheOriginalAssignmentOrASecondFailure() {
+        orders.current = expiredApproval();
+        assertEquals(UNAVAILABLE, check(original, orders.current, Map.of(), true, false));
+        assertEquals(0, physicalReads);
+        assertEquals(DELIVERY_CONFLICT, check(next, orders.current,
+                Map.of(b, retry(key, movement, first.plusSeconds(100))), true, false));
+    }
+
+    @Test void expiredApprovalNeedsTheSameFailureAndApprovalThroughTheHolderRead() {
+        var proof = expiredApproval();
+        orders.current = refusal(next, 2, secondAttempt, first);
+        assertEquals(UNAVAILABLE, check(next, proof, Map.of(), true, false));
+        orders.current = proof;
+        orders.missing = true;
+        assertEquals(UNAVAILABLE, check(next, proof, Map.of(), true, false));
+        assertEquals(0, physicalReads);
+        orders.missing = false;
+        assertThrows(IllegalStateException.class, () -> check(next, proof, Map.of(), true, true));
     }
 
     @Test void secondFailureRequiresTheRealLinkAndOriginalTwoSidedRelease() {
