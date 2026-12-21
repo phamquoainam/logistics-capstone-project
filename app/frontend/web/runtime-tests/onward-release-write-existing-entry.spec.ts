@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { expect, test } from '@playwright/test';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { checkPendingRelease, exactHttps, releaseStep, requireOpsSubject, type ERelease } from './support/e-assignment';
@@ -172,6 +173,9 @@ test('Station scans the exact load and commits release after Courier confirmatio
     .getByRole('cell', { name: 'Đã bàn giao', exact: true })).toHaveCount(2);
   await page.getByRole('button', { name: 'Trở về phân công', exact: true }).click();
   const reloaded = await openRelease();
+  if (cod && (result.workspace.side !== 'OPS'
+      || !isDeepStrictEqual(result.workspace.load, pending.load)
+      || !isDeepStrictEqual(reloaded, result.workspace))) throw Error('E_RELEASE_READBACK');
   expect(reloaded.completed).toEqual(result.workspace.completed);
   expect(writes).toEqual(expectedWrites);
 
