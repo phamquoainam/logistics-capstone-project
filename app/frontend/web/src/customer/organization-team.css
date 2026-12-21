@@ -38,6 +38,7 @@
 .otm-directory-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin: 16px 0 24px; }
 .otm-directory-filters label { display: grid; gap: 8px; font-size: 14px; flex: 1 1 170px; min-width: 0; }
 .otm-directory-filters label:first-child { flex-grow: 2; }
+.otm-facility-filter { display: grid; gap: 8px; flex: 1 1 195px; min-width: 0; }
 .otm-table-wrap { overflow-x: auto; }
 .otm-directory table { border-collapse: collapse; width: 100%; min-width: 530px; text-align: left; font-size: 14px; }
 .otm-directory th { background: #f7f9fc; color: #526780; font-weight: 500; }
@@ -50,6 +51,7 @@
 .otm-pagination { display: flex; justify-content: end; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
 .otm-pagination span { margin-right: auto; color: #526780; font-size: 14px; }
 .otm-member-detail, .otm-role-templates { border-top: 1px solid #e2e8f0; padding-top: 20px; margin-top: 20px; }
+.otm-directory > .otm-section-heading h2:focus-visible, .otm-member-detail h3:focus-visible { outline: 2px solid var(--pw-navy, #0b2d5b); outline-offset: 3px; }
 .otm-member-detail ul, .otm-role-templates ul { list-style: none; padding: 0; display: grid; gap: 12px; font-size: 14px; }
 .otm-member-detail li { display: grid; gap: 4px; }
 .otm-member-detail li small { color: #526780; overflow-wrap: anywhere; }

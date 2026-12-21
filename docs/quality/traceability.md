@@ -1,5 +1,31 @@
 # Traceability Matrix (living document)
 
+<a id="academic-v1"></a>
+## Đối chiếu học thuật và sản phẩm v1.0 · 17/12/2026
+
+[Requirements Catalog](../domain/requirements-catalog.md) và [AC-01 đến AC-08](acceptance.md)
+giữ các yêu cầu đồ án. [Task Directory](../tasks/README.md#release-v1) quy định
+năng lực bắt buộc của sản phẩm và phần nâng cao hoãn. Bảng này mô tả chứng cứ cần
+đối chiếu, không ghi trạng thái thực hiện hoặc xác nhận nghiệm thu.
+
+| Yêu cầu bắt buộc | Hành trình và chứng cứ |
+|---|---|
+| FR-M04 | M5.4-03, J-AB-05. Import Excel, preview, lỗi từng dòng, chống trùng. Tái dùng CSV đã có cho phần tương thích, chứng minh Excel riêng. |
+| FR-M07, FR-M09 | J-AB-04/05, M6-06. Số dư, lịch sử, nạp VNPay Sandbox, Quote còn hạn, thu cước và giữ đủ tồn WMS khi áp dụng. Thử thiếu tiền, thiếu hàng, lệnh trùng, kết quả chưa rõ. UNPAID của pilot không chứng minh đã thanh toán. |
+| FR-W01, FR-W02, FR-W03 | M5.1-01, J-AB-05/10. Chủ hàng, SKU, kho/vị trí, nhận, QC, putaway, biến động, giữ/giải phóng và pick/pack/xuất đúng đơn. |
+| FR-W04, FR-W05, FR-W06, FR-W07, FR-W08 | M5.2-03, M6-06. Scan Hub, Manifest, bàn giao, cảnh báo lưu Hub, chứng từ chuyển vị trí, kiểm kê/chênh lệch, quyền điều chỉnh riêng và nhập hoàn hoặc cách ly chống trùng. |
+| FR-D03, FR-D04, FR-D05, FR-S03 | J-AB-10, M6-06. Tạo, chỉnh, xác nhận và lưu phiên bản tuyến, GPS trong phiên, độ mới và xử lý ngoại lệ. |
+| FR-F04, FR-AD03 | M5.3-04/05/06 và M6-03. Chi mô phỏng, hoàn cước, điều chỉnh, truy vết audit và tác vụ lỗi. Thử xử lý thủ công hoặc retry có quyền, lý do, lịch sử và chống trùng. |
+| AC-01, AC-02, AC-03 | M6-06. Đối chiếu P0, tạo/import → địa chỉ → tính và thu cước → kho → điều phối và trung chuyển → tuyến/GPS → POD → thông báo → thu, nộp và đối soát COD. Kiểm riêng bất biến số dư, sổ, tồn, trạng thái, Assignment, Quote và kỳ đóng. |
+| AC-04, AC-05, AC-06, AC-07 | M6-05/06. Kiểm chức năng, bảo mật, đồng thời, tích hợp, [tải và phục hồi](non-functional-requirements.md), môi trường Chương 6, Compose tái lập, upgrade, restart, restore, đặc tả, mô hình, truy vết và kết quả trên SHA thực. |
+| AC-08 | [Spec030](../../specs/030-capstone-e2e-hardening-release/spec.md#release-v1). RQ1 so sánh DB với khóa Redis bổ trợ khi cạnh tranh. RQ2 so pricing không cache, lạnh, nóng, đổi giá và mất cache. RQ3 đo retry, trùng, đảo thứ tự và restart với outbox/inbox so baseline. RQ4 so tuyến baseline và solver cùng ma trận, ràng buộc, quãng đường, thời gian và tính hợp lệ. Báo cả kết quả không đạt. |
+
+**Thiếu chứng cứ** nghĩa là chưa có kết quả tương thích cho yêu cầu, kể cả khi đã có code.
+**Chưa rõ yêu cầu bên ngoài** áp dụng khi chưa xác định được ràng buộc của hồ sơ gốc
+(xem [inventory](../reconciliation/v3/inventory.md)). Báo Nam nếu ảnh hưởng luồng dương
+Partner, bồi thường hoặc Enterprise. Khi bắt buộc, giữ phần cần thiết. Không suy ra
+miễn trừ từ thiếu DOCX, fixture, role matrix hay kết quả của luồng khác.
+
 ## CUR-01 — installed Native auth-only subset, 2026-12-09
 
 Source d07/APK6c222e53, execution7ae533e6: real existing Customer denied, Driver
@@ -8332,3 +8358,65 @@ activation or new authority.
 Remaining: current final-head requiredCI, legal owning integration/postmerge,
 fullSUP01 SLA/attachments/independent roles, full owned-screen audit and shared
 M0–M6 acceptance. Parent remains IN_PROGRESS, SYNC_PENDING; no fullDoD claim.
+
+<a id="mer04-import-context-readability-20261210"></a>
+### MER04 import context explanation and readable headers — 10 December
+
+Actual existing saved-draft Import UI had disabled warehouse/default actions
+without a reason. Reuse its existing se-hint: explain the immutable saved-draft
+context and new-file recovery; keep every existing guard/API/row/receipt/amount.
+Baseline e859 genuine385351cc 1Java/20Browser PASS0skip129.186s,1532inputs/15served
+files unchanged, two1440/390 images actually viewed; proof080f8847 retained.
+That runtime also exposed a separate accessibility gap: global styles.css th
+leaked10px/#92a1ac into the Import grid, measured2.340–3.494:1 on both fixtures.
+Two existing import viewport cases reproducibly RED, preserving that evidence.
+
+Smallest production change: ONLY existing scoped Import header/frozen-header rules
+use the existing navy token and12px. Global styles/brand/Public Website/logic stay
+unchanged. Existing cases add actual computed contrast/font checks, not hex mirrors;
+2Import+4PublicEstimate fixtures PASS0skip0flaky/retry0, types/lint/build PASS.
+Actual16206ef8/b7129172 then1Java/20genuine HTTPS/SMTP/PG18 Browser PASS0skip127.136s,
+all1532inputs/15served files unchanged. Original import→Draft→explicit per-row
+Quote/Booking/PDF and final PG/commercial/privacy assertions retained and pass.
+Both actual1440/390 images viewed; headers12px/min12.024861:1/no page overflow,
+warehouse/default controls remain disabled with a readable reason and recovery.
+Actual owned five-stage/PG-Ryuk-volume-run-label/bootstrap absence/credential audit
+and nine volumes qualified37a7798a. Current proof
+**da7d293d710d4269e5ab11322171c197de7f4efaa579e58ad97d45cfd10c137d**.
+
+Normal alignment b98c0532 consumes verified develop0e51 infra/docs; ALL business
+Java/tests/UI/package/schema inputs remain byte-identical to the actual16206 test.
+Compatibility dac17d67a597cb538e63db1955a9ef9295ea5ce4e9584d98fc2bf156c337647d; do not retag
+that run as new execution. Exact new-head CI, scoped PR/normal merge/postmerge,
+full MER04/M5 and whole-portal retrospective remain. Existing desktop Notice caption
+gap belongs frozenPR160; no duplicate change. No Main/API/schema/ACL/IAM/policy/
+namedtarget/grant/window/Production change or full Merchant-admission claim.
+
+<a id="mer04-operator-facility"></a>
+### Nhập Excel theo kho của Operator · 20/12/2026
+
+[PR #178](https://github.com/phamquoainam/logistics-capstone-project/pull/178)
+trên `feature/mer-04-import-context-ux`, nguồn `bfcc9684c2e800b1ba4b96aef2163305e409560d`.
+Từ danh mục kho hoặc khi chuyển từ tạo thủ công, Web kiểm tra lại kho và
+quyền nhập hiện hành. Mã kho trên liên kết điều hướng chỉ giúp chọn địa điểm.
+Server quyết định quyền trên từng yêu cầu. Nếu phản hồi sai kho, Web giữ khóa
+gốc, chặn gửi lặp và yêu cầu tra lại biên nhận. Đợt nhập không chọn kho cũng
+phải giữ nguyên phạm vi khi đọc lại.
+
+- Edge qua 47/47 ca với API mô phỏng, có đọc XLSX bằng Web Worker, kiểm tra
+  thu hồi quyền, sai kho, khôi phục, nhập lưới và hồi quy Public. TypeScript
+  và lint đạt. 536 kiểm thử đơn vị Web đạt ở `bed9dc8b` trước sửa chuyển chế độ.
+- PostgreSQL 18 và MockMvc qua 4/4 ca với mã Backend tại `ed68fb1f`.
+  Dùng bộ quyền TEST có sẵn. Operator lưu hai nháp tại đúng kho, tra cứu
+  biên nhận của mình và đọc lại từng dòng. Gửi lại cùng khóa trả kết quả gốc.
+  Đổi nội dung cùng khóa bị từ chối. Nhập lại bằng khóa mới báo hai dòng
+  trùng. Số nháp không tăng, không phát sinh vận đơn hoặc nghĩa vụ cước.
+  Ca xác nhận Booking và quyền tải nhãn chạy riêng.
+- Ngày 20/12, commit [b9d68143](https://github.com/phamquoainam/logistics-capstone-project/commit/b9d681437cce0ae109fd507ac78031bc525c79f8) qua 22/22 ca Browser HTTPS, SMTP và PostgreSQL 18 cô lập.
+  Operator nhận lời mời đúng một kho qua Web. Dòng XLSX lỗi chưa tạo nháp.
+  Sau khi sửa và kiểm tra lại, Operator lưu một nháp, đặt một vận đơn,
+  mở lại và tải nhãn. PostgreSQL xác nhận đúng người tạo, kho và cước UNPAID.
+  Ba nhãn của hai đợt nhập khớp từng kiện. Danh sách bàn giao hai kiện tại
+  cùng kho loại trừ kiện của Operator. Sau thu hồi, kiểm tra mất quyền truy cập
+  và không còn grant của thành viên. Giữ kiểm tra hồi quy và giới hạn phiên.
+  Còn CI trên HEAD cuối, merge hợp lệ và hậu kiểm. MER-04 vẫn TESTING.

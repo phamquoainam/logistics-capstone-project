@@ -1,6 +1,16 @@
 import type { BusinessContext, BusinessPermission } from './business-data';
 
 export const teamRoleLabels: Record<BusinessContext['role'], string> = { OWNER: 'Chủ doanh nghiệp', MANAGER: 'Quản lý', OPERATOR: 'Nhân viên vận hành' };
+const blockedManager = ['dashboard.finance.read', 'shipment.finance.read', 'shipment.export.pii'];
+const blockedOperator = [...blockedManager, 'dashboard.staff.read', 'shipment.template.manage', 'shipment.handover.manage', 'facility.manage', 'defaults.manage', 'shipment.assign', 'shipment.actions.manage'];
+
+// Shared by invitations and access changes. The server checks old and new grants
+// against the acting member's current permissions and facility scope.
+export function canDelegateToRole(role: 'MANAGER' | 'OPERATOR', permission: BusinessPermission) {
+  const blocked = role === 'MANAGER' ? blockedManager : blockedOperator;
+  return !permission.startsWith('team.') && !permission.startsWith('support.') && !blocked.includes(permission);
+}
+
 type Capability = { group: string; label: string };
 export const teamCapabilities: Record<BusinessPermission, Capability> = {
   'support.read': { group: 'Hỗ trợ doanh nghiệp', label: 'Xem Ticket trong phạm vi được cấp' },

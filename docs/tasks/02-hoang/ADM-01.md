@@ -19,6 +19,16 @@
 
 > **Task Directory — đặc tả thực thi, không tự phê duyệt business/API/security policy.** Wireframe là bố cục chức năng đề xuất, không phải Figma, ảnh runtime hay yêu cầu pixel-perfect. Đọc [Workflow](../WORKFLOW.md), [UX/UI standards](../UX-UI-STANDARDS.md), [Runtime Testing](../RUNTIME-TESTING.md) và [Contracts](../CONTRACTS.md) trước khi làm.
 
+<a id="release-v1"></a>
+### [Phạm vi v1.0](../README.md#release-v1) · REDUCED_SCOPE
+
+Giữ dashboard thật, Shipment metrics, Merchant Queue, Network, Finance theo quyền,
+Audit, Platform Health, filters và drill-down có kiểm quyền. Giữ xử lý tác vụ lỗi
+theo FR-AD03. Bảo toàn chín menu cha. Hoãn phân tích nâng cao, dự báo, chấm điểm
+rủi ro nâng cao và tự động hóa SLA phức tạp.
+
+Các tiêu chí bên dưới giữ đầy đủ backlog. Áp dụng Full DoD cho phần giữ lại.
+
 ## 1. Mục tiêu, phạm vi & actor
 
 Hoàn thiện admin dashboard, audit, sla và platform health trong phạm vi Admin / Overview, Audit, Platform, Risk; Operations / SLA. Đầu ra phải hoạt động trên hệ thống dev/test thực, đúng role và resource scope.

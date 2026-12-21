@@ -1,0 +1,391 @@
+{
+  "format_version": 2,
+  "namespace": "argopost-network-v2",
+  "mode": "PLAN_ONLY",
+  "cases": [
+    {
+      "task": "ADM-01",
+      "title": "Admin Dashboard, Audit, SLA và Platform Health",
+      "example_input": "admin",
+      "prior_negative_case": "ADM-01-N01",
+      "probe": "Role sai xem logs/PII",
+      "expected": "Widget/endpoint không lộ dữ liệu"
+    },
+    {
+      "task": "CUR-01",
+      "title": "Đăng nhập Courier và Mobile App Shell",
+      "example_input": "team",
+      "prior_negative_case": "CUR-01-N01",
+      "probe": "Thu hồi grant trong lúc app mở",
+      "expected": "Request tiếp theo bị từ chối, clear context theo policy"
+    },
+    {
+      "task": "CUR-02",
+      "title": "Quét barcode và ghi nhận bằng chứng hiện trường",
+      "example_input": "NET-0064",
+      "prior_negative_case": "CUR-02-N01",
+      "probe": "Scan mã ngoài assignment",
+      "expected": "Không nhận mã; không tạo custody"
+    },
+    {
+      "task": "CUR-03",
+      "title": "Nhận tải và bàn giao Hub/Station → Courier",
+      "example_input": "NET-0083",
+      "prior_negative_case": "CUR-03-N01",
+      "probe": "Scan 1/2 kiện",
+      "expected": "Không confirm exact set"
+    },
+    {
+      "task": "CUR-04",
+      "title": "Giao hàng thành công và Proof of Delivery",
+      "example_input": "NET-0093",
+      "prior_negative_case": "CUR-04-N01",
+      "probe": "Chưa nhận tải",
+      "expected": "Không bắt đầu/hoàn tất giao"
+    },
+    {
+      "task": "CUR-05",
+      "title": "Thực hiện Pickup và bàn giao về Station",
+      "example_input": "NET-0064",
+      "prior_negative_case": "CUR-05-N01",
+      "probe": "Thiếu proof bắt buộc",
+      "expected": "Không ghi pickup thành công"
+    },
+    {
+      "task": "CUR-06",
+      "title": "Line-haul Driver: nhận chuyến, vận chuyển và đến đích",
+      "example_input": "incident",
+      "prior_negative_case": "CUR-06-N01",
+      "probe": "Sai Driver hoặc seal",
+      "expected": "Không xác nhận bàn giao"
+    },
+    {
+      "task": "CUR-07",
+      "title": "Failed Attempt, giao lại và bàn giao kiện chưa giao",
+      "example_input": "NET-0065",
+      "prior_negative_case": "CUR-07-N01",
+      "probe": "Reattempt ngoài policy",
+      "expected": "Không tạo assignment mới"
+    },
+    {
+      "task": "CUR-08",
+      "title": "Courier Team Leader, offline queue và đồng bộ",
+      "example_input": "team",
+      "prior_negative_case": "CUR-08-N01",
+      "probe": "Thu hồi assignment khi offline",
+      "expected": "Sync bị từ chối, hiển thị conflict"
+    },
+    {
+      "task": "CUS-01",
+      "title": "Public Website và Customer Authentication UX",
+      "example_input": "profile",
+      "prior_negative_case": "CUS-01-N01",
+      "probe": "Email trùng",
+      "expected": "Xử lý theo identity contract, không tạo account trùng"
+    },
+    {
+      "task": "CUS-02",
+      "title": "Hồ sơ cá nhân và sổ địa chỉ",
+      "example_input": "profile",
+      "prior_negative_case": "CUS-02-N01",
+      "probe": "Sửa địa chỉ owner khác",
+      "expected": "Từ chối"
+    },
+    {
+      "task": "CUS-03",
+      "title": "Personal và Business Booking, Shipment/Parcel",
+      "example_input": "NET-0059",
+      "prior_negative_case": "CUS-03-N01",
+      "probe": "Quote hết hạn",
+      "expected": "Yêu cầu báo giá lại; không tạo booking"
+    },
+    {
+      "task": "CUS-04",
+      "title": "Nhãn vận chuyển, barcode và in danh sách kiện",
+      "example_input": "NET-0059",
+      "prior_negative_case": "CUS-04-N01",
+      "probe": "Wrong owner",
+      "expected": "Không lộ label"
+    },
+    {
+      "task": "CUS-05",
+      "title": "Tracking công khai, Personal/Merchant Timeline và thông báo",
+      "example_input": "NET-0081",
+      "prior_negative_case": "CUS-05-N01",
+      "probe": "Mã không tồn tại",
+      "expected": "No-result theo contract; không leak dữ liệu"
+    },
+    {
+      "task": "CUS-06",
+      "title": "Pickup Request và Merchant Warehouse Preparation",
+      "example_input": "NET-0055",
+      "prior_negative_case": "CUS-06-N01",
+      "probe": "Địa chỉ ngoài coverage",
+      "expected": "Không tạo request hợp lệ"
+    },
+    {
+      "task": "CUS-07",
+      "title": "Yêu cầu hủy, sửa thông tin, giao lại và hoàn hàng",
+      "example_input": "change",
+      "prior_negative_case": "CUS-07-N01",
+      "probe": "Wrong owner",
+      "expected": "Từ chối xem/tạo yêu cầu"
+    },
+    {
+      "task": "DEV-01",
+      "title": "Môi trường chạy chung, dữ liệu demo và CI nền tảng",
+      "example_input": "preflight",
+      "prior_negative_case": "DEV-01-N01",
+      "probe": "Thiếu env test cần thiết",
+      "expected": "Fail rõ nguyên nhân, không dùng production fallback"
+    },
+    {
+      "task": "DSP-01",
+      "title": "Delivery Pool và phân công giao hàng",
+      "example_input": "NET-0083",
+      "prior_negative_case": "DSP-01-N01",
+      "probe": "Chọn kiện chưa đến đích",
+      "expected": "Không đủ eligibility"
+    },
+    {
+      "task": "DSP-02",
+      "title": "Pickup Pool và phân công lấy hàng",
+      "example_input": "NET-0055",
+      "prior_negative_case": "DSP-02-N01",
+      "probe": "Request hủy/hết hiệu lực",
+      "expected": "Không còn assignable"
+    },
+    {
+      "task": "FIN-01",
+      "title": "Nghĩa vụ cước và sổ giao dịch tài chính cơ bản",
+      "example_input": "NET-0059",
+      "prior_negative_case": "FIN-01-N01",
+      "probe": "Retry tạo nghĩa vụ cùng operation",
+      "expected": "Một obligation theo idempotency contract"
+    },
+    {
+      "task": "FIN-02",
+      "title": "Thu COD và xác nhận bằng chứng thanh toán",
+      "example_input": "NET-0282",
+      "prior_negative_case": "FIN-02-N01",
+      "probe": "Nhập số tiền khác COD obligation",
+      "expected": "Không ghi collection trái policy"
+    },
+    {
+      "task": "FIN-03",
+      "title": "Nộp COD và Cashier kiểm đếm",
+      "example_input": "NET-0274",
+      "prior_negative_case": "FIN-03-N01",
+      "probe": "Courier gọi Cashier confirm",
+      "expected": "Backend từ chối"
+    },
+    {
+      "task": "FIN-04",
+      "title": "Đối soát COD và xử lý chênh lệch",
+      "example_input": "NET-0286",
+      "prior_negative_case": "FIN-04-N01",
+      "probe": "Khoản thu chưa nộp hoặc thiếu",
+      "expected": "Hiển thị chênh lệch đúng, không tự match"
+    },
+    {
+      "task": "FIN-05",
+      "title": "Settlement và Merchant COD Statement",
+      "example_input": "NET-0278",
+      "prior_negative_case": "FIN-05-N01",
+      "probe": "Payout test fail",
+      "expected": "Không PAID/settled giả"
+    },
+    {
+      "task": "FIN-06",
+      "title": "Billing, công nợ và điều chỉnh phí",
+      "example_input": "billing",
+      "prior_negative_case": "FIN-06-N01",
+      "probe": "Điều chỉnh thiếu lý do",
+      "expected": "Từ chối theo policy"
+    },
+    {
+      "task": "IAM-01",
+      "title": "Identity, RBAC và resource scope dùng chung",
+      "example_input": "staff",
+      "prior_negative_case": "IAM-01-N01",
+      "probe": "Token hết hạn hoặc reuse trái policy",
+      "expected": "Từ chối phiên"
+    },
+    {
+      "task": "IAM-02",
+      "title": "Staff provisioning, Internal Shell và phân quyền địa điểm",
+      "example_input": "staff",
+      "prior_negative_case": "IAM-02-N01",
+      "probe": "Customer login Staff",
+      "expected": "Từ chối context staff"
+    },
+    {
+      "task": "INT-01",
+      "title": "Enterprise API, Webhooks và quản lý tích hợp",
+      "example_input": "api",
+      "prior_negative_case": "INT-01-N01",
+      "probe": "Credential sai/revoked",
+      "expected": "API từ chối"
+    },
+    {
+      "task": "MER-01",
+      "title": "Merchant Application và hồ sơ đăng ký",
+      "example_input": "application",
+      "prior_negative_case": "MER-01-N01",
+      "probe": "Applicant khác truy cập file",
+      "expected": "Không lộ hồ sơ/chứng từ"
+    },
+    {
+      "task": "MER-02",
+      "title": "Merchant Review, kích hoạt Organization và quyền gửi hàng",
+      "example_input": "application",
+      "prior_negative_case": "MER-02-N01",
+      "probe": "Self-approval bị cấm",
+      "expected": "Từ chối"
+    },
+    {
+      "task": "MER-03",
+      "title": "Merchant Staff Invitation và Facility Membership",
+      "example_input": "staff",
+      "prior_negative_case": "MER-03-N01",
+      "probe": "Token hết hạn hoặc sai identity",
+      "expected": "Không accept"
+    },
+    {
+      "task": "MER-04",
+      "title": "Bulk Shipment Import và quản lý Merchant vận hành",
+      "example_input": "bulk",
+      "prior_negative_case": "MER-04-N01",
+      "probe": "Sai schema/size",
+      "expected": "Không xử lý file không hợp lệ"
+    },
+    {
+      "task": "OPS-01",
+      "title": "Quản lý Station, Hub, vùng phục vụ và tuyến",
+      "example_input": "NET-0081",
+      "prior_negative_case": "OPS-01-N01",
+      "probe": "Route trỏ facility inactive",
+      "expected": "Không publish/resolve trái policy"
+    },
+    {
+      "task": "OPS-02",
+      "title": "Custody Engine và lịch sử bàn giao kiện",
+      "example_input": "NET-0081",
+      "prior_negative_case": "OPS-02-N01",
+      "probe": "Sai source holder",
+      "expected": "Không bàn giao"
+    },
+    {
+      "task": "OPS-03",
+      "title": "Station Intake cho Personal và Business Drop-off",
+      "example_input": "NET-0069",
+      "prior_negative_case": "OPS-03-N01",
+      "probe": "Quét một trong hai kiện",
+      "expected": "Không nhận thiếu exact set"
+    },
+    {
+      "task": "OPS-04",
+      "title": "Station Inventory và current location",
+      "example_input": "NET-0069",
+      "prior_negative_case": "OPS-04-N01",
+      "probe": "Tìm barcode thuộc Station khác",
+      "expected": "Không lộ kiện ngoài scope"
+    },
+    {
+      "task": "OPS-05",
+      "title": "Sorting và quyết định tuyến phân loại",
+      "example_input": "NET-0060",
+      "prior_negative_case": "OPS-05-N01",
+      "probe": "Kiện sai site",
+      "expected": "Từ chối sort"
+    },
+    {
+      "task": "OPS-06",
+      "title": "Manifest Draft và Seal",
+      "example_input": "NET-0071",
+      "prior_negative_case": "OPS-06-N01",
+      "probe": "Thêm kiện sai tuyến",
+      "expected": "Không thêm item; giữ draft"
+    },
+    {
+      "task": "OPS-07",
+      "title": "Transfer planning và bàn giao điểm đi",
+      "example_input": "incident",
+      "prior_negative_case": "OPS-07-N01",
+      "probe": "Chọn draft manifest",
+      "expected": "Không tạo chuyến từ manifest chưa seal"
+    },
+    {
+      "task": "OPS-08",
+      "title": "Hub/Station đích nhận hàng và đối chiếu sai lệch",
+      "example_input": "partial",
+      "prior_negative_case": "OPS-08-N01",
+      "probe": "Hub không đúng scope",
+      "expected": "Từ chối nhận"
+    },
+    {
+      "task": "OPS-09",
+      "title": "Destination Dispatch Eligibility và xuất kiện cho Courier",
+      "example_input": "NET-0083",
+      "prior_negative_case": "OPS-09-N01",
+      "probe": "Hàng chưa nhận thật",
+      "expected": "Không eligible"
+    },
+    {
+      "task": "OPS-10",
+      "title": "Tiếp nhận hàng Pickup từ Courier về Station",
+      "example_input": "NET-0064",
+      "prior_negative_case": "OPS-10-N01",
+      "probe": "Pickup failed",
+      "expected": "Không xác nhận nhận hàng"
+    },
+    {
+      "task": "OPS-11",
+      "title": "Return Logistics, hold/release và xử lý ngoại lệ mạng lưới",
+      "example_input": "NET-0056",
+      "prior_negative_case": "OPS-11-N01",
+      "probe": "Không có quyết định hoàn hợp lệ",
+      "expected": "Không tạo return movement trái policy"
+    },
+    {
+      "task": "OPS-12",
+      "title": "Walk-in Counter và Partner Workspace",
+      "example_input": "partner",
+      "prior_negative_case": "OPS-12-N01",
+      "probe": "Partner site khác",
+      "expected": "Không đọc/ghi ngoài scope"
+    },
+    {
+      "task": "PRC-01",
+      "title": "Service Catalog, Tariff và Contract Rates",
+      "example_input": "NET-0077",
+      "prior_negative_case": "PRC-01-N01",
+      "probe": "Rate band overlap",
+      "expected": "Từ chối theo pricing policy"
+    },
+    {
+      "task": "PRC-02",
+      "title": "Quote Engine và kiểm tra vùng phục vụ",
+      "example_input": "NET-0077",
+      "prior_negative_case": "PRC-02-N01",
+      "probe": "Route không hỗ trợ",
+      "expected": "Không tạo quote hợp lệ"
+    },
+    {
+      "task": "SUP-01",
+      "title": "CSKH Ticket và hỗ trợ khách hàng",
+      "example_input": "ticket",
+      "prior_negative_case": "SUP-01-N01",
+      "probe": "Owner khác",
+      "expected": "Không xem ticket"
+    },
+    {
+      "task": "SUP-02",
+      "title": "Claims, điều tra và đề xuất bồi thường",
+      "example_input": "claim",
+      "prior_negative_case": "SUP-02-N01",
+      "probe": "Sai scope",
+      "expected": "Không xem/đổi claim"
+    }
+  ]
+}

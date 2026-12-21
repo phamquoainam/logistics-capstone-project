@@ -25,6 +25,16 @@ jobs:
         with:
           node-version: '24.13.0'
           package-manager-cache: false
+      - name: Restore public Maven inputs outside the Maven home
+        if: github.event_name != 'workflow_dispatch'
+        id: public_maven
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          key: public-maven-v1-${{ hashFiles('scripts/ci/maven-public.sha256') }}
+          path: ${{ runner.temp }}/argopost-public-maven
+      - name: Stage only verified inputs for the isolated Docker builder
+        if: steps.public_maven.outputs.cache-hit == 'true'
+        run: bash scripts/ci/maven-public.sh "$RUNNER_TEMP/argopost-public-maven" scripts/ci/.maven-public
       - name: Build and cold start the clean checkout
         run: |
           docker compose config --quiet
