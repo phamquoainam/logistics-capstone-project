@@ -2407,6 +2407,8 @@ REQUIRED[BASE + 'identity.internal.web.FinanceBrowserIssuerTests'] = [
     'routesKeepOrganizationActionOriginalKeyAndCurrentBrowserRequest',
 ]
 REQUIRED[BASE + 'identity.internal.infrastructure.NativeCodFinalLeaseTests'] = [
+    'counterDisplayBindsTheOriginalStationAndOrganizationWithoutChangingOtherAssets',
+    'counterDisplayRejectsMissingForeignOrUnresolvedScopeBeforeServing',
     'reviewCoverageDoesNotSubstituteOrConflictWithTheOriginalCodPolicy',
     'reviewStoreUsesTheSameDataSourceAcrossExplicitHostLifetimes',
     'noSecondFinanceAccountOrIncompleteSearch',

@@ -374,7 +374,8 @@ final class FinanceHttpsRuntime {
             if(readiness) {
                 UUID sentinel=UUID.randomUUID();
                 boolean browserReady="PREFLIGHT_ONLY".equals(System.getenv("E_COUNTER_CHECK"));
-                if(browserReady)NativeCounterWeb.serve(properties,NativeCounterWeb.bind(dir,sentinel,"TEST isolated Final"));
+                if(browserReady)NativeCounterWeb.serve(properties,NativeCounterWeb.bind(dir,sentinel,"TEST isolated Final",
+                        Boolean.getBoolean("test.e.business-clock")?UUID.randomUUID():null));
                 try(var host=counterHost(source,new IsolatedCashierShiftPeople(source),properties);
                     var browser=new WorkforceHttpsRuntime.Client(origin,tls,true)){
                     var routes=host.getBean("requestMappingHandlerMapping",

@@ -9,6 +9,33 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class NativeCodFinalLeaseTests {
+    @Test void counterDisplayBindsTheOriginalStationAndOrganizationWithoutChangingOtherAssets()throws Exception{
+        var site=UUID.randomUUID();var org=UUID.randomUUID();var name="Final \"TEST\"";
+        var input="{\"site\":`UNBOUND_FINAL_STATION`,\"name\":`UNBOUND_STATION_NAME`,"
+                +"\"organization\":`UNBOUND_FINANCE_ORGANIZATION`}";
+        var mapper=tools.jackson.databind.json.JsonMapper.builder().build();
+        var bound=mapper.readTree(NativeCounterWeb.bindDisplay(input,site,name,org));
+        assertEquals(Set.of("site","name","organization"),bound.propertyNames());
+        assertEquals(site.toString(),bound.required("site").asString());
+        assertEquals(name,bound.required("name").asString());
+        assertEquals(org.toString(),bound.required("organization").asString());
+        var legacy="{\"site\":`UNBOUND_FINAL_STATION`,\"name\":`UNBOUND_STATION_NAME`}";
+        assertEquals(site.toString(),mapper.readTree(
+                NativeCounterWeb.bindDisplay(legacy,site,name,null)).required("site").asString());
+        assertEquals("const unchanged=1;",NativeCounterWeb.bindDisplay("const unchanged=1;",site,name,org));
+    }
+
+    @Test void counterDisplayRejectsMissingForeignOrUnresolvedScopeBeforeServing()throws Exception{
+        var site=UUID.randomUUID();var org=UUID.randomUUID();
+        var both="`UNBOUND_FINAL_STATION` + `UNBOUND_FINANCE_ORGANIZATION`";
+        assertThrows(IllegalStateException.class,()->NativeCounterWeb.bindDisplay(both,site,"Final",null));
+        assertThrows(IllegalStateException.class,()->NativeCounterWeb.bindDisplay(both,new UUID(0,0),"Final",org));
+        assertThrows(IllegalStateException.class,()->NativeCounterWeb.bindDisplay(both,site,"Final",site));
+        assertThrows(IllegalStateException.class,()->NativeCounterWeb.bindDisplay(both,site,"Final\n",org));
+        assertThrows(IllegalStateException.class,()->NativeCounterWeb.bindDisplay(
+                both+" + `UNBOUND_OTHER_RESOURCE`",site,"Final",org));
+    }
+
     @Test void reviewCoverageDoesNotSubstituteOrConflictWithTheOriginalCodPolicy(){
         var now=Instant.now().truncatedTo(ChronoUnit.MICROS);
         var settings=new HashMap<String,Object>(Map.of("shipping.pilot.environment","TEST",

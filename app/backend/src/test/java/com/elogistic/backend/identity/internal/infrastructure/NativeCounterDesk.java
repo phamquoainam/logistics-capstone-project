@@ -132,7 +132,12 @@ final class NativeCounterDesk {
             try(lease) {
                 prepared.requireCurrent();
                 lease.openCashier(proof);
-                NativeCounterWeb.observe(fixture,source,directory,prepared,site,manager,clerk,mobile,end,
+                var organization=Boolean.getBoolean("test.e.business-clock")?jdbc.queryForObject("""
+                    SELECT o.organization_id FROM finance.cod_obligation o
+                    JOIN finance.cod_collection c ON c.obligation_id=o.id AND c.environment=o.environment
+                    WHERE o.id=? AND o.shipment_id=? AND c.id=? AND o.environment='TEST'
+                    """,UUID.class,cod.obligation(),cod.shipment(),receipt.collectionId()):null;
+                NativeCounterWeb.observe(fixture,source,directory,prepared,site,manager,clerk,mobile,end,organization,
                         ()->NativeCodRemittance.settledAtCounter(jdbc,ops,driver,cashier,site,receipt.collectionId(),
                                 cod.amountVnd(),end));
             }

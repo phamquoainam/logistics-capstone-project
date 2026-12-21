@@ -24,11 +24,15 @@ final class NativeCounterWeb {
     }
 
     static Path bind(Path root,UUID station,String name)throws Exception {
-        if(station==null || station.equals(new UUID(0,0)) || name==null || name.isBlank() || name.length()>100 ||
-                name.chars().anyMatch(Character::isISOControl))throw NativeCodRemittance.denied();
+        return bind(root,station,name,null);
+    }
+
+    /** Display context only. Neither a static asset nor these references grant access. */
+    static Path bind(Path root,UUID station,String name,UUID organization)throws Exception {
+        requireDisplay(station,name,organization);
         var input=validated("E_COUNTER_INDEX").getParent();
         var web=Files.createDirectory(root.resolve("counter-web"));
-        int replacements=0;
+        int replacements=0,organizationBindings=0;
         var digest=MessageDigest.getInstance("SHA-256");
         try(var paths=Files.walk(input)){
             for(Path entry:paths.sorted().toList()){
@@ -48,20 +52,37 @@ final class NativeCounterWeb {
                 if(key.endsWith(".js")){
                     var js=new String(content,java.nio.charset.StandardCharsets.UTF_8);
                     if(js.contains("UNBOUND_FINAL_STATION")){
-                        var bound=js.replace("`UNBOUND_FINAL_STATION`",JSON.writeValueAsString(station.toString()))
-                                .replace("`UNBOUND_STATION_NAME`",JSON.writeValueAsString(name));
-                        if(bound.contains("UNBOUND_") || !bound.contains(station.toString())
-                                || !js.contains("UNBOUND_STATION_NAME"))throw NativeCodRemittance.denied();
+                        if(!js.contains("UNBOUND_STATION_NAME"))throw NativeCodRemittance.denied();
                         replacements++;
-                        content=bound.getBytes(java.nio.charset.StandardCharsets.UTF_8);
                     }
+                    if(js.contains("UNBOUND_FINANCE_ORGANIZATION"))organizationBindings++;
+                    content=bindDisplay(js,station,name,organization).getBytes(java.nio.charset.StandardCharsets.UTF_8);
                 }
                 Files.write(out,content,StandardOpenOption.CREATE_NEW);
             }
         }
-        if(replacements!=1 || !HexFormat.of().formatHex(digest.digest())
+        if(replacements!=1 || organizationBindings!=(organization==null?0:1)
+                || !HexFormat.of().formatHex(digest.digest())
                 .equalsIgnoreCase(System.getenv("E_COUNTER_ASSETS_SHA256")))throw NativeCodRemittance.denied();
         return web;
+    }
+
+    private static void requireDisplay(UUID station,String name,UUID organization) {
+        if(station==null || station.equals(new UUID(0,0)) || name==null || name.isBlank() || name.length()>100
+                || name.chars().anyMatch(Character::isISOControl)
+                || organization!=null && (organization.equals(new UUID(0,0)) || organization.equals(station)))
+            throw NativeCodRemittance.denied();
+    }
+
+    static String bindDisplay(String js,UUID station,String name,UUID organization)throws Exception {
+        requireDisplay(station,name,organization);
+        if(js.contains("UNBOUND_FINANCE_ORGANIZATION") && organization==null)throw NativeCodRemittance.denied();
+        var bound=js.replace("`UNBOUND_FINAL_STATION`",JSON.writeValueAsString(station.toString()))
+                .replace("`UNBOUND_STATION_NAME`",JSON.writeValueAsString(name));
+        if(organization!=null)bound=bound.replace("`UNBOUND_FINANCE_ORGANIZATION`",
+                JSON.writeValueAsString(organization.toString()));
+        if(bound.contains("UNBOUND_"))throw NativeCodRemittance.denied();
+        return bound;
     }
 
     static void serve(Map<String,Object> properties,Path web){
@@ -73,7 +94,7 @@ final class NativeCounterWeb {
     static void observe(AdminOnboardingPostgresFixture fixture,DataSource source,IsolatedCashierShiftPeople people,
             CourierNativeHttpsPreparation prepared,UUID site,CourierNativeHttpsHost.Credentials manager,
             CourierNativeHttpsHost.Credentials clerk,CourierNativeHttpsHost.Credentials mobile,
-            Instant end,BooleanSupplier proof)throws Exception {
+            Instant end,UUID organization,BooleanSupplier proof)throws Exception {
         prepared.requireCurrent();
         String name=new JdbcTemplate(source).queryForObject("""
                 SELECT v.name FROM dispatch.carrier_site s JOIN dispatch.carrier_site_version v ON s.id=v.site_id
@@ -81,7 +102,7 @@ final class NativeCounterWeb {
                 AND v.effective_from<=clock_timestamp() AND v.effective_to IS NULL
                 AND 'SITE_READ'=ANY(v.capabilities) AND 'LINEHAUL_RECEIVING'=ANY(v.capabilities)
                 """,String.class,site);
-        var web=bind(prepared.directory,site,name);
+        var web=bind(prepared.directory,site,name,organization);
         try(var inbox=new CustomerSmtpTestInbox(1,false,false,250,null,120000)){
             var settings=FinanceHttpsRuntime.settings(fixture,prepared.directory,prepared.password,
                     prepared.origin.getPort(),prepared.origin.toString(),inbox);
