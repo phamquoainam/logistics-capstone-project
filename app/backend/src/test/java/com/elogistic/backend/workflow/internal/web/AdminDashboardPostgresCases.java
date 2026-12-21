@@ -16,6 +16,7 @@ import com.elogistic.backend.pricing.internal.application.PilotQuoteApplication;
 import com.elogistic.backend.pricing.internal.infrastructure.JdbcPilotQuoteStore;
 import com.elogistic.backend.finance.internal.infrastructure.*;
 import com.elogistic.backend.dispatch.api.StationIntake;
+import com.elogistic.backend.dispatch.api.CarrierNetworkCommands;
 import com.elogistic.backend.dispatch.internal.infrastructure.*;
 import com.elogistic.backend.merchant.internal.infrastructure.AdminApplicationSource;
 import com.elogistic.backend.notifications.api.AdminDashboardReads;
@@ -138,16 +139,23 @@ public final class AdminDashboardPostgresCases implements AutoCloseable {
         db.flyway("latest",REALM).migrate();db.flyway("latest",REALM).validate();
         UUID staff=UUID.randomUUID();db.ownerExecute("SET argopost.operator_environment='TEST';SELECT dispatch.configure_pilot_station_staff('"+staff+"','SIM-DROP-A1','GRANT')");
         record Staff(UUID actorId,UUID requestId) implements StationIntake.Access,PilotHandling.CarrierAccess {public String stationCode(){return "SIM-DROP-A1";}public void requireCurrent(){assertTrue(TransactionSynchronizationManager.isActualTransactionActive());}public void meaningfulAction(){requireCurrent();}}
-        new TransactionTemplate(new JdbcTransactionManager(source)).execute(status->{var access=new Staff(staff,UUID.randomUUID());var handling=new JdbcPilotHandling(source,true,"TEST");var stations=new JdbcStationIntake(source,clock,true,"TEST");var cargo=handling.atStation(access,shipment.id());var scans=cargo.handling().parcels().stream().map(p->stations.scan(access,"SIM-DROP-A1",cargo,p.barcode(),UUID.randomUUID()).id()).toList();var accepted=stations.accept(access,"SIM-DROP-A1",cargo,scans,0,"MATCHED",UUID.randomUUID());handling.accept(access,shipment.id(),0,accepted.id(),accepted.occurredAt());return null;});
+        try {
+            new TransactionTemplate(new JdbcTransactionManager(source)).execute(status->{var access=new Staff(staff,UUID.randomUUID());var handling=new JdbcPilotHandling(source,true,"TEST");var stations=new JdbcStationIntake(source,clock,true,"TEST");var cargo=handling.atStation(access,shipment.id());var scans=cargo.handling().parcels().stream().map(p->stations.scan(access,"SIM-DROP-A1",cargo,p.barcode(),UUID.randomUUID()).id()).toList();var accepted=stations.accept(access,"SIM-DROP-A1",cargo,scans,0,"MATCHED",UUID.randomUUID());handling.accept(access,shipment.id(),0,accepted.id(),accepted.occurredAt());return null;});
+        } finally {
+            db.ownerExecute("SET argopost.operator_environment='TEST';SELECT dispatch.configure_pilot_station_staff('"+staff+"','SIM-DROP-A1','REVOKE')");
+        }
     }
     private AdminCommandAdmission commandAdmission(UUID actor,Clock time)throws Exception{
         return commandAdmission(login(actor),time);
     }
     private AdminCommandAdmission commandAdmission(Browser browser,Clock time){
+        return commandAdmission(browser, time, false);
+    }
+    private AdminCommandAdmission commandAdmission(Browser browser, Clock time, boolean networkEnabled) {
         var verified=tokens.verify(browser.access());
         Instant created=jdbc.queryForObject("SELECT created_at FROM identity.auth_session WHERE id=?",java.sql.Timestamp.class,verified.sessionId()).toInstant();
         var current=new com.elogistic.backend.identity.internal.application.port.CurrentSessionAdmission.Context(verified.sessionId(),verified.accountId(),verified.authVersion(),created,verified.expiresAt());
-        return new JdbcAdminCommandAdmission(source,(operation,request)->current,policy,time);
+        return new JdbcAdminCommandAdmission(source,(operation,request)->current,policy,time,networkEnabled);
     }
     public void governanceCommandAdmissionOwnsTransactionAndRollsBack()throws Exception{
         db.ownerExecute("CREATE TABLE public.synthetic_command_probe(id UUID PRIMARY KEY);GRANT USAGE ON SCHEMA public TO "+db.runtime()+";GRANT SELECT,INSERT ON public.synthetic_command_probe TO "+db.runtime());
@@ -1249,10 +1257,75 @@ assertEquals(applicant,jdbc.queryForObject("SELECT account_id FROM merchant.memb
         assertEquals(200,isolated.perform(get("/api/v1/admin/dashboard/context").secure(true).header("Authorization","Bearer "+browser.access())).andReturn().getResponse().getStatus());assertThrows(AdminFailure.class,()->leaked.get().requireCurrent());
         AdminAdmission writeAttempt=new AdminAdmission(){public <T>T execute(java.util.function.Function<AdminReadContext,T> work){return admission.execute(a->{jdbc.update("DELETE FROM finance.pilot_shipping_obligation");return work.apply(a);});}};
         var denied=MockMvcBuilders.standaloneSetup(controller(writeAttempt)).addFilters(new ProductionReadGuard(tokens,requests,sessions,ORIGIN)).build();assertEquals(503,denied.perform(get("/api/v1/admin/dashboard/context").secure(true).header("Authorization","Bearer "+browser.access())).andReturn().getResponse().getStatus());
+        // A session may expire after the last source check, while the read transaction is completing.
+        Instant expiresAt=tokens.verify(browser.access()).expiresAt();
+        var observed=new AtomicReference<>(clock.instant());
+        Clock boundary=new Clock(){
+            public ZoneId getZone(){return ZoneOffset.UTC;}
+            public Clock withZone(ZoneId zone){return Clock.fixed(instant(),zone);}
+            public Instant instant(){return observed.get();}
+        };
+        var issuer=new JdbcAdminAdmission(source,requests,requests::currentRequestId,policy,boundary);
+        AdminAdmission atCommit=new AdminAdmission(){
+            public <T>T execute(java.util.function.Function<AdminReadContext,T> work){
+                return issuer.execute(context->{
+                    context.require(AdminReadContext.TECHNICAL);
+                    TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization(){
+                        @Override public void beforeCommit(boolean readOnly){
+                            assertTrue(readOnly);
+                            assertThrows(AdminFailure.class,()->issuer.requireCurrent(context));
+                            observed.set(expiresAt);
+                        }
+                    });
+                    return work.apply(context);
+                });
+            }
+        };
+        var platform=MockMvcBuilders.standaloneSetup(controller(atCommit))
+            .addFilters(new ProductionReadGuard(tokens,requests,sessions,ORIGIN)).build();
+        var response=platform.perform(get("/api/v1/admin/dashboard/platform").secure(true)
+            .header("Authorization","Bearer "+browser.access())).andReturn().getResponse();
+        assertEquals(expiresAt,observed.get());
+        assertEquals(401,response.getStatus());
+        assertEquals("no-store",response.getHeader("Cache-Control"));
+        var rejected=JSON.readTree(response.getContentAsString());
+        assertEquals("SESSION_INVALID",rejected.path("code").asString());
+        assertFalse(rejected.has("queues"));
+        assertEquals(200,mvc.perform(get("/api/v1/admin/dashboard/platform").secure(true)
+            .header("Authorization","Bearer "+browser.access())).andReturn().getResponse().getStatus());
         assertTrue(db.flyway("40",REALM).validateWithResult().validationSuccessful);assertEquals(39,db.flyway("40",REALM).info().applied().length);
+    }
+    private void registerDashboardHub() throws Exception {
+        onboarding.staffOperator();
+        var writer = onboarding.admin(Set.of(AdminReadContext.ENTRY, AdminReadContext.NETWORK,
+                AdminReadContext.NETWORK_WRITE), password);
+        Browser setupSession;
+        try {
+            setupSession = login(writer);
+            var authority = commandAdmission(setupSession, clock, true);
+            var registry = new JdbcCarrierNetworkCommands(source, authority, true);
+            var start = clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS).plusSeconds(4);
+            var config = new CarrierNetworkCommands.SiteConfiguration("Hub B1", "Owned synthetic location",
+                    "SIM-B1", null, null, "Asia/Ho_Chi_Minh", Map.of("MON", List.of("08:00-17:00")),
+                    List.of("SITE_READ"), "ACTIVE", start, null);
+            var hub = new CarrierNetworkCommands.SiteInput("TEST-HUB-B1", "HUB", config);
+            var receipt = authority.executeNetwork(UUID.randomUUID(), actor -> registry.createSite(
+                    actor, UUID.randomUUID(), hub, "Owned synthetic dashboard Hub"));
+            assertEquals(1, receipt.committedVersion());
+            long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(12);
+            while (clock.instant().isBefore(start)) {
+                assertTrue(System.nanoTime() < deadline, "HUB_EFFECTIVE_DEADLINE");
+                Thread.sleep(50);
+            }
+        } finally {
+            onboarding.admins().revoke(new LocalAdminProvisioner.OfflineAdminRevoke(UUID.randomUUID(),
+                    writer, onboarding.admins().status(writer).currentVersion(), "Synthetic Hub setup complete"));
+        }
+        assertEquals(401, read(setupSession, "/api/v1/admin/dashboard/context").getStatus());
     }
     public void realHttpsBrowserUsesSourceAndPostgresWithoutFixtureInterception()throws Exception{
         var first=book(customer(),3,clock);book(customer(),2,clock);accept(first);
+        registerDashboardHub();
         AdminBrowserRuntime.run(source,name(admin),password,pair,onboarding);
         assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM orders.pilot_shipment",Integer.class));
         assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM finance.pilot_shipping_obligation WHERE state='UNPAID'",Integer.class));

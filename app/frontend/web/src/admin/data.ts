@@ -23,15 +23,22 @@ function obj(value: unknown, keys: string[]): Record<string, unknown> {
 const id = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(v) && v !== '00000000-0000-0000-0000-000000000000';
 const integer = (v: unknown): v is string => typeof v === 'string' && /^(?:0|[1-9][0-9]{0,39})$/.test(v);
 export const date = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && Number.isFinite(Date.parse(v)) && new Date(v).toISOString().slice(0, 10) === v;
-const instant = (v: unknown): v is string => typeof v === 'string' && v.length <= 40 && /Z$/.test(v) && Number.isFinite(Date.parse(v));
+export function instant(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/.test(value)) return false;
+  const millis = Date.parse(value);
+  return Number.isFinite(millis) && new Date(millis).toISOString().slice(0, 19) === value.slice(0, 19);
+}
+export function oneOf(value: unknown, allowed: readonly string[]): value is string {
+  return typeof value === 'string' && allowed.includes(value);
+}
 export function parseContext(value: unknown, accountId: string): AdminContext {
   const v = obj(value, ['accountId', 'displayName', 'permissions', 'environment', 'timeZone', 'regionFilterAvailable']);
-  if (v.accountId !== accountId || !id(v.accountId) || typeof v.displayName !== 'string' || !v.displayName.trim() || [...v.displayName].length > 160 || !Array.isArray(v.permissions) || v.permissions.length > 6 || !v.permissions.includes('ADMIN_DASHBOARD_READ') || v.permissions.some(p => !permissions.includes(p as Permission)) || new Set(v.permissions).size !== v.permissions.length || !['LOCAL', 'TEST'].includes(String(v.environment)) || v.timeZone !== 'Asia/Ho_Chi_Minh' || v.regionFilterAvailable !== false) return fail();
+  if (v.accountId !== accountId || !id(v.accountId) || typeof v.displayName !== 'string' || !v.displayName.trim() || [...v.displayName].length > 160 || !Array.isArray(v.permissions) || v.permissions.length > 6 || !v.permissions.includes('ADMIN_DASHBOARD_READ') || v.permissions.some(p => !permissions.includes(p as Permission)) || new Set(v.permissions).size !== v.permissions.length || !oneOf(v.environment, ['LOCAL', 'TEST']) || v.timeZone !== 'Asia/Ho_Chi_Minh' || v.regionFilterAvailable !== false) return fail();
   return v as AdminContext;
 }
 function parseQuery(value: unknown): Query {
   const q = obj(value, ['from', 'to', 'grain', 'shipmentStatus', 'regionId']);
-  if (!date(q.from) || !date(q.to) || q.from > q.to || (Date.parse(q.to) - Date.parse(q.from)) / 86400000 >= 366 || !['DAY', 'WEEK', 'MONTH'].includes(String(q.grain)) || q.shipmentStatus !== null && !['BOOKED', 'AT_STATION'].includes(String(q.shipmentStatus)) || q.regionId !== null) return fail();
+  if (!date(q.from) || !date(q.to) || q.from > q.to || (Date.parse(q.to) - Date.parse(q.from)) / 86400000 >= 366 || !oneOf(q.grain, ['DAY', 'WEEK', 'MONTH']) || q.shipmentStatus !== null && !oneOf(q.shipmentStatus, ['BOOKED', 'AT_STATION']) || q.regionId !== null) return fail();
   return q as Query;
 }
 export function queryParameters(q: Query) {
@@ -52,7 +59,7 @@ export function parseDashboard(value: unknown, context: AdminContext, expected: 
   const names = new Set<string>();
   for (const value of v.sections) {
     const s = obj(value, ['key', 'availability', 'reasonCode', 'metrics', 'series']);
-    if (typeof s.key !== 'string' || !(s.key in required) || names.has(s.key) || !context.permissions.includes(required[s.key]) || !['AVAILABLE', 'SOURCE_NOT_IMPLEMENTED', 'POLICY_NOT_CONFIGURED'].includes(String(s.availability)) || typeof s.reasonCode !== 'string' || !/^[A-Z0-9_]{1,100}$/.test(s.reasonCode) || !Array.isArray(s.metrics) || !Array.isArray(s.series) || s.metrics.length > 4 || s.series.length > 1464) return fail();
+    if (typeof s.key !== 'string' || !(s.key in required) || names.has(s.key) || !context.permissions.includes(required[s.key]) || !oneOf(s.availability, ['AVAILABLE', 'SOURCE_NOT_IMPLEMENTED', 'POLICY_NOT_CONFIGURED']) || typeof s.reasonCode !== 'string' || !/^[A-Z0-9_]{1,100}$/.test(s.reasonCode) || !Array.isArray(s.metrics) || !Array.isArray(s.series) || s.metrics.length > 4 || s.series.length > 1464) return fail();
     names.add(s.key);
     if (s.availability !== 'AVAILABLE') { if (s.metrics.length || s.series.length) return fail(); continue; }
     const allowed: MetricKey[] = s.key === 'SHIPMENTS' ? ['BOOKINGS', 'WAITING_HANDOVER', 'ACCEPTED', 'PARCELS'] : s.key === 'FINANCE' ? ['CONFIRMED_FEES', 'UNPAID_FEES'] : [];
@@ -86,15 +93,34 @@ export function parseDashboard(value: unknown, context: AdminContext, expected: 
   }
   return v as Dashboard;
 }
-export function parseShipments(value: unknown, report: Dashboard, metric: MetricKey, page: number, size: number): ShipmentPage {
+export function checkPageCount(total: string | null | undefined, page: number, size: number, rows: number, hasNext: boolean) {
+  if (!integer(total) || !Number.isSafeInteger(page) || page < 0 || !Number.isSafeInteger(size) || size < 1) return fail();
+  const remaining = BigInt(total) - BigInt(page) * BigInt(size);
+  const expected = remaining > size ? size : Math.max(0, Number(remaining));
+  if (rows !== expected || hasNext !== (remaining > size)) fail();
+}
+
+type ShipmentReport = Pick<Dashboard, 'query' | 'generatedAt' | 'snapshotId'> & {
+  sections: { metrics: { key: string; value: string | null }[] }[];
+};
+function parseShipmentRow(raw: unknown, report: ShipmentReport, metric: MetricKey): Shipment {
+  const row = obj(raw, ['id', 'code', 'ownerKind', 'bookedAt', 'status', 'parcelCount']);
+  if (!id(row.id) || typeof row.code !== 'string' || !/^AP-SIM-[a-f0-9]{32}$/.test(row.code) || !oneOf(row.ownerKind, ['PERSONAL', 'BUSINESS']) || !instant(row.bookedAt) || !oneOf(row.status, ['BOOKED', 'AT_STATION']) || !Number.isInteger(row.parcelCount) || Number(row.parcelCount) < 1 || Number(row.parcelCount) > 5 || Date.parse(row.bookedAt) > Date.parse(report.generatedAt)) return fail();
+  const at = todayVietnam(Date.parse(row.bookedAt));
+  if (at < report.query.from || at > report.query.to || report.query.shipmentStatus && row.status !== report.query.shipmentStatus || metric === 'ACCEPTED' && row.status !== 'AT_STATION' || metric === 'WAITING_HANDOVER' && row.status !== 'BOOKED') return fail();
+  return row as Shipment;
+}
+export function parseShipments(value: unknown, report: ShipmentReport, metric: MetricKey, page: number, size: number): ShipmentPage {
   const v = obj(value, ['items', 'page', 'size', 'hasNext', 'snapshotId']);
   if (v.page !== page || v.size !== size || v.snapshotId !== report.snapshotId || typeof v.hasNext !== 'boolean' || !Array.isArray(v.items) || v.items.length > size || v.hasNext && v.items.length !== size) return fail();
+  // Parcel and fee metrics drill down to the contributing shipments, one row per booking.
+  const countKey = metric === 'WAITING_HANDOVER' || metric === 'ACCEPTED' ? metric : 'BOOKINGS';
+  const total = report.sections.flatMap(section => section.metrics).find(m => m.key === countKey)?.value;
+  checkPageCount(total, page, size, v.items.length, v.hasNext);
   const ids = new Set<string>();
   for (const raw of v.items) {
-    const row = obj(raw, ['id', 'code', 'ownerKind', 'bookedAt', 'status', 'parcelCount']);
-    if (!id(row.id) || ids.has(row.id) || typeof row.code !== 'string' || !/^AP-SIM-[a-f0-9]{32}$/.test(row.code) || !['PERSONAL', 'BUSINESS'].includes(String(row.ownerKind)) || !instant(row.bookedAt) || !['BOOKED', 'AT_STATION'].includes(String(row.status)) || !Number.isInteger(row.parcelCount) || Number(row.parcelCount) < 1 || Number(row.parcelCount) > 5 || Date.parse(row.bookedAt) > Date.parse(report.generatedAt)) return fail();
-    const at = new Date(Date.parse(row.bookedAt) + 7 * 3600000).toISOString().slice(0, 10);
-    if (at < report.query.from || at > report.query.to || report.query.shipmentStatus && row.status !== report.query.shipmentStatus || metric === 'ACCEPTED' && row.status !== 'AT_STATION' || metric === 'WAITING_HANDOVER' && row.status !== 'BOOKED') return fail();
+    const row = parseShipmentRow(raw, report, metric);
+    if (ids.has(row.id)) return fail();
     ids.add(row.id);
   }
   return v as ShipmentPage;
@@ -109,7 +135,7 @@ export type ShipmentOversight = {
 export function parseShipmentOversight(value: unknown, expected: Shipment, report: Dashboard): ShipmentOversight {
   const v = obj(value, ['shipment', 'parcels', 'tracking', 'acceptance', 'snapshotId']);
   if (v.snapshotId !== report.snapshotId) return fail();
-  const row = parseShipments({ items: [v.shipment], page: 0, size: 1, hasNext: false, snapshotId: v.snapshotId }, report, 'BOOKINGS', 0, 1).items[0];
+  const row = parseShipmentRow(v.shipment, report, 'BOOKINGS');
   if ((Object.keys(row) as (keyof Shipment)[]).some(key => row[key] !== expected[key]) || !Array.isArray(v.parcels) || v.parcels.length !== row.parcelCount || !Array.isArray(v.tracking) || v.tracking.length > 1) return fail();
   const ids = new Set<string>();
   for (const raw of v.parcels) {
@@ -133,7 +159,7 @@ export function parseShipmentOversight(value: unknown, expected: Shipment, repor
 }
 export function parsePlatform(value: unknown): PlatformStatus {
   const v = obj(value, ['checkedAt', 'apiAvailability', 'queues', 'scheduledJobs', 'integrationFailures']);
-  if (!instant(v.checkedAt) || !['UP', 'UNAVAILABLE'].includes(String(v.apiAvailability))) return fail();
+  if (!instant(v.checkedAt) || (v.apiAvailability !== 'UP' && v.apiAvailability !== 'UNAVAILABLE')) return fail();
   for (const key of ['queues', 'scheduledJobs', 'integrationFailures']) { const source = obj(v[key], ['availability', 'metrics']); if (source.availability !== 'SOURCE_NOT_IMPLEMENTED' || !Array.isArray(source.metrics) || source.metrics.length) return fail(); }
   return v as PlatformStatus;
 }

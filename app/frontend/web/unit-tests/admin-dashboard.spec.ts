@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { parseContext, parseDashboard, parseShipments, parseShipmentOversight } from '../src/admin/data';
+import { parseContext, parsePlatform, parseDashboard, parseShipments, parseShipmentOversight } from '../src/admin/data';
 import type { Query } from '../src/admin/data';
 import { adminAccount, adminContext, adminReport, adminRows, adminOversight } from '../ui-unit-tests/support/admin-data';
 
@@ -80,4 +80,33 @@ test('oversight rejects PII extra fields duplicate Parcels invalid codes and inv
     { ...detail, acceptance: { ...detail.acceptance, occurredAt: '2099-01-01T00:00:00Z' } },
     { ...detail, snapshotId: 'other' },
   ]) expect(() => parseShipmentOversight(value, row, report)).toThrow('RESPONSE_INVALID');
+});
+test('technical availability needs an actual UTC timestamp, including valid leap days', () => {
+  const missing = { availability: 'SOURCE_NOT_IMPLEMENTED', metrics: [] };
+  const health = { checkedAt: '2024-02-29T17:30:00.123456789Z', apiAvailability: 'UP', queues: missing, scheduledJobs: missing, integrationFailures: missing };
+  expect(parsePlatform(health)).toEqual(health);
+  for (const checkedAt of ['2026-02-29T00:00:00Z', '2026-03-01Z', '2026-03-01T24:00:00Z']) {
+    expect(() => parsePlatform({ ...health, checkedAt })).toThrow('RESPONSE_INVALID');
+  }
+});
+test('dashboard fields must not accept arrays as environment, grain or shipment owner', () => {
+  expect(() => parseContext({ ...adminContext(), environment: ['TEST'] }, adminAccount)).toThrow('RESPONSE_INVALID');
+  const report = adminReport(query);
+  expect(() => parseDashboard({ ...report, query: { ...query, grain: [query.grain] } }, adminContext(), query)).toThrow('RESPONSE_INVALID');
+  const valid = adminRows(report, 'ACCEPTED');
+  const row = valid.items[0];
+  expect(() => parseShipments({ ...valid, items: [{ ...row, ownerKind: [row.ownerKind] }] }, report, 'ACCEPTED', 0, 20)).toThrow('RESPONSE_INVALID');
+});
+
+test('shipment drill-through rejects missing contributors and incorrect next page indicators', () => {
+  const report = adminReport(query);
+  const valid = adminRows(report, 'WAITING_HANDOVER');
+  const items = valid.items.slice(0, 1);
+  expect(() => parseShipments({ ...valid, items }, report, 'WAITING_HANDOVER', 0, 20)).toThrow('RESPONSE_INVALID');
+  const page = { ...valid, items, size: 1, hasNext: true };
+  expect(parseShipments(page, report, 'WAITING_HANDOVER', 0, 1)).toEqual(page);
+  expect(() => parseShipments({ ...page, hasNext: false }, report, 'WAITING_HANDOVER', 0, 1)).toThrow('RESPONSE_INVALID');
+  expect(() => parseShipments({ ...page, page: 1 }, report, 'WAITING_HANDOVER', 1, 1)).toThrow('RESPONSE_INVALID');
+  const last = { ...page, page: 1, items: valid.items.slice(1), hasNext: false };
+  expect(parseShipments(last, report, 'WAITING_HANDOVER', 1, 1)).toEqual(last);
 });

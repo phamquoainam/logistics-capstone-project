@@ -18,8 +18,30 @@ async function fixture(context: BrowserContext, readonly = false) {
     return json({ code: 'AUTHORITY_REQUIRED' }, 403);
   }); return { paths, fail: (status: number) => { failure = status; } };
 }
+test('delivery distinguishes a pending retry from a terminal failure without exposing transport codes', async ({ page, context }) => {
+  await fixture(context);
+  let failed = false;
+  await context.route(origin + '/api/v1/admin/users/' + target + '/invitation-delivery', route => route.fulfill({
+    json: { accountId: target, observedAt: '2026-11-26T00:00:02Z', coverage: 'LATEST_ORDINARY_IAM_INVITATION',
+      invitation: { createdAt: '2026-11-26T00:00:00Z', expiresAt: '2026-11-27T00:00:00Z', nextAttemptAt: '2026-11-26T00:00:01Z',
+        status: failed ? 'FAILED' : 'PENDING', attempts: failed ? 2 : 1, lastOutcome: failed ? 'PERMANENT_FAILURE' : 'TRANSIENT_FAILURE',
+        finishedAt: failed ? '2026-11-26T00:00:02Z' : null } },
+    headers: { 'Cache-Control': 'no-store' },
+  }));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, '/admin/platform/iam-invitations?accountId=' + target);
+  await expect(page.getByText('Đang chờ gửi', { exact: true })).toBeVisible();
+  await expect(page.getByText('Mốc thử tiếp theo đã lưu')).toBeVisible();
+  failed = true;
+  await page.getByRole('button', { name: 'Làm mới kết quả IAM' }).click();
+  await expect(page.getByText('Đã kết thúc gửi với lỗi')).toBeVisible();
+  await expect(page.getByText('Lỗi gửi vĩnh viễn')).toBeVisible();
+  await expect(page.getByText(/Mốc thử tiếp theo|PERMANENT_FAILURE|TRANSIENT_FAILURE/)).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
 test('delivery links the core menus, shows provider acceptance with no delivered claim, fits mobile and hides old target results', async ({ page, context }) => {
   const f = await fixture(context); await open(page, '/admin/platform/iam-invitations?accountId=' + target); await expect(page.getByText('Nhà cung cấp đã nhận yêu cầu gửi', { exact: true })).toBeVisible();
+  await expect(page.getByText('Mốc thử tiếp theo đã lưu')).toHaveCount(0);
   await expect(page.getByText(/không xác nhận email đã tới hộp thư/)).toBeVisible(); await expect(page.getByRole('link', { name: 'Thao tác của tôi', exact: true })).toHaveAttribute('href', '/admin/audit/iam?accountId=' + target);
   await page.setViewportSize({ width: 390, height: 844 }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.getByLabel('Mã tài khoản IAM', { exact: true }).fill(actor); await expect(page.getByText('Nhà cung cấp đã nhận yêu cầu gửi', { exact: true })).toHaveCount(0); expect(f.paths).toHaveLength(1); expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);

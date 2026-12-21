@@ -95,6 +95,12 @@ def network_failure_location(suite, method, text):
 _BROWSER_SOURCES = {
     'genuine HTTPS SYSTEM reviewer uses scoped queue, immutable facts and current PG18 checklist': ('GOVERNANCE', 'admin-governance.spec.ts'),
     'Customer submission through independent review activates real Organization and reconciles Dashboard Work and Audit': ('CORE', 'admin-core.spec.ts'),
+    'real SMTP invitation activates through HTTPS without session restore or automatic login': ('DASHBOARD_ACTIVATION', 'admin-dashboard.spec.ts'),
+    'real SYSTEM HTTPS login reads confirmed PostgreSQL counts and exact unpaid obligations': ('DASHBOARD_COUNTS', 'admin-dashboard.spec.ts'),
+    'real KPI drill-through preserves snapshot filters and contributing shipments': ('DASHBOARD_KPI', 'admin-dashboard.spec.ts'),
+    'real refresh cookies restore the Admin session and mobile dashboard fits the viewport': ('DASHBOARD_VIEWPORT', 'admin-dashboard.spec.ts'),
+    'real logout invalidates the cookie-bound session and denies unauthenticated APIs': ('DASHBOARD_LOGOUT', 'admin-dashboard.spec.ts'),
+    'real masked shipment detail reads immutable Parcel identities and intake without private Customer data': ('DASHBOARD_DETAIL', 'admin-dashboard.spec.ts'),
 }
 
 _CUSTOMER_FACILITY = 'merchant facilities persist real site-bound parcel preparation and internal handover without Carrier acceptance'

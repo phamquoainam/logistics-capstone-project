@@ -1,3 +1,4 @@
+import type { QueryV2, DashboardV2 } from '../../src/admin/v2-data';
 import type { AdminContext, Dashboard, Metric, MetricKey, Query, ShipmentPage } from '../../src/admin/data';
 import { daysBefore } from '../../src/admin/data';
 export const adminAccount = '10000000-0000-4000-8000-000000000001';
@@ -29,9 +30,14 @@ export function adminReport(query: Query, context = adminContext(), empty = fals
   return report;
 }
 export function adminRows(report: Dashboard, metric: MetricKey): ShipmentPage {
-  const accepted = metric === 'ACCEPTED';
-  const rows: ShipmentPage['items'] = [{ id: '30000000-0000-4000-8000-000000000001', code: 'AP-SIM-' + 'a'.repeat(32), ownerKind: 'PERSONAL', bookedAt: new Date(Math.min(Date.parse(report.query.to + 'T00:00:01+07:00'), Date.now() - 1000)).toISOString(), status: accepted ? 'AT_STATION' : 'BOOKED', parcelCount: 2 }];
-  return { items: rows, page: 0, size: 20, hasNext: false, snapshotId: report.snapshotId };
+  const bookedAt = new Date(Math.min(Date.parse(report.query.to + 'T00:00:01+07:00'), Date.now() - 1000)).toISOString();
+  const rows: ShipmentPage['items'] = ['a', 'b', 'c'].map((letter, i) => ({
+    id: '30000000-0000-4000-8000-00000000000' + (i + 1), code: 'AP-SIM-' + letter.repeat(32),
+    ownerKind: 'PERSONAL', bookedAt, status: i === 2 ? 'AT_STATION' : 'BOOKED', parcelCount: 2
+  }));
+  const items = rows.filter(row => metric === 'ACCEPTED' ? row.status === 'AT_STATION'
+    : metric !== 'WAITING_HANDOVER' || row.status === 'BOOKED');
+  return { items, page: 0, size: 20, hasNext: false, snapshotId: report.snapshotId };
 }
 
 /** Synthetic masked fixture, never a source of production facts. */
@@ -42,4 +48,14 @@ export function adminOversight(report: Dashboard, shipment = adminRows(report, '
   });
   const at = new Date(Math.min(Date.parse(shipment.bookedAt) + 1000, Date.parse(report.generatedAt))).toISOString();
   return { shipment, parcels, tracking: shipment.status === 'AT_STATION' ? [{ id: '50000000-0000-4000-8000-000000000001', kind: 'CARRIER_ACCEPTED_AT_STATION', occurredAt: at }] : [], acceptance: shipment.status === 'AT_STATION' ? { eventId: '60000000-0000-4000-8000-000000000001', occurredAt: at, stationCode: 'SIM-DROP-A1' } : null, snapshotId: report.snapshotId };
+}
+
+export const adminV2Query: QueryV2 = { from: '2026-11-01', to: '2026-11-02', grain: 'DAY', shipmentStatus: null, regionId: null, applicationState: null, policyId: null };
+export function adminV2Report(): DashboardV2 {
+  const query = adminV2Query;
+  const old = adminReport(query), at = old.generatedAt;
+  const keys = ['APPLICATIONS_SUBMITTED', 'APPLICATIONS_UNDER_REVIEW', 'APPLICATIONS_NEEDS_INFORMATION', 'APPLICATIONS_APPROVED', 'APPLICATIONS_REJECTED', 'APPLICATIONS_WITHDRAWN', 'APPLICATION_PROCESSING_TOTAL_MS', 'APPLICATION_PROCESSING_AVG_MS', 'APPLICATION_PROCESSING_MIN_MS', 'APPLICATION_PROCESSING_MAX_MS'];
+  const merchant = { key: 'MERCHANT', availability: 'AVAILABLE', reasonCode: 'CANONICAL_FIRST_SUBMITTED_COHORT', metrics: keys.map((key, index) => ({ key, value: index === 0 ? '2' : index === 1 || index === 3 ? '1' : index >= 6 ? '2000' : '0', unit: index >= 6 ? 'MILLISECOND' : 'APPLICATION', drilldown: { path: '/api/v1/admin/dashboard/merchant-applications', filters: { from: query.from, to: query.to, grain: query.grain }, metric: key } })), series: keys.slice(0, 6).flatMap((key, i) => [{ from: query.from, to: '2026-11-02', metric: key, value: '0' }, { from: '2026-11-02', to: '2026-11-03', metric: key, value: i === 0 ? '2' : i === 1 || i === 3 ? '1' : '0' }]) };
+  const sections = [...old.sections.filter(s => s.key !== 'MERCHANT'), merchant];
+  return { ...old, query, schemaVersion: 'ADMIN_DASHBOARD_2', resourceScopeVersion: '1'.repeat(64), sections, metricMetadata: sections.flatMap(s => s.metrics.map(m => ({ metricKey: m.key, definitionVersion: 'ARGO_ADMIN_METRICS_2', cohortKind: m.key.startsWith('APPLICATION') ? 'FIRST_SUBMITTED_APPLICATION' : 'BOOKED_SHIPMENT', timeZone: 'Asia/Ho_Chi_Minh', numerator: m.value, denominator: m.key === 'APPLICATION_PROCESSING_AVG_MS' ? '1' : null, unit: m.unit, sampleCount: m.key.startsWith('APPLICATION_PROCESSING') ? '1' : null, lastSourceEventAt: at, sourceCheckedAt: at, freshness: 'CURRENT_TRANSACTION', availabilityReason: null }))) };
 }

@@ -1,8 +1,9 @@
 import { test, expect } from '@playwright/test';
 import type { BrowserContext } from '@playwright/test';
+import type { Assignment } from '../src/admin/governance';
 import type { Dashboard, MetricKey, Query } from '../src/admin/data';
 import { daysBefore, todayVietnam } from '../src/admin/data';
-import { adminContext, adminPermissions, adminReport, adminRows, adminUser, adminOversight } from './support/admin-data';
+import { adminV2Report, adminContext, adminPermissions, adminReport, adminRows, adminUser, adminOversight } from './support/admin-data';
 
 const origin = 'https://admin.example.invalid';
 test.afterEach(async ({ page }) => { if (!page.isClosed()) await page.waitForLoadState('networkidle'); });
@@ -215,28 +216,118 @@ test('organization lifecycle keeps exact key on lost response and refreshes curr
   await expect(page.getByRole('heading', { name: 'Khôi phục tổ chức', exact: true })).toBeVisible();expect(proofs).toBe(1);expect(requests).toHaveLength(2);expect(requests[0]).toEqual(requests[1]);
   expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);
 });
+function platformResult(apiAvailability: unknown) {
+  const missing = { availability: 'SOURCE_NOT_IMPLEMENTED', metrics: [] };
+  return { checkedAt: new Date().toISOString(), apiAvailability, queues: missing, scheduledJobs: missing, integrationFailures: missing };
+}
+
+test('technical page rejects a malformed API status without presenting an outage', async ({ page, context }) => {
+  await fixture(context);
+  await context.route(origin + '/api/v1/admin/dashboard/platform', route => route.fulfill({ json: platformResult(['UP']) }));
+  await page.goto(origin + '/admin/platform/health');
+  const panel = page.locator('.ap-service-health');
+  await expect(panel.getByRole('alert')).toHaveText('Chưa kiểm tra được API quản trị. Hãy thử lại.');
+  await expect(panel.getByText('Chưa khả dụng', { exact: true })).toHaveCount(0);
+  await expect(panel.getByText('Đang phản hồi', { exact: true })).toHaveCount(0);
+});
+
+test('technical page keeps keyboard focus and allows only one refresh in flight', async ({ page, context }) => {
+  await fixture(context);
+  await page.setViewportSize({ width: 390, height: 844 });
+  let requests = 0;
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  await context.route(origin + '/api/v1/admin/dashboard/platform', async route => {
+    const number = ++requests;
+    if (number > 1) await pending;
+    await route.fulfill({ json: platformResult(number === 1 ? 'UP' : 'UNAVAILABLE') });
+  });
+  await page.goto(origin + '/admin/platform/health');
+  const panel = page.locator('.ap-service-health');
+  const refresh = panel.getByRole('button', { name: 'Kiểm tra lại dịch vụ' });
+  await expect(panel.getByText('Đang phản hồi', { exact: true })).toBeVisible();
+  const before = requests;
+  try {
+    await refresh.focus();
+    await page.keyboard.press('Enter');
+    await expect.poll(() => requests).toBe(before + 1);
+    await expect(refresh).toBeDisabled();
+    await expect(refresh).toBeFocused();
+    await expect(panel.getByText('Đang phản hồi', { exact: true })).toHaveCount(0);
+    await page.keyboard.press('Space');
+  } finally { release(); }
+  await expect(panel.getByText('Chưa khả dụng', { exact: true })).toBeVisible();
+  await expect(refresh).toBeEnabled();
+  await expect(refresh).toBeFocused();
+  expect(requests).toBe(before + 1);
+  expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+});
+
 test('technical page reads its actual source independently of business aggregates and clears stale health on failure', async ({ page, context }) => {
   const calls = await fixture(context); let availability = 'UP', status = 200;
-  await context.route(origin + '/api/v1/admin/dashboard/platform', route => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(status !== 200 ? {} : { checkedAt: new Date().toISOString(), apiAvailability: availability, queues: { availability: 'SOURCE_NOT_IMPLEMENTED', metrics: [] }, scheduledJobs: { availability: 'SOURCE_NOT_IMPLEMENTED', metrics: [] }, integrationFailures: { availability: 'SOURCE_NOT_IMPLEMENTED', metrics: [] } }) }));
+  await context.route(origin + '/api/v1/admin/dashboard/platform', route => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(status !== 200 ? {} : platformResult(availability)) }));
   await page.goto(origin + '/admin/platform/health'); await expect(page.getByRole('heading', { name: 'Tình trạng dịch vụ', exact: true })).toBeVisible();
   await expect(page.getByText('Đang phản hồi', { exact: true })).toBeVisible(); await expect(page.locator('.ap-service-health [data-state="UNAVAILABLE"]')).toHaveCount(3);
   expect(calls.some(path => path.startsWith('/api/v1/admin/dashboard?'))).toBe(false); await expect(page.getByRole('form', { name: 'Bộ lọc điều hành' })).toHaveCount(0);
   availability = 'UNAVAILABLE'; await page.getByRole('button', { name: 'Kiểm tra lại dịch vụ', exact: true }).click(); await expect(page.getByText('Chưa khả dụng', { exact: true })).toBeVisible(); await expect(page.locator('.ap-service-health .ap-health-up')).toHaveCount(0);
   const healthPage = page.locator('.ap-service-health');
+  await expect(healthPage.getByRole('heading', { name: 'API quản trị', exact: true })).toBeVisible();
+  await expect(healthPage.getByRole('status')).toContainText('giờ Việt Nam');
+  await expect(healthPage.locator('time')).toHaveAttribute('datetime', /Z$/);
+  await expect(healthPage.locator('.ap-health-grid h2')).toHaveText(['Hàng đợi', 'Tác vụ định kỳ', 'Lỗi tích hợp']);
   const refresh = page.getByRole('button', { name: 'Kiểm tra lại dịch vụ', exact: true });
   status = 503;
   await refresh.click();
   await expect(healthPage.getByRole('alert')).toHaveText('Chưa kiểm tra được API quản trị. Hãy thử lại.');
-  await expect(healthPage.getByRole('heading', { name: 'Administration API', exact: true })).toHaveCount(0);
+  await expect(healthPage.getByRole('heading', { name: 'API quản trị', exact: true })).toHaveCount(0);
   status = 403;
   await refresh.click();
   await expect(healthPage.getByRole('alert')).toHaveText('Bạn chưa có quyền kỹ thuật để kiểm tra API quản trị.');
-  await expect(healthPage.getByRole('heading', { name: 'Administration API', exact: true })).toHaveCount(0);
+  await expect(healthPage.getByRole('heading', { name: 'API quản trị', exact: true })).toHaveCount(0);
   status = 200; availability = 'UP';
   await refresh.click();
   await expect(page.getByText('Đang phản hồi', { exact: true })).toBeVisible();
   await expect(healthPage.getByRole('alert')).toHaveCount(0);
 });
+test('Dashboard v2 keeps date fields aligned with the active range after browser history navigation', async ({ page, context }) => {
+  await fixture(context, true);
+  await context.route(origin + '/api/v1/admin/merchant-governance/context', route => route.fulfill({
+    json: { accountId: adminUser.id, realmId: '20000000-0000-4000-8000-000000000001', authorityVersion: 'a'.repeat(64), assignments: [] },
+  }));
+  const end = daysBefore(todayVietnam(), 2), start = daysBefore(end, 4);
+  await page.goto(origin + '/admin?from=' + start + '&to=' + end);
+  const panel = page.locator('.ap-v2');
+  const from = panel.getByLabel('Từ ngày', { exact: true }), to = panel.getByLabel('Đến ngày', { exact: true });
+  await expect(from).toHaveValue(start);
+  await panel.getByRole('button', { name: 'Hôm nay', exact: true }).click();
+  await expect(from).toHaveValue(todayVietnam());
+  await page.goBack();
+  await expect(page).toHaveURL(origin + '/admin?from=' + start + '&to=' + end);
+  await expect(from).toHaveValue(start);
+  await expect(to).toHaveValue(end);
+  await page.goForward();
+  await expect(from).toHaveValue(todayVietnam());
+  await expect(to).toHaveValue(todayVietnam());
+});
+
+for (const denied of ['platform', 'finance']) test(`Dashboard v2 denies the ${denied} tab before requesting aggregates or platform status`, async ({ page, context }) => {
+  const calls = await fixture(context, true);
+  await context.route(origin + '/api/v1/admin/merchant-governance/context', route => route.fulfill({
+    json: { accountId: adminUser.id, realmId: '20000000-0000-4000-8000-000000000001', authorityVersion: 'a'.repeat(64), assignments: [] },
+  }));
+  await page.goto(origin + '/admin?tab=' + denied);
+  await expect(page.locator('.ap-v2')).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: 'Không thể mở mục này.' })).toBeVisible();
+  await expect(page.locator('.ap-v2-filters')).toHaveCount(0);
+  await page.waitForLoadState('networkidle');
+  const dashboard = (path: string) => path.split('?')[0] === '/api/v1/admin/dashboard';
+  expect(calls.filter(path => dashboard(path) || path.endsWith('/platform'))).toEqual([]);
+  await page.locator('.ap-v2').getByRole('tab', { name: 'Tổng quan' }).click();
+  await expect.poll(() => calls.filter(dashboard).length).toBe(1);
+  await expect(page.getByText('Không thể mở mục này.', { exact: false })).toHaveCount(0);
+  expect(calls.some(path => path.endsWith('/platform'))).toBe(false);
+});
+
 test('technical page preserves current permission denial and rejects unsupported filters before reading health', async ({ page, context }) => {
   const calls = await fixture(context, true); await page.goto(origin + '/admin/platform/health'); await expect(page.locator('[data-state="FORBIDDEN"]')).toBeVisible(); expect(calls.some(path => path.endsWith('/platform'))).toBe(false);
   const permittedCalls = await fixture(context); await page.goto(origin + '/admin/platform/health?actorId=foreign'); await expect(page.getByRole('heading', { name: 'Bộ lọc tình trạng dịch vụ không hợp lệ', exact: true })).toBeVisible();
@@ -272,7 +363,7 @@ test('Organization activation deep link binds exact target and handles denied ac
     await expect(page.getByRole('heading', { name: 'Synthetic target organization', exact: true })).toHaveCount(0);
   }
 });
-async function fixture(context: BrowserContext, limited = false, expired = false, stale = false) {
+async function fixture(context: BrowserContext, limited = false, expired = false, stale = false, incompleteOnce = false) {
   const calls: string[] = [], ctx = adminContext(limited ? ['ADMIN_DASHBOARD_READ', 'ADMIN_SHIPMENT_READ'] : adminPermissions);
   let report: Dashboard;
   await context.route(origin + '/**', async route => {
@@ -288,7 +379,15 @@ async function fixture(context: BrowserContext, limited = false, expired = false
       const p = url.searchParams, q: Query = { from: p.get('from')!, to: p.get('to')!, grain: p.get('grain') as Query['grain'], shipmentStatus: p.get('shipmentStatus') as Query['shipmentStatus'], regionId: null };
       report = adminReport(q, ctx); if (stale) report.generatedAt = new Date(Date.now() - 901000).toISOString(); return reply(report);
     }
-    if (url.pathname.endsWith('/shipments')) return expired ? reply({ code: 'SNAPSHOT_EXPIRED' }, 409) : reply(adminRows(report, url.searchParams.get('metric') as MetricKey));
+    if (url.pathname.endsWith('/shipments')) {
+      if (expired) return reply({ code: 'SNAPSHOT_EXPIRED' }, 409);
+      const rows = adminRows(report, url.searchParams.get('metric') as MetricKey);
+      if (incompleteOnce) {
+        incompleteOnce = false;
+        rows.items.pop();
+      }
+      return reply(rows);
+    }
     if (/^\/api\/v1\/admin\/shipments\/[a-f0-9-]{36}$/.test(url.pathname)) return expired ? reply({ code: 'SNAPSHOT_EXPIRED' }, 409) : reply(adminOversight(report, adminRows(report, url.searchParams.get('metric') as MetricKey).items[0]));
     if (url.pathname.endsWith('/platform')) return reply({ checkedAt: new Date().toISOString(), apiAvailability: 'UP', queues: { availability: 'SOURCE_NOT_IMPLEMENTED', metrics: [] }, scheduledJobs: { availability: 'SOURCE_NOT_IMPLEMENTED', metrics: [] }, integrationFailures: { availability: 'SOURCE_NOT_IMPLEMENTED', metrics: [] } });
     return reply({ code: 'ACCESS_DENIED' }, 403);
@@ -300,6 +399,7 @@ test('KPI drill-through and back retain cohort without redundant dashboard reque
   await expect(page.getByRole('button', { name: 'Vận đơn đã đặt: 3 vận đơn' })).toBeVisible();
   await page.getByRole('button', { name: 'Chờ bàn giao: 2 vận đơn' }).click();
   await expect(page.getByRole('table')).toBeVisible();
+  await expect(page.locator('tbody tr')).toHaveCount(2);
   const request = calls.find(v => v.startsWith('/api/v1/admin/dashboard/shipments'))!;
   expect(request).toContain('snapshotId='); expect(request).toContain('metric=WAITING_HANDOVER'); expect(request).toContain('grain=DAY');
   await page.getByRole('button', { name: 'Về tổng quan' }).click();
@@ -312,7 +412,17 @@ test('filters apply once and protected financial and technical widgets are absen
   await expect(page.getByText('Cước chưa thanh toán', { exact: true })).toHaveCount(0);
   await expect(page.getByText('Tình trạng API quản trị', { exact: true })).toHaveCount(0);
   expect(calls.some(v => v.includes('/platform'))).toBe(false);
-  await page.getByRole('button', { name: '7 ngày', exact: true }).click();
+  // Both cohorts render the same KPI. Wait for the actual seven-day response.
+  const [response] = await Promise.all([
+    page.waitForResponse(result => {
+      const url = new URL(result.url());
+      const end = url.searchParams.get('to');
+      return url.origin === origin && url.pathname === '/api/v1/admin/dashboard' && end !== null
+        && url.searchParams.get('from') === daysBefore(end, 6);
+    }),
+    page.getByRole('button', { name: '7 ngày', exact: true }).click(),
+  ]);
+  expect(response.ok()).toBe(true);
   await expect(page.getByRole('button', { name: 'Vận đơn đã đặt: 3 vận đơn' })).toBeVisible();
   expect(calls.filter(v => v.startsWith('/api/v1/admin/dashboard?'))).toHaveLength(2);
 });
@@ -363,8 +473,15 @@ test('direct unauthorized tab and module deny without fetching protected sources
   const calls = await fixture(context, true); await page.goto(origin + '/admin?tab=finance');
   await expect(page.locator('[data-state="FORBIDDEN"]')).toBeVisible();
   await expect(page.getByRole('tab', { name: 'Finance Exposure' })).toHaveCount(0);
+  await expect(page.getByText('Đang tải dữ liệu điều hành…', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('form', { name: 'Bộ lọc điều hành' })).toHaveCount(0);
+  expect(calls.filter(path => path.split('?')[0] === '/api/v1/admin/dashboard')).toEqual([]);
   await expect(page.locator('.ap-kpi')).toHaveCount(0);
   expect(calls.some(v => v.includes('/platform'))).toBe(false);
+  await page.getByRole('tab', { name: 'Tổng quan', exact: true }).click();
+  await expect(page.getByRole('form', { name: 'Bộ lọc điều hành' })).toBeVisible();
+  await expect(page.locator('.ap-kpi').first()).toBeVisible();
+  expect(calls.filter(path => path.split('?')[0] === '/api/v1/admin/dashboard')).toHaveLength(1);
   await page.goto(origin + '/admin/security/staff');
   await expect(page.locator('[data-state="FORBIDDEN"]')).toBeVisible();
   await expect(page.getByRole('button', { name: /approve|grant|publish/i })).toHaveCount(0);
@@ -485,7 +602,8 @@ test('keyboard tab navigation selects only permitted panels and retains cohort w
 test('masked shipment detail keeps the cohort and returns to the existing list without refreshing KPI', async ({ page, context }) => {
   const calls = await fixture(context); await page.goto(origin + '/admin');
   await page.getByRole('button', { name: 'Vận đơn đã đặt: 3 vận đơn' }).click();
-  await page.getByRole('button', { name: /^Xem chi tiết AP-SIM-/ }).click();
+  await expect(page.locator('tbody tr')).toHaveCount(3);
+  await page.getByRole('button', { name: /^Xem chi tiết AP-SIM-/ }).first().click();
   await expect(page.getByRole('heading', { name: 'Chi tiết giám sát vận đơn' })).toBeFocused();
   await expect(page.getByRole('columnheader', { name: 'Mã kiện' })).toBeVisible();
   await expect(page.getByRole('cell', { name: 'AP-P-40000000000040008000000000000001', exact: true })).toBeVisible();
@@ -557,6 +675,71 @@ test('scoped audit shows metadata, preserves domain filters and clears rows on d
   expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);
 });
 
+test('audit rejects a mixed page outside the requested Vietnam day and recovers on refresh', async ({ page, context }) => {
+  await fixture(context);
+  const target = '40000000-0000-4000-8000-000000000001';
+  await context.route(origin + '/api/v1/admin/merchant-governance/context', route => route.fulfill({ json: {
+    accountId: adminUser.id, realmId: '20000000-0000-4000-8000-000000000001', authorityVersion: 'a'.repeat(64),
+    assignments: [{ id: target, scopeType: 'POLICY', policyId: '30000000-0000-4000-8000-000000000001',
+      organizationId: null, permissions: ['audit.read', 'application.read'], version: 1,
+      expiresAt: new Date(Date.now() + 3600000).toISOString() }],
+  } }));
+  const event = { actorId: adminUser.id, operation: 'REJECT', targetType: 'APPLICATION', targetId: target,
+    priorVersion: 6, newVersion: 7, revision: 1, policyVersion: '1', reasonCode: 'INDEPENDENT_REJECTION', requestId: target };
+  let outside = true;
+  await context.route(origin + '/api/v1/admin/audit?**', route => {
+    const query = new URL(route.request().url()).searchParams;
+    expect(query.get('from')).toBe('2026-11-26T17:00:00.000Z');
+    expect(query.get('to')).toBe('2026-11-27T17:00:00.000Z');
+    return route.fulfill({ json: { items: [
+      { ...event, id: '40000000-0000-4000-8000-000000000002', occurredAt: outside ? '2026-11-27T17:00:00Z' : '2026-11-27T16:59:59.999999Z' },
+      { ...event, id: '40000000-0000-4000-8000-000000000003', occurredAt: '2026-11-26T17:00:00Z' },
+    ], page: 0, size: 20, hasNext: false } });
+  });
+  await page.goto(origin + '/admin/audit?from=2026-11-27&to=2026-11-27&targetId=' + target);
+  await expect(page.getByRole('heading', { name: 'Lịch sử kiểm toán Merchant' })).toBeVisible();
+  await expect(page.getByRole('alert')).toContainText('Chưa tải được lịch sử');
+  await expect(page.getByRole('cell', { name: 'INDEPENDENT_REJECTION' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Mở bản ghi nguồn' })).toHaveCount(0);
+  outside = false;
+  await page.getByRole('button', { name: 'Làm mới', exact: true }).click();
+  await expect(page.getByRole('cell', { name: 'INDEPENDENT_REJECTION' })).toHaveCount(2);
+  await expect(page.getByRole('link', { name: 'Mở bản ghi nguồn' })).toBeVisible();
+});
+
+test('work queue requires both reads on one policy assignment', async ({ page, context }) => {
+  await governanceFixture(context);
+  const first = '30000000-0000-4000-8000-000000000001', second = '30000000-0000-4000-8000-000000000002';
+  const expiresAt = new Date(Date.now() + 3600000).toISOString();
+  const assignment = (id: string, permissions: string[]): Assignment => ({
+    id, scopeType: 'POLICY', policyId: id, organizationId: null, permissions, version: 1, expiresAt,
+  });
+  const calls: string[] = [];
+  await context.route(origin + '/api/v1/admin/work-items**', route => {
+    calls.push(route.request().url());
+    return route.fulfill({ json: { items: [], page: 0, size: 20, hasNext: false } });
+  });
+  let assignments: Assignment[] = [assignment(first, ['task.read']), assignment(second, ['application.read'])];
+  await context.route(origin + '/api/v1/admin/merchant-governance/context', route => route.fulfill({
+    json: { accountId: adminUser.id, realmId: '20000000-0000-4000-8000-000000000001', authorityVersion: 'a'.repeat(64), assignments },
+  }));
+  for (const tab of ['queue', 'approvals']) {
+    await page.goto(origin + '/admin/account?tab=' + tab);
+    await page.waitForLoadState('networkidle');
+    expect(calls).toHaveLength(0);
+    await expect(page.getByText('Chưa có quyền công việc', { exact: true })).toBeVisible();
+  }
+  assignments = [{ ...assignment(first, ['task.read', 'application.read']), scopeType: 'ORGANIZATION', policyId: null, organizationId: second }];
+  await page.reload();
+  await page.waitForLoadState('networkidle');
+  expect(calls).toHaveLength(0);
+  await expect(page.getByText('Chưa có quyền công việc', { exact: true })).toBeVisible();
+  assignments = [assignment(first, ['task.read', 'application.read'])];
+  await page.reload();
+  await expect.poll(() => calls.length).toBeGreaterThan(0);
+  await expect(page.getByText('Chưa có quyền công việc', { exact: true })).toHaveCount(0);
+});
+
 test('assigned work reaches exact application audit and back to its current source without widening the target', async ({ page, context }) => {
   await governanceFixture(context);const app = '40000000-0000-4000-8000-000000000001', policy = '30000000-0000-4000-8000-000000000001', realm = '20000000-0000-4000-8000-000000000001', now = new Date().toISOString();
   await context.route(origin + '/api/v1/admin/merchant-governance/context', route => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ accountId: adminUser.id, realmId: realm, authorityVersion: 'a'.repeat(64), assignments: [{ id: app, scopeType: 'POLICY', policyId: policy, organizationId: null, permissions: ['application.read', 'application.review', 'audit.read', 'task.read'], version: 1, expiresAt: new Date(Date.now() + 3600000).toISOString() }] }) }));
@@ -586,3 +769,357 @@ test('organization audit opens the exact readonly source and malformed source li
   await expect(page.getByRole('button', { name: /Xác thực &/ })).toHaveCount(0);
   await page.goto(origin + '/admin/merchants/organizations?organizationId=' + org + '&actorId=' + member);await expect(page.getByRole('heading', { name: 'Đường dẫn tổ chức không hợp lệ', exact: true })).toBeVisible();expect(reads).toHaveLength(1);
 });
+
+for (const version of ['v1', 'v2']) {
+  for (const width of [390, 1280]) {
+    test(`Network overview ${version} at ${width}px reads scoped sites, filters and drops revoked details`, async ({ page, context }) => {
+      await page.setViewportSize({ width, height: 860 });
+      const calls = await fixture(context);
+      if (version === 'v2') await networkV2(context);
+      const site = { id: '20000000-0000-4000-8000-000000000011', code: 'HUB-A', name: 'Trung tâm thử nghiệm',
+        type: 'HUB', state: 'ACTIVE', version: 2, locationText: 'Địa điểm A', areaCode: 'SIM-A',
+        timezone: 'Asia/Ho_Chi_Minh', capabilities: ['SITE_READ'], provenance: 'SIMULATION', outgoing: [] };
+      const queries: string[] = [];
+      let revoke = false;
+      await context.route(origin + '/api/v1/admin/carrier-sites**', route => {
+        const url = new URL(route.request().url());
+        expect(route.request().method()).toBe('GET');
+        if (url.pathname.endsWith('/' + site.id)) return revoke
+          ? route.fulfill({ status: 403, json: { code: 'ACCESS_DENIED' } })
+          : route.fulfill({ json: site });
+        queries.push(url.search);
+        return route.fulfill({ json: { items: [site], total: 1, page: 0, size: 20 } });
+      });
+      await page.goto(origin + '/admin?tab=network');
+      const panel = page.getByRole('tabpanel', { name: 'Network & SLA' });
+      await expect(panel.getByRole('button', { name: 'Xem HUB-A' })).toBeVisible();
+      await expect(panel.getByText(/mô phỏng/i).first()).toBeVisible();
+      await expect(panel.locator('[data-state="UNAVAILABLE"]')).toContainText('Chưa có chính sách SLA');
+      await expect(panel.getByRole('button', { name: 'Hôm nay' })).toHaveCount(0);
+      await expect(panel.getByRole('region', { name: 'Cấu hình và lịch sử mạng lưới' })).toHaveCount(0);
+      await expect(panel.getByRole('link', { name: 'Mở danh mục mạng lưới' })).toHaveAttribute('href', '/admin/network');
+      await panel.getByLabel('Loại điểm').selectOption('HUB');
+      await panel.getByRole('button', { name: 'Áp dụng' }).click();
+      await expect.poll(() => queries.length).toBe(2);
+      expect(new URLSearchParams(queries[1]).get('type')).toBe('HUB');
+      await panel.getByRole('button', { name: 'Xem HUB-A' }).click();
+      await expect(panel.getByText(/Địa điểm A/)).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+      revoke = true;
+      await panel.getByRole('button', { name: 'Xem HUB-A' }).click();
+      await expect(panel.getByRole('alert')).toContainText('Quyền đọc mạng lưới');
+      await expect(panel.getByText(/Địa điểm A|HUB-A/)).toHaveCount(0);
+      expect(calls.filter(path => /^\/api\/v1\/admin\/dashboard(?:\?|$|\/platform)/.test(path))).toEqual([]);
+    });
+  }
+  test(`Network overview ${version} refuses a direct URL without network permission`, async ({ page, context }) => {
+    const calls = await fixture(context, true);
+    if (version === 'v2') await networkV2(context);
+    await page.goto(origin + '/admin?tab=network');
+    await expect(page.getByText(version === 'v2' ? /Không thể mở mục này/ : /Tab chưa được cấp quyền/)).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Network & SLA' })).toHaveCount(0);
+    expect(calls.filter(path => path.includes('carrier-sites') || path.split('?')[0] === '/api/v1/admin/dashboard')).toEqual([]);
+  });
+}
+
+async function networkV2(context: BrowserContext) {
+  await context.route(origin + '/api/v1/admin/merchant-governance/context', route => route.fulfill({
+    json: { accountId: adminUser.id, realmId: '20000000-0000-4000-8000-000000000001', authorityVersion: 'a'.repeat(64), assignments: [] },
+  }));
+}
+
+for (const version of ['v1', 'v2']) {
+  test(`Platform Health tab ${version} works during an aggregate outage and rejects unrelated selectors`, async ({ page, context }) => {
+    const calls = await fixture(context);
+    if (version === 'v2') await networkV2(context);
+    let aggregates = 0;
+    await context.route(/\/api\/v1\/admin\/dashboard(?:\?.*)?$/, route => {
+      aggregates++;
+      return route.fulfill({ status: 503, json: { code: 'SOURCE_UNAVAILABLE' } });
+    });
+    const health = () => calls.filter(path => path.endsWith('/dashboard/platform'));
+    await page.goto(origin + '/admin?tab=platform');
+    const panel = page.getByRole('tabpanel', { name: 'Platform Health' });
+    await expect(panel.getByText('Đang phản hồi', { exact: true })).toBeVisible();
+    await expect(panel.getByRole('button', { name: 'Hôm nay' })).toHaveCount(0);
+    await expect(panel.getByRole('button', { name: 'Kiểm tra lại dịch vụ' })).toBeVisible();
+    expect(health()).toHaveLength(1);
+    expect(aggregates).toBe(0);
+
+    await page.goto(origin + '/admin?tab=platform&metric=BOOKINGS');
+    await expect(page.getByRole('alert')).toContainText('Bộ lọc tình trạng dịch vụ không hợp lệ');
+    expect(health()).toHaveLength(1);
+    expect(aggregates).toBe(0);
+    await page.getByRole('tab', { name: 'Tổng quan', exact: true }).click();
+    await expect.poll(() => aggregates).toBe(1);
+    await page.getByRole('tab', { name: 'Platform Health', exact: true }).click();
+    await expect(panel.getByText('Đang phản hồi', { exact: true })).toBeVisible();
+    await expect(page).toHaveURL(origin + '/admin?tab=platform');
+    expect(aggregates).toBe(1);
+  });
+}
+
+test('incomplete shipment list stays hidden until a matching refresh', async ({ page, context }) => {
+  const calls = await fixture(context, false, false, false, true);
+  await page.goto(origin + '/admin');
+  await page.getByRole('button', { name: 'Chờ bàn giao: 2 vận đơn' }).click();
+  const error = page.getByRole('alert');
+  await expect(error).toContainText('Chưa tải được dữ liệu');
+  await expect(page.getByRole('table')).toHaveCount(0);
+  await error.getByRole('button', { name: 'Làm mới số liệu' }).click();
+  await expect(page.locator('tbody tr')).toHaveCount(2);
+  expect(calls.filter(v => v.startsWith('/api/v1/admin/dashboard?'))).toHaveLength(2);
+});
+
+test('audit source links never borrow read access from another organization', async ({ page, context }) => {
+  await fixture(context);
+  const a = '60000000-0000-4000-8000-000000000001', b = '60000000-0000-4000-8000-000000000002';
+  const realm = '20000000-0000-4000-8000-000000000001';
+  const expiresAt = new Date(Date.now() + 3600000).toISOString();
+  await context.route(origin + '/api/v1/admin/merchant-governance/context', route => route.fulfill({ json: {
+    accountId: adminUser.id, realmId: realm, authorityVersion: 'a'.repeat(64), assignments: [
+      { id: a, scopeType: 'ORGANIZATION', policyId: null, organizationId: a, permissions: ['audit.read'], version: 1, expiresAt },
+      { id: b, scopeType: 'ORGANIZATION', policyId: null, organizationId: b, permissions: ['audit.read', 'org.read'], version: 1, expiresAt },
+    ],
+  } }));
+  const calls: string[] = [];
+  await context.route(origin + '/api/v1/admin/audit?**', route => {
+    const domain = new URL(route.request().url()).searchParams.get('domain');
+    calls.push(domain ?? '');
+    return route.fulfill({ json: {
+      items: [a, b].map(targetId => ({ id: targetId, actorId: adminUser.id, operation: 'SUSPEND', targetType: 'ORGANIZATION',
+        targetId, priorVersion: 1, newVersion: 2, revision: null, policyVersion: '1', reasonCode: 'SUSPEND',
+        occurredAt: new Date().toISOString(), requestId: realm })), page: 0, size: 20, hasNext: false,
+    } });
+  });
+  await page.goto(origin + '/admin/audit');
+  await expect(page.locator('#audit-domain')).toHaveValue('MERCHANT_ORGANIZATION');
+  await expect(page.locator('#audit-domain option')).toHaveCount(1);
+
+  const rows = page.getByRole('region', { name: 'Sự kiện kiểm toán Merchant' }).locator('tbody tr');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.filter({ hasText: b }).getByRole('link')).toHaveAttribute('href', '/admin/merchants/organizations?organizationId=' + b);
+  expect(await rows.filter({ hasText: a }).getByRole('link').count()).toBe(0);
+  expect(calls).toEqual(['MERCHANT_ORGANIZATION']);
+  for (const query of ['domain=MERCHANT_APPLICATION', 'targetId=' + a]) {
+    await page.goto(origin + '/admin/audit?' + query);
+    await expect(page.getByRole('link', { name: 'Xem lịch sử tổ chức' })).toBeVisible();
+    await expect(rows).toHaveCount(0);
+  }
+  expect(calls).toEqual(['MERCHANT_ORGANIZATION']);
+  await page.getByRole('link', { name: 'Xem lịch sử tổ chức' }).click();
+  await expect(rows).toHaveCount(2);
+  expect(calls).toEqual(['MERCHANT_ORGANIZATION', 'MERCHANT_ORGANIZATION']);
+});
+
+async function dashboardV2Rows(context: BrowserContext, rejectList?: () => Promise<403 | 409 | undefined>) {
+  const calls = await fixture(context);
+  await networkV2(context);
+  const report = adminV2Report();
+  const { schemaVersion, resourceScopeVersion, query } = report;
+  const legacy = adminReport(query);
+  const contentType = 'application/vnd.argopost.admin-dashboard.v2+json';
+  await context.route(origin + '/api/v1/admin/dashboard**', async route => {
+    if (route.request().headers().accept !== contentType) return route.fallback();
+    const url = new URL(route.request().url());
+    let data: unknown = report;
+    if (url.pathname.endsWith('/context')) data = { ...adminContext(), schemaVersion, resourceScopeVersion, resourceScopes: [] };
+    if (url.pathname.endsWith('/shipments')) {
+      const status = await rejectList?.();
+      if (status) return route.fulfill({ status, json: { code: status === 403 ? 'ACCESS_DENIED' : 'SNAPSHOT_EXPIRED', message: 'Request rejected.' } });
+      const metric = url.searchParams.get('metric') as MetricKey;
+      data = { ...adminRows(legacy, metric), schemaVersion, resourceScopeVersion, metricMetadata: report.metricMetadata.filter(m => m.metricKey === metric) };
+    }
+    return route.fulfill({ contentType, body: JSON.stringify(data) });
+  });
+  return { calls, query };
+}
+
+test('Dashboard v2 keeps the selected shipment metric through detail verification', async ({ page, context }) => {
+  const { calls, query } = await dashboardV2Rows(context);
+  for (const metric of ['WAITING_HANDOVER', 'ACCEPTED'] as const) {
+    await page.goto(origin + '/admin?from=' + query.from + '&to=' + query.to + '&metric=' + metric);
+    const panel = page.getByRole('region', { name: 'Dashboard v2' });
+    const details = panel.getByRole('button', { name: 'Chi tiết', exact: true });
+    await expect(details).toHaveCount(metric === 'WAITING_HANDOVER' ? 2 : 1);
+    const request = page.waitForRequest(r => new URL(r.url()).pathname.startsWith('/api/v1/admin/shipments/'));
+    await details.first().click();
+    const params = new URL((await request).url()).searchParams;
+    expect(params.get('metric')).toBe(metric);
+    expect(params.get('from')).toBe(query.from);
+    expect(params.get('to')).toBe(query.to);
+    await expect(panel.getByText('Số kiện', { exact: true })).toBeVisible();
+  }
+  expect(calls.filter(path => path.startsWith('/api/v1/admin/shipments/'))).toHaveLength(2);
+});
+
+test('Dashboard v2 retries the same shipment after detail verification fails without replacing the KPI list', async ({ page, context }) => {
+  const { calls, query } = await dashboardV2Rows(context);
+  let checks = 0;
+  await context.route(url => url.origin === origin && url.pathname === '/api/v1/admin/dashboard', route => {
+    if (route.request().headers().accept === 'application/vnd.argopost.admin-dashboard.v2+json' || ++checks > 1) return route.fallback();
+    return route.fulfill({ status: 503, json: { code: 'SERVICE_UNAVAILABLE', message: 'Request rejected.' } });
+  });
+  await page.goto(origin + '/admin?from=' + query.from + '&to=' + query.to + '&metric=WAITING_HANDOVER');
+  const panel = page.getByRole('region', { name: 'Dashboard v2' });
+  const details = panel.getByRole('button', { name: 'Chi tiết', exact: true });
+  await expect(details).toHaveCount(2);
+  const first = details.first();
+  await first.click();
+  await expect(panel.getByRole('alert')).toContainText('Vui lòng thử lại');
+  expect(calls.some(path => path.startsWith('/api/v1/admin/shipments/'))).toBe(false);
+  await first.click();
+  await expect(panel.getByText('Số kiện', { exact: true })).toBeVisible();
+  await expect(panel.getByRole('alert')).toHaveCount(0);
+  expect(checks).toBe(2);
+  expect(calls.filter(path => path.startsWith('/api/v1/admin/shipments/'))).toHaveLength(1);
+  await expect(details).toHaveCount(2);
+});
+
+for (const status of [403, 409]) test(`Dashboard v2 clears shipment rows on ${status} during detail verification until refreshed`, async ({ page, context }) => {
+  const { calls, query } = await dashboardV2Rows(context);
+  let checks = 0;
+  await context.route(url => url.origin === origin && url.pathname === '/api/v1/admin/dashboard', route => {
+    if (route.request().headers().accept === 'application/vnd.argopost.admin-dashboard.v2+json' || ++checks > 1) return route.fallback();
+    return route.fulfill({ status, json: { code: status === 403 ? 'ACCESS_DENIED' : 'SNAPSHOT_EXPIRED', message: 'Request rejected.' } });
+  });
+  const url = origin + '/admin?from=' + query.from + '&to=' + query.to + '&metric=WAITING_HANDOVER';
+  await page.goto(url);
+  const panel = page.getByRole('region', { name: 'Dashboard v2' });
+  const details = panel.getByRole('button', { name: 'Chi tiết', exact: true });
+  await expect(details).toHaveCount(2);
+  await details.first().click();
+  await expect(panel.getByRole('alert')).toContainText(status === 403 ? 'Quyền hiện tại' : 'phạm vi đã thay đổi');
+  await expect(details).toHaveCount(0);
+  await expect(panel.getByRole('columnheader', { name: 'Mã vận đơn', exact: true })).toHaveCount(0);
+  await expect(panel.locator('.ap-v2-kpis')).toHaveCount(0);
+  expect(calls.some(path => path.startsWith('/api/v1/admin/shipments/'))).toBe(false);
+  await panel.getByRole('button', { name: 'Làm mới số liệu', exact: true }).click();
+  await expect(details).toHaveCount(2);
+  await expect(panel.getByRole('alert')).toHaveCount(0);
+  await expect(page).toHaveURL(url);
+  await details.first().click();
+  await expect(panel.getByText('Số kiện', { exact: true })).toBeVisible();
+  expect(checks).toBe(2);
+});
+
+
+for (const status of [403, 409] as const) test(`Dashboard v2 hides prior shipments during list verification and drops totals on ${status}`, async ({ page, context }) => {
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  let loads = 0;
+  const { query } = await dashboardV2Rows(context, async () => {
+    if (++loads !== 2) return;
+    await gate;
+    return status;
+  });
+  await page.goto(origin + '/admin?from=' + query.from + '&to=' + query.to + '&metric=WAITING_HANDOVER');
+  const panel = page.getByRole('region', { name: 'Dashboard v2' });
+  const details = panel.getByRole('button', { name: 'Chi tiết', exact: true });
+  await expect(details).toHaveCount(2);
+  await expect(panel.getByText(/^AP-SIM-/)).toHaveCount(2);
+  await panel.getByRole('button', { name: 'Đóng danh sách' }).click();
+  await expect(details).toHaveCount(0);
+  try {
+    await panel.locator('.ap-v2-kpi').filter({ hasText: 'Chờ bàn giao' }).click();
+    await expect.poll(() => loads).toBe(2);
+    await expect(panel.getByText('Đang đối chiếu snapshot…')).toBeVisible();
+    expect(await details.count()).toBe(0);
+    await expect(panel.getByText(/^AP-SIM-/)).toHaveCount(0);
+  } finally { release(); }
+  await expect(panel.getByRole('alert')).toContainText(status === 403 ? 'Quyền hiện tại' : 'phạm vi đã thay đổi');
+  await expect(panel.getByText(/^AP-SIM-/)).toHaveCount(0);
+  await expect(details).toHaveCount(0);
+  await expect(panel.locator('.ap-v2-kpis')).toHaveCount(0);
+  await expect(panel.locator('.ap-v2-cohort')).toHaveCount(0);
+  await panel.getByRole('button', { name: 'Làm mới số liệu', exact: true }).click();
+  await expect(panel.getByRole('alert')).toHaveCount(0);
+  await expect(details).toHaveCount(2);
+  await expect(panel.getByText(/^AP-SIM-/)).toHaveCount(2);
+  expect(loads).toBe(3);
+});
+
+test('Dashboard v2 rejects an unknown metric without rendering a property or requesting shipments', async ({ page, context }) => {
+  let shipments = 0;
+  const { query } = await dashboardV2Rows(context, async () => { shipments++; return false; });
+  await page.goto(origin + '/admin?from=' + query.from + '&to=' + query.to + '&metric=__proto__');
+  const panel = page.getByRole('region', { name: 'Dashboard v2' });
+  await expect(panel.getByRole('alert')).toContainText('Chỉ số hoặc trang không hợp lệ');
+  await panel.getByRole('button', { name: 'Đóng danh sách' }).click();
+  await expect(panel.getByRole('alert')).toHaveCount(0);
+  expect(shipments).toBe(0);
+});
+
+for (const retained of [false, true]) test('audit clears expired policy rows ' + (retained ? 'and reloads under remaining access' : 'when the last grant ends'), async ({ page, context }) => {
+  await fixture(context);
+  const start = Date.now(), eventId = '40000000-0000-4000-8000-000000000001';
+  await page.clock.install({ time: new Date(start) });
+  const grant = (n: number, seconds: number) => ({
+    id: '50000000-0000-4000-8000-00000000000' + n, scopeType: 'POLICY',
+    policyId: '30000000-0000-4000-8000-00000000000' + n, organizationId: null,
+    permissions: ['audit.read'], version: 1, expiresAt: new Date(start + seconds * 1000).toISOString(),
+  });
+  const realm = '20000000-0000-4000-8000-000000000001';
+  const grants = [grant(1, 60), ...(retained ? [grant(2, 3600)] : [])];
+  const event = { id: eventId, actorId: adminUser.id, operation: 'ASSIGN_REVIEWER', targetType: 'APPLICATION',
+    targetId: '60000000-0000-4000-8000-000000000001', priorVersion: 2, newVersion: 3, revision: 1,
+    policyVersion: '7', reasonCode: 'ASSIGNMENT', occurredAt: new Date(start).toISOString(), requestId: realm };
+  let reads = 0;
+  await context.route(origin + '/api/v1/admin/merchant-governance/context', route => route.fulfill({
+    json: { accountId: adminUser.id, realmId: realm, authorityVersion: 'a'.repeat(64), assignments: grants },
+  }));
+  await context.route(origin + '/api/v1/admin/audit?**', route => route.fulfill({
+    json: { items: ++reads === 1 ? [event] : [], page: 0, size: 20, hasNext: false },
+  }));
+  await page.goto(origin + '/admin/audit');
+  const row = page.getByRole('cell', { name: 'ASSIGNMENT', exact: true });
+  await expect(row).toBeVisible();
+  await page.clock.fastForward(61000);
+  await expect(row).toHaveCount(0);
+  if (retained) await expect(page.getByText('Không có sự kiện trong bộ lọc này.', { exact: true })).toBeVisible();
+  else await expect(page.getByRole('region', { name: 'Sự kiện kiểm toán Merchant' })).toHaveCount(0);
+  expect(reads).toBe(retained ? 2 : 1);
+});
+
+for (const view of ['approvals', 'decisions']) for (const retained of [false, true]) {
+  test('work queue drops expired policy rows on ' + view + (retained ? ' and reloads remaining policies' : ' when the last grant ends'), async ({ page, context }) => {
+    const dashboard = view === 'decisions' ? await dashboardV2Rows(context) : null;
+    if (!dashboard) await governanceFixture(context);
+    const start = Date.now();
+    await page.clock.install({ time: new Date(start) });
+    const assignment = (n: number, seconds: number): Assignment => ({
+      id: '50000000-0000-4000-8000-00000000000' + n, scopeType: 'POLICY',
+      policyId: '30000000-0000-4000-8000-00000000000' + n, organizationId: null,
+      permissions: ['task.read', 'application.read'], version: 1, expiresAt: new Date(start + seconds * 1000).toISOString(),
+    });
+    const assignments = [assignment(1, 60)];
+    if (retained) assignments.push(assignment(2, 3600));
+    await context.route(origin + '/api/v1/admin/merchant-governance/context', route => route.fulfill({
+      json: { accountId: adminUser.id, realmId: '20000000-0000-4000-8000-000000000001', authorityVersion: 'a'.repeat(64), assignments },
+    }));
+    let reads = 0;
+    const applicationId = '40000000-0000-4000-8000-000000000001';
+    const item = { id: assignments[0].id, kind: 'MERCHANT_DECISION', applicationId, revision: 1, assignmentVersion: 1,
+      createdAt: new Date(start).toISOString(), dueAt: null, targetPath: '/admin/merchants/applications?applicationId=' + applicationId, allowedActions: ['APPROVE', 'REJECT'] };
+    await context.route(origin + '/api/v1/admin/work-items**', route => route.fulfill({
+      json: { items: ++reads === 1 ? [item] : [], page: 0, size: 20, hasNext: false },
+    }));
+    if (dashboard) {
+      const { schemaVersion, resourceScopeVersion } = adminV2Report();
+      const contentType = 'application/vnd.argopost.admin-dashboard.v2+json';
+      // Even when context still lists both policies, local expiration must drop the stale queue.
+      await context.route(origin + '/api/v1/admin/dashboard/context', route => {
+        if (route.request().headers().accept !== contentType) return route.fallback();
+        const resourceScopes = assignments.map(a => ({ kind: 'MERCHANT_POLICY', id: a.policyId, capabilities: a.permissions, version: resourceScopeVersion }));
+        return route.fulfill({ contentType, body: JSON.stringify({ ...adminContext(), schemaVersion, resourceScopeVersion, resourceScopes }) });
+      });
+      await page.goto(origin + '/admin?tab=decisions&from=' + dashboard.query.from + '&to=' + dashboard.query.to);
+    } else await page.goto(origin + '/admin/account?tab=approvals');
+    await expect(page.locator('tbody')).toContainText(applicationId);
+    await page.clock.fastForward(61000);
+    await expect(page.locator('tbody').filter({ hasText: applicationId })).toHaveCount(0);
+    if (retained) await expect.poll(() => reads).toBe(2);
+    else await expect(page.getByText(/^Chưa có quyền công việc/)).toBeVisible();
+    expect(reads).toBe(retained ? 2 : 1);
+  });
+}

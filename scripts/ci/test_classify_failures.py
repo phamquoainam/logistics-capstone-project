@@ -188,6 +188,25 @@ class PrivateBrowserDiagnosticTests(unittest.TestCase):
         (directory / 'browser-private-diagnostics.json').write_text(json.dumps([{'name': name, 'errors': [{'message': message, 'stack': stack, 'snippet': 'password proof email@example.invalid', 'location': {'file': '/private/account-identifier'}}]}]), encoding='utf-8')
         return directory
 
+    def test_dashboard_failures_report_only_fixed_case_labels_and_safe_source_lines(self):
+        spec = Path(__file__).resolve().parents[2] / 'app/frontend/web/runtime-tests/admin-dashboard.spec.ts'
+        names = [line.split("'")[1] for line in spec.read_text(encoding='utf-8').splitlines() if line.startswith("test('")]
+        labels = ['DASHBOARD_ACTIVATION', 'DASHBOARD_COUNTS', 'DASHBOARD_KPI', 'DASHBOARD_VIEWPORT',
+                  'DASHBOARD_LOGOUT', 'DASHBOARD_DETAIL']
+        self.assertEqual(len(labels), len(names))
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            directory = self.fixture(root)
+            cases = [{'name': name, 'status': 'failed'} for name in names + [names[0] + ' private']]
+            errors = [{'message': 'strict mode violation private-token',
+                       'stack': 'at /private/runtime-tests/admin-dashboard.spec.ts:52:8'}]
+            (directory / 'safe-browser-results.json').write_text(json.dumps({'cases': cases}), encoding='utf-8')
+            (directory / 'browser-private-diagnostics.json').write_text(
+                json.dumps([{'name': case['name'], 'errors': errors} for case in cases]), encoding='utf-8')
+            self.assertEqual({'cases': [{'source': label, 'kind': 'STRICT_SELECTOR', 'status': 'failed', 'line': 52}
+                                       for label in labels], 'unavailable': 0}, module.browser_failures(root))
+
+
     def test_fixed_labels_source_line_and_status_never_publish_private_fields(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary);self.fixture(root)

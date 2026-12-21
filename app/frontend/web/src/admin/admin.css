@@ -174,8 +174,38 @@
 .ap-merchant-menu{max-width:100%;min-width:0}.ap-merchant-menu>a,.ap-merchant-menu>span{flex:0 0 auto;white-space:nowrap;padding:10px 13px;color:#526b89;font-size:13px;text-decoration:none;border-bottom:2px solid transparent}.ap-merchant-menu>[aria-current=page]{color:#0b2d5b;border-color:#ff7a00;font-weight:700}.ap-merchant-menu>a:hover,.ap-merchant-menu>a:focus-visible{background:#fff4eb}.ap-merchant-menu>[aria-disabled=true]{opacity:.65}.ap-merchant-review dl dd,.ap-governance dl dd{overflow-wrap:anywhere}
 .ap-network-editor{margin-top:24px;min-width:0;overflow-wrap:anywhere}.ap-network-editor form>fieldset{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;min-width:0;padding:16px 0;margin:0;border:0}.ap-network-editor .ap-filters{margin-bottom:16px}.ap-network-editor .ap-filters>fieldset{width:100%;grid-template-columns:minmax(120px,1fr) minmax(180px,2fr) auto;align-items:end;padding:0}.ap-network-editor label{display:grid;gap:6px;font-size:13px;min-width:0}.ap-network-editor input,.ap-network-editor textarea,.ap-network-editor select{box-sizing:border-box;width:100%;min-width:0;max-width:100%;border:1px solid #cbd6e5;border-radius:6px;padding:10px;color:#0b2d5b;background:#fff;font:inherit}.ap-network-editor textarea{resize:vertical;min-height:80px}.ap-network-editor label:has(textarea),.ap-network-editor fieldset>fieldset{grid-column:1/-1}.ap-network-editor label:has(input[type=checkbox]){display:flex;flex-direction:row;align-items:flex-start}.ap-network-editor input[type=checkbox]{width:auto;margin-top:3px}.ap-network-editor fieldset>fieldset{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;min-width:0;border:1px solid #dfe6f0}.ap-network-editor fieldset>fieldset>p{grid-column:1/-1}.ap-network-editor article{padding:12px 0;border-bottom:1px solid #dfe6f0}.ap-network-editor button{margin:6px 10px 6px 0}.ap-network-impact p{margin:0 0 8px}.ap-network-impact{margin-bottom:10px}.ap-network-impact,.ap-network-editor [aria-label="Yêu cầu mạng lưới chưa xác nhận"]{border-left:3px solid #ff7a00;background:#fff8ef;padding:16px}@media(max-width:700px){.ap-network-editor button{margin-right:0}.ap-network-editor form>fieldset,.ap-network-editor .ap-filters>fieldset,.ap-network-editor fieldset>fieldset{grid-template-columns:minmax(0,1fr)}}
 
+.ap-service-health > .ap-v2-title { margin-bottom:16px; }
+.ap-service-health .ap-secondary[aria-disabled="true"] { cursor:wait;opacity:.7; }
 .ap-service-health .ap-secondary:focus-visible { outline-color:var(--iw-navy); }
 @media (max-width:700px) {
   .ap-service-health > .ap-v2-title { align-items:flex-start;flex-direction:column; }
   .ap-service-health .ap-secondary { min-height:44px; }
+}
+
+.ap-site-directory { overflow-wrap:anywhere; }
+.ap-site-directory .ap-filters { margin:16px 0; }
+.ap-site-directory .ap-filters label { font-size:12px; }
+.ap-site-directory .ap-site-caption, .ap-site-directory .ap-site-count { color:#425c79; font-size:13px; margin:6px 0 12px; }
+.ap-site-directory .ap-table-scroll td:first-child span { display:block; margin-top:4px; }
+.ap-site-directory .ap-site-state { color:#425c79; display:inline-flex; align-items:center; gap:6px; }
+.ap-site-directory .ap-site-state::before { content:''; width:7px; height:7px; border-radius:50%; background:currentColor; flex:none; }
+.ap-site-directory .ap-site-state[data-active="true"] { color:#09684e; }
+.ap-site-directory nav { display:flex; align-items:center; justify-content:flex-end; gap:12px; margin-top:14px; }
+.ap-site-detail { margin-top:16px; padding:16px; background:#f5f8fc; border-left:3px solid #f97316; line-height:1.6; }
+.ap-site-detail h4 { margin:12px 0 2px; }
+.ap-site-detail p:last-child { color:#425c79; font-size:12px; margin-top:8px; }
+@media(max-width:760px) {
+  .ap-site-directory .ap-v2-title { flex-wrap:wrap; gap:8px; }
+  .ap-site-directory .ap-filters { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .ap-site-directory .ap-filters :is(select,input,button) { width:100%; min-width:0; min-height:42px; }
+  .ap-site-directory .ap-table-scroll :is(table,tbody) { display:block; width:100%; min-width:0; }
+  .ap-site-directory .ap-table-scroll thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  .ap-site-directory .ap-table-scroll tr { display:grid; grid-template-columns:1fr 1fr; border-block-start:1px solid #dfe6f0; gap:8px; padding:12px 0; }
+  .ap-site-directory .ap-table-scroll td { min-width:0; padding:0; border:none; font-size:13px; white-space:normal; }
+  .ap-site-directory .ap-table-scroll td:is(:first-child,:last-child) { grid-column:1 / -1; }
+  .ap-site-directory .ap-table-scroll td:nth-child(3)::before { content:'Vùng '; }
+  .ap-site-directory .ap-table-scroll td[data-label]::before { content:attr(data-label) ' '; }
+  .ap-site-directory .ap-table-scroll button { min-height:42px; }
+  .ap-site-directory nav { justify-content:space-between; gap:4px; }
+  .ap-site-directory nav button { padding-inline:8px; }
 }

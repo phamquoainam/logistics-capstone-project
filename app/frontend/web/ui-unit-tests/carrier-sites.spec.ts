@@ -171,3 +171,23 @@ test('Carrier coverage recovery retains the original three-attempt ceiling for p
   expect(calls.filter(call => call.path === coverageBase + '/' + publishedCoverage.id)).toHaveLength(3);
   expect(calls.filter(call => call.path.startsWith(coverageBase)).every(call => call.method === 'GET')).toBe(true);
 });
+
+test('Carrier pagination keeps the applied Station filter while the Hub selection is still a draft', async ({ page, context }) => {
+  await fixture(context);
+  const requests: URLSearchParams[] = [];
+  await context.route(origin + base + '?*', route => {
+    const params = new URL(route.request().url()).searchParams;
+    requests.push(params);
+    return route.fulfill({ json: { items: [site], total: 21, page: Number(params.get('page')), size: 20 } });
+  });
+  await page.goto(origin + '/admin/network');
+  await expect(page.getByRole('table')).toBeVisible();
+  await page.getByLabel('Loại điểm').selectOption('STATION');
+  await page.getByRole('button', { name: 'Áp dụng', exact: true }).click();
+  await expect.poll(() => requests.length).toBe(2);
+  await page.getByLabel('Loại điểm').selectOption('HUB');
+  await page.getByRole('button', { name: 'Trang sau', exact: true }).click();
+  await expect(page.getByText('Trang 2', { exact: true })).toBeVisible();
+  expect(requests[2].get('type')).toBe('STATION');
+  expect(requests[2].get('page')).toBe('1');
+});
