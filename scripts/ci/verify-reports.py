@@ -541,7 +541,7 @@ CUSTOMER_ADMISSION_PG_REQUIRED += ['organizationContactsLifecycleDefaultsReplayA
 CUSTOMER_ADMISSION_PG_REQUIRED += ['businessReportsCaptureWholeOrganizationWithoutParcelOrPersonalDoubleCounting', 'businessReportsSeparateFinancialPermissionAndEmptyCohortAuthority', 'businessReportsExportHistoryIsOwnScopedAppendOnlyAndAuditFailureDeniesOutput', 'businessReportsFacilityGrantsAndPreparationComparabilityRemainExact', 'businessReportsProductionAndSuspensionNeverEnableFinanceOrCarrier']
 CUSTOMER_ADMISSION_PG_REQUIRED += ['businessManagementCapturedCohortSearchAndLegacyContractRemainIsolated', 'businessManagementAssignmentIsVersionedAuditedAndNeverCarrierTracking', 'businessManagementExportIsBoundedAuditedAndPiiPermissionIsIndependent', 'businessManagementAssignmentConcurrencyAndEvidenceFailuresRollback', 'businessManagementFacilityScopeAndTargetRevocationNeverWidenAccess', 'businessManagementImportSourcesLiteralSearchAndSortUseBookedSnapshot', 'businessManagementDisabledAndProductionCannotReadExportOrAssign', 'businessManagementExportLimitNeverSilentlyTruncatesCohort']
 CUSTOMER_ADMISSION_PG_REQUIRED += '''businessQuoteUsesSeparateContractExactTariffAndScopedReceipts businessBookingPersistsSharedParcelsUnpaidSnapshotAndPrivateLabels businessBookingConcurrencyAndMandatoryEvidenceRollbackAreAtomic businessQuoteRevocationExpiryStaleAndProductionFailClosed businessQuoteExpirationAndChangedPreparationCannotBeBooked businessConfirmedShippingHonorsFacilityScopeAndActorBoundReceipts businessBookingSerializesWithContractSuspension'''.split()
-CUSTOMER_ADMISSION_PG_REQUIRED += '''businessWorkspaceContextsIsolateOrganizationAndNeverReusePersonalFacts businessWorkspaceOperatorReceiptsPrivilegesAndAuditRollback businessWorkspaceCurrentRevocationSuspensionAndOwnerEligibility businessWorkspaceReadSerializesWithCommittedRevocation businessWorkspaceDisabledAndProductionProfilesFailClosed'''.split()
+CUSTOMER_ADMISSION_PG_REQUIRED += '''businessWorkspaceContextsIsolateOrganizationAndNeverReusePersonalFacts businessWorkspaceOperatorReceiptsPrivilegesAndAuditRollback businessWorkspaceCurrentRevocationSuspensionAndOwnerEligibility businessWorkspaceReadSerializesWithCommittedRevocation businessWorkspaceStatementGrantRemainsOrganizationOnlyOnTest businessWorkspaceDisabledAndProductionProfilesFailClosed'''.split()
 CUSTOMER_ADMISSION_PG_REQUIRED += ['merchantFacilityCrudDefaultArchiveAndReplayAreScopedAndAtomic', 'merchantFacilityValidationConcurrencyAndEvidenceFailureDoNotLeakPartialWrites', 'merchantFacilityResponsibilitiesDoNotGrantAccessAndRevocationDeniesReplay', 'merchantParcelPreparationAndHandoverRequireEveryRealParcelWithoutCarrierOrPaymentEffects', 'merchantHandoverConcurrencyFaultRollbackAndReadScopePreserveSourceSnapshots', 'merchantFacilityCurrentMemberCandidatesCrossSiteAndArchiveDependenciesAreExplicit', 'merchantHandoverItemChangesAndReopenInvalidateChecksWhileProductionAndForeignParcelsAreDenied']
 CUSTOMER_ADMISSION_PG_REQUIRED += '''businessPreparationCrudReplayAndSourceBindingDoNotCreateShipment businessPreparationOrganizationFacilityAndRevokedAuthorityStayIsolated businessPreparationConcurrencyValidationAndEvidenceRollback'''.split()
 CUSTOMER_ADMISSION_PG_REQUIRED += '''businessImportPreviewChunksReplayAndSourceConflictsPersistRealOutcomes businessImportParserIsolationRevocationAndFaultsCannotCreateUnconfirmedData'''.split()
@@ -916,6 +916,113 @@ REQUIRED[BASE + 'workflow.internal.FinanceChargeQueriesTests'] = [
     'mapsOnlyGenuineCallbackScopesAndExactPhysicalResource',
     'detailUsesStoredFinanceBindingAndReadmitsAfterOrdersCollaboration',
     'deniedFinanceOrMissingRequestCannotReachOrdersSnapshot',
+]
+REQUIRED[BASE + 'workflow.internal.web.SettlementPreviewHttpTests'] = [
+    'isolatedSettlementReadCannotDowngradeAKeyedCommand',
+    'preparationUsesKeyedDutyAndReturnsOnlyBoundPreparedReceipt',
+    'preparationRefusesClientTotalsAndInvalidKeysBeforeAdmission',
+    'approvalBindsPreparationAndReturnsNoPayoutOrActorDetails',
+    'approvalRejectsInjectedAuthorityMoneyAndInvalidPredecessors',
+    'payoutRequiresApprovedPredecessorAndDoesNotConvertIntentToSuccess',
+    'originalSettlementReceiptUsesReadAndNeverExposesCommandMaterial',
+    'settlementReceiptRejectsUnboundCommandsAndForeignResults',
+    'financeHistoryReturnsFrozenAllocationsAndReceiptReferencesOnly',
+    'financeHistoryRequiresSeparateFlagStrictInputAndCurrentReadScope',
+    'disabledUnlessExplicitlyConfiguredInSandboxTest',
+    'returnsOnlyServerTotalsAndExactStringsEvenForNegativeNet',
+    'rejectsClientMoneyKeysInvalidDaysAndDuplicateInputBeforeLookup',
+    'requiresOriginalSessionAndWithholdsAllTotalsOnLateDenial',
+    'stopsOnWrongScopeWrongDayOrMissingSourceWithoutDisclosure',
+]
+REQUIRED[BASE + 'finance.internal.infrastructure.SettlementPeriodTests'] = [
+    'simulatedPostingRequiresTheOriginalIntentAndRecoversOnceAfterResponseLoss',
+    'isolatedHostRequiresUniqueFreightCoverageAndExplicitTestActivation',
+    'isolatedHostUsesStoredDigestOneFreightDeductionAndOneCommittedPayoutAcrossSessions',
+    'singleShipmentHostUsesCommittedFreightApprovalAndRechecksTheSameBalanceThroughPosting',
+    'reviewedFreightRequiresExactCurrentCoverageEvenAfterApproval',
+    'disabledOrRevokedPostingRollsBackAndDeclineCannotBecomePaid',
+    'settlementReceiptRequiresOriginalActorDigestAndCurrentReadAfterResponseLoss',
+    'settlementReceiptKeepsOriginalIntentPendingUntilIndependentResultIsVerified',
+    'freightApprovalRecoversOnlyCommittedOriginalForAuthorizedActorAndContent',
+    'freightReviewRequiresSeparateCurrentEvidenceFromOneIndependentReviewer',
+    'freightApprovalRejectsMissingOrStaleBalanceAndRollsBackOnLateChange',
+    'nextFreightRevisionRequiresExactCommittedSettlementAllocation',
+    'zeroNetEarlierDeductionRequiresApprovalButNoPayout',
+    'heldShipmentCannotChargeItsFreightAgainstAnIndependentShipment',
+    'sameOrganizationFreightOutsideClosedPeriodCannotReducePayable',
+    'earlierPartialApprovalCannotFundANewAllocation',
+    'deductionRequiresCommittedOriginalAndExactReservationThroughApproval',
+    'financeHistoryIncludesPreparationAndRequiresIndependentProofForFinalState',
+    'financeHistoryRejectsWrongDutyLateRevocationAndBrokenChain',
+    'journalBalancesReadTheVerifiedPeriodAndRefuseDuplicatePreparationEvenBeforePayout',
+    'journalBalancesRejectMissingOrChangedSourceAndNeverAssumeZeroDeductions',
+    'journalBalancesCatchEitherReservedIdentifierAndIgnoreHeldReviewRows',
+    'payoutIntentIsUniqueAndUnknownResultNeverRetriesAPayment',
+    'payoutRecoveryConfirmsOnlyTheOriginalReceiptAndRetainsOneAllocation',
+    'failedPayoutPreservesOutstandingAndRejectsMismatchedOrMissingEvidence',
+    'payoutRejectsSelfApprovalRevocationStaleDigestOrChangedControlsAndRollsBack',
+    'zeroNetAndReadOnlyAccessCannotCreatePayouts',
+    'freightReviewReturnsOnlyTheCommittedOriginalAndNeverAuthorizesADeduction',
+    'freightReviewDeniesForeignOrUncommittedChargesAndIncompatiblePolicies',
+    'freightReviewRequiresCurrentExactAssignmentAcrossLockAndRead',
+    'freightPreviewDoesNotAdmitApprovalOrReceiptKeys',
+    'approveCommittedBatchOnceAndRecoverOnlyTheSameCommandUnderLiveAuthority',
+    'approvalRejectsUnverifiedReplacedOrStaleInputsEvenAtSameNet',
+    'approvalRollsBackOnRevocationAfterAppendOrControlChangeAtCommit',
+    'approvalRequiresExactRevisionActorAndOrganizationEvenForZeroNet',
+    'recoverPreparationWithCurrentReadAuthorityNeverReallocatesOrRevealsAnotherReceipt',
+    'merchantStatementUsesFrozenDecisionsAndHidesDraftsAndHeldItems',
+    'merchantStatementRequiresCurrentOrganizationCommittedHistoryAndSameTransaction',
+    'merchantStatementOnlyReportsPaymentWithMatchingIndependentReceipt',
+    'approvedZeroNetStatementMustNeverHaveAPaymentAttempt',
+    'readsOnlyMatchedLinesAndAppliesCurrentItemAndMerchantControls',
+    'requiresCommittedCompleteClosedPeriodAndOriginalObligations',
+    'rejectsExpiredUncommittedOrChangedControlEvenWithTheSameAmount',
+    'requiresExplicitAllocationAndDeductionEvidenceBeforeNetCalculation',
+    'checksExactOrganizationResourceAndCurrentAdmissionAroundTheRead',
+    'preparationRequiresOwnKeyLiveWriterAndAnActiveWritableTransaction',
+    'preparationRechecksPeriodHoldAllocationAndSameNetEvidenceSubstitution',
+    'rejectsOutdatedMerchantAndObligationControlRevisionsEvenWhenNetIsUnchanged',
+    'negativeNetStopsPreparationAndZeroNetHasNoPayout',
+    'prepareStoresOnlyEligibleItemsAndReturnsTheOriginalAfterResponseLoss',
+    'preparationRollsBackWhenTheReceiptFailsOrAuthorityIsLost',
+]
+REQUIRED[BASE + 'finance.internal.domain.SettlementCalculationTests'] = [
+    'netsOnlyOutstandingApprovedAmountsAndKeepsTheInputsImmutable',
+    'bindsClosedSnapshotEligibleSetAndDeductionRevisionRegardlessOfReadOrder',
+    'preventsZeroOrNegativePayoutWithoutInventingDebt',
+    'separatesOrganizationHoldFromIndividualHolds',
+    'requiresExplicitEvidenceAndCompletePeriodMembership',
+    'rejectsPrepaidExhaustedHeldAndPreviouslyAllocatedDeductions',
+    'rejectsForeignOrDuplicateChargeAndApprovalReferences',
+    'refusesOverflowInsteadOfWrappingThroughZero',
+]
+REQUIRED[BASE + 'finance.internal.domain.SettlementPayoutTests'] = [
+    'requiresAnExactIssuedPayoutOperationBeforeAndAfterCheckingPeople',
+    'deniesAccountAliasesAndLateRevocationEvenOnSuccessfulReceiptReplay',
+    'distinguishesMissingHistoryFromAuthorizedFirstAttemptAndRejectsNonPositiveAmounts',
+    'blocksTheApproverAcrossSessionsAndRejectsForeignOrStaleApproval',
+    'recoversUncertainResultsOnlyThroughTheOriginalCommand',
+    'requiresExactPaymentEvidenceAndNeverPaysAgainOnReplay',
+]
+REQUIRED[BASE + 'finance.internal.domain.SettlementStatementTests'] = [
+    'publishesOnlyShipmentAndChargeReferencesWithMatchingVndTotals',
+    'refusesAnotherDeductionProofDespiteIdenticalSettlementAndNet',
+    'requiresDefinitiveSuccessBeforeShowingPaid',
+    'rejectsStaleOrForeignApprovalAndWrongNet',
+    'distinguishesZeroFromNegativeAndRejectsCorruptOrRepeatedLines',
+]
+REQUIRED[BASE + 'workflow.internal.web.MerchantStatementHttpTests'] = [
+    'limitsRegistrationToExplicitTestAndSandbox',
+    'omitsFinancialLinesOnListAndReturnsOnlyExactReferencesOnDetail',
+    'rejectsQueryWrongOriginDuplicateAndTrailingInputBeforeAdmission',
+    'hidesSubstitutedDocumentAndDoesNotLeakFailureDetails',
+    'distinguishesAbsenceFromUnavailableAndExpiresScopedReader',
+]
+REQUIRED[BASE + 'workflow.internal.web.MerchantStatementReadTests'] = [
+    'admitsOnlyExplicitOrganizationWideStatementRead',
+    'rejectsWrongOrganizationAndSubstitutionWithUniformDenial',
+    'withholdsResultOnRevocationOrMembershipChangeDuringRead',
 ]
 REQUIRED[BASE + 'workflow.internal.web.FinanceChargesHttpTests'] = [
     'authorityAndDependencyErrorsNeverReturnPrivateDetail',

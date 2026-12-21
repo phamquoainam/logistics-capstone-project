@@ -4047,6 +4047,27 @@ class IdentityGrantApplicationTests {
             }finally{pool.shutdownNow();}
         }
     }
+    @Test void businessWorkspaceStatementGrantRemainsOrganizationOnlyOnTest() throws Exception {
+        customerFixture(true);
+        try (var inbox=new CustomerSmtpTestInbox(0,false,false,250,null);
+             var c=customerHttpContext(PILOT_NOW,smtp(inbox,PILOT_NOW),true)) {
+            var mvc=httpMvc(c);
+            var owner=profileBrowser(mvc);
+            UUID org=id(846);
+            businessCommand(UUID.randomUUID(),"PROVISION",org,A,"OWNER","'dashboard.read'");
+            assertFalse(httpRead(mvc,BUSINESS_CONTEXTS,owner.access()).getContentAsString().contains("cod.statement.read"));
+            MerchantStatementScopePostgresCases.verifyWorkspace(db,c.getBean(javax.sql.DataSource.class),SCOPE,org,A,()->{
+                var response=httpRead(mvc,BUSINESS_CONTEXTS,owner.access());
+                assertEquals(200,response.getStatus());
+                assertEquals("no-store",response.getHeader("Cache-Control"));
+                assertTrue(response.getContentAsString().contains("cod.statement.read"));
+            });
+            var revoked=httpRead(mvc,BUSINESS_CONTEXTS,owner.access());
+            assertEquals(200,revoked.getStatus());
+            assertTrue(revoked.getContentAsString().contains("dashboard.read"));
+            assertFalse(revoked.getContentAsString().contains("cod.statement.read"));
+        }
+    }
     @Test void businessWorkspaceDisabledAndProductionProfilesFailClosed()throws Exception{
         customerFixture(true);for(String mode:List.of("DISABLED","PRODUCTION","TEST_WITH_PRODUCTION_PROFILE"))try(var inbox=new CustomerSmtpTestInbox(0,false,false,250,null);var c=customerHttpContext(PILOT_NOW,smtp(inbox,PILOT_NOW),true,mode)){
             var mvc=httpMvc(c);var owner=profileBrowser(mvc);assertEquals(503,httpRead(mvc,BUSINESS_CONTEXTS,owner.access()).getStatus());assertEquals(503,httpRead(mvc,businessPath(id(850)),owner.access()).getStatus());assertEquals(401,mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(BUSINESS_CONTEXTS).secure(true)).andReturn().getResponse().getStatus());

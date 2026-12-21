@@ -35,6 +35,47 @@ Thiếu, thừa, nộp nhầm, sai chứng từ hoặc sai Merchant phải có h
 
 Chống trùng khoản COD, khấu trừ, tạo kỳ, đóng kỳ và chi khi có cạnh tranh hoặc replay. Bảo đảm rollback và audit. Yêu cầu hoặc phê duyệt chưa phải chi thành công. Nếu chưa rõ kết quả, tra giao dịch và chứng từ gốc trước retry, không tạo khoản thay thế. Chỉ xác nhận chi thành công theo bằng chứng có thẩm quyền và state machine. Giữ bất biến snapshot kỳ đóng, dòng tiền, khoản trừ và tham chiếu. Sai sót xử lý bằng điều chỉnh hoặc đảo có liên kết ở kỳ mở tiếp theo, không hồi tố hay tự mở lại.
 
+<a id="independent-review-e"></a>
+**Lô E Business COD mới trên TEST cô lập · quyết định ngày 20/12/2026.**
+Một người Finance độc lập kiểm tra hai hồ sơ của cùng tổ chức, vận đơn và kỳ.
+Ghi riêng kết quả kiểm soát tranh chấp, giữ tiền và hạn chế của FIN-04 với
+kết quả đối chứng số dư cước của FIN-05. Mỗi kết quả có chứng từ và phiên bản
+riêng. Không dùng một kết quả thay cho kết quả kia.
+
+Chỉ nhận lô E mới đã ràng buộc với một nguồn Finance duy nhất ngay từ
+Booking. Nguồn phải bao phủ cả lệnh giữ tiền và các hạn chế liên quan,
+gắn đúng tổ chức, vận đơn, nghĩa vụ và kỳ. Không áp hồi tố cho lô cũ.
+Trạng thái `UNPAID` ban đầu và kết quả tìm kiếm rỗng không chứng minh
+lịch sử đầy đủ hoặc số cước có thể trừ.
+
+Nguồn Finance phải chứng minh đủ lịch sử thu, điều chỉnh, khấu trừ và tranh
+chấp. Không suy ra số dư từ UNPAID hoặc truy vấn rỗng. Phải xác minh người
+đối chứng khác người thu, nộp, đếm, chốt kỳ, duyệt trừ cước và chi theo
+danh tính thực, kể cả khi đổi tài khoản. Chỉ người được giao đúng chứng từ
+mới được duyệt toàn bộ số cước hợp lệ còn lại. Giữ khóa và kiểm tra hiệu lực
+đến commit. Thiếu nguồn, thiếu người tham gia, sai phạm vi, hết hạn hoặc
+thay đổi phiên bản thì dừng. Quy tắc này không cấp quyền mới.
+
+<a id="freight-discharge"></a>
+**DEC-19 · Thời điểm giảm dư nợ cước trong ca E, SOURCE/TEST ngày 19/12/2026**
+
+Chỉ xét phần cước có chứng từ đã duyệt trong kỳ đang xem. COD phải trả
+Merchant không thuộc dư nợ cước. Trước khi lập, khoản cước đủ điều kiện
+còn có thể phân bổ. Từ khi lập, giữ chỗ toàn bộ khoản này đúng một lần.
+Khoản giữ chỗ nằm trong dư nợ và không thể thanh toán hoặc phân bổ lần nữa.
+
+| Chứng từ đã kiểm | Cách ghi nhận phần cước trong kỳ |
+|---|---|
+| Đã lập, đã duyệt với số ròng dương, đang chờ chi hoặc chi thất bại | Tiếp tục giữ chỗ. Dư nợ chưa giảm. |
+| Số ròng bằng 0 và đã duyệt đủ chứng từ | Giảm dư nợ đúng khoản đã duyệt. Không tạo lệnh chi. |
+| Chi thành công, có biên nhận độc lập đã commit và kết quả đã đối chiếu | Chuyển phần giữ chỗ sang đã khấu trừ và giảm dư nợ một lần. |
+
+Số còn có thể phân bổ bằng dư nợ trừ phần đang giữ chỗ. Mất phản hồi
+thì tra chứng từ gốc, không phát lệnh chi khác. Khi thiếu nguồn hoặc
+không kiểm chứng được lịch sử, không hiển thị số dư suy đoán. Tải lại
+chỉ đọc lại kết quả và không tạo bút toán. Giữ nguyên quyền, dữ liệu
+được phép trả và các kỳ đã đóng.
+
 Finance Portal cần danh sách đủ điều kiện, chênh lệch, chi tiết kỳ, duyệt, chi và lịch sử. Merchant Statement chỉ hiển thị trong Organization còn quyền đọc, gồm mã quyết toán, kỳ, Merchant, tổng COD, từng vận đơn, khoản trừ và tham chiếu, thực trả, trạng thái chi, lịch sử, biên nhận được phép và phần loại hoặc chờ được công bố. Không lộ dữ liệu nội bộ hay của tổ chức khác.
 
 Nghiệm thu FIN-02 → FIN-05 trên cùng dữ liệu khi tương thích qua Web, Mobile, HTTPS và PostgreSQL. Kiểm nhiều vận đơn, nhiều Merchant, nhiều kiện, đúng nửa đêm, ghi nhận muộn, thiếu POD hoặc biên nhận, nộp một phần, thiếu/thừa, tranh chấp và hold. Kiểm ba dấu số dư, chống trừ và chi trùng, cước trả trước, đóng đồng thời, sai quyền hoặc một người tự duyệt và chi, thu hồi quyền, lỗi và mất phản hồi, kỳ đóng, rollback, reload và restart.

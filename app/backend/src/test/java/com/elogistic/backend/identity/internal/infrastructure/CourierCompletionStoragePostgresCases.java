@@ -10,7 +10,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Canonical V74 fresh/upgrade/ACL/data preservation; no target or device/POD UAT claim. */
 final class CourierCompletionStoragePostgresCases {
     private static final List<String> TABLES = List.of("delivery_pod_reservation", "delivery_pod_evidence", "delivery_attempt");
-    private static Map<String,String> inventory(Connection c) throws Exception {
+    static Map<String,String> inventory(Connection c) throws Exception {
         var result = new TreeMap<String,String>();
         try (var s=c.createStatement(); var r=s.executeQuery("""
             SELECT 'r:'||c.oid,coalesce(c.relacl::text,'')||':'||c.relowner FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
