@@ -72,7 +72,8 @@ final class NativeCounterWeb {
 
     static void observe(AdminOnboardingPostgresFixture fixture,DataSource source,IsolatedCashierShiftPeople people,
             CourierNativeHttpsPreparation prepared,UUID site,CourierNativeHttpsHost.Credentials manager,
-            CourierNativeHttpsHost.Credentials clerk,Instant end,BooleanSupplier proof)throws Exception {
+            CourierNativeHttpsHost.Credentials clerk,CourierNativeHttpsHost.Credentials mobile,
+            Instant end,BooleanSupplier proof)throws Exception {
         prepared.requireCurrent();
         String name=new JdbcTemplate(source).queryForObject("""
                 SELECT v.name FROM dispatch.carrier_site s JOIN dispatch.carrier_site_version v ON s.id=v.site_id
@@ -93,9 +94,24 @@ final class NativeCounterWeb {
                 data.put("certificate",prepared.directory.resolve("server-cert.pem").toString());
                 data.put("limit",end.toString());
                 data.put("site",site.toString());
+                Runnable guard=()->{
+                    prepared.requireCurrent();
+                    if(!host.isActive() || !Instant.now().isBefore(end))throw NativeCodRemittance.denied();
+                };
+                // V91.1 invalidates both session and refresh on site changes. No session transfer.
+                // Only refill the empty login form. The operator submits and handles all money actions.
+                guard.run();
+                var entry=validated("E_COUNTER_LOGIN");
+                if(!entry.equals(prepared.directory.getParent().resolve("counter_login.py")))
+                    throw NativeCodRemittance.denied();
+                System.out.println("TEST_E_FIN03_OPEN_COURIER_LOGIN_FORM");
+                runOperator(new ProcessBuilder(System.getenv("CUR06_NATIVE_PYTHON"),"-B",entry.toString()),
+                        Map.of("login",mobile.login(),"password",mobile.password(),"limit",end.toString(),
+                               "origin",prepared.origin.toString()), guard,"LOGIN_FORM_FILLED");
+                System.out.println("TEST_E_FIN03_LOGIN_MANUALLY_THEN_ASSIGN");
                 data.put("ops",List.of(manager.login(),manager.password()));
                 data.put("clerk",List.of(clerk.login(),clerk.password()));
-                browser(data,()->{prepared.requireCurrent();if(!host.isActive())throw NativeCodRemittance.denied();});
+                browser(data,guard);
                 prepared.requireCurrent();
                 if(!proof.getAsBoolean())throw NativeCodRemittance.denied();
             }
@@ -103,8 +119,14 @@ final class NativeCounterWeb {
     }
 
     static void browser(Map<String,Object> data,Runnable guard)throws Exception {
-        var child=new ProcessBuilder("node",validated("E_COUNTER_OPERATOR").toString())
-                .redirectError(ProcessBuilder.Redirect.DISCARD).start();
+        runOperator(new ProcessBuilder("node",validated("E_COUNTER_OPERATOR").toString()),
+                data,guard,data.containsKey("ops")?"CLOSED_VISIBLE":"BOTH_LOGIN_FORMS");
+    }
+
+    private static void runOperator(ProcessBuilder command,Map<String,Object> data,Runnable guard,
+                                    String expected)throws Exception {
+        guard.run();
+        var child=command.redirectError(ProcessBuilder.Redirect.DISCARD).start();
         try{
             try(var writer=child.outputWriter(java.nio.charset.StandardCharsets.UTF_8)){
                 guard.run();
@@ -113,8 +135,8 @@ final class NativeCounterWeb {
             while(!child.waitFor(150,TimeUnit.MILLISECONDS))guard.run();
             guard.run();
             String result=new String(child.getInputStream().readNBytes(80),java.nio.charset.StandardCharsets.US_ASCII).trim();
-            if(child.exitValue()!=0 || !result.equals(data.containsKey("ops")?"CLOSED_VISIBLE":"BOTH_LOGIN_FORMS"))
-                throw new IllegalStateException("E_WEB_"+(result.matches("[A-Z_]{1,40}")?result:"UNVERIFIED"));
+            if(child.exitValue()!=0 || !result.equals(expected))
+                throw new IllegalStateException("E_COUNTER_OPERATOR_FAILED_"+expected);
         }finally{
             if(child.isAlive()){
                 child.descendants().forEach(ProcessHandle::destroyForcibly);

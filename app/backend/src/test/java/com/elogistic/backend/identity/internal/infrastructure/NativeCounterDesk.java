@@ -17,14 +17,14 @@ final class NativeCounterDesk {
     private final CurrentLegCommandPostgresCases.Scope scope;
     private final NativeCodFinalLease delivery;
     private final UUID ops,driver,site;
-    private final CourierNativeHttpsHost.Credentials manager;
+    private final CourierNativeHttpsHost.Credentials manager,mobile;
     private boolean consumed;
 
     NativeCounterDesk(AdminOnboardingPostgresFixture fixture,DataSource source,
             CurrentLegCommandPostgresCases.Scope scope,NativeCodFinalLease delivery,UUID ops,UUID driver,
-            UUID site,CourierNativeHttpsHost.Credentials manager) {
+            UUID site,CourierNativeHttpsHost.Credentials manager,CourierNativeHttpsHost.Credentials mobile) {
         this.fixture=fixture;this.source=source;this.scope=scope;this.delivery=delivery;
-        this.ops=ops;this.driver=driver;this.site=site;this.manager=manager;
+        this.ops=ops;this.driver=driver;this.site=site;this.manager=manager;this.mobile=Objects.requireNonNull(mobile);
     }
 
     static void noPriorCashier(WorkforceQueries.Page page) {
@@ -130,7 +130,7 @@ final class NativeCounterDesk {
             try(lease) {
                 prepared.requireCurrent();
                 lease.openCashier(proof);
-                NativeCounterWeb.observe(fixture,source,directory,prepared,site,manager,clerk,end,
+                NativeCounterWeb.observe(fixture,source,directory,prepared,site,manager,clerk,mobile,end,
                         ()->NativeCodRemittance.settledAtCounter(jdbc,ops,driver,cashier,site,receipt.collectionId(),
                                 cod.amountVnd(),end));
             }

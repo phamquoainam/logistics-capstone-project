@@ -30,6 +30,7 @@ final class NativeCodFinalAcceptance {
         var controller=Path.of(System.getenv("CUR06_NATIVE_CONTROLLER")).toRealPath();
         var home=controller.getParent();
         assertEquals("load_entry.py",controller.getFileName().toString());
+        assertEquals(home.resolve("counter_login.py"),NativeCounterWeb.validated("E_COUNTER_LOGIN"));
         for(String file:java.util.List.of("load_entry.py","collection_entry.py","load-observer-private.cjs",
                 "apk-qualified-safe.json","metro-owner-safe.json"))
             assertTrue(Files.isRegularFile(home.resolve(file),LinkOption.NOFOLLOW_LINKS));
