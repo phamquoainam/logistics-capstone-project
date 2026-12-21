@@ -96,15 +96,32 @@ final class CurrentLegCommandPostgresCases {
                         dispatcher,driver,mobile,until,prepared,observer,collection);
                 var receipt=receiveCodLeg(fixture,source,hub,destination,staff,dispatcher,driver,mobile,labels,
                     (trip,key,ops,grant)->{
-                        var courier=DeliveryAssignmentNativePostgresCases.onwardCourier(source,driver,grant);
+                        DeliveryAssignmentNativePostgresCases.onwardCourier(source,driver,grant);
+                        var prior=ops.execute("scoped-issued-ops",UUID.randomUUID(),ctx->{
+                            assertEquals(staff,ctx.actor().accountId());
+                            return new PriorOps(ctx.sessionId(),ctx.actor().securityVersion());
+                        });
                         prepared.requirePreparedJar(jar,until);
                         NativeCodCohortProof.requireUnassigned(source,labels,cod,CourierCompletionWriterPostgresCases.unrelated(fixture));
-                        try(var lease=NativeCodFinalLease.forFixture(fixture,source,scope)){
+                        var lease=NativeCodFinalLease.forFixture(fixture,source,scope);
+                        try(lease){
                             lease.open(staff,driver,destination,until);
-                            collection.bind(new NativeCounterDesk(fixture,source,scope,lease,staff,driver,destination,dispatcher,mobile));
-                            return DeliveryAssignmentNativePostgresCases.deliverCodAfterReceiving(fixture,source,
-                                    destination,trip,key,labels,cod,staff,ops,dispatcher,driver,courier,mobile,
-                                    until,prepared,observer,collection);
+                            // V91 revokes both receiving sessions. Authenticate once after the last grant,
+                            // before the first recovery read, retaining the trip, original key and deadline.
+                            var clock=new NextLegClock(source,ZoneOffset.UTC);
+                            try(var staffLogin=deliveryLogin(source,IdentitySessionStorage.OPS,dispatcher,clock);
+                                var driverLogin=deliveryLogin(source,IdentitySessionStorage.COURIER,mobile,clock)) {
+                                lease.requireRotated(staff,prior.session(),prior.version(),staffLogin.access());
+                                lease.requireRotated(driver,grant.sessionId(),grant.authVersion(),driverLogin.access());
+                                var finalOps=StationSortingCommandPostgresCases.admission(source,staffLogin.access(),clock);
+                                var courier=DeliveryAssignmentNativePostgresCases.onwardCourier(source,driver,driverLogin.access());
+                                collection.bind(new NativeCounterDesk(fixture,source,scope,lease,staff,driver,destination,dispatcher,mobile));
+                                return DeliveryAssignmentNativePostgresCases.deliverCodAfterReceiving(fixture,source,
+                                        destination,trip,key,labels,cod,staff,finalOps,dispatcher,driver,courier,mobile,
+                                        until,prepared,observer,collection);
+                            }
+                        } finally {
+                            if(lease.closedAndVerified()) System.out.println("TEST_E_FIN02_FIVE_REVOKED_VERIFIED");
                         }
                     });
                 assertEquals(1,new JdbcTemplate(source).queryForObject("""
@@ -126,6 +143,16 @@ final class CurrentLegCommandPostgresCases {
         if (releaseVariant == 4) return; // The mixed-custody case ends at Manifest selection.
         if(cleanAssignment)DeliveryAssignmentNativePostgresCases.verify(fixture,source,password,staff,staffName,driver,driverName,destination,scope,labels,releaseVariant,completionConsumer);
         else DestinationDeliveryPhysicalPostgresCases.atDestination(fixture,source,password,staff,staffName,hub,destination,scope,labels,freshRestrictions);
+    }
+
+    record PriorOps(UUID session,long version) {}
+
+    static IdentitySessionCommands.Result deliveryLogin(DataSource source,IdentitySessionStorage storage,
+            CourierNativeHttpsHost.Credentials credentials,NextLegClock clock) {
+        var sessions=IdentitySessions.staff(new JdbcIdentitySessionStore(source,storage),
+                new ProtectedSessionCredentials(),(o,r,s,p)->{},clock);
+        return sessions.loginIdentity(new IdentitySessionCommands.Login(
+                credentials.login(),credentials.password(),UUID.randomUUID()));
     }
 
     // Both receiving fixtures issue separate Courier sessions. Match the

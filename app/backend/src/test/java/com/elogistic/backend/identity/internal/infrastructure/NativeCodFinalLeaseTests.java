@@ -1,6 +1,7 @@
 package com.elogistic.backend.identity.internal.infrastructure;
 
 import com.elogistic.backend.dispatch.api.WorkforceSiteAssignments.Grant;
+import com.elogistic.backend.identity.api.IdentitySessionCommands;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
@@ -86,6 +87,37 @@ class NativeCodFinalLeaseTests {
             assertEquals(5,bad.closed.size());
         }
     }
+    @Test void receivingSessionsCannotBeReusedAfterDeliveryGrants() {
+        var p=new Probe();
+        var lease=new NativeCodFinalLease(p);
+        var old=UUID.randomUUID();
+        var fresh=UUID.randomUUID();
+        var opsGrant=access(fresh,ops,8);
+        var courierGrant=access(UUID.randomUUID(),driver,11);
+        assertThrows(IllegalStateException.class,()->lease.requireRotated(ops,old,7,opsGrant));
+        try(lease) {
+            lease.open(ops,driver,site,until);
+            lease.requireRotated(ops,old,7,opsGrant);
+            lease.requireRotated(driver,old,7,courierGrant);
+            for(var wrong:List.of(access(old,ops,8),access(fresh,ops,7),access(fresh,ops,9),
+                    access(fresh,driver,8),access(fresh,ops,8,Instant.EPOCH))) {
+                assertThrows(IllegalStateException.class,()->lease.requireRotated(ops,old,7,wrong));
+            }
+            assertThrows(IllegalStateException.class,()->lease.requireRotated(driver,old,7,access(fresh,driver,10)));
+            var foreign=UUID.randomUUID();
+            assertThrows(IllegalStateException.class,()->lease.requireRotated(foreign,old,7,access(fresh,foreign,7)));
+        }
+        assertThrows(IllegalStateException.class,()->lease.requireRotated(driver,old,7,courierGrant));
+        assertEquals(5,p.closed.size());
+    }
+
+    private IdentitySessionCommands.AccessGrant access(UUID id,UUID who,long version) {
+        return access(id,who,version,until);
+    }
+    private IdentitySessionCommands.AccessGrant access(UUID id,UUID who,long version,Instant end) {
+        return new IdentitySessionCommands.AccessGrant(id,who,version,Instant.now(),end);
+    }
+
     @Test void onlyFiveAtOriginalFinalAndExpiryEvenOnObserverFailure(){
         var p=new Probe();
         var lease=new NativeCodFinalLease(p);

@@ -2,6 +2,7 @@ package com.elogistic.backend.identity.internal.infrastructure;
 
 import com.elogistic.backend.dispatch.api.WorkforceSiteAssignments.Grant;
 import com.elogistic.backend.dispatch.internal.infrastructure.JdbcWorkforceSiteAssignments;
+import com.elogistic.backend.identity.api.IdentitySessionCommands;
 import com.elogistic.backend.identity.api.WorkforceCommands;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -85,6 +86,19 @@ final class NativeCodFinalLease implements AutoCloseable {
         issue(List.of(new Binding(staff,site,"DELIVERY_RELEASE"),
                 new Binding(driver,site,"DELIVERY_LOAD_CONFIRM"),new Binding(driver,site,"DELIVERY_CONFIRM"),
                 new Binding(driver,site,"COD_COLLECTION_READ"),new Binding(driver,site,"COD_COLLECTION_CONFIRM")),until);
+    }
+
+    // Every committed site grant rotates the target's auth version and revokes its sessions.
+    // A new login must reflect the complete grant set for the same receiving actor.
+    void requireRotated(UUID actor,UUID oldSession,long oldVersion,IdentitySessionCommands.AccessGrant current) {
+        var now=Instant.now();
+        long changes=issued.stream().filter(g->g.accountId().equals(actor)).count();
+        if(!completed || remittance || revoked || issued.size()!=5 || changes==0
+                || !actor.equals(current.accountId()) || current.sessionId()==null || oldSession==null
+                || oldSession.equals(current.sessionId()) || current.authVersion()!=Math.addExact(oldVersion,changes)
+                || !now.isBefore(current.expiresAt())
+                || issued.stream().anyMatch(g->!now.isBefore(g.effectiveTo())
+                        || current.issuedAt().isBefore(g.effectiveFrom()))) throw denied();
     }
 
     boolean closedAndVerified(){ return revoked; }

@@ -34,6 +34,7 @@ public final class CourierNativeHttpsPreparation implements AutoCloseable {
                 ReleasedCompletionCohortConsumer.NativeLoad.class,ReleasedCompletionCohortConsumer.ReleaseStep.class,
                 DeliveryAssignmentNativePostgresCases.class,DeliveryAssignmentNativePostgresCases.AssignedCod.class,CourierNativeHttpsHost.RevocationConsumer.class,
                 CurrentLegCommandPostgresCases.class,CurrentLegCommandPostgresCases.AfterReceiving.class,
+                CurrentLegCommandPostgresCases.PriorOps.class,StationSortingCommandPostgresCases.class,
                 CurrentLegCommandPostgresCases.NextLegClock.class,S003CustomerBrowserRuntime.CodIntakeHost.class,
                 ReleasedCompletionCohortConsumer.RevocationLoad.class,
                 NativeDeliveryRevocation.class,NativeDeliveryRevocation.Once.class,

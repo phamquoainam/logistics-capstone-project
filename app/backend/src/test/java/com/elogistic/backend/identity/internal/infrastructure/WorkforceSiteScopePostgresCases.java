@@ -79,7 +79,14 @@ final class WorkforceSiteScopePostgresCases {
                     assertTrue(administration.execute(request,invited.targetId(),c->commands.prepareScope(c,key,input).receipt()).replayed());
                     assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM identity.auth_session WHERE account_id=? AND revoked_at IS NULL",Integer.class,invited.targetId()));
                     var denied=assertThrows(StaffAdministration.Failure.class,()->administration.execute(request,invited.targetId(),c->commands.prepareScope(c,UUID.randomUUID(),new WorkforceCommands.ScopeMutation(invited.targetId(),3,"GRANT_SITE",station,null,"STATION_INTAKE",from,from.plusSeconds(3600),"Courier cannot acquire intake authority"))));assertEquals(StaffAdministration.Code.INVALID_ACCOUNT_STATE,denied.code());
-                    try(var current=courier.loginIdentity(new IdentitySessionCommands.Login("scoped-courier@example.invalid",password,UUID.randomUUID()))){
+                    assertEquals(IdentityCommandFailure.Code.SESSION_INVALID,assertThrows(IdentityCommandFailure.class,
+                            ()->DeliveryAssignmentNativePostgresCases.onwardCourier(source,invited.targetId(),oldLogin.access())).code());
+                    try(var current=CurrentLegCommandPostgresCases.deliveryLogin(source,IdentitySessionStorage.COURIER,
+                            new CourierNativeHttpsHost.Credentials("scoped-courier@example.invalid",password),
+                            new CurrentLegCommandPostgresCases.NextLegClock(source,java.time.ZoneOffset.UTC))){
+                        assertNotEquals(oldLogin.access().sessionId(),current.access().sessionId());
+                        assertEquals(3,current.access().authVersion());
+                        DeliveryAssignmentNativePostgresCases.onwardCourier(source,invited.targetId(),current.access());
                         var a=current.access();var admission=new JdbcCourierAdmission(source,encoded->new CustomerAccessVerifier.Claim(a.sessionId(),a.accountId(),a.authVersion(),a.issuedAt(),a.expiresAt()),(id,session)->{},Clock.systemUTC());var reader=new JdbcCourierSites(source,Clock.systemUTC());
                         var own=admission.execute("component-issued-access",UUID.randomUUID(),c->reader.current(new CourierSites.Access(){public UUID accountId(){admission.requireCurrent(c);return c.actor().accountId();}public void requireCurrent(Object resource){admission.requireCurrent(c,resource);}}));assertEquals(List.of(station),own.stream().map(CourierSites.Site::id).toList());
                         var revoke=new WorkforceCommands.ScopeMutation(invited.targetId(),1,"REVOKE_SITE",null,assignment,null,null,null,"Owned site permission revocation");UUID revokeKey=UUID.randomUUID();
