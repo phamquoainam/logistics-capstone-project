@@ -29,7 +29,7 @@ test.beforeAll(async () => {
   }
 });
 
-async function openSettlement(page: Page) {
+async function setupSettlement(page: Page, scenario: 'recovery' | 'failed' | 'zero' = 'recovery') {
   const businessDate = '2026-12-17';
   const request = { settlementId: id(3), previousId: id(11), revision: 2, sourceDigest: 'd'.repeat(64) };
   const events = ['PREPARED', 'APPROVED', 'PAYOUT_REQUESTED', 'SUCCEEDED'].map((stage, i) => ({
@@ -39,6 +39,12 @@ async function openSettlement(page: Page) {
     grossVnd: '36000', deductionsVnd: '6000', netVnd: '30000',
     shipments: [{ shipmentId: id(4), amountVnd: '36000' }],
     deductions: [{ chargeId: id(5), evidenceId: id(6), version: '1', amountVnd: '6000' }] };
+  if (scenario === 'zero') {
+    history.grossVnd = history.deductionsVnd;
+    history.shipments[0].amountVnd = history.grossVnd;
+    history.netVnd = '0';
+  }
+  if (scenario === 'failed') events[3].stage = 'FAILED';
   const calls: { operation: string; key: string; body: unknown }[] = [];
   let lookups = 0, revoked = false;
   const prefix = '/api/v1/finance-operations/organizations/' + id(1) + '/settlements/';
@@ -58,7 +64,7 @@ async function openSettlement(page: Page) {
     const operation = path.slice(prefix.length);
     if (operation === 'history') {
       if (revoked) return route.fulfill({ status: 403, json: { code: 'ACCESS_DENIED' } });
-      return json({ ...history, events: events.slice(0, lookups >= 3 ? 4 : lookups === 2 ? 3 : 2) });
+      return json({ ...history, events: events.slice(0, scenario === 'failed' || lookups >= 3 ? 4 : lookups === 2 ? 3 : 2) });
     }
     calls.push({ operation, key: req.headers()['idempotency-key'], body: req.postDataJSON() });
     if (operation !== 'receipt') return route.abort('failed');
@@ -80,6 +86,12 @@ async function openSettlement(page: Page) {
     await search.click();
   }
   await signInAndRead();
+  return { signInAndRead, pay, lookup, search, calls, request, revoke: () => { revoked = true; } };
+}
+
+async function openSettlement(page: Page) {
+  const controls = await setupSettlement(page);
+  const { pay, lookup, search } = controls;
   await expect(pay).toBeDisabled();
   await page.getByRole('checkbox', { name: /Tôi không phải người duyệt/ }).check();
   await pay.click();
@@ -92,7 +104,7 @@ async function openSettlement(page: Page) {
   await lookup.click();
   await expect(page.getByText(/Chờ kết quả chi ·/)).toBeVisible();
   await expect(pay).toHaveCount(0);
-  return { signInAndRead, pay, lookup, search, calls, request, revoke: () => { revoked = true; } };
+  return controls;
 }
 
 async function checkFreight(page: Page, deducted: boolean) {
@@ -100,6 +112,24 @@ async function checkFreight(page: Page, deducted: boolean) {
   await expect(panel.locator('dt')).toHaveText(['Dư nợ cước', 'Đang giữ chỗ', 'Đã khấu trừ', 'Còn có thể phân bổ']);
   await expect(panel.locator('dd')).toHaveText(deducted
     ? ['0 ₫', '0 ₫', '6.000 ₫', '0 ₫'] : ['6.000 ₫', '6.000 ₫', '0 ₫', '0 ₫']);
+}
+
+for (const scenario of ['failed', 'zero'] as const) {
+  test(scenario === 'failed' ? 'chi thất bại vẫn giữ chỗ cước sau tải lại'
+    : 'duyệt kỳ ròng bằng 0 trừ cước mà không tạo lệnh chi', async ({ page }) => {
+    const { signInAndRead, pay, calls } = await setupSettlement(page, scenario);
+    const status = page.getByRole('region', { name: 'Quyết toán COD', exact: true }).getByRole('status');
+    for (const reload of [false, true]) {
+      if (reload) {
+        await page.reload();
+        await signInAndRead();
+      }
+      await expect(status).toContainText(scenario === 'zero' ? 'Đã duyệt' : 'Chi mô phỏng thất bại');
+      await checkFreight(page, scenario === 'zero');
+      await expect(pay).toHaveCount(0);
+      expect(calls).toEqual([]);
+    }
+  });
 }
 
 test('mất phản hồi chi chỉ cho tra lệnh gốc đến khi có biên nhận kết quả', async ({ page }) => {
