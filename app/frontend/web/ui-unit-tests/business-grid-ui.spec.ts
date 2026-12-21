@@ -8,25 +8,40 @@ const account = '10000000-0000-4000-8000-000000000001', jobId = '10000000-0000-4
 function sample() { const r = blankImportRow(); Object.assign(r.cells, { sourceChannel: 'CSV', sourceOrderReference: '001-SYNTHETIC', senderName: 'Nguyễn Thử Nghiệm', senderPhone: '0901234567', senderAdministrativeArea: 'SIM-A1', senderLocality: 'Synthetic ward', senderAddressLine: 'Synthetic address', recipientName: 'Synthetic Recipient', recipientPhone: '0912345678', recipientAdministrativeArea: 'SIM-A2', recipientLocality: 'Synthetic ward', recipientAddressLine: 'Synthetic destination', description: 'Synthetic parcel', weightGrams: '500', lengthCm: '10', widthCm: '10', heightCm: '10' }); return r; }
 const contact = { name: 'Synthetic contact', phone: '+84901234567', address: { country: 'VN', administrativeArea: 'Synthetic area', locality: 'Synthetic locality', addressLine: 'Synthetic street' } };
 const input = { facilityId: null, sourceChannel: 'CSV', sourceOrderReference: '001-SYNTHETIC', reference: null, instructions: null, sender: contact, recipient: contact, parcels: [{ description: 'Synthetic parcel', quantity: 1, weightGrams: 500, lengthMm: 100, widthMm: 100, heightMm: 100, declaredValueVnd: 0 }] };
-async function setup(page: Page) {
+async function setup(page: Page, fault?: 'preview' | 'commit' | 'readback') {
+  let receiptPath = '', recovering = false;
+  const response = (phase: 'preview' | 'commit' | 'readback') => {
+    if (fault !== phase && !recovering) return job;
+    const facilityId = '10000000-0000-4000-8000-000000000088';
+    const current = result();
+    return { ...current, facilityId, rows: current.rows.map(row => ({ ...row, input: { ...row.input, facilityId } })) };
+  };
   let previews = 0, commits = 0, version = 1;
   let job: Record<string, unknown>;
   const result = () => ({ id: jobId, organizationId: organizationA, facilityId: null, creatorAccountId: account, templateVersion: 'BUSINESS_CSV_V1', state: version === 1 ? 'PREVIEW' : 'COMPLETED', version, totalRows: 1, validRows: version === 1 ? 1 : 0, invalidRows: 0, createdRows: version === 1 ? 0 : 1, conflictRows: 0, createdAt: '2026-11-10T01:00:00Z', updatedAt: '2026-11-10T01:01:00Z', page: 0, size: 20, hasNext: false, rows: [{ rowNumber: 1, state: version === 1 ? 'VALID' : 'CREATED', input, errors: [], preparationId: version === 1 ? null : draftId, version }] });
   await page.context().route('**/api/v1/**', async route => {
     const path = new URL(route.request().url()).pathname;
     const reply = (body: unknown, etag?: string) => route.fulfill({ contentType: 'application/json', headers: { 'Cache-Control': 'no-store', ...(etag ? { ETag: etag } : {}) }, body: JSON.stringify(body) });
+    if (fault && route.request().method() === 'POST') {
+      const operation = path.endsWith('/commit') ? 'IMPORT_COMMIT' : 'IMPORT_PREVIEW';
+      receiptPath = '/shipping-preparation-receipts/' + operation + '/' + route.request().headers()['idempotency-key'];
+    }
+    if (receiptPath && path.endsWith(receiptPath)) {
+      recovering = !!fault;
+      return reply({ operationId: version === 1 ? 'IMPORT_PREVIEW' : 'IMPORT_COMMIT', targetId: jobId, outcome: 'COMMITTED', version });
+    }
     if (path.endsWith('/csrf')) return reply({ challenge: 'synthetic-csrf' });
     if (path.endsWith('/refresh')) return reply({ accountId: account, accessToken: 'synthetic-access', expiresAt: new Date(Date.now() + 900000).toISOString() });
     if (path.endsWith('/me')) return reply({ accountId: account, displayName: 'Synthetic Customer', verifiedEmail: 'synthetic@example.invalid', securityVersion: 1 });
     if (path.endsWith('/business-contexts')) return reply({ schemaVersion: 'BUSINESS_CONTEXTS_V1', items: [{ ...businessContextsFixture[0], permissions: [...businessContextsFixture[0].permissions, 'shipment.draft.read', 'shipment.draft.write', 'shipment.import'] }] });
-    if (path.endsWith('/shipment-imports') && route.request().method() === 'POST') { previews++; const payload = route.request().postDataJSON(); expect(payload.templateVersion).toBe('BUSINESS_CSV_V1'); const row = gridRowsFromCsv(payload.csv)[0]; input.recipient.name = row.cells.recipientName; version = 1; job = result(); return reply(job, '"v1"'); }
-    if (path.endsWith('/commit')) { commits++; expect(route.request().headers()['if-match']).toBe('"v1"'); expect(route.request().postDataJSON()).toEqual({ rows: [1] }); version = 2; job = result(); return reply(job, '"v2"'); }
-    if (path.endsWith('/shipment-imports/' + jobId)) return reply(job, '"v' + version + '"');
+    if (path.endsWith('/shipment-imports') && route.request().method() === 'POST') { previews++; const payload = route.request().postDataJSON(); expect(payload.templateVersion).toBe('BUSINESS_CSV_V1'); const row = gridRowsFromCsv(payload.csv)[0]; input.recipient.name = row.cells.recipientName; version = 1; job = result(); return reply(response('preview'), '"v1"'); }
+    if (path.endsWith('/commit')) { commits++; expect(route.request().headers()['if-match']).toBe('"v1"'); expect(route.request().postDataJSON()).toEqual({ rows: [1] }); version = 2; job = result(); return reply(response('commit'), '"v2"'); }
+    if (path.endsWith('/shipment-imports/' + jobId)) return reply(response('readback'), '"v' + version + '"');
     if (path.endsWith('/shipment-imports')) return reply({ items: job ? [job] : [], page: 0, size: 20, hasNext: false });
     return route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ code: 'RESOURCE_NOT_FOUND' }) });
   });
   await page.goto('/merchant/' + organizationA + '/imports'); await expect(page.getByRole('heading', { name: 'Nhập đơn hàng từ file' })).toBeVisible();
-  return { counts: () => ({ previews, commits }) };
+  return { counts: () => ({ previews, commits }), restore() { fault = undefined; recovering = false; } };
 }
 test('import mode retains the creation menu and protects unsubmitted worksheet data', async ({ page }) => {
   const api = await setup(page); const modes = page.getByRole('navigation', { name: 'Cách tạo vận đơn', exact: true });
@@ -78,4 +93,31 @@ test('more than twenty selected rows commit in bounded versioned chunks without 
   await page.getByLabel('Chọn file CSV hoặc Excel', { exact: true }).setInputFiles({ name: 'synthetic-23.csv', mimeType: 'text/csv', buffer: Buffer.from(serverCsv(rows)) }); await page.getByRole('button', { name: 'Kiểm tra dữ liệu', exact: true }).click(); await expect(page.locator('.ig-totals dd')).toHaveText(['23', '23', '0', '0', '0']);
   await page.getByRole('button', { name: 'Chọn tất cả dòng hợp lệ', exact: true }).click(); page.once('dialog', d => d.accept()); await page.getByRole('button', { name: 'Lưu 23 dòng thành nháp', exact: true }).click(); await expect(page.locator('.ig-totals dd')).toHaveText(['23', '0', '0', '23', '0']);
   expect(batches.map(rows => rows.length)).toEqual([20, 3]); expect([...created]).toEqual(Array.from({ length: 23 }, (_, i) => i + 1)); expect(new Set(keys).size).toBe(2); await expect(page.getByRole('link', { name: 'Mở nháp', exact: true })).toHaveCount(23);
+});
+
+for (const fault of ['preview', 'commit', 'readback'] as const) test('wrong facility during ' + fault + ' keeps the original import locked until a matching receipt', async ({ page }) => {
+  const api = await setup(page, fault);
+  await page.getByLabel('Chọn file CSV hoặc Excel', { exact: true }).setInputFiles({
+    name: 'synthetic.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer: Buffer.from(writeImportXlsx([sample()]))
+  });
+  await expect(page.getByLabel('Mã đơn nguồn — dòng 1', { exact: true })).toHaveValue('001-SYNTHETIC');
+  const preview = page.getByRole('button', { name: 'Kiểm tra dữ liệu', exact: true });
+  await preview.click();
+  if (fault !== 'preview') {
+    await page.getByRole('button', { name: 'Chọn tất cả dòng hợp lệ', exact: true }).click();
+    page.once('dialog', d => d.accept());
+    await page.getByRole('button', { name: 'Lưu 1 dòng thành nháp' }).click();
+  }
+  const recover = page.getByRole('button', { name: 'Kiểm tra kết quả nhập', exact: true });
+  await expect(recover).toBeVisible();
+  await expect(preview).toBeDisabled();
+  await recover.click();
+  await expect(page.getByText(/Chưa xác nhận được kết quả/)).toBeVisible();
+  await expect(preview).toBeDisabled();
+  api.restore();
+  await recover.click();
+  await expect(recover).toHaveCount(0);
+  await expect(page.locator('.ig-totals dd')).toHaveText(fault === 'preview' ? ['1','1','0','0','0'] : ['1','0','0','1','0']);
+  expect(api.counts()).toEqual({ previews: 1, commits: fault === 'preview' ? 0 : 1 });
 });

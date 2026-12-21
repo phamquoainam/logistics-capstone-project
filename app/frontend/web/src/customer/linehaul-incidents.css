@@ -1,0 +1,27 @@
+/* Operations-only workflow hierarchy; existing internal brand/actions remain shared. */
+.li-handling h2 { font-size:1.25rem;line-height:1.35;margin:1.5rem 0 .5rem; }
+.li-handling .li-meta { font-size:.875rem;margin:.5rem 0; }
+.li-case>header { margin-bottom:1rem; }
+.li-case>header h2 { margin-bottom:.35rem; }
+.li-reference { margin:0;overflow-wrap:anywhere; }
+.li-reference code { font-size:.875rem; }
+.li-facts { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem 1.5rem;margin:1.25rem 0; }
+.li-facts>div { min-width:0; }
+.li-facts dt { font-size:.8rem;font-weight:600;margin:0 0 .25rem; }
+.li-facts dd { margin:0;overflow-wrap:anywhere; }
+.li-action { display:grid;gap:.75rem;max-width:46rem; }
+.li-action>label { display:grid;gap:.35rem; }
+.li-action>button { justify-self:start; }
+.li-history { padding-left:1.5rem; }
+.li-history li { padding-left:.25rem;margin-bottom:1rem; }
+.li-history p { margin:.35rem 0;overflow-wrap:anywhere; }
+.li-handling .si-table caption { text-align:left;padding:.5rem 0;font-weight:600; }
+.li-receipt { margin-top:1.5rem;padding-top:1rem;border-top:1px solid #d9e2ef; }
+.li-receipt h2 { margin-top:0; }
+.li-receipt summary { cursor:pointer;font-weight:600;padding:.5rem 0; }
+.li-receipt-facts { margin:.5rem 0; }
+.li-receipt-facts dt { font-size:.8rem;font-weight:600; }
+.li-receipt-facts dd { margin:0 0 .5rem;overflow-wrap:anywhere; }
+.li-recovery { margin-top:1rem; }
+@media(max-width:900px) { .li-facts { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(max-width:550px) { .li-facts { grid-template-columns:1fr;gap:.75rem; }.li-action>button { justify-self:stretch; } }

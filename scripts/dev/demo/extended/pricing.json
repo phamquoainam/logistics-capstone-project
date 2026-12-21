@@ -1,0 +1,169 @@
+{
+  "format_version": 2,
+  "namespace": "argopost-network-v2",
+  "mode": "PLAN_ONLY",
+  "currency": "VND",
+  "versions": {
+    "V1": {
+      "CITY": {
+        "label": "Nội đô trong ngày",
+        "mode": "ROAD",
+        "base_vnd": 26000,
+        "included_g": 1000,
+        "step_g": 500,
+        "step_vnd": 4500,
+        "divisor_cm3_kg": 5000,
+        "max_chargeable_shipment_g": 5000
+      },
+      "ECO": {
+        "label": "Đường bộ tiết kiệm",
+        "mode": "ROAD",
+        "base_vnd": 16000,
+        "included_g": 1000,
+        "step_g": 500,
+        "step_vnd": 1800,
+        "divisor_cm3_kg": 6000,
+        "max_chargeable_shipment_g": 20000
+      },
+      "STD": {
+        "label": "Đường bộ tiêu chuẩn",
+        "mode": "ROAD",
+        "base_vnd": 21000,
+        "included_g": 1000,
+        "step_g": 500,
+        "step_vnd": 2800,
+        "divisor_cm3_kg": 5000,
+        "max_chargeable_shipment_g": 20000
+      },
+      "EXP": {
+        "label": "Đường bộ ưu tiên",
+        "mode": "ROAD",
+        "base_vnd": 32000,
+        "included_g": 1000,
+        "step_g": 500,
+        "step_vnd": 4800,
+        "divisor_cm3_kg": 5000,
+        "max_chargeable_shipment_g": 10000
+      },
+      "BULK": {
+        "label": "Hàng cồng kềnh đường bộ",
+        "mode": "ROAD",
+        "base_vnd": 48000,
+        "included_g": 1000,
+        "step_g": 1000,
+        "step_vnd": 6500,
+        "divisor_cm3_kg": 4000,
+        "max_chargeable_shipment_g": 50000
+      },
+      "AIR": {
+        "label": "Hàng không kết hợp đường bộ",
+        "mode": "AIR",
+        "base_vnd": 69000,
+        "included_g": 1000,
+        "step_g": 250,
+        "step_vnd": 9000,
+        "divisor_cm3_kg": 5000,
+        "max_chargeable_shipment_g": 10000
+      },
+      "RAIL": {
+        "label": "Đường sắt kết hợp đường bộ",
+        "mode": "RAIL",
+        "base_vnd": 35000,
+        "included_g": 1000,
+        "step_g": 1000,
+        "step_vnd": 3500,
+        "divisor_cm3_kg": 6000,
+        "max_chargeable_shipment_g": 40000
+      }
+    },
+    "V2": {
+      "CITY": {
+        "label": "Nội đô trong ngày",
+        "mode": "ROAD",
+        "base_vnd": 28000,
+        "included_g": 1000,
+        "step_g": 500,
+        "step_vnd": 4500,
+        "divisor_cm3_kg": 5000,
+        "max_chargeable_shipment_g": 5000
+      },
+      "ECO": {
+        "label": "Đường bộ tiết kiệm",
+        "mode": "ROAD",
+        "base_vnd": 18000,
+        "included_g": 1000,
+        "step_g": 500,
+        "step_vnd": 1800,
+        "divisor_cm3_kg": 6000,
+        "max_chargeable_shipment_g": 20000
+      },
+      "STD": {
+        "label": "Đường bộ tiêu chuẩn",
+        "mode": "ROAD",
+        "base_vnd": 23000,
+        "included_g": 1000,
+        "step_g": 500,
+        "step_vnd": 2800,
+        "divisor_cm3_kg": 5000,
+        "max_chargeable_shipment_g": 20000
+      },
+      "EXP": {
+        "label": "Đường bộ ưu tiên",
+        "mode": "ROAD",
+        "base_vnd": 34000,
+        "included_g": 1000,
+        "step_g": 500,
+        "step_vnd": 4800,
+        "divisor_cm3_kg": 5000,
+        "max_chargeable_shipment_g": 10000
+      },
+      "BULK": {
+        "label": "Hàng cồng kềnh đường bộ",
+        "mode": "ROAD",
+        "base_vnd": 50000,
+        "included_g": 1000,
+        "step_g": 1000,
+        "step_vnd": 6500,
+        "divisor_cm3_kg": 4000,
+        "max_chargeable_shipment_g": 50000
+      },
+      "AIR": {
+        "label": "Hàng không kết hợp đường bộ",
+        "mode": "AIR",
+        "base_vnd": 71000,
+        "included_g": 1000,
+        "step_g": 250,
+        "step_vnd": 9000,
+        "divisor_cm3_kg": 5000,
+        "max_chargeable_shipment_g": 10000
+      },
+      "RAIL": {
+        "label": "Đường sắt kết hợp đường bộ",
+        "mode": "RAIL",
+        "base_vnd": 37000,
+        "included_g": 1000,
+        "step_g": 1000,
+        "step_vnd": 3500,
+        "divisor_cm3_kg": 6000,
+        "max_chargeable_shipment_g": 40000
+      }
+    }
+  },
+  "zone_add_vnd": {
+    "LOCAL": 0,
+    "REGIONAL": 6000,
+    "INTER": 14000,
+    "LONG": 22000
+  },
+  "models": "SYNTHETIC_NOT_PUBLISHED",
+  "effective_utc": {
+    "V1": "2030-01-01T00:00:00Z",
+    "V2": "2030-02-01T00:00:00Z"
+  },
+  "contract_example": {
+    "id": "CT-A-STD",
+    "merchant": "A",
+    "service": "STD",
+    "base_reduction_vnd": 3000
+  }
+}

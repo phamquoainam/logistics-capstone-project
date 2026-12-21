@@ -22,7 +22,7 @@ feature decisions in009/015, not for already verified local starter tooling.
 | DEC-06 | BLOCKING | Map tiles, geocoding, matrix provider, coverage, pricing/quota/license | 003,010 | provider integration + fallback spike |
 | DEC-07 | BLOCKING | Khối lượng quy đổi, đơn vị, bậc giá, VAT/fees, discount order và rounding | 004 | golden tariff cases signed off |
 | DEC-08 | CONFIG | Quote TTL, tariff effective time zone và cache invalidation TTL | 004 | choose config values + tests |
-| DEC-09 | BLOCKING | Shipment identity/external reference, draft required fields, cancel fee refund | 005 | business policy + transition approval |
+| DEC-09 | PARTIALLY_ACCEPTED | [Hoàn cước và điều chỉnh FR-F04](../../specs/018-billing-ledger-fees-invoices/spec.md#dec09-refund) và [bàn giao hoàn T14](../../specs/016-returns-reverse-logistics/spec.md#t14-return) trong LOCAL/TEST. Giữ nguyên quyết định riêng về Shipment identity, external reference, draft và quyền hủy. | 005 | Nam, 17/12/2026 |
 | DEC-10 | BLOCKING | Trình tự lock khi confirm transaction order/wallet/reservation; retry on deadlock | 005,006,007 | concurrent real DB tests |
 | DEC-11 | BLOCKING | Wallet representation VND, account mapping cho double entry, fee funding | 006,011 | accounting sample reconciled |
 | DEC-12 | BLOCKING | VNPay Sandbox keys/signing/version/callback/IPN validation | 006 | signature verified in sandbox tests |
@@ -32,7 +32,7 @@ feature decisions in009/015, not for already verified local starter tooling.
 | DEC-16 | BLOCKING | POD evidence mandatory fields, delivery retry/return cutoff | 009 | UC/BR-05 validation |
 | DEC-17 | BLOCKING | Route solver OR-Tools compatibility; matrix origin, fallback, constraints | 010 | native/Java solver spike and dataset |
 | DEC-18 | CONFIG | GPS accuracy and stale thresholds, background permission, transport polling/socket | 010,015 | device tests + latency measurement |
-| DEC-19 | BLOCKING | COD partial remittance, cutoff timezone, dispute and payout simulation formula | 011 | Finance review + complete sample |
+| DEC-19 | ACCEPTED LOCAL/TEST | [Chốt ngày, chênh lệch, quyết toán và chi mô phỏng](../../specs/019-cod-reconciliation-merchant-settlement/spec.md#dec19-settlement). Chưa cấp quyền kỹ thuật hoặc xác nhận nghiệm thu. | 011 | Nam, 17/12/2026 |
 | DEC-20 | PARTIALLY_ACCEPTED — LOCAL/TEST Shipment P0 2026-12-03 + bounded storage exception 2026-12-04; other KPI/notification scopes CONFIG | `OWNER-CUS05F-LOCAL-20261203`: in-app current Personal owner/Business initial Owner; genuine handover/receiving/completed-delivery only, dedup/current access/read-unread, no external channels. `OWNER-CUS05F-NOTICE-LOCAL-20261204` permits exactly one metadata table and six mutable columns; [storage/ACL scope](../../specs/028-notifications-analytics-sla/design.md#shipment-in-app-persistence). [Business policy](../../specs/009-tracking-event-core-public-lookup/design.md#cus-05f-disclosurerecipient-decision--owner-approved-2026-12-03) | 009/028; legacy012 alias | Genuine retained source/current recipient, effective ACL, runtime/CI/merge evidence remain required; no blanket dashboard KPI or wider privilege approval |
 | DEC-21 | CONFIG | Audit retention, manual retry permission and config hot reload | 013 | security review |
 | DEC-22 | BLOCKING | Excel format, preview errors, partial import vs atomicity, limits | 014 | sample workbook and contract |
@@ -59,3 +59,14 @@ persistent data, authenticated active readiness and bounded timeout targets.
 records the bounded decision; [execution evidence](../implementation/d1-08-foundation-evidence.md)
 separates measured gates from remaining full-feature work. No other open decision
 or business cache/messaging/provider choice is accepted by this approval.
+
+
+### DEC-15/16 bounded Courier POD supplement, 2026-12-06
+
+Triết approved the non-COD LOCAL/TEST evidence/storage policy in the active
+session. One JPEG/PNG image at most 5 MiB, CLEAN ClamAV, explicit assigned Courier
+confirmation after genuine release, server timestamp, private filesystem through
+existing adapters, photo retention of seven days. The exact bounded decision is recorded
+in [Spec015 design](../../specs/015-lastmile-attempt-pod/design.md#pod-non-cod-localtest-evidence-policy-approved-2026-12-06).
+IAM/writer/schema and target activation remain independently scoped. Broader
+DEC-15/16 and retry/failed-delivery/return policy are not closed by this supplement.

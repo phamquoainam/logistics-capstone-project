@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { BusinessContext, BusinessPermission } from './business-data';
 import { customerClient, CustomerApiError } from './client';
-import { teamCapabilities } from './organization-team';
+import { canDelegateToRole, teamCapabilities } from './organization-team';
 import type { TeamInvitation, TeamInvitationInput, TeamInvitationPage, TeamInvitationQuery, TeamInvitationState } from './organization-team-data';
 import type { TeamGrant } from './organization-team-data';
 import type { FacilityPage } from './merchant-facilities-data';
@@ -9,8 +9,6 @@ import { missingTeamGrantReads } from './organization-team-data';
 
 const states: Record<TeamInvitationState, string> = { PENDING: 'Chờ phản hồi', ACCEPTED: 'Đã chấp nhận', DECLINED: 'Đã từ chối', REVOKED: 'Đã thu hồi', EXPIRED: 'Hết hạn', INVALIDATED: 'Không còn hợp lệ' };
 const delivery: Record<string, string> = { QUEUED: 'Chờ gửi', SENDING: 'Đang gửi', RETRY_WAIT: 'Đang chờ gửi lại', ACCEPTED_BY_PROVIDER: 'Máy chủ email đã tiếp nhận', DELIVERED: 'Người nhận đã dùng lời mời', FAILED: 'Gửi thất bại', EXPIRED: 'Đã dừng gửi', BLOCKED: 'Chưa thể gửi' };
-const blockedManager = ['dashboard.finance.read', 'shipment.finance.read', 'shipment.export.pii'];
-const blockedOperator = [...blockedManager, 'dashboard.staff.read', 'shipment.template.manage', 'shipment.handover.manage', 'facility.manage', 'defaults.manage', 'shipment.assign', 'shipment.actions.manage'];
 const facilityPermissions = ['shipment.draft.read', 'shipment.draft.write', 'shipment.import', 'shipment.template.manage', 'shipment.prepare', 'shipment.quote', 'shipment.book', 'shipment.label.read', 'shipment.export', 'shipment.export.pii', 'shipment.assign', 'shipment.reports.read', 'shipment.finance.read', 'contacts.read', 'contacts.write', 'contacts.import', 'contacts.export', 'shipment.actions.manage', 'shipment.actions.respond', 'facility.read', 'facility.manage', 'shipment.handover.read', 'shipment.handover.manage'];
 type Command = { key: string; input: TeamInvitationInput } | { key: string; original: TeamInvitation; operation: 'resend' | 'revoke'; reason: string };
 export function OrganizationTeamInvitations({ context }: { context: BusinessContext }) {
@@ -33,7 +31,7 @@ export function OrganizationTeamInvitations({ context }: { context: BusinessCont
   const scoped = scopeData?.key === scopeKey ? scopeData : undefined;
   const current = page?.key === key ? page : undefined;
   const eligible = scope === 'ORGANIZATION' ? context.permissions : (scoped?.grants ?? []).filter(g => g.scope === 'ORGANIZATION' || g.facilityId === site).map(g => g.permission);
-  const options = [...new Set(['dashboard.read' as BusinessPermission, ...eligible])].filter(p => !p.startsWith('team.') && !p.startsWith('support.') && !(role === 'MANAGER' ? blockedManager : blockedOperator).includes(p) && (scope === 'ORGANIZATION' || p === 'dashboard.read' || facilityPermissions.includes(p)));
+  const options = [...new Set(['dashboard.read' as BusinessPermission, ...eligible])].filter(p => canDelegateToRole(role, p) && (scope === 'ORGANIZATION' || p === 'dashboard.read' || facilityPermissions.includes(p)));
   async function submit() {
     if (running.current) return;
     if (!pending.current && !edit && scope === 'FACILITY' && (!site || !scoped?.sites)) { setError('Chọn kho hiện hành trong phạm vi được phép trước khi mời.'); return; }

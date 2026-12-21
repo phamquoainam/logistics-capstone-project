@@ -1,3 +1,4 @@
+import { checkBundleReauthorization } from './support/private-label-check';
 import { test, expect } from '@playwright/test';
 import { businessToolsFixture, toolsItem } from './support/business-tools-fixture';
 import { organizationA } from './support/business-fixture';
@@ -50,6 +51,47 @@ test('selected labels reuse the whole authorized PDF bundle and deny output on a
   api.state.labelDenied = true; await page.getByRole('button', { name: 'Tải nhãn đã chọn (.zip)', exact: true }).click(); await expect(page.getByRole('alert')).toContainText('Chưa tạo ZIP');
   expect(api.calls.filter(c => c.path.endsWith('/labels')).every(c => c.method === 'GET')).toBe(true);
 });
+test('refresh during PDF conversion cancels the old Business label batch before the next request', async ({ page, context }) => {
+  const api = await businessToolsFixture(context);
+  await page.goto(base + '/labels');
+  const selected = page.getByRole('checkbox', { name: 'Chọn nhãn trên trang', exact: true });
+  const bundle = page.getByRole('button', { name: 'Tải nhãn đã chọn (.zip)', exact: true });
+  const downloads: string[] = [];
+  page.on('download', file => downloads.push(file.suggestedFilename()));
+  await selected.check();
+  // The first GET has already returned. Delay just the local PDF conversion,
+  // so a refresh invalidates the batch while no network call is in flight.
+  await page.evaluate(() => {
+    const convert = Blob.prototype.arrayBuffer;
+    Blob.prototype.arrayBuffer = async function () {
+      if (this.type !== 'application/pdf') return convert.call(this);
+      Blob.prototype.arrayBuffer = convert;
+      const bytes = await convert.call(this);
+      document.documentElement.dataset.converting = 'true';
+      await new Promise<void>(resolve => window.addEventListener('finish-pdf', () => resolve(), { once: true }));
+      return bytes;
+    };
+  });
+  await bundle.click();
+  await expect(page.locator('html')).toHaveAttribute('data-converting', 'true');
+  await page.getByRole('button', { name: 'Làm mới', exact: true }).click();
+  await expect(selected).not.toBeChecked();
+  await expect(bundle).toBeDisabled();
+  await page.evaluate(async () => {
+    window.dispatchEvent(new Event('finish-pdf'));
+    // Drain the original continuation and any queued Customer session request.
+    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+    await navigator.locks.request('elogistics.customer.session', () => undefined);
+  });
+  const labels = () => api.calls.filter(call => call.path.endsWith('/labels'));
+  expect(labels()).toHaveLength(1);
+  expect(downloads).toEqual([]);
+  await selected.check();
+  const next = page.waitForEvent('download');
+  await bundle.click();
+  expect((await next).suggestedFilename()).toBe('argopost-business-labels.zip');
+  expect(labels()).toHaveLength(3);
+});
 test('mobile lookup quote and label controls contain long source references and keep table scrolling local', async ({ page, context }) => {
   const api = await businessToolsFixture(context); api.drafts[0].input.reference = 'LONGREFERENCE'.repeat(6);
   await page.setViewportSize({ width: 390, height: 900 });
@@ -66,4 +108,40 @@ for (const width of [390, 1440]) test(`Business calculator and tools stay usable
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: '../../../.demo/business-shipping-tools/calculator-' + width + '.png', fullPage: true, animations: 'disabled' });
   await page.getByRole('button', { name: 'Chuẩn bị & Bàn giao', exact: true }).click(); await expect(page.locator('.bst-catalog-grid')).toContainText('không phải biên nhận Carrier');
+  await expect(page.locator('.bst-catalog-grid')).not.toContainText('Chưa có nguồn Carrier Acceptance');
+  await expect(page.locator('.bst-catalog-grid')).toContainText('Hành trình');
+});
+
+test('Business invalidates a prepared PDF while the ZIP rechecks the same shipment', async ({ page, context }) => {
+  await businessToolsFixture(context);
+  await page.goto(base + '/labels');
+  await checkBundleReauthorization(page, true);
+});
+
+test('reopening the same Business label rechecks authority and recovers after a denied read', async ({ page, context }) => {
+  const api = await businessToolsFixture(context);
+  await page.goto(base + '/labels');
+  const open = page.getByRole('button', { name: 'Xem / In PDF', exact: true }).first();
+  const preview = page.getByRole('region', { name: 'Bản nhãn riêng tư' });
+  const link = preview.getByRole('link', { name: 'Lưu PDF' });
+  await open.click();
+  await expect(link).toHaveAttribute('href', /^blob:/);
+  const old = await link.getAttribute('href');
+  if (!old) throw new Error('Missing initial Business label');
+  api.state.labelDenied = true;
+  await open.press('Enter');
+  await expect(preview.getByRole('alert')).toContainText('Không tải được nhãn');
+  await expect(preview.getByRole('link')).toHaveCount(0);
+  await expect(preview.locator('object')).toHaveCount(0);
+  await expect.poll(() => page.evaluate(async url => {
+    try { return (await fetch(url)).ok; } catch { return false; }
+  }, old)).toBe(false);
+  api.state.labelDenied = false;
+  await open.press('Enter');
+  await expect(link).toHaveAttribute('href', /^blob:/);
+  await expect(link).not.toHaveAttribute('href', old);
+  await expect(preview.getByRole('alert')).toHaveCount(0);
+  const reads = api.calls.filter(c => c.path.endsWith('/labels'));
+  expect(reads).toHaveLength(3);
+  expect(reads.every(c => c.method === 'GET' && c.path === reads[0].path)).toBe(true);
 });

@@ -53,6 +53,20 @@ test('real SYSTEM HTTPS login reads confirmed PostgreSQL counts and exact unpaid
   await expect(page.locator('.ap-service-health [data-state="UNAVAILABLE"]')).toHaveCount(3);
   await expect(page.getByRole('form', { name: 'Bộ lọc điều hành' })).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  const refreshHealth = page.getByRole('button', { name: 'Kiểm tra lại dịch vụ', exact: true });
+  expect(await refreshHealth.evaluate(button => {
+    const intro = button.previousElementSibling?.getBoundingClientRect();
+    const action = button.getBoundingClientRect();
+    return !!intro && action.top >= intro.bottom && action.height >= 44;
+  })).toBe(true);
+  const refreshedHealth = page.waitForResponse(response =>
+    new URL(response.url()).pathname === '/api/v1/admin/dashboard/platform' && response.request().method() === 'GET');
+  await refreshHealth.focus();
+  await page.keyboard.press('Enter');
+  expect((await refreshedHealth).status()).toBe(200);
+  await expect(refreshHealth).toBeFocused();
+  await expect(refreshHealth).toHaveCSS('outline-color', 'rgb(11, 45, 91)');
+  await expect(page.getByText('Đang phản hồi', { exact: true })).toBeVisible();
   await page.screenshot({ path: resolve(directory!, 'admin-platform-real-mobile.png'), fullPage: true, animations: 'disabled' });
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('/admin/account?tab=profile');
@@ -86,6 +100,21 @@ test('real refresh cookies restore the Admin session and mobile dashboard fits t
   await login(page); await page.reload(); await expect(page.getByRole('button', { name: 'Vận đơn đã đặt: 2 vận đơn' })).toBeVisible(); await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByText('Đang phản hồi', { exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true); expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);
+  const chart = page.locator('.ap-volume .ap-chart');
+  const labels = chart.locator('svg text');
+  await expect(labels).toHaveCount(8);
+  const axes = await labels.evaluateAll(nodes => nodes.map(node => {
+    const label = node as SVGTextElement;
+    const bounds = label.getBoundingClientRect();
+    const plot = label.ownerSVGElement!.getBoundingClientRect();
+    const scale = label.getScreenCTM()!;
+    return {
+      fontSize: parseFloat(getComputedStyle(label).fontSize) * Math.hypot(scale.c, scale.d),
+      contained: bounds.left >= plot.left && bounds.right <= plot.right
+    };
+  }));
+  expect(Math.min(...axes.map(axis => axis.fontSize)), 'Axis text must remain readable at 390px').toBeGreaterThanOrEqual(12);
+  expect(axes.every(axis => axis.contained), 'Axis labels must fit inside the chart').toBe(true);
   await page.screenshot({ path: resolve(directory!, 'admin-real-mobile.png'), fullPage: true, animations: 'disabled' });
   await page.getByRole('button', { name: 'Mở menu nội bộ', exact: true }).click();
   await expect(page.getByRole('navigation', { name: 'Menu phân hệ' })).toBeVisible();

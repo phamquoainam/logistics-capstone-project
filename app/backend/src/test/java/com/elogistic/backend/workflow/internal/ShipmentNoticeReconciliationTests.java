@@ -2,6 +2,7 @@ package com.elogistic.backend.workflow.internal;
 
 import com.elogistic.backend.dispatch.api.LinehaulOccurrences;
 import com.elogistic.backend.notifications.api.ShipmentNotices;
+import com.elogistic.backend.orders.api.*;
 import java.time.*;
 import java.util.*;
 import org.h2.jdbcx.JdbcDataSource;
@@ -57,5 +58,31 @@ class ShipmentNoticeReconciliationTests {
         assertThrows(IllegalStateException.class,worker::runBatch);verifyNoInteractions(effect);
         var outer=new TransactionTemplate(manager);outer.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
         outer.execute(s->{assertThrows(IllegalStateException.class,worker::runBatch);return null;});verifyNoInteractions(effect);
+    }
+
+    @Test void deliveryCursorCommitsIndependentlyAndRestartsAtZeroWithoutLosingTheOriginalEvent(){
+        var delivery=mock(CompletedDeliveryOccurrences.class);var cursors=new ArrayList<Long>();
+        var delivered=new CompletedDeliveryOccurrences.Event(UUID.randomUUID(),41,UUID.randomUUID(),new StationParcelReads.Binding(UUID.randomUUID(),event.shipmentId()),
+            new CourierDeliveryCompletions.Reference(UUID.randomUUID(),1),UUID.randomUUID(),UUID.randomUUID(),event.occurredAt());
+        when(delivery.read(anyLong(),eq(10))).thenAnswer(i->{long after=i.getArgument(0);cursors.add(after);return new CompletedDeliveryOccurrences.Page(after==0?List.of(delivered):List.of(),after==0?41:after);});
+        boolean[] reject={true};doAnswer(i->{TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization(){
+            public void beforeCommit(boolean ro){if(reject[0])throw new IllegalStateException("DELIVERY_LATE_IDENTITY_REVOKED");}
+            public void afterCommit(){committed++;}
+        });return ShipmentNotices.Outcome.PUBLISHED;}).when(effect).processDelivery(delivered.id());
+        var actual=new ShipmentNoticeReconciliation(manager,feed,effect,Clock.systemUTC(),false,()->delivery);
+        assertThrows(IllegalStateException.class,actual::runDeliveryBatch);assertEquals(0,committed);
+        reject[0]=false;actual.runDeliveryBatch();assertEquals(1,committed);assertEquals(List.of(0L,0L),cursors);
+        actual.runDeliveryBatch();assertEquals(41,cursors.getLast());
+        new ShipmentNoticeReconciliation(manager,feed,effect,Clock.systemUTC(),false,()->delivery).runDeliveryBatch();assertEquals(0,cursors.getLast());
+        verify(effect,times(3)).processDelivery(delivered.id());verify(effect,never()).process(any());
+    }
+    @Test void deliveryFeedValidationAndDispatchOutageCannotAcknowledgeOrSuppressTheOtherNamespace(){
+        var delivery=mock(CompletedDeliveryOccurrences.class);when(delivery.read(0,10)).thenReturn(new CompletedDeliveryOccurrences.Page(List.of(),0));
+        var actual=new ShipmentNoticeReconciliation(manager,feed,effect,Clock.systemUTC(),false,()->delivery);
+        doThrow(new LinehaulOccurrences.Unavailable()).when(feed).read(0,10);actual.reconcile();verify(delivery).read(0,10);verifyNoInteractions(effect);
+        doReturn(new CompletedDeliveryOccurrences.Page(List.of(),9)).when(delivery).read(0,10);
+        assertThrows(IllegalStateException.class,actual::runDeliveryBatch);verifyNoInteractions(effect);
+        var outer=new TransactionTemplate(manager);outer.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        outer.executeWithoutResult(s->assertThrows(IllegalStateException.class,actual::runDeliveryBatch));
     }
 }

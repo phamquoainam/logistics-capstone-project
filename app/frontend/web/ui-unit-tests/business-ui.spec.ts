@@ -71,3 +71,20 @@ test('Business uses an accessible orange primary while returning to Personal res
   await page.setViewportSize({ width: 1280, height: 900 }); await expect(page.getByRole('navigation', { name: 'Điều hướng Personal' }).getByRole('link', { name: 'Tổng quan', exact: true })).toHaveCSS('background-color', 'rgb(11, 45, 91)');
   await expect(page.locator('.cp-business-portal')).toHaveCount(0);
 });
+
+test('Business workspace header uses a visible keyboard focus indicator at 1280px', async ({ page, context }) => {
+  await fixture(context);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/merchant/' + organizationA + '/overview');
+  await expect(page.getByRole('heading', { name: 'Synthetic Store A', exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Đến nội dung chính', exact: true }).focus();
+  await page.keyboard.press('Tab');
+  const workspace = page.getByRole('button', { name: 'Synthetic Store A', exact: true });
+  await expect(workspace).toBeFocused();
+  await expect(workspace).toHaveCSS('outline-color', 'rgb(11, 45, 91)');
+  await expect(workspace).toHaveCSS('outline-width', '3px');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('group', { name: 'Chọn không gian làm việc' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(workspace).toBeFocused();
+});

@@ -4,6 +4,7 @@ import com.elogistic.backend.identity.api.customer.*;
 import com.elogistic.backend.merchant.api.customer.BusinessWorkspaces;
 import com.elogistic.backend.orders.api.*;
 import com.elogistic.backend.workflow.internal.CustomerLinehaulTracking;
+import com.elogistic.backend.workflow.internal.CustomerDeliveryTracking;
 import java.lang.reflect.Proxy;
 import java.time.Instant;
 import java.util.*;
@@ -34,6 +35,7 @@ class CustomerLinehaulTrackingHttpTests {
     }
     final Admission admission=new Admission();final PilotHandling handling=mock(PilotHandling.class);
     final CustomerLinehaulTracking tracking=mock(CustomerLinehaulTracking.class);
+    final CustomerDeliveryTracking delivery=mock(CustomerDeliveryTracking.class);
     DefaultListableBeanFactory factory;MockMvc mvc;boolean denied;int resourceReads;
     @BeforeEach @SuppressWarnings("unchecked") void setup(){
         var workspaces=(BusinessWorkspaces)Proxy.newProxyInstance(BusinessWorkspaces.class.getClassLoader(),new Class<?>[]{BusinessWorkspaces.class},(p,m,args)->switch(m.getName()){
@@ -61,13 +63,13 @@ class CustomerLinehaulTrackingHttpTests {
         when(tracking.businessAfter(any(),eq(SHIPMENT),any(),anyInt())).thenReturn(page);
         when(tracking.personalLifecycleAfter(any(),eq(SHIPMENT),any(),anyInt())).thenReturn(page);
         when(tracking.businessLifecycleAfter(any(),eq(SHIPMENT),any(),anyInt())).thenReturn(page);
-        factory=new DefaultListableBeanFactory();factory.registerSingleton("tracking",tracking);build(workspaces);
+        factory=new DefaultListableBeanFactory();factory.registerSingleton("tracking",tracking);factory.registerSingleton("delivery",delivery);build(workspaces);
     }
     void resource(){resourceReads++;if(denied)throw new PilotHandlingFailure(PilotHandlingFailure.Code.RESOURCE_NOT_FOUND);}
     void build(BusinessWorkspaces workspaces){
         CustomerRequestContext requests=()->new CustomerRequestContext.Request(UUID.randomUUID(),"explicit-admission-fixture");
         var business=new BusinessPreparationHttp(admission,requests,workspaces,null,null);
-        mvc=MockMvcBuilders.standaloneSetup(new CustomerLinehaulTrackingHttp(admission,requests,business,handling,factory.getBeanProvider(CustomerLinehaulTracking.class),ORIGIN)).setControllerAdvice(new OnboardingHttpErrors()).build();
+        mvc=MockMvcBuilders.standaloneSetup(new CustomerLinehaulTrackingHttp(admission,requests,business,handling,factory.getBeanProvider(CustomerLinehaulTracking.class),factory.getBeanProvider(CustomerDeliveryTracking.class),ORIGIN)).setControllerAdvice(new OnboardingHttpErrors()).build();
     }
     org.springframework.mock.web.MockHttpServletResponse read(String path)throws Exception{return mvc.perform(get(path).secure(true)).andReturn().getResponse();}
     @Test void personalAndBusinessProjectionUsesEventCursorAndNeverDisclosesGlobalPositionOrOperationalMetadata()throws Exception{
@@ -108,5 +110,56 @@ class CustomerLinehaulTrackingHttpTests {
         assertEquals(503,read(PERSONAL+"?schemaVersion=PRIVATE_LINEHAUL_TRACKING_2").getStatus());
         doThrow(new CustomerLinehaulTracking.InvalidCursor()).when(tracking).personalAfter(any(),any(),any(),anyInt());assertEquals(400,read(PERSONAL+"?afterEvent="+EVENT).getStatus());
         doAnswer(i->{admission.revoked=true;return new CustomerLinehaulTracking.Page(List.of(),null);}).when(tracking).personalAfter(any(),any(),any(),anyInt());assertEquals(401,read(PERSONAL).getStatus());
+    }
+
+    @Test void deliveryProjectionUsesCurrentPersonalAndBusinessScopeAndClosedMetadataAllowlist()throws Exception{
+        var at=Instant.parse("2026-12-06T01:00:00Z");
+        var page=new CustomerDeliveryTracking.Page(List.of(new CustomerDeliveryTracking.Milestone(EVENT,"DELIVERED",at,List.of(PARCEL))),null,new CustomerDeliveryTracking.Completion(true,EVENT,at));
+        when(delivery.personalAfter(any(),eq(SHIPMENT),any(),anyInt())).thenReturn(page);
+        when(delivery.businessAfter(any(),eq(SHIPMENT),any(),anyInt())).thenReturn(page);
+        for(String path:List.of(PERSONAL,BUSINESS)){
+            var response=read(path+"?schemaVersion=PRIVATE_DELIVERY_TRACKING_1&limit=1");assertEquals(200,response.getStatus());
+            var json=tools.jackson.databind.json.JsonMapper.builder().build().readTree(response.getContentAsString());
+            assertEquals(Set.of("schemaVersion","shipmentId","events","nextEventId","completion"),json.propertyNames());
+            assertEquals(Set.of("id","type","occurredAt","parcelIds"),json.get("events").get(0).propertyNames());
+            assertEquals(Set.of("complete","anchorEventId","occurredAt"),json.get("completion").propertyNames());
+            assertEquals("DELIVERED",json.get("events").get(0).get("type").asString());assertTrue(json.get("completion").get("complete").asBoolean());
+            for(String field:List.of("siteCode","nextPosition","assignmentId","courierId","releaseMovementId","attemptId","podId","serverObjectId","sha256","price"))assertFalse(response.getContentAsString().contains(field));
+            assertEquals("no-store",response.getHeader("Cache-Control"));assertEquals("no-referrer",response.getHeader("Referrer-Policy"));
+        }
+        verify(delivery).personalAfter(any(),eq(SHIPMENT),isNull(),eq(1));verify(delivery).businessAfter(any(),eq(SHIPMENT),isNull(),eq(1));verifyNoInteractions(tracking);
+    }
+    @Test void deliveryProjectionChecksOwningDenialBeforeProviderAndRejectsLateRevocation()throws Exception{
+        denied=true;factory.destroySingleton("delivery");
+        for(String path:List.of(PERSONAL,BUSINESS))assertEquals(404,read(path+"?schemaVersion=PRIVATE_DELIVERY_TRACKING_1&afterEvent="+EVENT).getStatus());
+        verifyNoInteractions(delivery,tracking);denied=false;factory.registerSingleton("delivery",delivery);
+        when(delivery.personalAfter(any(),any(),any(),anyInt())).thenAnswer(i->{admission.revoked=true;return new CustomerDeliveryTracking.Page(List.of(),null,new CustomerDeliveryTracking.Completion(false,null,null));});
+        var response=read(PERSONAL+"?schemaVersion=PRIVATE_DELIVERY_TRACKING_1");assertEquals(401,response.getStatus());assertFalse(response.getContentAsString().contains(SHIPMENT.toString()));
+    }
+    @Test void deliveryProjectionKeepsMissingSourceAndForeignCursorDistinctFromAnEmptyTimeline()throws Exception{
+        factory.destroySingleton("delivery");assertEquals(503,read(PERSONAL+"?schemaVersion=PRIVATE_DELIVERY_TRACKING_1").getStatus());factory.registerSingleton("delivery",delivery);
+        when(delivery.personalAfter(any(),any(),any(),anyInt())).thenThrow(new CustomerDeliveryTracking.Unavailable());
+        var response=read(PERSONAL+"?schemaVersion=PRIVATE_DELIVERY_TRACKING_1");assertEquals(503,response.getStatus());assertEquals("{\"code\":\"TRACKING_SOURCE_UNAVAILABLE\"}",response.getContentAsString());
+        doThrow(new CustomerDeliveryTracking.InvalidCursor()).when(delivery).personalAfter(any(),any(),any(),anyInt());
+        assertEquals(400,read(PERSONAL+"?schemaVersion=PRIVATE_DELIVERY_TRACKING_1&afterEvent="+EVENT).getStatus());verifyNoInteractions(tracking);
+    }
+    @Test void partialDeliveryProjectionNeverClaimsWholeShipmentCompletion()throws Exception{
+        var page=new CustomerDeliveryTracking.Page(List.of(new CustomerDeliveryTracking.Milestone(EVENT,"DELIVERED",Instant.parse("2026-12-06T01:00:00Z"),List.of(PARCEL))),null,new CustomerDeliveryTracking.Completion(false,null,null));
+        when(delivery.personalAfter(any(),any(),any(),anyInt())).thenReturn(page);
+        var response=read(PERSONAL+"?schemaVersion=PRIVATE_DELIVERY_TRACKING_1");assertEquals(200,response.getStatus());
+        var json=tools.jackson.databind.json.JsonMapper.builder().build().readTree(response.getContentAsString());assertFalse(json.get("completion").get("complete").asBoolean());assertTrue(json.get("completion").get("anchorEventId").isNull());assertTrue(json.get("completion").get("occurredAt").isNull());assertEquals(1,json.get("events").size());
+    }
+
+    @Test void legacyCustomerContextWithoutCompletionProviderStillStartsWithoutDatabaseSideEffects(){
+        var source=mock(javax.sql.DataSource.class);
+        try(var context=new org.springframework.context.annotation.AnnotationConfigApplicationContext()){
+            context.getEnvironment().setActiveProfiles("customer","identity");
+            context.registerBean(javax.sql.DataSource.class,()->source);
+            context.registerBean(PilotHandling.class,()->handling);
+            context.registerBean(com.elogistic.backend.dispatch.api.LinehaulOccurrences.class,()->mock(com.elogistic.backend.dispatch.api.LinehaulOccurrences.class));
+            context.register(com.elogistic.backend.workflow.internal.CustomerLinehaulTrackingConfiguration.class,com.elogistic.backend.workflow.internal.CustomerDeliveryTrackingConfiguration.class);context.refresh();
+            assertEquals(1,context.getBeansOfType(CustomerLinehaulTracking.class).size());assertEquals(1,context.getBeansOfType(CustomerDeliveryTracking.class).size());
+            assertTrue(context.getBeansOfType(CompletedDeliveryOccurrences.class).isEmpty());verifyNoInteractions(source,handling);
+        }
     }
 }

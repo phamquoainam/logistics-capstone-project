@@ -1,0 +1,4368 @@
+{
+  "format_version": 2,
+  "namespace": "argopost-network-v2",
+  "mode": "PLAN_ONLY",
+  "note": "Offline comparison only. Never submit to Booking or Finance.",
+  "prices": [
+    {
+      "reference": "NET-0001",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 16000,
+      "extra_vnd": 0,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 16000
+    },
+    {
+      "reference": "NET-0002",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 21000,
+      "extra_vnd": 0,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 21000
+    },
+    {
+      "reference": "NET-0003",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 32000,
+      "extra_vnd": 0,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 32000
+    },
+    {
+      "reference": "NET-0004",
+      "chargeable_g": 1080,
+      "steps": 1,
+      "base_vnd": 48000,
+      "extra_vnd": 6500,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 54500
+    },
+    {
+      "reference": "NET-0005",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 26000,
+      "extra_vnd": 0,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 26000
+    },
+    {
+      "reference": "NET-0006",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 16000,
+      "extra_vnd": 0,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 16000
+    },
+    {
+      "reference": "NET-0007",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 21000,
+      "extra_vnd": 0,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 21000
+    },
+    {
+      "reference": "NET-0008",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 32000,
+      "extra_vnd": 0,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 32000
+    },
+    {
+      "reference": "NET-0009",
+      "chargeable_g": 1080,
+      "steps": 1,
+      "base_vnd": 48000,
+      "extra_vnd": 6500,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 54500
+    },
+    {
+      "reference": "NET-0010",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 26000,
+      "extra_vnd": 0,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 26000
+    },
+    {
+      "reference": "NET-0011",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 16000,
+      "extra_vnd": 0,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 16000
+    },
+    {
+      "reference": "NET-0012",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 21000,
+      "extra_vnd": 0,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 21000
+    },
+    {
+      "reference": "NET-0013",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 32000,
+      "extra_vnd": 0,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 32000
+    },
+    {
+      "reference": "NET-0014",
+      "chargeable_g": 1080,
+      "steps": 1,
+      "base_vnd": 48000,
+      "extra_vnd": 6500,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 54500
+    },
+    {
+      "reference": "NET-0015",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 26000,
+      "extra_vnd": 0,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 26000
+    },
+    {
+      "reference": "NET-0016",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 16000,
+      "extra_vnd": 0,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 16000
+    },
+    {
+      "reference": "NET-0017",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 21000,
+      "extra_vnd": 0,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 21000
+    },
+    {
+      "reference": "NET-0018",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 32000,
+      "extra_vnd": 0,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 32000
+    },
+    {
+      "reference": "NET-0019",
+      "chargeable_g": 1080,
+      "steps": 1,
+      "base_vnd": 48000,
+      "extra_vnd": 6500,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 54500
+    },
+    {
+      "reference": "NET-0020",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 26000,
+      "extra_vnd": 0,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 26000
+    },
+    {
+      "reference": "NET-0021",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 16000,
+      "extra_vnd": 0,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 16000
+    },
+    {
+      "reference": "NET-0022",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 21000,
+      "extra_vnd": 0,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 21000
+    },
+    {
+      "reference": "NET-0023",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 32000,
+      "extra_vnd": 0,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 32000
+    },
+    {
+      "reference": "NET-0024",
+      "chargeable_g": 1080,
+      "steps": 1,
+      "base_vnd": 48000,
+      "extra_vnd": 6500,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 54500
+    },
+    {
+      "reference": "NET-0025",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 26000,
+      "extra_vnd": 0,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 26000
+    },
+    {
+      "reference": "NET-0026",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 16000,
+      "extra_vnd": 0,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 16000
+    },
+    {
+      "reference": "NET-0027",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 21000,
+      "extra_vnd": 0,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 21000
+    },
+    {
+      "reference": "NET-0028",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 32000,
+      "extra_vnd": 0,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 32000
+    },
+    {
+      "reference": "NET-0029",
+      "chargeable_g": 1080,
+      "steps": 1,
+      "base_vnd": 48000,
+      "extra_vnd": 6500,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 54500
+    },
+    {
+      "reference": "NET-0030",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 26000,
+      "extra_vnd": 0,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 26000
+    },
+    {
+      "reference": "NET-0031",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 16000,
+      "extra_vnd": 0,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 16000
+    },
+    {
+      "reference": "NET-0032",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 21000,
+      "extra_vnd": 0,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 21000
+    },
+    {
+      "reference": "NET-0033",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 32000,
+      "extra_vnd": 0,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 32000
+    },
+    {
+      "reference": "NET-0034",
+      "chargeable_g": 1080,
+      "steps": 1,
+      "base_vnd": 48000,
+      "extra_vnd": 6500,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 54500
+    },
+    {
+      "reference": "NET-0035",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 16000,
+      "extra_vnd": 0,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 16000
+    },
+    {
+      "reference": "NET-0036",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 21000,
+      "extra_vnd": 0,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 21000
+    },
+    {
+      "reference": "NET-0037",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 32000,
+      "extra_vnd": 0,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 32000
+    },
+    {
+      "reference": "NET-0038",
+      "chargeable_g": 1080,
+      "steps": 1,
+      "base_vnd": 48000,
+      "extra_vnd": 6500,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 54500
+    },
+    {
+      "reference": "NET-0039",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 16000,
+      "extra_vnd": 0,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 16000
+    },
+    {
+      "reference": "NET-0040",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 21000,
+      "extra_vnd": 0,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 21000
+    },
+    {
+      "reference": "NET-0041",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 32000,
+      "extra_vnd": 0,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 32000
+    },
+    {
+      "reference": "NET-0042",
+      "chargeable_g": 1080,
+      "steps": 1,
+      "base_vnd": 48000,
+      "extra_vnd": 6500,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 54500
+    },
+    {
+      "reference": "NET-0043",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 16000,
+      "extra_vnd": 0,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 16000
+    },
+    {
+      "reference": "NET-0044",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 21000,
+      "extra_vnd": 0,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 21000
+    },
+    {
+      "reference": "NET-0045",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 32000,
+      "extra_vnd": 0,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 32000
+    },
+    {
+      "reference": "NET-0046",
+      "chargeable_g": 1080,
+      "steps": 1,
+      "base_vnd": 48000,
+      "extra_vnd": 6500,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 54500
+    },
+    {
+      "reference": "NET-0047",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 16000,
+      "extra_vnd": 0,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 16000
+    },
+    {
+      "reference": "NET-0048",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 21000,
+      "extra_vnd": 0,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 21000
+    },
+    {
+      "reference": "NET-0049",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 32000,
+      "extra_vnd": 0,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 32000
+    },
+    {
+      "reference": "NET-0050",
+      "chargeable_g": 1080,
+      "steps": 1,
+      "base_vnd": 48000,
+      "extra_vnd": 6500,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 54500
+    },
+    {
+      "reference": "NET-0051",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 16000,
+      "extra_vnd": 0,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 16000
+    },
+    {
+      "reference": "NET-0052",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 21000,
+      "extra_vnd": 0,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 21000
+    },
+    {
+      "reference": "NET-0053",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 32000,
+      "extra_vnd": 0,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 32000
+    },
+    {
+      "reference": "NET-0054",
+      "chargeable_g": 1080,
+      "steps": 1,
+      "base_vnd": 48000,
+      "extra_vnd": 6500,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 54500
+    },
+    {
+      "reference": "NET-0055",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 16000,
+      "extra_vnd": 0,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 22000
+    },
+    {
+      "reference": "NET-0056",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 21000,
+      "extra_vnd": 0,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 27000
+    },
+    {
+      "reference": "NET-0057",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 32000,
+      "extra_vnd": 0,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 38000
+    },
+    {
+      "reference": "NET-0058",
+      "chargeable_g": 1080,
+      "steps": 1,
+      "base_vnd": 48000,
+      "extra_vnd": 6500,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 60500
+    },
+    {
+      "reference": "NET-0059",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 16000,
+      "extra_vnd": 0,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 22000
+    },
+    {
+      "reference": "NET-0060",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 21000,
+      "extra_vnd": 0,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 27000
+    },
+    {
+      "reference": "NET-0061",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 32000,
+      "extra_vnd": 0,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 38000
+    },
+    {
+      "reference": "NET-0062",
+      "chargeable_g": 1080,
+      "steps": 1,
+      "base_vnd": 48000,
+      "extra_vnd": 6500,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 60500
+    },
+    {
+      "reference": "NET-0063",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 16000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 30000
+    },
+    {
+      "reference": "NET-0064",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 21000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 35000
+    },
+    {
+      "reference": "NET-0065",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 32000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 46000
+    },
+    {
+      "reference": "NET-0066",
+      "chargeable_g": 1080,
+      "steps": 1,
+      "base_vnd": 48000,
+      "extra_vnd": 6500,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 68500
+    },
+    {
+      "reference": "NET-0067",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 16000,
+      "extra_vnd": 0,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 38000
+    },
+    {
+      "reference": "NET-0068",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 21000,
+      "extra_vnd": 0,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 43000
+    },
+    {
+      "reference": "NET-0069",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 32000,
+      "extra_vnd": 0,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 54000
+    },
+    {
+      "reference": "NET-0070",
+      "chargeable_g": 1080,
+      "steps": 1,
+      "base_vnd": 48000,
+      "extra_vnd": 6500,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 76500
+    },
+    {
+      "reference": "NET-0071",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 16000,
+      "extra_vnd": 0,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 38000
+    },
+    {
+      "reference": "NET-0072",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 21000,
+      "extra_vnd": 0,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 43000
+    },
+    {
+      "reference": "NET-0073",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 32000,
+      "extra_vnd": 0,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 54000
+    },
+    {
+      "reference": "NET-0074",
+      "chargeable_g": 1080,
+      "steps": 1,
+      "base_vnd": 48000,
+      "extra_vnd": 6500,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 76500
+    },
+    {
+      "reference": "NET-0075",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 16000,
+      "extra_vnd": 0,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 22000
+    },
+    {
+      "reference": "NET-0076",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 21000,
+      "extra_vnd": 0,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 27000
+    },
+    {
+      "reference": "NET-0077",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 32000,
+      "extra_vnd": 0,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 38000
+    },
+    {
+      "reference": "NET-0078",
+      "chargeable_g": 1080,
+      "steps": 1,
+      "base_vnd": 48000,
+      "extra_vnd": 6500,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 60500
+    },
+    {
+      "reference": "NET-0079",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 16000,
+      "extra_vnd": 0,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 22000
+    },
+    {
+      "reference": "NET-0080",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 21000,
+      "extra_vnd": 0,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 27000
+    },
+    {
+      "reference": "NET-0081",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 32000,
+      "extra_vnd": 0,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 38000
+    },
+    {
+      "reference": "NET-0082",
+      "chargeable_g": 1080,
+      "steps": 1,
+      "base_vnd": 48000,
+      "extra_vnd": 6500,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 60500
+    },
+    {
+      "reference": "NET-0083",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 16000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 30000
+    },
+    {
+      "reference": "NET-0084",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 21000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 35000
+    },
+    {
+      "reference": "NET-0085",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 32000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 46000
+    },
+    {
+      "reference": "NET-0086",
+      "chargeable_g": 1080,
+      "steps": 1,
+      "base_vnd": 48000,
+      "extra_vnd": 6500,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 68500
+    },
+    {
+      "reference": "NET-0087",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 16000,
+      "extra_vnd": 0,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 38000
+    },
+    {
+      "reference": "NET-0088",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 21000,
+      "extra_vnd": 0,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 43000
+    },
+    {
+      "reference": "NET-0089",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 32000,
+      "extra_vnd": 0,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 54000
+    },
+    {
+      "reference": "NET-0090",
+      "chargeable_g": 1080,
+      "steps": 1,
+      "base_vnd": 48000,
+      "extra_vnd": 6500,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 76500
+    },
+    {
+      "reference": "NET-0091",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 16000,
+      "extra_vnd": 0,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 38000
+    },
+    {
+      "reference": "NET-0092",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 21000,
+      "extra_vnd": 0,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 43000
+    },
+    {
+      "reference": "NET-0093",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 32000,
+      "extra_vnd": 0,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 54000
+    },
+    {
+      "reference": "NET-0094",
+      "chargeable_g": 1080,
+      "steps": 1,
+      "base_vnd": 48000,
+      "extra_vnd": 6500,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 76500
+    },
+    {
+      "reference": "NET-0095",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 16000,
+      "extra_vnd": 0,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 22000
+    },
+    {
+      "reference": "NET-0096",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 21000,
+      "extra_vnd": 0,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 27000
+    },
+    {
+      "reference": "NET-0097",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 32000,
+      "extra_vnd": 0,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 38000
+    },
+    {
+      "reference": "NET-0098",
+      "chargeable_g": 1080,
+      "steps": 1,
+      "base_vnd": 48000,
+      "extra_vnd": 6500,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 60500
+    },
+    {
+      "reference": "NET-0099",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 16000,
+      "extra_vnd": 0,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 22000
+    },
+    {
+      "reference": "NET-0100",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 21000,
+      "extra_vnd": 0,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 27000
+    },
+    {
+      "reference": "NET-0101",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 32000,
+      "extra_vnd": 0,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 38000
+    },
+    {
+      "reference": "NET-0102",
+      "chargeable_g": 1080,
+      "steps": 1,
+      "base_vnd": 48000,
+      "extra_vnd": 6500,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 60500
+    },
+    {
+      "reference": "NET-0103",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 16000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 30000
+    },
+    {
+      "reference": "NET-0104",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 21000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 35000
+    },
+    {
+      "reference": "NET-0105",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 32000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 46000
+    },
+    {
+      "reference": "NET-0106",
+      "chargeable_g": 1080,
+      "steps": 1,
+      "base_vnd": 48000,
+      "extra_vnd": 6500,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 68500
+    },
+    {
+      "reference": "NET-0107",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 16000,
+      "extra_vnd": 0,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 38000
+    },
+    {
+      "reference": "NET-0108",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 21000,
+      "extra_vnd": 0,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 43000
+    },
+    {
+      "reference": "NET-0109",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 32000,
+      "extra_vnd": 0,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 54000
+    },
+    {
+      "reference": "NET-0110",
+      "chargeable_g": 1080,
+      "steps": 1,
+      "base_vnd": 48000,
+      "extra_vnd": 6500,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 76500
+    },
+    {
+      "reference": "NET-0111",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 16000,
+      "extra_vnd": 0,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 38000
+    },
+    {
+      "reference": "NET-0112",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 21000,
+      "extra_vnd": 0,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 43000
+    },
+    {
+      "reference": "NET-0113",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 32000,
+      "extra_vnd": 0,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 54000
+    },
+    {
+      "reference": "NET-0114",
+      "chargeable_g": 1080,
+      "steps": 1,
+      "base_vnd": 48000,
+      "extra_vnd": 6500,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 76500
+    },
+    {
+      "reference": "NET-0115",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 16000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 30000
+    },
+    {
+      "reference": "NET-0116",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 21000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 35000
+    },
+    {
+      "reference": "NET-0117",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 32000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 46000
+    },
+    {
+      "reference": "NET-0118",
+      "chargeable_g": 1080,
+      "steps": 1,
+      "base_vnd": 48000,
+      "extra_vnd": 6500,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 68500
+    },
+    {
+      "reference": "NET-0119",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 16000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 30000
+    },
+    {
+      "reference": "NET-0120",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 21000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 35000
+    },
+    {
+      "reference": "NET-0121",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 32000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 46000
+    },
+    {
+      "reference": "NET-0122",
+      "chargeable_g": 1080,
+      "steps": 1,
+      "base_vnd": 48000,
+      "extra_vnd": 6500,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 68500
+    },
+    {
+      "reference": "NET-0123",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 16000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 30000
+    },
+    {
+      "reference": "NET-0124",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 21000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 35000
+    },
+    {
+      "reference": "NET-0125",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 32000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 46000
+    },
+    {
+      "reference": "NET-0126",
+      "chargeable_g": 1080,
+      "steps": 1,
+      "base_vnd": 48000,
+      "extra_vnd": 6500,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 68500
+    },
+    {
+      "reference": "NET-0127",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 16000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 30000
+    },
+    {
+      "reference": "NET-0128",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 21000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 35000
+    },
+    {
+      "reference": "NET-0129",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 32000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 46000
+    },
+    {
+      "reference": "NET-0130",
+      "chargeable_g": 1080,
+      "steps": 1,
+      "base_vnd": 48000,
+      "extra_vnd": 6500,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 68500
+    },
+    {
+      "reference": "NET-0131",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 16000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 30000
+    },
+    {
+      "reference": "NET-0132",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 21000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 35000
+    },
+    {
+      "reference": "NET-0133",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 32000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 46000
+    },
+    {
+      "reference": "NET-0134",
+      "chargeable_g": 1080,
+      "steps": 1,
+      "base_vnd": 48000,
+      "extra_vnd": 6500,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 68500
+    },
+    {
+      "reference": "NET-0135",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 16000,
+      "extra_vnd": 0,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 38000
+    },
+    {
+      "reference": "NET-0136",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 21000,
+      "extra_vnd": 0,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 43000
+    },
+    {
+      "reference": "NET-0137",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 32000,
+      "extra_vnd": 0,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 54000
+    },
+    {
+      "reference": "NET-0138",
+      "chargeable_g": 1080,
+      "steps": 1,
+      "base_vnd": 48000,
+      "extra_vnd": 6500,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 76500
+    },
+    {
+      "reference": "NET-0139",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 16000,
+      "extra_vnd": 0,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 38000
+    },
+    {
+      "reference": "NET-0140",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 21000,
+      "extra_vnd": 0,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 43000
+    },
+    {
+      "reference": "NET-0141",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 32000,
+      "extra_vnd": 0,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 54000
+    },
+    {
+      "reference": "NET-0142",
+      "chargeable_g": 1080,
+      "steps": 1,
+      "base_vnd": 48000,
+      "extra_vnd": 6500,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 76500
+    },
+    {
+      "reference": "NET-0143",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 16000,
+      "extra_vnd": 0,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 38000
+    },
+    {
+      "reference": "NET-0144",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 21000,
+      "extra_vnd": 0,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 43000
+    },
+    {
+      "reference": "NET-0145",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 32000,
+      "extra_vnd": 0,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 54000
+    },
+    {
+      "reference": "NET-0146",
+      "chargeable_g": 1080,
+      "steps": 1,
+      "base_vnd": 48000,
+      "extra_vnd": 6500,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 76500
+    },
+    {
+      "reference": "NET-0147",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 16000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 30000
+    },
+    {
+      "reference": "NET-0148",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 21000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 35000
+    },
+    {
+      "reference": "NET-0149",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 32000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 46000
+    },
+    {
+      "reference": "NET-0150",
+      "chargeable_g": 1080,
+      "steps": 1,
+      "base_vnd": 48000,
+      "extra_vnd": 6500,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 68500
+    },
+    {
+      "reference": "NET-0151",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 16000,
+      "extra_vnd": 0,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 22000
+    },
+    {
+      "reference": "NET-0152",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 21000,
+      "extra_vnd": 0,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 27000
+    },
+    {
+      "reference": "NET-0153",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 32000,
+      "extra_vnd": 0,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 38000
+    },
+    {
+      "reference": "NET-0154",
+      "chargeable_g": 1080,
+      "steps": 1,
+      "base_vnd": 48000,
+      "extra_vnd": 6500,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 60500
+    },
+    {
+      "reference": "NET-0155",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 16000,
+      "extra_vnd": 0,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 38000
+    },
+    {
+      "reference": "NET-0156",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 21000,
+      "extra_vnd": 0,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 43000
+    },
+    {
+      "reference": "NET-0157",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 32000,
+      "extra_vnd": 0,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 54000
+    },
+    {
+      "reference": "NET-0158",
+      "chargeable_g": 1080,
+      "steps": 1,
+      "base_vnd": 48000,
+      "extra_vnd": 6500,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 76500
+    },
+    {
+      "reference": "NET-0159",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 16000,
+      "extra_vnd": 0,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 38000
+    },
+    {
+      "reference": "NET-0160",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 21000,
+      "extra_vnd": 0,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 43000
+    },
+    {
+      "reference": "NET-0161",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 32000,
+      "extra_vnd": 0,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 54000
+    },
+    {
+      "reference": "NET-0162",
+      "chargeable_g": 1080,
+      "steps": 1,
+      "base_vnd": 48000,
+      "extra_vnd": 6500,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 76500
+    },
+    {
+      "reference": "NET-0163",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 16000,
+      "extra_vnd": 0,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 38000
+    },
+    {
+      "reference": "NET-0164",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 21000,
+      "extra_vnd": 0,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 43000
+    },
+    {
+      "reference": "NET-0165",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 32000,
+      "extra_vnd": 0,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 54000
+    },
+    {
+      "reference": "NET-0166",
+      "chargeable_g": 1080,
+      "steps": 1,
+      "base_vnd": 48000,
+      "extra_vnd": 6500,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 76500
+    },
+    {
+      "reference": "NET-0167",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 16000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 30000
+    },
+    {
+      "reference": "NET-0168",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 21000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 35000
+    },
+    {
+      "reference": "NET-0169",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 32000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 46000
+    },
+    {
+      "reference": "NET-0170",
+      "chargeable_g": 1080,
+      "steps": 1,
+      "base_vnd": 48000,
+      "extra_vnd": 6500,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 68500
+    },
+    {
+      "reference": "NET-0171",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 16000,
+      "extra_vnd": 0,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 22000
+    },
+    {
+      "reference": "NET-0172",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 21000,
+      "extra_vnd": 0,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 27000
+    },
+    {
+      "reference": "NET-0173",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 32000,
+      "extra_vnd": 0,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 38000
+    },
+    {
+      "reference": "NET-0174",
+      "chargeable_g": 1080,
+      "steps": 1,
+      "base_vnd": 48000,
+      "extra_vnd": 6500,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 60500
+    },
+    {
+      "reference": "NET-0175",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 16000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 30000
+    },
+    {
+      "reference": "NET-0176",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 21000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 35000
+    },
+    {
+      "reference": "NET-0177",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 32000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 46000
+    },
+    {
+      "reference": "NET-0178",
+      "chargeable_g": 1080,
+      "steps": 1,
+      "base_vnd": 48000,
+      "extra_vnd": 6500,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 68500
+    },
+    {
+      "reference": "NET-0179",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 16000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 30000
+    },
+    {
+      "reference": "NET-0180",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 21000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 35000
+    },
+    {
+      "reference": "NET-0181",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 32000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 46000
+    },
+    {
+      "reference": "NET-0182",
+      "chargeable_g": 1080,
+      "steps": 1,
+      "base_vnd": 48000,
+      "extra_vnd": 6500,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 68500
+    },
+    {
+      "reference": "NET-0183",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 16000,
+      "extra_vnd": 0,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 38000
+    },
+    {
+      "reference": "NET-0184",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 21000,
+      "extra_vnd": 0,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 43000
+    },
+    {
+      "reference": "NET-0185",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 32000,
+      "extra_vnd": 0,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 54000
+    },
+    {
+      "reference": "NET-0186",
+      "chargeable_g": 1080,
+      "steps": 1,
+      "base_vnd": 48000,
+      "extra_vnd": 6500,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 76500
+    },
+    {
+      "reference": "NET-0187",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 16000,
+      "extra_vnd": 0,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 38000
+    },
+    {
+      "reference": "NET-0188",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 21000,
+      "extra_vnd": 0,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 43000
+    },
+    {
+      "reference": "NET-0189",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 32000,
+      "extra_vnd": 0,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 54000
+    },
+    {
+      "reference": "NET-0190",
+      "chargeable_g": 1080,
+      "steps": 1,
+      "base_vnd": 48000,
+      "extra_vnd": 6500,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 76500
+    },
+    {
+      "reference": "NET-0191",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 16000,
+      "extra_vnd": 0,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 38000
+    },
+    {
+      "reference": "NET-0192",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 21000,
+      "extra_vnd": 0,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 43000
+    },
+    {
+      "reference": "NET-0193",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 32000,
+      "extra_vnd": 0,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 54000
+    },
+    {
+      "reference": "NET-0194",
+      "chargeable_g": 1080,
+      "steps": 1,
+      "base_vnd": 48000,
+      "extra_vnd": 6500,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 76500
+    },
+    {
+      "reference": "NET-0195",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 16000,
+      "extra_vnd": 0,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 38000
+    },
+    {
+      "reference": "NET-0196",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 21000,
+      "extra_vnd": 0,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 43000
+    },
+    {
+      "reference": "NET-0197",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 32000,
+      "extra_vnd": 0,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 54000
+    },
+    {
+      "reference": "NET-0198",
+      "chargeable_g": 1080,
+      "steps": 1,
+      "base_vnd": 48000,
+      "extra_vnd": 6500,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 76500
+    },
+    {
+      "reference": "NET-0199",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 16000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 30000
+    },
+    {
+      "reference": "NET-0200",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 21000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 35000
+    },
+    {
+      "reference": "NET-0201",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 32000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 46000
+    },
+    {
+      "reference": "NET-0202",
+      "chargeable_g": 1080,
+      "steps": 1,
+      "base_vnd": 48000,
+      "extra_vnd": 6500,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 68500
+    },
+    {
+      "reference": "NET-0203",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 16000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 30000
+    },
+    {
+      "reference": "NET-0204",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 21000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 35000
+    },
+    {
+      "reference": "NET-0205",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 32000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 46000
+    },
+    {
+      "reference": "NET-0206",
+      "chargeable_g": 1080,
+      "steps": 1,
+      "base_vnd": 48000,
+      "extra_vnd": 6500,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 68500
+    },
+    {
+      "reference": "NET-0207",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 69000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 83000
+    },
+    {
+      "reference": "NET-0208",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 69000,
+      "extra_vnd": 0,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 91000
+    },
+    {
+      "reference": "NET-0209",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 69000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 83000
+    },
+    {
+      "reference": "NET-0210",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 69000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 83000
+    },
+    {
+      "reference": "NET-0211",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 69000,
+      "extra_vnd": 0,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 91000
+    },
+    {
+      "reference": "NET-0212",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 69000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 83000
+    },
+    {
+      "reference": "NET-0213",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 35000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 49000
+    },
+    {
+      "reference": "NET-0214",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 35000,
+      "extra_vnd": 0,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 57000
+    },
+    {
+      "reference": "NET-0215",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 35000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 49000
+    },
+    {
+      "reference": "NET-0216",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 35000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 49000
+    },
+    {
+      "reference": "NET-0217",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 35000,
+      "extra_vnd": 0,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 57000
+    },
+    {
+      "reference": "NET-0218",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 35000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 49000
+    },
+    {
+      "reference": "NET-0219",
+      "chargeable_g": 500,
+      "steps": 0,
+      "base_vnd": 18000,
+      "extra_vnd": 0,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 18000
+    },
+    {
+      "reference": "NET-0220",
+      "chargeable_g": 6231,
+      "steps": 11,
+      "base_vnd": 23000,
+      "extra_vnd": 30800,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 53800
+    },
+    {
+      "reference": "NET-0221",
+      "chargeable_g": 7331,
+      "steps": 13,
+      "base_vnd": 34000,
+      "extra_vnd": 62400,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 96400
+    },
+    {
+      "reference": "NET-0222",
+      "chargeable_g": 31200,
+      "steps": 31,
+      "base_vnd": 50000,
+      "extra_vnd": 201500,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 251500
+    },
+    {
+      "reference": "NET-0223",
+      "chargeable_g": 1450,
+      "steps": 1,
+      "base_vnd": 28000,
+      "extra_vnd": 4500,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 32500
+    },
+    {
+      "reference": "NET-0224",
+      "chargeable_g": 1950,
+      "steps": 2,
+      "base_vnd": 18000,
+      "extra_vnd": 3600,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 21600
+    },
+    {
+      "reference": "NET-0225",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 23000,
+      "extra_vnd": 0,
+      "zone_vnd": 0,
+      "discount_vnd": 3000,
+      "freight_vnd": 20000
+    },
+    {
+      "reference": "NET-0226",
+      "chargeable_g": 2663,
+      "steps": 4,
+      "base_vnd": 34000,
+      "extra_vnd": 19200,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 53200
+    },
+    {
+      "reference": "NET-0227",
+      "chargeable_g": 31200,
+      "steps": 31,
+      "base_vnd": 50000,
+      "extra_vnd": 201500,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 251500
+    },
+    {
+      "reference": "NET-0228",
+      "chargeable_g": 1450,
+      "steps": 1,
+      "base_vnd": 28000,
+      "extra_vnd": 4500,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 32500
+    },
+    {
+      "reference": "NET-0229",
+      "chargeable_g": 3251,
+      "steps": 5,
+      "base_vnd": 18000,
+      "extra_vnd": 9000,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 27000
+    },
+    {
+      "reference": "NET-0230",
+      "chargeable_g": 2451,
+      "steps": 3,
+      "base_vnd": 23000,
+      "extra_vnd": 8400,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 31400
+    },
+    {
+      "reference": "NET-0231",
+      "chargeable_g": 450,
+      "steps": 0,
+      "base_vnd": 34000,
+      "extra_vnd": 0,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 34000
+    },
+    {
+      "reference": "NET-0232",
+      "chargeable_g": 31200,
+      "steps": 31,
+      "base_vnd": 50000,
+      "extra_vnd": 201500,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 251500
+    },
+    {
+      "reference": "NET-0233",
+      "chargeable_g": 1450,
+      "steps": 1,
+      "base_vnd": 28000,
+      "extra_vnd": 4500,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 32500
+    },
+    {
+      "reference": "NET-0234",
+      "chargeable_g": 1792,
+      "steps": 2,
+      "base_vnd": 18000,
+      "extra_vnd": 3600,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 21600
+    },
+    {
+      "reference": "NET-0235",
+      "chargeable_g": 6330,
+      "steps": 11,
+      "base_vnd": 23000,
+      "extra_vnd": 30800,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 53800
+    },
+    {
+      "reference": "NET-0236",
+      "chargeable_g": 3701,
+      "steps": 6,
+      "base_vnd": 34000,
+      "extra_vnd": 28800,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 62800
+    },
+    {
+      "reference": "NET-0237",
+      "chargeable_g": 31200,
+      "steps": 31,
+      "base_vnd": 50000,
+      "extra_vnd": 201500,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 251500
+    },
+    {
+      "reference": "NET-0238",
+      "chargeable_g": 1450,
+      "steps": 1,
+      "base_vnd": 28000,
+      "extra_vnd": 4500,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 32500
+    },
+    {
+      "reference": "NET-0239",
+      "chargeable_g": 3292,
+      "steps": 5,
+      "base_vnd": 18000,
+      "extra_vnd": 9000,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 27000
+    },
+    {
+      "reference": "NET-0240",
+      "chargeable_g": 512,
+      "steps": 0,
+      "base_vnd": 23000,
+      "extra_vnd": 0,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 23000
+    },
+    {
+      "reference": "NET-0241",
+      "chargeable_g": 6231,
+      "steps": 11,
+      "base_vnd": 34000,
+      "extra_vnd": 52800,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 86800
+    },
+    {
+      "reference": "NET-0242",
+      "chargeable_g": 31200,
+      "steps": 31,
+      "base_vnd": 50000,
+      "extra_vnd": 201500,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 251500
+    },
+    {
+      "reference": "NET-0243",
+      "chargeable_g": 1450,
+      "steps": 1,
+      "base_vnd": 28000,
+      "extra_vnd": 4500,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 32500
+    },
+    {
+      "reference": "NET-0244",
+      "chargeable_g": 1451,
+      "steps": 1,
+      "base_vnd": 18000,
+      "extra_vnd": 1800,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 19800
+    },
+    {
+      "reference": "NET-0245",
+      "chargeable_g": 1962,
+      "steps": 2,
+      "base_vnd": 23000,
+      "extra_vnd": 5600,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 28600
+    },
+    {
+      "reference": "NET-0246",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 34000,
+      "extra_vnd": 0,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 34000
+    },
+    {
+      "reference": "NET-0247",
+      "chargeable_g": 31200,
+      "steps": 31,
+      "base_vnd": 50000,
+      "extra_vnd": 201500,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 251500
+    },
+    {
+      "reference": "NET-0248",
+      "chargeable_g": 1450,
+      "steps": 1,
+      "base_vnd": 28000,
+      "extra_vnd": 4500,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 32500
+    },
+    {
+      "reference": "NET-0249",
+      "chargeable_g": 3400,
+      "steps": 5,
+      "base_vnd": 18000,
+      "extra_vnd": 9000,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 27000
+    },
+    {
+      "reference": "NET-0250",
+      "chargeable_g": 3251,
+      "steps": 5,
+      "base_vnd": 23000,
+      "extra_vnd": 14000,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 37000
+    },
+    {
+      "reference": "NET-0251",
+      "chargeable_g": 2451,
+      "steps": 3,
+      "base_vnd": 34000,
+      "extra_vnd": 14400,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 48400
+    },
+    {
+      "reference": "NET-0252",
+      "chargeable_g": 31200,
+      "steps": 31,
+      "base_vnd": 50000,
+      "extra_vnd": 201500,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 251500
+    },
+    {
+      "reference": "NET-0253",
+      "chargeable_g": 1500,
+      "steps": 1,
+      "base_vnd": 18000,
+      "extra_vnd": 1800,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 19800
+    },
+    {
+      "reference": "NET-0254",
+      "chargeable_g": 6743,
+      "steps": 12,
+      "base_vnd": 23000,
+      "extra_vnd": 33600,
+      "zone_vnd": 0,
+      "discount_vnd": 3000,
+      "freight_vnd": 53600
+    },
+    {
+      "reference": "NET-0255",
+      "chargeable_g": 2151,
+      "steps": 3,
+      "base_vnd": 34000,
+      "extra_vnd": 14400,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 48400
+    },
+    {
+      "reference": "NET-0256",
+      "chargeable_g": 31200,
+      "steps": 31,
+      "base_vnd": 50000,
+      "extra_vnd": 201500,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 251500
+    },
+    {
+      "reference": "NET-0257",
+      "chargeable_g": 3701,
+      "steps": 6,
+      "base_vnd": 18000,
+      "extra_vnd": 10800,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 28800
+    },
+    {
+      "reference": "NET-0258",
+      "chargeable_g": 1001,
+      "steps": 1,
+      "base_vnd": 23000,
+      "extra_vnd": 2800,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 25800
+    },
+    {
+      "reference": "NET-0259",
+      "chargeable_g": 1450,
+      "steps": 1,
+      "base_vnd": 34000,
+      "extra_vnd": 4800,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 38800
+    },
+    {
+      "reference": "NET-0260",
+      "chargeable_g": 31200,
+      "steps": 31,
+      "base_vnd": 50000,
+      "extra_vnd": 201500,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 251500
+    },
+    {
+      "reference": "NET-0261",
+      "chargeable_g": 500,
+      "steps": 0,
+      "base_vnd": 18000,
+      "extra_vnd": 0,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 18000
+    },
+    {
+      "reference": "NET-0262",
+      "chargeable_g": 6231,
+      "steps": 11,
+      "base_vnd": 23000,
+      "extra_vnd": 30800,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 53800
+    },
+    {
+      "reference": "NET-0263",
+      "chargeable_g": 7331,
+      "steps": 13,
+      "base_vnd": 34000,
+      "extra_vnd": 62400,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 96400
+    },
+    {
+      "reference": "NET-0264",
+      "chargeable_g": 31200,
+      "steps": 31,
+      "base_vnd": 50000,
+      "extra_vnd": 201500,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 251500
+    },
+    {
+      "reference": "NET-0265",
+      "chargeable_g": 1451,
+      "steps": 1,
+      "base_vnd": 18000,
+      "extra_vnd": 1800,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 19800
+    },
+    {
+      "reference": "NET-0266",
+      "chargeable_g": 1962,
+      "steps": 2,
+      "base_vnd": 23000,
+      "extra_vnd": 5600,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 28600
+    },
+    {
+      "reference": "NET-0267",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 34000,
+      "extra_vnd": 0,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 34000
+    },
+    {
+      "reference": "NET-0268",
+      "chargeable_g": 31200,
+      "steps": 31,
+      "base_vnd": 50000,
+      "extra_vnd": 201500,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 251500
+    },
+    {
+      "reference": "NET-0269",
+      "chargeable_g": 7442,
+      "steps": 13,
+      "base_vnd": 18000,
+      "extra_vnd": 23400,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 41400
+    },
+    {
+      "reference": "NET-0270",
+      "chargeable_g": 4080,
+      "steps": 7,
+      "base_vnd": 23000,
+      "extra_vnd": 19600,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 42600
+    },
+    {
+      "reference": "NET-0271",
+      "chargeable_g": 3251,
+      "steps": 5,
+      "base_vnd": 34000,
+      "extra_vnd": 24000,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 58000
+    },
+    {
+      "reference": "NET-0272",
+      "chargeable_g": 31200,
+      "steps": 31,
+      "base_vnd": 50000,
+      "extra_vnd": 201500,
+      "zone_vnd": 0,
+      "discount_vnd": 0,
+      "freight_vnd": 251500
+    },
+    {
+      "reference": "NET-0273",
+      "chargeable_g": 450,
+      "steps": 0,
+      "base_vnd": 18000,
+      "extra_vnd": 0,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 24000
+    },
+    {
+      "reference": "NET-0274",
+      "chargeable_g": 1512,
+      "steps": 2,
+      "base_vnd": 23000,
+      "extra_vnd": 5600,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 34600
+    },
+    {
+      "reference": "NET-0275",
+      "chargeable_g": 6743,
+      "steps": 12,
+      "base_vnd": 34000,
+      "extra_vnd": 57600,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 97600
+    },
+    {
+      "reference": "NET-0276",
+      "chargeable_g": 31200,
+      "steps": 31,
+      "base_vnd": 50000,
+      "extra_vnd": 201500,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 257500
+    },
+    {
+      "reference": "NET-0277",
+      "chargeable_g": 5650,
+      "steps": 10,
+      "base_vnd": 18000,
+      "extra_vnd": 18000,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 42000
+    },
+    {
+      "reference": "NET-0278",
+      "chargeable_g": 3701,
+      "steps": 6,
+      "base_vnd": 23000,
+      "extra_vnd": 16800,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 45800
+    },
+    {
+      "reference": "NET-0279",
+      "chargeable_g": 1001,
+      "steps": 1,
+      "base_vnd": 34000,
+      "extra_vnd": 4800,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 44800
+    },
+    {
+      "reference": "NET-0280",
+      "chargeable_g": 31200,
+      "steps": 31,
+      "base_vnd": 50000,
+      "extra_vnd": 201500,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 257500
+    },
+    {
+      "reference": "NET-0281",
+      "chargeable_g": 3292,
+      "steps": 5,
+      "base_vnd": 18000,
+      "extra_vnd": 9000,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 41000
+    },
+    {
+      "reference": "NET-0282",
+      "chargeable_g": 512,
+      "steps": 0,
+      "base_vnd": 23000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 37000
+    },
+    {
+      "reference": "NET-0283",
+      "chargeable_g": 6231,
+      "steps": 11,
+      "base_vnd": 34000,
+      "extra_vnd": 52800,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 100800
+    },
+    {
+      "reference": "NET-0284",
+      "chargeable_g": 31200,
+      "steps": 31,
+      "base_vnd": 50000,
+      "extra_vnd": 201500,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 265500
+    },
+    {
+      "reference": "NET-0285",
+      "chargeable_g": 2250,
+      "steps": 3,
+      "base_vnd": 18000,
+      "extra_vnd": 5400,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 45400
+    },
+    {
+      "reference": "NET-0286",
+      "chargeable_g": 1451,
+      "steps": 1,
+      "base_vnd": 23000,
+      "extra_vnd": 2800,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 47800
+    },
+    {
+      "reference": "NET-0287",
+      "chargeable_g": 1962,
+      "steps": 2,
+      "base_vnd": 34000,
+      "extra_vnd": 9600,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 65600
+    },
+    {
+      "reference": "NET-0288",
+      "chargeable_g": 31200,
+      "steps": 31,
+      "base_vnd": 50000,
+      "extra_vnd": 201500,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 273500
+    },
+    {
+      "reference": "NET-0289",
+      "chargeable_g": 2292,
+      "steps": 3,
+      "base_vnd": 18000,
+      "extra_vnd": 5400,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 45400
+    },
+    {
+      "reference": "NET-0290",
+      "chargeable_g": 8481,
+      "steps": 15,
+      "base_vnd": 23000,
+      "extra_vnd": 42000,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 87000
+    },
+    {
+      "reference": "NET-0291",
+      "chargeable_g": 4080,
+      "steps": 7,
+      "base_vnd": 34000,
+      "extra_vnd": 33600,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 89600
+    },
+    {
+      "reference": "NET-0292",
+      "chargeable_g": 31200,
+      "steps": 31,
+      "base_vnd": 50000,
+      "extra_vnd": 201500,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 273500
+    },
+    {
+      "reference": "NET-0293",
+      "chargeable_g": 2451,
+      "steps": 3,
+      "base_vnd": 18000,
+      "extra_vnd": 5400,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 29400
+    },
+    {
+      "reference": "NET-0294",
+      "chargeable_g": 450,
+      "steps": 0,
+      "base_vnd": 23000,
+      "extra_vnd": 0,
+      "zone_vnd": 6000,
+      "discount_vnd": 3000,
+      "freight_vnd": 26000
+    },
+    {
+      "reference": "NET-0295",
+      "chargeable_g": 1512,
+      "steps": 2,
+      "base_vnd": 34000,
+      "extra_vnd": 9600,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 49600
+    },
+    {
+      "reference": "NET-0296",
+      "chargeable_g": 31200,
+      "steps": 31,
+      "base_vnd": 50000,
+      "extra_vnd": 201500,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 257500
+    },
+    {
+      "reference": "NET-0297",
+      "chargeable_g": 1792,
+      "steps": 2,
+      "base_vnd": 18000,
+      "extra_vnd": 3600,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 27600
+    },
+    {
+      "reference": "NET-0298",
+      "chargeable_g": 6330,
+      "steps": 11,
+      "base_vnd": 23000,
+      "extra_vnd": 30800,
+      "zone_vnd": 6000,
+      "discount_vnd": 3000,
+      "freight_vnd": 56800
+    },
+    {
+      "reference": "NET-0299",
+      "chargeable_g": 3701,
+      "steps": 6,
+      "base_vnd": 34000,
+      "extra_vnd": 28800,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 68800
+    },
+    {
+      "reference": "NET-0300",
+      "chargeable_g": 31200,
+      "steps": 31,
+      "base_vnd": 50000,
+      "extra_vnd": 201500,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 257500
+    },
+    {
+      "reference": "NET-0301",
+      "chargeable_g": 1450,
+      "steps": 1,
+      "base_vnd": 18000,
+      "extra_vnd": 1800,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 33800
+    },
+    {
+      "reference": "NET-0302",
+      "chargeable_g": 3663,
+      "steps": 6,
+      "base_vnd": 23000,
+      "extra_vnd": 16800,
+      "zone_vnd": 14000,
+      "discount_vnd": 3000,
+      "freight_vnd": 50800
+    },
+    {
+      "reference": "NET-0303",
+      "chargeable_g": 512,
+      "steps": 0,
+      "base_vnd": 34000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 48000
+    },
+    {
+      "reference": "NET-0304",
+      "chargeable_g": 31200,
+      "steps": 31,
+      "base_vnd": 50000,
+      "extra_vnd": 201500,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 265500
+    },
+    {
+      "reference": "NET-0305",
+      "chargeable_g": 6651,
+      "steps": 12,
+      "base_vnd": 18000,
+      "extra_vnd": 21600,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 61600
+    },
+    {
+      "reference": "NET-0306",
+      "chargeable_g": 2250,
+      "steps": 3,
+      "base_vnd": 23000,
+      "extra_vnd": 8400,
+      "zone_vnd": 22000,
+      "discount_vnd": 3000,
+      "freight_vnd": 50400
+    },
+    {
+      "reference": "NET-0307",
+      "chargeable_g": 1451,
+      "steps": 1,
+      "base_vnd": 34000,
+      "extra_vnd": 4800,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 60800
+    },
+    {
+      "reference": "NET-0308",
+      "chargeable_g": 31200,
+      "steps": 31,
+      "base_vnd": 50000,
+      "extra_vnd": 201500,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 273500
+    },
+    {
+      "reference": "NET-0309",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 18000,
+      "extra_vnd": 0,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 40000
+    },
+    {
+      "reference": "NET-0310",
+      "chargeable_g": 2663,
+      "steps": 4,
+      "base_vnd": 23000,
+      "extra_vnd": 11200,
+      "zone_vnd": 22000,
+      "discount_vnd": 3000,
+      "freight_vnd": 53200
+    },
+    {
+      "reference": "NET-0311",
+      "chargeable_g": 8481,
+      "steps": 15,
+      "base_vnd": 34000,
+      "extra_vnd": 72000,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 128000
+    },
+    {
+      "reference": "NET-0312",
+      "chargeable_g": 31200,
+      "steps": 31,
+      "base_vnd": 50000,
+      "extra_vnd": 201500,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 273500
+    },
+    {
+      "reference": "NET-0313",
+      "chargeable_g": 3251,
+      "steps": 5,
+      "base_vnd": 18000,
+      "extra_vnd": 9000,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 33000
+    },
+    {
+      "reference": "NET-0314",
+      "chargeable_g": 2451,
+      "steps": 3,
+      "base_vnd": 23000,
+      "extra_vnd": 8400,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 37400
+    },
+    {
+      "reference": "NET-0315",
+      "chargeable_g": 450,
+      "steps": 0,
+      "base_vnd": 34000,
+      "extra_vnd": 0,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 40000
+    },
+    {
+      "reference": "NET-0316",
+      "chargeable_g": 31200,
+      "steps": 31,
+      "base_vnd": 50000,
+      "extra_vnd": 201500,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 257500
+    },
+    {
+      "reference": "NET-0317",
+      "chargeable_g": 5692,
+      "steps": 10,
+      "base_vnd": 18000,
+      "extra_vnd": 18000,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 42000
+    },
+    {
+      "reference": "NET-0318",
+      "chargeable_g": 2151,
+      "steps": 3,
+      "base_vnd": 23000,
+      "extra_vnd": 8400,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 37400
+    },
+    {
+      "reference": "NET-0319",
+      "chargeable_g": 6330,
+      "steps": 11,
+      "base_vnd": 34000,
+      "extra_vnd": 52800,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 92800
+    },
+    {
+      "reference": "NET-0320",
+      "chargeable_g": 31200,
+      "steps": 31,
+      "base_vnd": 50000,
+      "extra_vnd": 201500,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 257500
+    },
+    {
+      "reference": "NET-0321",
+      "chargeable_g": 1001,
+      "steps": 1,
+      "base_vnd": 18000,
+      "extra_vnd": 1800,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 33800
+    },
+    {
+      "reference": "NET-0322",
+      "chargeable_g": 1450,
+      "steps": 1,
+      "base_vnd": 23000,
+      "extra_vnd": 2800,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 39800
+    },
+    {
+      "reference": "NET-0323",
+      "chargeable_g": 3663,
+      "steps": 6,
+      "base_vnd": 34000,
+      "extra_vnd": 28800,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 76800
+    },
+    {
+      "reference": "NET-0324",
+      "chargeable_g": 31200,
+      "steps": 31,
+      "base_vnd": 50000,
+      "extra_vnd": 201500,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 265500
+    },
+    {
+      "reference": "NET-0325",
+      "chargeable_g": 5192,
+      "steps": 9,
+      "base_vnd": 18000,
+      "extra_vnd": 16200,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 56200
+    },
+    {
+      "reference": "NET-0326",
+      "chargeable_g": 7331,
+      "steps": 13,
+      "base_vnd": 23000,
+      "extra_vnd": 36400,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 81400
+    },
+    {
+      "reference": "NET-0327",
+      "chargeable_g": 2250,
+      "steps": 3,
+      "base_vnd": 34000,
+      "extra_vnd": 14400,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 70400
+    },
+    {
+      "reference": "NET-0328",
+      "chargeable_g": 31200,
+      "steps": 31,
+      "base_vnd": 50000,
+      "extra_vnd": 201500,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 273500
+    },
+    {
+      "reference": "NET-0329",
+      "chargeable_g": 1950,
+      "steps": 2,
+      "base_vnd": 18000,
+      "extra_vnd": 3600,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 43600
+    },
+    {
+      "reference": "NET-0330",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 23000,
+      "extra_vnd": 0,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 45000
+    },
+    {
+      "reference": "NET-0331",
+      "chargeable_g": 2663,
+      "steps": 4,
+      "base_vnd": 34000,
+      "extra_vnd": 19200,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 75200
+    },
+    {
+      "reference": "NET-0332",
+      "chargeable_g": 31200,
+      "steps": 31,
+      "base_vnd": 50000,
+      "extra_vnd": 201500,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 273500
+    },
+    {
+      "reference": "NET-0333",
+      "chargeable_g": 3400,
+      "steps": 5,
+      "base_vnd": 18000,
+      "extra_vnd": 9000,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 41000
+    },
+    {
+      "reference": "NET-0334",
+      "chargeable_g": 3251,
+      "steps": 5,
+      "base_vnd": 23000,
+      "extra_vnd": 14000,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 51000
+    },
+    {
+      "reference": "NET-0335",
+      "chargeable_g": 2451,
+      "steps": 3,
+      "base_vnd": 34000,
+      "extra_vnd": 14400,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 62400
+    },
+    {
+      "reference": "NET-0336",
+      "chargeable_g": 31200,
+      "steps": 31,
+      "base_vnd": 50000,
+      "extra_vnd": 201500,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 265500
+    },
+    {
+      "reference": "NET-0337",
+      "chargeable_g": 1500,
+      "steps": 1,
+      "base_vnd": 18000,
+      "extra_vnd": 1800,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 33800
+    },
+    {
+      "reference": "NET-0338",
+      "chargeable_g": 6743,
+      "steps": 12,
+      "base_vnd": 23000,
+      "extra_vnd": 33600,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 70600
+    },
+    {
+      "reference": "NET-0339",
+      "chargeable_g": 2151,
+      "steps": 3,
+      "base_vnd": 34000,
+      "extra_vnd": 14400,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 62400
+    },
+    {
+      "reference": "NET-0340",
+      "chargeable_g": 31200,
+      "steps": 31,
+      "base_vnd": 50000,
+      "extra_vnd": 201500,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 265500
+    },
+    {
+      "reference": "NET-0341",
+      "chargeable_g": 3701,
+      "steps": 6,
+      "base_vnd": 18000,
+      "extra_vnd": 10800,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 42800
+    },
+    {
+      "reference": "NET-0342",
+      "chargeable_g": 1001,
+      "steps": 1,
+      "base_vnd": 23000,
+      "extra_vnd": 2800,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 39800
+    },
+    {
+      "reference": "NET-0343",
+      "chargeable_g": 1450,
+      "steps": 1,
+      "base_vnd": 34000,
+      "extra_vnd": 4800,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 52800
+    },
+    {
+      "reference": "NET-0344",
+      "chargeable_g": 31200,
+      "steps": 31,
+      "base_vnd": 50000,
+      "extra_vnd": 201500,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 265500
+    },
+    {
+      "reference": "NET-0345",
+      "chargeable_g": 500,
+      "steps": 0,
+      "base_vnd": 18000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 32000
+    },
+    {
+      "reference": "NET-0346",
+      "chargeable_g": 6231,
+      "steps": 11,
+      "base_vnd": 23000,
+      "extra_vnd": 30800,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 67800
+    },
+    {
+      "reference": "NET-0347",
+      "chargeable_g": 7331,
+      "steps": 13,
+      "base_vnd": 34000,
+      "extra_vnd": 62400,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 110400
+    },
+    {
+      "reference": "NET-0348",
+      "chargeable_g": 31200,
+      "steps": 31,
+      "base_vnd": 50000,
+      "extra_vnd": 201500,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 265500
+    },
+    {
+      "reference": "NET-0349",
+      "chargeable_g": 1451,
+      "steps": 1,
+      "base_vnd": 18000,
+      "extra_vnd": 1800,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 33800
+    },
+    {
+      "reference": "NET-0350",
+      "chargeable_g": 1962,
+      "steps": 2,
+      "base_vnd": 23000,
+      "extra_vnd": 5600,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 42600
+    },
+    {
+      "reference": "NET-0351",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 34000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 48000
+    },
+    {
+      "reference": "NET-0352",
+      "chargeable_g": 31200,
+      "steps": 31,
+      "base_vnd": 50000,
+      "extra_vnd": 201500,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 265500
+    },
+    {
+      "reference": "NET-0353",
+      "chargeable_g": 7442,
+      "steps": 13,
+      "base_vnd": 18000,
+      "extra_vnd": 23400,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 63400
+    },
+    {
+      "reference": "NET-0354",
+      "chargeable_g": 4080,
+      "steps": 7,
+      "base_vnd": 23000,
+      "extra_vnd": 19600,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 64600
+    },
+    {
+      "reference": "NET-0355",
+      "chargeable_g": 3251,
+      "steps": 5,
+      "base_vnd": 34000,
+      "extra_vnd": 24000,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 80000
+    },
+    {
+      "reference": "NET-0356",
+      "chargeable_g": 31200,
+      "steps": 31,
+      "base_vnd": 50000,
+      "extra_vnd": 201500,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 273500
+    },
+    {
+      "reference": "NET-0357",
+      "chargeable_g": 450,
+      "steps": 0,
+      "base_vnd": 18000,
+      "extra_vnd": 0,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 40000
+    },
+    {
+      "reference": "NET-0358",
+      "chargeable_g": 1512,
+      "steps": 2,
+      "base_vnd": 23000,
+      "extra_vnd": 5600,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 50600
+    },
+    {
+      "reference": "NET-0359",
+      "chargeable_g": 6743,
+      "steps": 12,
+      "base_vnd": 34000,
+      "extra_vnd": 57600,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 113600
+    },
+    {
+      "reference": "NET-0360",
+      "chargeable_g": 31200,
+      "steps": 31,
+      "base_vnd": 50000,
+      "extra_vnd": 201500,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 273500
+    },
+    {
+      "reference": "NET-0361",
+      "chargeable_g": 5650,
+      "steps": 10,
+      "base_vnd": 18000,
+      "extra_vnd": 18000,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 58000
+    },
+    {
+      "reference": "NET-0362",
+      "chargeable_g": 3701,
+      "steps": 6,
+      "base_vnd": 23000,
+      "extra_vnd": 16800,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 61800
+    },
+    {
+      "reference": "NET-0363",
+      "chargeable_g": 1001,
+      "steps": 1,
+      "base_vnd": 34000,
+      "extra_vnd": 4800,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 60800
+    },
+    {
+      "reference": "NET-0364",
+      "chargeable_g": 31200,
+      "steps": 31,
+      "base_vnd": 50000,
+      "extra_vnd": 201500,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 273500
+    },
+    {
+      "reference": "NET-0365",
+      "chargeable_g": 3292,
+      "steps": 5,
+      "base_vnd": 18000,
+      "extra_vnd": 9000,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 41000
+    },
+    {
+      "reference": "NET-0366",
+      "chargeable_g": 512,
+      "steps": 0,
+      "base_vnd": 23000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 37000
+    },
+    {
+      "reference": "NET-0367",
+      "chargeable_g": 6231,
+      "steps": 11,
+      "base_vnd": 34000,
+      "extra_vnd": 52800,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 100800
+    },
+    {
+      "reference": "NET-0368",
+      "chargeable_g": 31200,
+      "steps": 31,
+      "base_vnd": 50000,
+      "extra_vnd": 201500,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 265500
+    },
+    {
+      "reference": "NET-0369",
+      "chargeable_g": 2250,
+      "steps": 3,
+      "base_vnd": 18000,
+      "extra_vnd": 5400,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 29400
+    },
+    {
+      "reference": "NET-0370",
+      "chargeable_g": 1451,
+      "steps": 1,
+      "base_vnd": 23000,
+      "extra_vnd": 2800,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 31800
+    },
+    {
+      "reference": "NET-0371",
+      "chargeable_g": 1962,
+      "steps": 2,
+      "base_vnd": 34000,
+      "extra_vnd": 9600,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 49600
+    },
+    {
+      "reference": "NET-0372",
+      "chargeable_g": 31200,
+      "steps": 31,
+      "base_vnd": 50000,
+      "extra_vnd": 201500,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 257500
+    },
+    {
+      "reference": "NET-0373",
+      "chargeable_g": 2292,
+      "steps": 3,
+      "base_vnd": 18000,
+      "extra_vnd": 5400,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 45400
+    },
+    {
+      "reference": "NET-0374",
+      "chargeable_g": 8481,
+      "steps": 15,
+      "base_vnd": 23000,
+      "extra_vnd": 42000,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 87000
+    },
+    {
+      "reference": "NET-0375",
+      "chargeable_g": 4080,
+      "steps": 7,
+      "base_vnd": 34000,
+      "extra_vnd": 33600,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 89600
+    },
+    {
+      "reference": "NET-0376",
+      "chargeable_g": 31200,
+      "steps": 31,
+      "base_vnd": 50000,
+      "extra_vnd": 201500,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 273500
+    },
+    {
+      "reference": "NET-0377",
+      "chargeable_g": 2451,
+      "steps": 3,
+      "base_vnd": 18000,
+      "extra_vnd": 5400,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 45400
+    },
+    {
+      "reference": "NET-0378",
+      "chargeable_g": 450,
+      "steps": 0,
+      "base_vnd": 23000,
+      "extra_vnd": 0,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 45000
+    },
+    {
+      "reference": "NET-0379",
+      "chargeable_g": 1512,
+      "steps": 2,
+      "base_vnd": 34000,
+      "extra_vnd": 9600,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 65600
+    },
+    {
+      "reference": "NET-0380",
+      "chargeable_g": 31200,
+      "steps": 31,
+      "base_vnd": 50000,
+      "extra_vnd": 201500,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 273500
+    },
+    {
+      "reference": "NET-0381",
+      "chargeable_g": 1792,
+      "steps": 2,
+      "base_vnd": 18000,
+      "extra_vnd": 3600,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 43600
+    },
+    {
+      "reference": "NET-0382",
+      "chargeable_g": 6330,
+      "steps": 11,
+      "base_vnd": 23000,
+      "extra_vnd": 30800,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 75800
+    },
+    {
+      "reference": "NET-0383",
+      "chargeable_g": 3701,
+      "steps": 6,
+      "base_vnd": 34000,
+      "extra_vnd": 28800,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 84800
+    },
+    {
+      "reference": "NET-0384",
+      "chargeable_g": 31200,
+      "steps": 31,
+      "base_vnd": 50000,
+      "extra_vnd": 201500,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 273500
+    },
+    {
+      "reference": "NET-0385",
+      "chargeable_g": 1450,
+      "steps": 1,
+      "base_vnd": 18000,
+      "extra_vnd": 1800,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 33800
+    },
+    {
+      "reference": "NET-0386",
+      "chargeable_g": 3663,
+      "steps": 6,
+      "base_vnd": 23000,
+      "extra_vnd": 16800,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 53800
+    },
+    {
+      "reference": "NET-0387",
+      "chargeable_g": 512,
+      "steps": 0,
+      "base_vnd": 34000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 48000
+    },
+    {
+      "reference": "NET-0388",
+      "chargeable_g": 31200,
+      "steps": 31,
+      "base_vnd": 50000,
+      "extra_vnd": 201500,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 265500
+    },
+    {
+      "reference": "NET-0389",
+      "chargeable_g": 6651,
+      "steps": 12,
+      "base_vnd": 18000,
+      "extra_vnd": 21600,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 45600
+    },
+    {
+      "reference": "NET-0390",
+      "chargeable_g": 2250,
+      "steps": 3,
+      "base_vnd": 23000,
+      "extra_vnd": 8400,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 37400
+    },
+    {
+      "reference": "NET-0391",
+      "chargeable_g": 1451,
+      "steps": 1,
+      "base_vnd": 34000,
+      "extra_vnd": 4800,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 44800
+    },
+    {
+      "reference": "NET-0392",
+      "chargeable_g": 31200,
+      "steps": 31,
+      "base_vnd": 50000,
+      "extra_vnd": 201500,
+      "zone_vnd": 6000,
+      "discount_vnd": 0,
+      "freight_vnd": 257500
+    },
+    {
+      "reference": "NET-0393",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 18000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 32000
+    },
+    {
+      "reference": "NET-0394",
+      "chargeable_g": 2663,
+      "steps": 4,
+      "base_vnd": 23000,
+      "extra_vnd": 11200,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 48200
+    },
+    {
+      "reference": "NET-0395",
+      "chargeable_g": 8481,
+      "steps": 15,
+      "base_vnd": 34000,
+      "extra_vnd": 72000,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 120000
+    },
+    {
+      "reference": "NET-0396",
+      "chargeable_g": 31200,
+      "steps": 31,
+      "base_vnd": 50000,
+      "extra_vnd": 201500,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 265500
+    },
+    {
+      "reference": "NET-0397",
+      "chargeable_g": 3251,
+      "steps": 5,
+      "base_vnd": 18000,
+      "extra_vnd": 9000,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 41000
+    },
+    {
+      "reference": "NET-0398",
+      "chargeable_g": 2451,
+      "steps": 3,
+      "base_vnd": 23000,
+      "extra_vnd": 8400,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 45400
+    },
+    {
+      "reference": "NET-0399",
+      "chargeable_g": 450,
+      "steps": 0,
+      "base_vnd": 34000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 48000
+    },
+    {
+      "reference": "NET-0400",
+      "chargeable_g": 31200,
+      "steps": 31,
+      "base_vnd": 50000,
+      "extra_vnd": 201500,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 265500
+    },
+    {
+      "reference": "NET-0401",
+      "chargeable_g": 5692,
+      "steps": 10,
+      "base_vnd": 18000,
+      "extra_vnd": 18000,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 58000
+    },
+    {
+      "reference": "NET-0402",
+      "chargeable_g": 2151,
+      "steps": 3,
+      "base_vnd": 23000,
+      "extra_vnd": 8400,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 53400
+    },
+    {
+      "reference": "NET-0403",
+      "chargeable_g": 6330,
+      "steps": 11,
+      "base_vnd": 34000,
+      "extra_vnd": 52800,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 108800
+    },
+    {
+      "reference": "NET-0404",
+      "chargeable_g": 31200,
+      "steps": 31,
+      "base_vnd": 50000,
+      "extra_vnd": 201500,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 273500
+    },
+    {
+      "reference": "NET-0405",
+      "chargeable_g": 1001,
+      "steps": 1,
+      "base_vnd": 18000,
+      "extra_vnd": 1800,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 41800
+    },
+    {
+      "reference": "NET-0406",
+      "chargeable_g": 1450,
+      "steps": 1,
+      "base_vnd": 23000,
+      "extra_vnd": 2800,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 47800
+    },
+    {
+      "reference": "NET-0407",
+      "chargeable_g": 3663,
+      "steps": 6,
+      "base_vnd": 34000,
+      "extra_vnd": 28800,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 84800
+    },
+    {
+      "reference": "NET-0408",
+      "chargeable_g": 31200,
+      "steps": 31,
+      "base_vnd": 50000,
+      "extra_vnd": 201500,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 273500
+    },
+    {
+      "reference": "NET-0409",
+      "chargeable_g": 5192,
+      "steps": 9,
+      "base_vnd": 18000,
+      "extra_vnd": 16200,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 56200
+    },
+    {
+      "reference": "NET-0410",
+      "chargeable_g": 7331,
+      "steps": 13,
+      "base_vnd": 23000,
+      "extra_vnd": 36400,
+      "zone_vnd": 22000,
+      "discount_vnd": 3000,
+      "freight_vnd": 78400
+    },
+    {
+      "reference": "NET-0411",
+      "chargeable_g": 2250,
+      "steps": 3,
+      "base_vnd": 34000,
+      "extra_vnd": 14400,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 70400
+    },
+    {
+      "reference": "NET-0412",
+      "chargeable_g": 31200,
+      "steps": 31,
+      "base_vnd": 50000,
+      "extra_vnd": 201500,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 273500
+    },
+    {
+      "reference": "NET-0413",
+      "chargeable_g": 1950,
+      "steps": 2,
+      "base_vnd": 18000,
+      "extra_vnd": 3600,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 43600
+    },
+    {
+      "reference": "NET-0414",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 23000,
+      "extra_vnd": 0,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 45000
+    },
+    {
+      "reference": "NET-0415",
+      "chargeable_g": 2663,
+      "steps": 4,
+      "base_vnd": 34000,
+      "extra_vnd": 19200,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 75200
+    },
+    {
+      "reference": "NET-0416",
+      "chargeable_g": 31200,
+      "steps": 31,
+      "base_vnd": 50000,
+      "extra_vnd": 201500,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 273500
+    },
+    {
+      "reference": "NET-0417",
+      "chargeable_g": 3400,
+      "steps": 5,
+      "base_vnd": 18000,
+      "extra_vnd": 9000,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 41000
+    },
+    {
+      "reference": "NET-0418",
+      "chargeable_g": 3251,
+      "steps": 5,
+      "base_vnd": 23000,
+      "extra_vnd": 14000,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 51000
+    },
+    {
+      "reference": "NET-0419",
+      "chargeable_g": 2451,
+      "steps": 3,
+      "base_vnd": 34000,
+      "extra_vnd": 14400,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 62400
+    },
+    {
+      "reference": "NET-0420",
+      "chargeable_g": 31200,
+      "steps": 31,
+      "base_vnd": 50000,
+      "extra_vnd": 201500,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 265500
+    },
+    {
+      "reference": "NET-0421",
+      "chargeable_g": 1500,
+      "steps": 1,
+      "base_vnd": 18000,
+      "extra_vnd": 1800,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 33800
+    },
+    {
+      "reference": "NET-0422",
+      "chargeable_g": 6743,
+      "steps": 12,
+      "base_vnd": 23000,
+      "extra_vnd": 33600,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 70600
+    },
+    {
+      "reference": "NET-0423",
+      "chargeable_g": 2151,
+      "steps": 3,
+      "base_vnd": 34000,
+      "extra_vnd": 14400,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 62400
+    },
+    {
+      "reference": "NET-0424",
+      "chargeable_g": 31200,
+      "steps": 31,
+      "base_vnd": 50000,
+      "extra_vnd": 201500,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 265500
+    },
+    {
+      "reference": "NET-0425",
+      "chargeable_g": 962,
+      "steps": 0,
+      "base_vnd": 71000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 85000
+    },
+    {
+      "reference": "NET-0426",
+      "chargeable_g": 962,
+      "steps": 0,
+      "base_vnd": 71000,
+      "extra_vnd": 0,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 93000
+    },
+    {
+      "reference": "NET-0427",
+      "chargeable_g": 962,
+      "steps": 0,
+      "base_vnd": 71000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 85000
+    },
+    {
+      "reference": "NET-0428",
+      "chargeable_g": 962,
+      "steps": 0,
+      "base_vnd": 71000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 85000
+    },
+    {
+      "reference": "NET-0429",
+      "chargeable_g": 962,
+      "steps": 0,
+      "base_vnd": 71000,
+      "extra_vnd": 0,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 93000
+    },
+    {
+      "reference": "NET-0430",
+      "chargeable_g": 962,
+      "steps": 0,
+      "base_vnd": 71000,
+      "extra_vnd": 0,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 85000
+    },
+    {
+      "reference": "NET-0431",
+      "chargeable_g": 6651,
+      "steps": 6,
+      "base_vnd": 37000,
+      "extra_vnd": 21000,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 72000
+    },
+    {
+      "reference": "NET-0432",
+      "chargeable_g": 2250,
+      "steps": 2,
+      "base_vnd": 37000,
+      "extra_vnd": 7000,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 66000
+    },
+    {
+      "reference": "NET-0433",
+      "chargeable_g": 1451,
+      "steps": 1,
+      "base_vnd": 37000,
+      "extra_vnd": 3500,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 54500
+    },
+    {
+      "reference": "NET-0434",
+      "chargeable_g": 1950,
+      "steps": 1,
+      "base_vnd": 37000,
+      "extra_vnd": 3500,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 54500
+    },
+    {
+      "reference": "NET-0435",
+      "chargeable_g": 1000,
+      "steps": 0,
+      "base_vnd": 37000,
+      "extra_vnd": 0,
+      "zone_vnd": 22000,
+      "discount_vnd": 0,
+      "freight_vnd": 59000
+    },
+    {
+      "reference": "NET-0436",
+      "chargeable_g": 2292,
+      "steps": 2,
+      "base_vnd": 37000,
+      "extra_vnd": 7000,
+      "zone_vnd": 14000,
+      "discount_vnd": 0,
+      "freight_vnd": 58000
+    }
+  ]
+}
