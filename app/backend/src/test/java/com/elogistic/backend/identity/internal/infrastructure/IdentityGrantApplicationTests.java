@@ -5018,6 +5018,12 @@ class IdentityGrantApplicationTests {
         new NetworkRegistryPostgresCases(POSTGRES).businessCodThroughIntakeWithReviewCoverage();
     }
     @Test void checkUpgradeOnOriginalCodBooking() throws Exception {
+        try(var clockFixture=new AdminOnboardingPostgresFixture(POSTGRES,SCOPE,false)){
+            clockFixture.database().flyway("87",SCOPE).migrate();
+            clockFixture.staffOperator();
+            com.elogistic.backend.finance.internal.infrastructure.EFinanceBusinessClockPostgresCases.verifyAdvanceContract(
+                clockFixture.database());
+        }
         try(var cases=adminDashboardCases()) {
             cases.verifyCodFreshCoverage();
         }

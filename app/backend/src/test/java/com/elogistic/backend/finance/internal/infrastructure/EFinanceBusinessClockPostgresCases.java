@@ -14,6 +14,83 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Real PostgreSQL schema/ACL/clock checks. No collection or successful E claim. */
 public final class EFinanceBusinessClockPostgresCases {
     private EFinanceBusinessClockPostgresCases() {}
+    /** Upstream contract stubs in a separate owned V87 database. They test only
+     * the actual clock DDL, advance guard and time mapping, never genuine FIN03. */
+    public static void verifyAdvanceContract(Database db) throws Exception {
+        UUID org=UUID.randomUUID(),shipment=UUID.randomUUID(),obligation=UUID.randomUUID();
+        try(var in=EFinanceBusinessClockPostgresCases.class.getResourceAsStream(
+                "/e-business-clock-migration/V98_9__e_test_business_clock.sql")){
+            if(in==null)throw new IllegalStateException("CLOCK_RESOURCE_REQUIRED");
+            var script=new String(in.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8);
+            int boundary=script.indexOf("CREATE OR REPLACE FUNCTION finance.guard_reconciliation_write()");
+            assertTrue(boundary>0);
+            db.ownerExecute("""
+                CREATE TABLE finance.cod_obligation(id uuid,shipment_id uuid,organization_id uuid,
+                    environment text,amount_vnd bigint,xmin_dummy bigint,PRIMARY KEY(id,shipment_id,environment));
+                CREATE TABLE finance.cod_review_evidence(obligation_id uuid,shipment_id uuid,organization_id uuid,kind text);
+                CREATE TABLE finance.cod_collection(id uuid,obligation_id uuid,courier_id uuid,received_vnd bigint,environment text);
+                CREATE TABLE finance.cod_remittance_item(collection_id uuid,request_id uuid,previous_request_id uuid,declared_vnd bigint);
+                CREATE TABLE finance.cod_remittance_request(id uuid,courier_id uuid,environment text,shift_id uuid,shift_version bigint);
+                CREATE TABLE finance.cod_count_receipt(id uuid,request_id uuid,cashier_id uuid,environment text,recorded_at timestamptz);
+                CREATE TABLE finance.cod_count_item(request_id uuid,collection_id uuid,counted_vnd bigint,accepted_vnd bigint,
+                    outstanding_vnd bigint,excess_vnd bigint,discrepancy_id uuid);
+                CREATE TABLE finance.cod_shift_close_item(request_id uuid,collection_id uuid,count_receipt_id uuid,
+                    shift_id uuid,close_version bigint,holder text);
+                CREATE TABLE finance.cod_cashier_shift_revision(shift_id uuid,revision bigint,cashier_id uuid,
+                    station_id uuid,closed boolean,recorded_at timestamptz,environment text);
+                CREATE TABLE finance.cod_collection_item(collection_id uuid);
+                CREATE TABLE finance.cod_reconciliation_period(organization_id uuid);
+                """);
+            db.ownerExecute(script.substring(0,boundary).replace("${runtimeRole}",db.runtime()));
+        }
+        db.ownerExecute("INSERT INTO finance.cod_obligation VALUES('"+obligation+"','"+shipment+"','"+org+"','TEST',100,0);"
+                +"INSERT INTO finance.cod_review_evidence VALUES('"+obligation+"','"+shipment+"','"+org+"','COVERAGE')");
+        String insert="INSERT INTO finance.e_test_business_clock(organization_id,shipment_id,obligation_id,revision,"
+                +"business_date,real_anchor,business_anchor,real_end) VALUES('"+org+"','"+shipment+"','"+obligation
+                +"',1,(clock_timestamp() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date,clock_timestamp(),clock_timestamp(),"
+                +"clock_timestamp()+interval '5 minutes')";
+        db.ownerExecute(insert);
+        var source=new org.springframework.jdbc.datasource.DriverManagerDataSource(db.url(),db.runtime(),db.runtimePassword());
+        var jdbc=new JdbcTemplate(source);
+        var tx=new TransactionTemplate(new JdbcTransactionManager(source));
+        String advance="INSERT INTO finance.e_test_business_clock SELECT organization_id,shipment_id,obligation_id,2,"
+                +"business_date,real_anchor,business_anchor,real_end,environment FROM finance.e_test_business_clock WHERE revision=1";
+        assertThrows(java.sql.SQLException.class,()->db.ownerExecute(advance));
+        UUID cash=UUID.randomUUID(),courier=UUID.randomUUID(),cashier=UUID.randomUUID(),request=UUID.randomUUID(),
+                receipt=UUID.randomUUID(),shift=UUID.randomUUID(),station=UUID.randomUUID();
+        db.ownerExecute("INSERT INTO finance.cod_collection VALUES('"+cash+"','"+obligation+"','"+courier+"',100,'TEST');"
+                +"INSERT INTO finance.cod_remittance_item VALUES('"+cash+"','"+request+"',NULL,100);"
+                +"INSERT INTO finance.cod_remittance_request VALUES('"+request+"','"+courier+"','TEST','"+shift+"',2);"
+                +"INSERT INTO finance.cod_count_receipt VALUES('"+receipt+"','"+request+"','"+cashier+"','TEST',clock_timestamp());"
+                +"INSERT INTO finance.cod_count_item VALUES('"+request+"','"+cash+"',100,100,0,0,NULL);"
+                +"INSERT INTO finance.cod_cashier_shift_revision VALUES('"+shift+"',2,'"+cashier+"','"+station+"',false,clock_timestamp(),'TEST'),"
+                +"('"+shift+"',3,'"+cashier+"','"+station+"',true,clock_timestamp(),'TEST');"
+                +"INSERT INTO finance.cod_shift_close_item VALUES('"+request+"','"+cash+"','"+receipt+"','"+shift+"',3,'CASHIER');"
+                +"INSERT INTO finance.cod_collection_item VALUES('"+cash+"'),('"+cash+"')");
+        db.ownerExecute(advance);
+        tx.executeWithoutResult(t->{
+            assertTrue(jdbc.queryForObject("""
+                SELECT finance.e_test_business_now(?) >= ((business_date+1)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh')
+                   AND clock_timestamp() < ((business_date+1)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh')
+                   AND clock_timestamp()<real_end AND finance.e_test_business_now(?)>real_end
+                FROM finance.e_test_business_clock WHERE organization_id=? AND revision=2
+                """,Boolean.class,org,org,org));
+            assertTrue(FinanceBusinessTime.now(jdbc,org).toInstant().isAfter(java.time.Instant.now().plusSeconds(60)));
+        });
+        assertThrows(java.sql.SQLException.class,()->db.ownerExecute(advance));
+        assertThrows(java.sql.SQLException.class,()->db.ownerExecute(
+                "UPDATE finance.e_test_business_clock SET business_anchor=real_anchor"));
+        assertTrue(jdbc.queryForObject("""
+            SELECT count(*)=2 AND count(DISTINCT real_end)=1
+              AND min(business_anchor-real_anchor)=interval '0'
+              AND max(business_anchor-real_anchor)>interval '0'
+            FROM finance.e_test_business_clock WHERE organization_id=?
+            """,Boolean.class,org));
+        assertTrue(tx.execute(t->jdbc.queryForObject("SELECT finance.e_test_business_now(?) "
+                +"BETWEEN clock_timestamp()-interval '1 second' AND clock_timestamp()",Boolean.class,UUID.randomUUID())));
+    }
+
+
     public static Flyway schema(Database db,UUID realm) {
         return Flyway.configure().configuration(CodReviewEvidencePostgresCases.schema(db,realm).getConfiguration())
             .locations("classpath:db/migration","classpath:remittance-workforce","classpath:cod-remittance-migration",
