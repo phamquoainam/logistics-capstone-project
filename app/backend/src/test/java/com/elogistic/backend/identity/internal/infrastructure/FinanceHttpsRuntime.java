@@ -110,6 +110,7 @@ final class FinanceHttpsRuntime {
         com.elogistic.backend.workflow.internal.web.ReconciliationPreviewHttp.class,
         com.elogistic.backend.workflow.internal.web.ReconciliationReceiptHttp.class,
         com.elogistic.backend.workflow.internal.web.ReconciliationCloseHttp.class,
+        com.elogistic.backend.workflow.internal.web.ReconciliationControlHttp.class,
         com.elogistic.backend.workflow.internal.web.SettlementPreviewHttp.class,
         com.elogistic.backend.workflow.internal.web.SettlementHistoryHttp.class,
         com.elogistic.backend.workflow.internal.web.SettlementReceiptHttp.class,
@@ -129,7 +130,8 @@ final class FinanceHttpsRuntime {
             java.util.function.Consumer<org.springframework.context.ConfigurableApplicationContext> originalSources) {
         java.util.Objects.requireNonNull(originalSources);
         for(var flag:List.of("finance.reconciliation.read.enabled","finance.reconciliation.preview.enabled",
-                "finance.reconciliation.close.enabled","finance.settlement.preview.enabled","finance.settlement.history.enabled",
+                "finance.reconciliation.close.enabled","finance.reconciliation.controls.enabled",
+                "finance.settlement.preview.enabled","finance.settlement.history.enabled",
                 "finance.settlement.receipt.enabled","finance.settlement.prepare.enabled","finance.settlement.approve.enabled",
                 "finance.settlement.payout.enabled"))
             if(!Boolean.TRUE.equals(properties.get(flag)))throw NativeCodRemittance.denied();

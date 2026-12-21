@@ -35,11 +35,15 @@ import static org.junit.jupiter.api.Assertions.*;
 class IdentityGrantApplicationTests {
     @Container static final PostgreSQLContainer POSTGRES = PostgresTestcontainersSupport.container();
     static void withFinalCodHost(CourierNativeHttpsPreparation prepared)throws Exception{
+        withFinalCodHost(prepared,null);
+    }
+    static void withFinalCodHost(CourierNativeHttpsPreparation prepared,
+            NetworkRegistryPostgresCases.FinanceContinuation finance)throws Exception{
         Objects.requireNonNull(prepared);
         assertFalse(POSTGRES.isRunning(),"Final COD requires its own isolated test container");
         try(POSTGRES){
             POSTGRES.start();
-            new NetworkRegistryPostgresCases(POSTGRES,ReleasedCompletionCohortConsumer.DEFAULT,prepared)
+            new NetworkRegistryPostgresCases(POSTGRES,ReleasedCompletionCohortConsumer.DEFAULT,prepared,finance)
                     .businessCodThroughAssignment();
             verifyPolicy();
         }

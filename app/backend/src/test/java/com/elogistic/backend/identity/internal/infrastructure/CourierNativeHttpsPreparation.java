@@ -90,6 +90,11 @@ public final class CourierNativeHttpsPreparation implements AutoCloseable {
         try(var out=Files.newOutputStream(directory.resolve("handle-private.properties"),StandardOpenOption.CREATE_NEW)){handle.store(out,null);}
         prepared.write("PREPARED",null);return prepared;
     }
+    Instant authorityEnd() {
+        requireCurrent();
+        if(deadline==null)throw new IllegalStateException("NATIVE_ORIGINAL_DEADLINE_REQUIRED");
+        return deadline;
+    }
     static CourierNativeHttpsPreparation forRun()throws Exception{
         return forRun(System.getProperty("test.pod.native-host-prepared",""));
     }
