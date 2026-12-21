@@ -77,13 +77,21 @@ public final class ShipmentNoticePersistencePostgresCases {
             assertEquals(ReviewedMigrationBaseline.pendingAfter("62"),f.db.flyway("latest",f.REALM).migrate().migrationsExecuted);
             assertEquals(before,facts(f));
             // Preserve every old owner/function and table ACL, except V90's
-            // explicitly approved narrowing of custody to exact legacy columns.
+            // explicitly approved custody-column narrowing and Tracking's
+            // pg_catalog search_path lock. No owner/ACL/INVOKER drift is allowed.
             String current=snapshot(f),custody=f.jdbc.queryForObject(
                     "SELECT 'dispatch.pilot_custody'::regclass::oid::text",String.class);
-            assertTrue(f.jdbc.queryForObject("SELECT ((?::jsonb->'tables')-?::text) <@ ((?::jsonb->'tables')-?::text) "
-                    +"AND (?::jsonb->'functions') <@ (?::jsonb->'functions') "
-                    +"AND (?::jsonb->'tables'->?::text->0)=(?::jsonb->'tables'->?::text->0)",Boolean.class,
-                    old,custody,current,custody,old,current,old,custody,current,custody),()->
+            String tracking=f.jdbc.queryForObject(
+                    "SELECT 'orders.require_complete_pilot_tracking()'::regprocedure::oid::text",String.class);
+            assertTrue(f.jdbc.queryForObject("""
+                    SELECT ((?::jsonb->'tables')-?::text) <@ ((?::jsonb->'tables')-?::text)
+                      AND (jsonb_set(?::jsonb,ARRAY['functions',?::text,'3'],
+                        '["search_path=pg_catalog"]'::jsonb)->'functions') <@ (?::jsonb->'functions')
+                      AND (?::jsonb->'functions'->?::text->3)='null'::jsonb
+                      AND (?::jsonb->'functions'->?::text->3)='["search_path=pg_catalog"]'::jsonb
+                      AND (?::jsonb->'tables'->?::text->0)=(?::jsonb->'tables'->?::text->0)
+                    """,Boolean.class,old,custody,current,custody,old,tracking,current,
+                    old,tracking,current,tracking,old,custody,current,custody),()->
                     f.jdbc.queryForObject("""
                         SELECT jsonb_build_object(
                           'tables',(SELECT jsonb_agg(coalesce(c.oid::regclass::text,e.key))
