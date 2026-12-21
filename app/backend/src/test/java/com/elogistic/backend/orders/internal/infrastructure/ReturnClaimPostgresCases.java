@@ -2,6 +2,7 @@ package com.elogistic.backend.orders.internal.infrastructure;
 
 import com.elogistic.backend.orders.api.FailedDeliveryReads.Revision;
 import com.elogistic.backend.orders.api.ReturnHandoverReads;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.*;
 import javax.sql.DataSource;
@@ -55,6 +56,24 @@ public final class ReturnClaimPostgresCases {
         var enabled=new java.util.concurrent.atomic.AtomicBoolean(true);
         JdbcBusinessReturnHandoverReads.VerifiedRecipient recipient=(resource,ref)->fail("No recipient before approval");
         var ref=new Revision(UUID.randomUUID(),2);
+        var shipment=UUID.randomUUID();
+        var pair=List.of(UUID.randomUUID(),UUID.randomUUID());
+        assertThrows(IllegalStateException.class,()->guard.requireApproved(new Object(),ref,shipment,pair));
+        record Invalid(Revision action,List<UUID> parcels,boolean foreignResource) {}
+        for (var invalid:List.of(new Invalid(new Revision(ref.id(),1),pair,false),
+                new Invalid(new Revision(ref.id(),3),pair,false),
+                new Invalid(ref,List.of(pair.getFirst()),false),
+                new Invalid(ref,List.of(pair.getFirst(),pair.getFirst()),false),
+                new Invalid(ref,pair,true),new Invalid(ref,pair,false))) {
+            assertThrows(org.springframework.transaction.UnexpectedRollbackException.class,()->
+                    tx.executeWithoutResult(s->{
+                        var current=TransactionSynchronizationManager.getResource(source);
+                        assertThrows(IllegalStateException.class,()->guard.requireApproved(
+                                invalid.foreignResource() ? new Object() : current,
+                                invalid.action(),shipment,invalid.parcels()));
+                        assertTrue(s.isRollbackOnly());
+                    }));
+        }
         var access=new ReturnHandoverReads.Access() {
             public void requireCurrent(Object resource,Revision requested) {
                 assertSame(TransactionSynchronizationManager.getResource(source),resource);

@@ -61,19 +61,10 @@ public final class JdbcBusinessReturnHandoverReads implements ReturnHandoverRead
             if (authorization.version()!=2) throw denied();
             access.requireCurrent(holder,authorization);
             bound.run();
-            jdbc.query("SELECT pg_advisory_xact_lock(hashtextextended('orders.shipment_action/v1:'||?::text,0))",
-                    (rs,n)->0,authorization.id());
-            var original=load(authorization);
-            // PostgreSQL UUID order, identical to the routing reader. Take a fresh snapshot after waiting.
-            for (var parcel:original.parcels()) {
-                jdbc.query("SELECT pg_advisory_xact_lock_shared(hashtextextended('orders.delivery_restriction_revision/v1:'||?::text,0))",
-                        (rs,n)->0,parcel.parcelId());
-                jdbc.query("SELECT pg_advisory_xact_lock(hashtextextended('orders.terminal_delivery_revision/v1:'||?::text,0))",
-                        (rs,n)->0,parcel.parcelId());
-            }
+            var original=lock(jdbc,authorization);
             Runnable verify=()->{
                 bound.run();
-                if (!original.equals(load(authorization))) throw denied();
+                if (!original.equals(load(jdbc,authorization))) throw denied();
             };
             verify.run();
             access.requireCurrent(holder,authorization);
@@ -101,13 +92,29 @@ public final class JdbcBusinessReturnHandoverReads implements ReturnHandoverRead
         }
     }
 
-    private record Proof(UUID revision, UUID requester, Booking booking, List<Binding> parcels) {
+    // Shared with the TEST-only transit check. No recipient is inferred from an approved trip.
+    static Proof lock(JdbcTemplate jdbc,Revision authorization) {
+        if (authorization.version()!=2) throw denied();
+        jdbc.query("SELECT pg_advisory_xact_lock(hashtextextended('orders.shipment_action/v1:'||?::text,0))",
+                (rs,n)->0,authorization.id());
+        var original=load(jdbc,authorization);
+        // PostgreSQL UUID order, identical to the routing reader. Take a fresh snapshot after waiting.
+        for (var parcel:original.parcels()) {
+            jdbc.query("SELECT pg_advisory_xact_lock_shared(hashtextextended('orders.delivery_restriction_revision/v1:'||?::text,0))",
+                    (rs,n)->0,parcel.parcelId());
+            jdbc.query("SELECT pg_advisory_xact_lock(hashtextextended('orders.terminal_delivery_revision/v1:'||?::text,0))",
+                    (rs,n)->0,parcel.parcelId());
+        }
+        return original;
+    }
+
+    record Proof(UUID revision, UUID requester, Booking booking, List<Binding> parcels) {
         @Override public String toString() { return "ReturnProof[redacted]"; }
     }
 
     // V95.19 guards the committed parent and handback lineage. Require both original parcels,
     // the original Business receipt and the current V69/V71 revisions, even after the callback.
-    private Proof load(Revision ref) {
+    static Proof load(JdbcTemplate jdbc,Revision ref) {
         return jdbc.query("""
                 SELECT a.revision_id,a.requester_id,a.source_ref,a.source_version,a.shipment_id,s.quote_id,
                        s.organization_id,s.facility_id,a.origin_ref,a.origin_version,i.parcel_id

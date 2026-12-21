@@ -248,6 +248,26 @@ niêm phong và lập chuyến. Khi khôi phục phải đối chiếu lại đ�
 Giá trị NULL của biên nhận cũ không cấp quyền cho chiều hoàn. Chưa xác
 minh được nguồn công bố thì dừng trước ghi.
 
+#### C268 — Kiểm tra Orders sau khi lập chuyến
+
+[Phạm vi TEST cô lập](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7900865143)
+chỉ mở phần kiểm tra điều kiện bàn giao. Trong giao dịch Spring READ COMMITTED
+của lệnh, dùng lại [JdbcBusinessReturnEligibility](../../app/backend/src/test/java/com/elogistic/backend/orders/internal/infrastructure/JdbcBusinessReturnEligibility.java)
+đã xác lập trước Booking. Gọi `requireApproved(holder, actionV2, shipmentId, parcelIds)`
+với chính `ConnectionHolder` đang gắn với DataSource, quyết định và hai mã kiện
+từ biên nhận TRIP_CREATE đã commit. Không nhận mã người yêu cầu từ client.
+Orders khóa quyết định và nguồn từng kiện, kiểm yêu cầu gốc, quyền
+`shipment.actions.manage` đúng tổ chức và cơ sở gốc, cùng nguồn V38 bao phủ
+lô TEST. Mọi hồ sơ tranh chấp đều chặn. Nguồn phải còn hợp lệ đến commit.
+Không tách giao dịch, tái dùng kết quả cũ hoặc gọi lại kiểm REQUESTED v1.
+
+Dispatch vẫn kiểm V95.23 với người lập chuyến gốc, tuyến, quyền và chứng cứ
+hai phía. Trước chuyển phải đúng hai kiện ở A2. Sau chuyển kiểm chuỗi từ
+movement nhận lại tại A2 tới đúng tài xế, giữ kiểm tra đến commit.
+Kiểm tra Orders độc lập với người đang giữ kiện. Không áp điều kiện A2
+vẫn giữ sau chuyển. Chưa cho chạy chuyến hoặc trả người gửi.
+
+
 <a id="t14-orders"></a>
 ## T14 — Kiểm tra bàn giao cho người gửi
 
