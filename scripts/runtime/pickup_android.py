@@ -134,6 +134,17 @@ class _Android:
                 continue
             if key(node) == name or (not by_id and name in (node.get("text"), node.get("content-desc"))):
                 matches.append(node)
+        if name == "Lấy hàng" and len(matches) == 2:
+            # Android may expose the tab label on both the button and its TextView.
+            parent, label = matches
+            if parent.get("clickable") != "true":
+                parent, label = label, parent
+            if (parent.get("clickable") == "true" and label.get("clickable") == "false"
+                    and label in list(parent)):
+                left, top, right, bottom = _bounds(parent)
+                label_left, label_top, label_right, label_bottom = _bounds(label)
+                if left <= label_left < label_right <= right and top <= label_top < label_bottom <= bottom:
+                    return parent
         require(len(matches) <= 1)
         return matches[0] if matches else None
 

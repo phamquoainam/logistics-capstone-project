@@ -551,3 +551,25 @@ Ghi revision, URL/menu/role (không credential), Compose readiness, screenshot/r
 Chỉ dùng dữ liệu/credential/test key được phép; không tự đặt chính sách nghiệp vụ chưa thống nhất. Nếu thiếu policy chỉ block phần bị ảnh hưởng; giữ các task độc lập tiếp tục.
 
 [← Task Directory](../README.md)
+
+
+<a id="a313"></a>
+### A313 · Chọn tab Lấy hàng có nhãn Android lặp ở parent và child
+
+Đưa nguyên patch A293 đã [bàn giao](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7911308560)
+và được [Hoàng kiểm ngoại tuyến](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7911549258)
+vào source canonical PR144. Driver chỉ chọn parent khi đúng hai node
+cùng nhãn Lấy hàng, một parent clickable và một child trực tiếp không
+clickable, toàn bộ bounds của child nằm trong parent. Hai nút độc lập,
+hai node clickable, nhãn tách rời hoặc nằm ngoài nút tiếp tục bị từ chối.
+Giữ nguyên kiểm phiên, source, deadline và các bước quét, xác nhận.
+
+Trên source cũ với test mới, module driver có một lỗi trong 25 ca.
+Sau ghép đúng patch, ba module Python observer/Pickup đạt 95/95,
+bao gồm các ca clipped-header POD/COD của E311. Chỉ gọi ADB mô phỏng,
+không mở thiết bị, tạo lệnh SCAN/COLLECT hoặc đổi custody.
+
+A1487 đã đóng trước khi có XML tại tab này, nên chưa xác định đây là
+nguyên nhân dừng lượt đó. Còn kiểm trên Android với nhãn Booking thật,
+hai lượt quét, COLLECT và biên nhận Station cùng lô được duyệt.
+Không đổi #217, C270, APK hoặc lịch Android đã ghim của Hoàng.

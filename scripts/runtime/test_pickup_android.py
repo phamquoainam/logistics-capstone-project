@@ -173,6 +173,49 @@ class BoundAndroid(TestCase):
         self.assertEqual([["tap", "70", "100"], ["tap", "70", "100"],
                           ["swipe", "360", "435", "360", "998", "300"]], self.actions)
 
+    def test_pickup_tab_uses_one_clickable_parent_with_the_same_label(self):
+        name = "Lấy hàng"
+        tree = fromstring(snapshot(name))
+        button = tree[0][0]
+        button.set("content-desc", name)
+        button[0].set("clickable", "false")
+        self.frames.append(tostring(tree, encoding="utf-8"))
+        self.ui.installed()
+        self.ui.tap(name)
+        self.assertEqual([["tap", "70", "100"]], self.actions)
+
+    def test_pickup_tab_rejects_a_label_outside_the_matching_button(self):
+        name = "Lấy hàng"
+        tree = fromstring(snapshot(name))
+        button = tree[0][0]
+        button.set("content-desc", name)
+        button[0].set("clickable", "false")
+        button[0].set("bounds", "[40,60][130,80]")
+        self.frames.append(tostring(tree, encoding="utf-8"))
+        self.ui.installed()
+        with self.assertRaises(PickupDeviceError):
+            self.ui.tap(name)
+        self.assertEqual([], self.actions)
+
+    def test_pickup_tab_rejects_a_separate_matching_label_and_two_clickable_nodes(self):
+        name = "Lấy hàng"
+        for nested in (False, True):
+            with self.subTest(nested=nested):
+                tree = fromstring(snapshot(name))
+                button = tree[0][0]
+                button.set("content-desc", name)
+                label = button[0]
+                if nested:
+                    label.set("clickable", "true")
+                else:
+                    button.remove(label)
+                    tree[0].append(label)
+                self.frames.append(tostring(tree, encoding="utf-8"))
+                self.ui.installed()
+                with self.assertRaises(PickupDeviceError):
+                    self.ui.tap(name)
+                self.assertEqual([], self.actions)
+
     def test_visible_sync_text_alone_cannot_select_one_of_multiple_queued_labels(self):
         self.ui.installed()
         self.frames = [snapshot("Kiểm tra và đồng bộ")]
