@@ -7,6 +7,26 @@ import static org.junit.jupiter.api.Assertions.*;
 class ProductionFinanceChargesConfigurationTests {
     @Test void financeRequiresExplicitIsolatedWorkforceAndSandboxHttps() {
         assertFalse(ProductionFinanceChargesConfiguration.enabled(new MockEnvironment()));
+        var routeEnv = valid().withProperty("shipping.pilot.environment", "TEST")
+                .withProperty("shipping.pilot.remittance-holder-enabled", "true");
+        var read = ProductionFinanceChargesConfiguration.testRoute(routeEnv, "finance.reconciliation.read.enabled");
+        var payout = ProductionFinanceChargesConfiguration.testRoute(routeEnv, "finance.settlement.payout.enabled");
+        assertFalse(read.getAsBoolean());
+        routeEnv.withProperty("finance.reconciliation.read.enabled", "true");
+        assertFalse(read.getAsBoolean());
+        routeEnv.addActiveProfile("test");
+        assertTrue(read.getAsBoolean());
+        assertFalse(payout.getAsBoolean());
+        routeEnv.withProperty("finance.reconciliation.read.enabled", "false");
+        assertFalse(read.getAsBoolean());
+        for (String invalid : new String[]{"false", "TRUE", "", "1"}) {
+            routeEnv.withProperty("finance.settlement.payout.enabled", invalid);
+            assertFalse(payout.getAsBoolean());
+        }
+        routeEnv.withProperty("finance.settlement.payout.enabled", "true");
+        assertTrue(payout.getAsBoolean());
+        routeEnv.withProperty("shipping.pilot.environment", "LOCAL");
+        assertFalse(payout.getAsBoolean());
         assertThrows(IllegalStateException.class, () -> ProductionFinanceChargesConfiguration.enabled(valid().withProperty("identity.finance-charges.enabled", "TRUE")));
         for (String flag : new String[]{"identity.workforce-management.enabled", "identity.admin-dashboard.enabled", "identity.staff.enabled", "identity.operations.enabled", "identity.courier-native.enabled", "server.ssl.enabled"})
             assertThrows(IllegalStateException.class, () -> ProductionFinanceChargesConfiguration.enabled(valid().withProperty(flag, "false")));
