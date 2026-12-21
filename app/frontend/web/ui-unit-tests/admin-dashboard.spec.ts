@@ -912,7 +912,7 @@ test('audit source links never borrow read access from another organization', as
   expect(calls).toEqual(['MERCHANT_ORGANIZATION', 'MERCHANT_ORGANIZATION']);
 });
 
-async function dashboardV2Rows(context: BrowserContext, deny?: () => Promise<boolean>) {
+async function dashboardV2Rows(context: BrowserContext, rejectList?: () => Promise<403 | 409 | undefined>) {
   const calls = await fixture(context);
   await networkV2(context);
   const report = adminV2Report();
@@ -925,7 +925,8 @@ async function dashboardV2Rows(context: BrowserContext, deny?: () => Promise<boo
     let data: unknown = report;
     if (url.pathname.endsWith('/context')) data = { ...adminContext(), schemaVersion, resourceScopeVersion, resourceScopes: [] };
     if (url.pathname.endsWith('/shipments')) {
-      if (deny && await deny()) return route.fulfill({ status: 403, json: { code: 'ACCESS_DENIED', message: 'Request rejected.' } });
+      const status = await rejectList?.();
+      if (status) return route.fulfill({ status, json: { code: status === 403 ? 'ACCESS_DENIED' : 'SNAPSHOT_EXPIRED', message: 'Request rejected.' } });
       const metric = url.searchParams.get('metric') as MetricKey;
       data = { ...adminRows(legacy, metric), schemaVersion, resourceScopeVersion, metricMetadata: report.metricMetadata.filter(m => m.metricKey === metric) };
     }
@@ -1003,14 +1004,14 @@ for (const status of [403, 409]) test(`Dashboard v2 clears shipment rows on ${st
 });
 
 
-test('Dashboard v2 removes prior shipments while checking access again on reopening the same KPI', async ({ page, context }) => {
+for (const status of [403, 409] as const) test(`Dashboard v2 hides prior shipments during list verification and drops totals on ${status}`, async ({ page, context }) => {
   let release!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });
   let loads = 0;
   const { query } = await dashboardV2Rows(context, async () => {
-    if (++loads !== 2) return false;
+    if (++loads !== 2) return;
     await gate;
-    return true;
+    return status;
   });
   await page.goto(origin + '/admin?from=' + query.from + '&to=' + query.to + '&metric=WAITING_HANDOVER');
   const panel = page.getByRole('region', { name: 'Dashboard v2' });
@@ -1026,11 +1027,13 @@ test('Dashboard v2 removes prior shipments while checking access again on reopen
     expect(await details.count()).toBe(0);
     await expect(panel.getByText(/^AP-SIM-/)).toHaveCount(0);
   } finally { release(); }
-  await expect(panel.getByRole('alert')).toContainText('Quyền hiện tại');
+  await expect(panel.getByRole('alert')).toContainText(status === 403 ? 'Quyền hiện tại' : 'phạm vi đã thay đổi');
   await expect(panel.getByText(/^AP-SIM-/)).toHaveCount(0);
   await expect(details).toHaveCount(0);
-  await panel.getByRole('button', { name: 'Đóng danh sách' }).click();
-  await panel.locator('.ap-v2-kpi').filter({ hasText: 'Chờ bàn giao' }).click();
+  await expect(panel.locator('.ap-v2-kpis')).toHaveCount(0);
+  await expect(panel.locator('.ap-v2-cohort')).toHaveCount(0);
+  await panel.getByRole('button', { name: 'Làm mới số liệu', exact: true }).click();
+  await expect(panel.getByRole('alert')).toHaveCount(0);
   await expect(details).toHaveCount(2);
   await expect(panel.getByText(/^AP-SIM-/)).toHaveCount(2);
   expect(loads).toBe(3);
