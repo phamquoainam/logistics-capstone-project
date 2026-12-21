@@ -5015,6 +5015,7 @@ class IdentityGrantApplicationTests {
     }
     @Test void businessCodBrowserBindsQuoteBookingAndIntake() throws Exception {
         new NetworkRegistryPostgresCases(POSTGRES).businessCodThroughIntake();
+        new NetworkRegistryPostgresCases(POSTGRES).businessCodThroughIntakeWithReviewCoverage();
     }
     @Test void checkUpgradeOnOriginalCodBooking() throws Exception {
         try(var cases=adminDashboardCases()) {

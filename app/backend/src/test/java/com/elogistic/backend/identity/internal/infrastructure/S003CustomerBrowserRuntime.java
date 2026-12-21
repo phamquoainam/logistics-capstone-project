@@ -152,8 +152,15 @@ final class S003CustomerBrowserRuntime {
     }
     private static ConfigurableApplicationContext host(DataSource source,Map<String,Object> settings){return host(source,settings,Host.class);}
     private static ConfigurableApplicationContext host(DataSource source,Map<String,Object> settings,Class<?> type){
+        return host(source,settings,type,null);
+    }
+    private static ConfigurableApplicationContext host(DataSource source,Map<String,Object> settings,Class<?> type,
+            com.elogistic.backend.finance.internal.infrastructure.JdbcBusinessCodBookings.FreshCoverage coverage){
         var environment=new StandardServletEnvironment();environment.getPropertySources().remove("systemEnvironment");environment.getPropertySources().addFirst(new MapPropertySource("owned-spec003-runtime",settings));environment.setActiveProfiles("identity","postgres","customer");
-        return new SpringApplicationBuilder(type).environment(environment).logStartupInfo(false).initializers(context->context.getBeanFactory().registerSingleton("dataSource",source)).run();
+        return new SpringApplicationBuilder(type).environment(environment).logStartupInfo(false).initializers(context->{
+            context.getBeanFactory().registerSingleton("dataSource",source);
+            if(coverage!=null)context.getBeanFactory().registerSingleton("freshCodReviewCoverage",coverage);
+        }).run();
     }
 
     /** Genuine Customer admission/HTTPS/PG against existing completed owned
@@ -706,7 +713,12 @@ final class S003CustomerBrowserRuntime {
     @Import({Host.class,com.elogistic.backend.workflow.internal.BusinessCodBrowserConfiguration.class})
     static class CodIntakeHost {}
     static void runOperations(DataSource source,DataSource operator,UUID site,boolean freshRestrictions,UUID organization,boolean codIntake)throws Exception{
+        runOperations(source,operator,site,freshRestrictions,organization,codIntake,null);
+    }
+    static void runOperations(DataSource source,DataSource operator,UUID site,boolean freshRestrictions,UUID organization,boolean codIntake,
+            com.elogistic.backend.finance.internal.infrastructure.JdbcBusinessCodBookings.FreshCoverage coverage)throws Exception{
         if(codIntake)assertNotNull(organization);
+        if(coverage!=null && !codIntake)throw new IllegalArgumentException("COD_COVERAGE_BOOKING_REQUIRED");
         if(organization!=null&&!freshRestrictions)throw new IllegalArgumentException("FRESH_BUSINESS_RESTRICTION_REQUIRED");
         Path root=Path.of("").toAbsolutePath().normalize().getParent().getParent(),web=root.resolve("app/frontend/web");
         Path directory=Files.createTempDirectory(Path.of(Objects.requireNonNull(System.getenv("TASK_C_PRIVATE_DIRECTORY"))),"operations-browser-");
@@ -718,6 +730,7 @@ final class S003CustomerBrowserRuntime {
                 settings=properties(web,directory,password,origin,port,smtp.port());settings.put("identity.operations.enabled",true);settings.put("identity.operations.environment","TEST");settings.put("identity.staff.enabled",true);settings.put("identity.staff.environment","TEST");settings.put("support.tickets.organization-enabled",false);
                 if(organization!=null)settings.put("shipping.pilot.business-intake-enabled",true);
                 if(codIntake)NativeCodCohortProof.configureBooking(settings);
+                if(coverage!=null)settings.put("shipping.pilot.cod-review-coverage-enabled",true);
                 if(freshRestrictions){settings.put("shipping.pilot.current-delivery-facts-enabled",true);settings.put("shipping.pilot.current-delivery-facts-policy-reference","M4-CURRENT-DELIVERY-FACTS-20261206");settings.put("shipping.pilot.current-delivery-facts-policy-version","1");settings.put("shipping.pilot.delivery-restrictions-enabled",true);settings.put("shipping.pilot.delivery-restrictions-policy-reference","M3-OPS09A-LOCAL-20261204");settings.put("shipping.pilot.delivery-restrictions-policy-version","1");}
                 byte[] v=Base64.getDecoder().decode(JSON.readTree((String)settings.get("customer.security.proof-verifier-keys")).get("v1").asString()),e=Base64.getDecoder().decode(JSON.readTree((String)settings.get("customer.security.delivery-encryption-keys")).get("e1").asString());
                 UUID actor;try{actor=LocalSupportStaffProvisioner.operations(operator,new InvitationProtection(Map.of("v1",v),"v1",Map.of("e1",e),"e1")).provision(new LocalSupportStaffProvisioner.OfflineStaffProvision(UUID.randomUUID(),"Synthetic Browser Operations","browser-operations@example.invalid","NWS isolated HTTPS invitation")).accountId();}finally{Arrays.fill(v,(byte)0);Arrays.fill(e,(byte)0);}
@@ -729,8 +742,9 @@ final class S003CustomerBrowserRuntime {
                             var now=java.time.Instant.now();q.setObject(1,UUID.randomUUID());q.setObject(2,actor);q.setObject(3,site);q.setString(4,permission);q.setString(5,"GRANT");q.setTimestamp(6,java.sql.Timestamp.from(now));q.setTimestamp(7,java.sql.Timestamp.from(now.plusSeconds(3600)));q.setLong(8,0);q.setString(9,"NWS synthetic browser site assignment");try(var rows=q.executeQuery()){if(!rows.next())throw new IllegalStateException("OPS_BROWSER_ASSIGNMENT_REQUIRED");}}
                     }catch(Exception failed){throw new IllegalStateException("OPS_BROWSER_ASSIGNMENT_FAILED",failed);}
                 });
-                phase="BOOT";try(var context=host(source,settings,codIntake?CodIntakeHost.class:Host.class)){
+                phase="BOOT";try(var context=host(source,settings,codIntake?CodIntakeHost.class:Host.class,coverage)){
                     if(codIntake)assertNotNull(context.getBean(com.elogistic.backend.workflow.internal.BusinessCodBooking.class));
+                    if(coverage!=null)assertSame(coverage,context.getBean(com.elogistic.backend.finance.internal.infrastructure.JdbcBusinessCodBookings.FreshCoverage.class));
                     if(freshRestrictions)assertNotNull(context.getBean(com.elogistic.backend.workflow.internal.FreshDeliveryBaselineWorkflow.class));
                     phase="BROWSER";node(web,directory,origin,control,pin,"playwright-operations-runtime.config.ts",organization,null,Set.of(),codIntake);granted.get(5,TimeUnit.SECONDS);
                     var result=JSON.readTree(Files.readAllBytes(directory.resolve("safe-browser-results.json")));assertEquals("passed",result.get("status").asString());assertEquals(1,result.get("passed").asInt());assertEquals(0,result.get("failed").asInt());
