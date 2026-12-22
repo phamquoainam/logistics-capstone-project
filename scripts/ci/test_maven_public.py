@@ -1,5 +1,7 @@
 """Checks for the same public POM/JAR copier used in CI and the Docker builder."""
 import hashlib
+import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -92,3 +94,48 @@ class MavenPublicInputs(unittest.TestCase):
             self.assertIn("hashFiles('scripts/ci/maven-public.sha256')", body)
             self.assertNotIn('restore-keys:', body)
             self.assertRegex(body, r'actions/cache/restore@[0-9a-f]{40}\b')
+
+    def test_manual_cache_is_explicit_and_cold_remains_the_default(self):
+        workflows = ROOT / '.github/workflows'
+        backend = (workflows / 'backend-verification.yml').read_text()
+        partition = (workflows / 'backend-postgres-partition.yml').read_text()
+        self.assertIn('type: choice\n        default: cold\n        options: [cold, verified-cache]', backend)
+        self.assertIn('maven_mode:\n        type: string\n        default: cold', partition)
+        selected = "${{ github.event_name == 'workflow_dispatch' && inputs.maven_mode || 'verified-cache' }}"
+        self.assertEqual(3, backend.count(selected))  # shell plus both reusable PG jobs
+        self.assertIn('MAVEN_INPUT_MODE: ${{ inputs.maven_mode }}', partition)
+        for body in (backend, partition):
+            for name in ('Restore public Maven inputs', 'Select and verify public dependencies',
+                         'Save only the locked public POM'):
+                step = body.split('- name: ' + name, 1)[1].split('\n      - name:', 1)[0]
+                expression = re.search(r'(?m)^        if: (.+)$', step).group(1)
+                cache_miss = "steps.public_maven.outputs.cache-matched-key == ''"
+                if name.startswith(('Select', 'Save')):
+                    self.assertIn(cache_miss, expression)
+                for event, mode, hit, expected in (
+                        ('pull_request', '', False, True), ('push', '', False, True),
+                        ('workflow_dispatch', 'cold', False, False),
+                        ('workflow_dispatch', 'cold', True, False),
+                        ('workflow_dispatch', 'verified-cache', False, True),
+                        ('workflow_dispatch', 'verified-cache', True, name.startswith('Restore'))):
+                    with self.subTest(step=name, event=event, mode=mode, hit=hit):
+                        resolved = expression.replace('github.event_name', repr(event)).replace(
+                            'inputs.maven_mode', repr(mode)).replace(cache_miss, repr(not hit)).replace(
+                                '||', 'or').replace('&&', 'and')
+                        self.assertEqual(expected, eval(resolved, {'__builtins__': {}}, {}))
+        portable = (workflows / 'portable-baseline.yml').read_text()
+        self.assertNotIn('maven_mode', portable)
+
+    @unittest.skipUnless(os.name == 'posix' and shutil.which('bash'), 'Requires the POSIX CI shell')
+    def test_cold_cache_hit_and_invalid_mode_fail_before_touching_maven(self):
+        script = ROOT / 'scripts/ci/run-backend.sh'
+        for mode, hit in (('cold', 'true'), ('private-injected-mode', ''), ('cold\nprivate-injected-mode', '')):
+            with self.subTest(mode=mode, hit=hit):
+                temporary = self.root / 'runner-not-created'
+                env = dict(os.environ, MAVEN_INPUT_MODE=mode, PUBLIC_MAVEN_HIT=hit,
+                           RUNNER_TEMP=str(temporary))
+                result = subprocess.run(['bash', str(script), 'h2'], env=env,
+                                        capture_output=True, text=True, timeout=5)
+                self.assertEqual(2, result.returncode)
+                self.assertFalse(temporary.exists())
+                self.assertNotIn('private-injected-mode', result.stdout + result.stderr)

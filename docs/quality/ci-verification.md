@@ -54,7 +54,8 @@ exclude developer mirrors, profiles and credentials. Keep TLS and checksum verif
 
 ### Verified public dependencies (Owner decision, 2026-12-16)
 
-PR and push jobs can reuse only the public Central POMs and JARs listed in the
+PR, push and explicitly selected manual `verified-cache` jobs can reuse only the
+public Central POMs and JARs listed in the
 [SHA-256 lock](../../scripts/ci/maven-public.sha256). The key includes the digest
 of the entire lock. A successful Backend verification can populate the cache
 on a miss. A miss always uses normal Maven resolution. No fallback keys.
@@ -64,10 +65,17 @@ digest mismatches. No Maven home, settings, metadata, credentials, project outpu
 test results or private evidence enter this cache. Portable verifies the selected
 files again inside the JDK build stage. The runtime image receives no repository.
 
-For an independent cold run, dispatch Backend verification or Portable baseline
-on the exact revision. Both bypass restore and save. The same checks, isolated
-databases, report inventory, cleanup and source binding still apply. Record which
-run was cold. A cold run can still hit a Central rate limit.
+For an independent cold run, dispatch Backend verification with its default
+`maven_mode=cold`, or dispatch Portable baseline on the exact revision. Both
+bypass restore and save. Backend's explicit `verified-cache` option provides the
+same source verification as PR/push jobs, including both PostgreSQL lanes. It
+does not replace the independent cold audit. A cache miss still resolves normally
+and is saved only after successful verification; normal GitHub cache branch
+isolation applies. No credentials or additional permissions are required.
+The same checks, isolated databases, report inventory, cleanup and source binding
+apply in both modes. The runner records the finite selected mode and rejects a
+cache hit in cold mode before starting Maven. Record the selected mode with the
+run and exact SHA. A cold run can still hit a Central rate limit.
 When dependencies change, review the public release coordinates and hashes
 against a clean trusted Central build before updating the lock. Keep one line
 per repository-relative path in sorted `sha256sum` format. Never generate the

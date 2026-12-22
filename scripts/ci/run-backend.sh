@@ -7,6 +7,15 @@ if [[ "$#" -gt 2 || ( -n "$partition" && "$mode" != postgres ) ]]; then
   echo 'FAIL: PostgreSQL partition requires PostgreSQL verification'; exit 2
 fi
 case "$partition" in ''|primary|identity) ;; *) echo 'FAIL: unknown PostgreSQL partition'; exit 2 ;; esac
+maven_input_mode="${MAVEN_INPUT_MODE:-verified-cache}"
+case "$maven_input_mode" in
+  cold|verified-cache) ;;
+  *) echo 'FAIL: unknown public Maven input mode'; exit 2 ;;
+esac
+if [[ "$maven_input_mode" == cold && "${PUBLIC_MAVEN_HIT:-}" == true ]]; then
+  echo 'FAIL: cold verification cannot restore cached Maven inputs'; exit 2
+fi
+printf 'MAVEN_INPUT_MODE=%s\n' "$maven_input_mode"
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 : "${RUNNER_TEMP:?Provide an isolated temporary directory}"
 export MAVEN_USER_HOME="$RUNNER_TEMP/d1-05-maven"
