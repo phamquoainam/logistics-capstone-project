@@ -121,6 +121,12 @@ final class CancellationSchemaPostgresCases {
         try(var connection=db.runtimeConnection();var q=connection.createStatement();var r=q.executeQuery(query)) {
             assertTrue(r.next());boolean actual=r.getBoolean(1);assertFalse(r.wasNull());assertFalse(r.next());
             if(expected && !actual) {
+                String gate=query.substring("SELECT ".length()).strip();
+                String[] clauses=gate.substring(1,gate.length()-1).split("\n         AND ");
+                for(int i=0;i<clauses.length;i++)try(var diagnostic=connection.createStatement();
+                        var value=diagnostic.executeQuery("SELECT ("+clauses[i]+")")) {
+                    assertTrue(value.next());System.out.println("D_COVERAGE_CLAUSE "+i+" "+value.getString(1));
+                }
                 try(var diagnostic=connection.createStatement();var rows=diagnostic.executeQuery("""
                     SELECT 'function' kind,p.oid::regprocedure::text name,
                       jsonb_build_object('hash',md5(replace(p.prosrc,E'\\r','')),'ownerMatches',p.proowner=n.nspowner,
