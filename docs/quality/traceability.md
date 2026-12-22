@@ -8483,3 +8483,10 @@ Combined-source CI51069006610 stopped before application tests: the finite evide
 CI51072585843 ran331guard tests;330passed and one rejected the unchanged258-suite diagnostic ceiling after the finite catalog grew to274real classes. Raised only that finite ceiling to274; pending16/output8192/read limits and privacy remain unchanged. MavenProgressDiagnosticTests:16PASS,1host symlink-creation skip; mocked link/reparse refusal still executes. Full CI must pass on the new revision.
 
 Genuine affected Customer regression on application source8154800c, execution26f3f398-5d14-44f4-bc5b-217ec53b1b1b:22Browser and1JUnit PASS, HTTPS/SMTP/PostgreSQL; source unchanged and106existing volumes preserved after owned PG cleanup. Covers existing profile/address/Staff/Excel-to-Booking/labels paths touched by Pickup composition. This is not Pickup Native/Station or E/FIN03 acceptance, not final rehearsal or FullDoD.
+
+
+### V5 D composition with Pickup and Finance - 2026-12-22
+
+Selective reuse of65d2edc7:3plain Orders ports,6test-only D files and5TEST SQL resources match canonical Git blobs. CustomerCancellationHttp and persistence remain test-only/default-off; no shared-target migration, IAM or Main HTTP activation. Optional Intake cancellation callback is the exact qualified D implementation; legacy constructors and original receipt replay remain unchanged. Frontend preserves Pickup/statement/Excel content, gates D on explicit localhost HTTPS test configuration and bypasses Drop-off cancellation for Pickup snapshots.15client/Pickup regressions,typecheck,scoped lint,separate Web build and all Main/test compilation PASS.
+
+The D sixth boolean and the newer COD sixth boolean had different meanings. Added a named runCancellationOperations entry, retained all COD overloads/FreshCoverage callbacks and reject mixed D/COD browser configuration. D uses a separate built Web root; default Customer/E bundles are untouched. Genuine D acceptance on this composed revision and required CI remain pending. No new test database or grants yet.
