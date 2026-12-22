@@ -221,6 +221,14 @@ def flattened_content(row, load, headers, assignment, labels, parcel_panel):
         if child in markers or child is panel:
             continue
         # Text outside the proven assignment/panel cannot supply this step's state.
+        if parcel_panel:
+            clipped = re.fullmatch(r"\[(\d+),(\d+)]\[(\d+),(\d+)]", child.get("bounds", ""))
+            if clipped:
+                left, top, right, bottom = map(int, clipped.groups())
+                if left > right or top > bottom:
+                    # Android clips off-screen siblings to reversed rectangles.
+                    # Exclude the entire sibling; it supplies no parcel/photo facts.
+                    continue
         box = node_bounds(child, allow_empty=True)
         if box[0] == box[2] or box[1] == box[3] or contains_bounds(region, box):
             projected.append(bounded_subtree(child, region))
