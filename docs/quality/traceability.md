@@ -8456,3 +8456,8 @@ source/artifact bindings remain unchanged.
 ### V5 Customer Pickup composition — 2026-12-22
 
 Reused qualified Pickup UI/client from `86bb870f` on the separate final candidate; preserved the newer Merchant statement reader, both Excel Facility response bindings and import navigation. Changed scope: explicit slot selection, immutable Quote/Booking method binding, current request change/recovery and scoped Pickup styles. Typecheck/lint PASS; 61 Browser fixture UI cases and 39 client/regression cases PASS; Customer and main Web builds PASS. Public Website source unchanged; eight CSS rules target Pickup classes only. These are scoped source/UI checks, not genuine Native/Station or final unified runtime acceptance. No target, migration, IAM or business activation.
+
+
+### V5 physical Pickup composition — 2026-12-22
+
+Reused existing qualified Pickup Assignment/Courier/Station Receiving workflow and default-off HTTP from `86bb870f`. Reused same-package parser overloads and admission adapter after preserving both current helper files. Current Finance shift/remittance Station scope and inventory implementation are byte-identical to the candidate base. Verification: 66 tests across 10 HTTP/config/workflow classes PASS, including Station Release regression and shared parser/admission use by Courier Pickup; all Main/test sources compile. No migration, grant, target flag or business runtime activated. Genuine Native/Station and combined-source CI remain required.
