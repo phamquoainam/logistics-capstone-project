@@ -8448,3 +8448,11 @@ Remaining: combine the workflow/HTTP/UI, verify PostgreSQL fresh/upgrade,
 atomicity/rollback and genuine Native/Station acceptance, then required CI,
 valid merge and final integrated verification. The separately approved E
 candidate and its source/artifact bindings remain unchanged.
+
+Quote/Booking workflow composition also reuses the existing Pickup sender,
+slot/network selection, request lock, changes and management coordinators plus
+additive Coverage and fresh-baseline participants from `86bb870f`. The 14 fresh
+Booking callback tests and 19 slot-selection tests PASS on the combined tree;
+existing COD baseline methods are retained. This adds no HTTP or activation.
+The remaining HTTP/UI and persisted PostgreSQL workflow must be verified before
+claiming a usable Pickup producer or integrated acceptance.
