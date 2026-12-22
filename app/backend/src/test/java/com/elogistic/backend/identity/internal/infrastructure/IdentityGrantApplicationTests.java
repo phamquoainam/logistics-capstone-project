@@ -574,7 +574,24 @@ class IdentityGrantApplicationTests {
     }
     @Test void nwsRealHttpsBrowserAndPostgres()throws Exception {
         customerFixture(true);ensureStaffOperator();var operator=nwsOperator();UUID site=nwsSite(operator,"SIM-DROP-A1","STATION","SIM-A1",UUID.randomUUID()),hub=nwsSite(operator,"SIM-HUB-A","HUB","SIM-A1",UUID.randomUUID());nwsLink(operator,site,hub);
-        S003CustomerBrowserRuntime.runOperations(outboxDataSource(),operator,site);
+        var variant=System.getProperty("test.customer.cancellation","");
+        if(variant.isEmpty()){
+            S003CustomerBrowserRuntime.runOperations(outboxDataSource(),operator,site);
+            return;
+        }
+        assertTrue(Set.of("PERSONAL","BUSINESS").contains(variant));
+        CancellationSchemaPostgresCases.verifyStorage(db);
+        UUID organization=null;
+        if("BUSINESS".equals(variant)){
+            organization=UUID.randomUUID();
+            businessShippingOwner(organization);
+            businessTestContract(organization);
+            businessCommand(UUID.randomUUID(),"GRANT",organization,A,"OWNER","'dashboard.read','shipment.draft.read','shipment.actions.manage'");
+            String contact=new tools.jackson.databind.ObjectMapper().writeValueAsString(
+                    shippingDraftInput("Site").get("sender")).replace("0901234567","+84901234567");
+            seedFacility(id(9781),organization,contact);
+        }
+        S003CustomerBrowserRuntime.runCancellationOperations(outboxDataSource(),operator,site,true,organization,true);
     }
     // ADM-02–08 uses this existing owned lifecycle. No new suite alias or ownership/cleanup protocol change.
     private com.elogistic.backend.workflow.internal.web.AdminDashboardPostgresCases adminDashboardCases() throws Exception {
