@@ -119,8 +119,30 @@ final class CancellationSchemaPostgresCases {
     }
     private static void assertCoverage(Database db,String query,boolean expected) throws Exception {
         try(var connection=db.runtimeConnection();var q=connection.createStatement();var r=q.executeQuery(query)) {
-            assertTrue(r.next());assertEquals(expected,r.getBoolean(1),"D_FINANCE_STRUCTURAL_SOURCE_COVERAGE");
-            assertFalse(r.wasNull());assertFalse(r.next());
+            assertTrue(r.next());boolean actual=r.getBoolean(1);assertFalse(r.wasNull());assertFalse(r.next());
+            if(expected && !actual) {
+                try(var diagnostic=connection.createStatement();var rows=diagnostic.executeQuery("""
+                    SELECT 'function' kind,p.oid::regprocedure::text name,
+                      jsonb_build_object('hash',md5(replace(p.prosrc,E'\\r','')),'ownerMatches',p.proowner=n.nspowner,
+                        'config',p.proconfig,'language',l.lanname,'securityDefiner',p.prosecdef,'volatility',p.provolatile)::text detail
+                    FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace JOIN pg_language l ON l.oid=p.prolang
+                    WHERE p.oid IN ('pricing.check_cod_selection()'::regprocedure,'finance.check_cod_booking()'::regprocedure,
+                      'finance.check_cod_completion()'::regprocedure,'finance.guard_cod_record()'::regprocedure)
+                    UNION ALL SELECT 'trigger',t.tgname,pg_get_triggerdef(t.oid,true)
+                    FROM pg_trigger t WHERE t.tgname LIKE 'cod_%' AND NOT t.tgisinternal
+                    UNION ALL SELECT 'relation',c.oid::regclass::text,
+                      jsonb_build_object('kind',c.relkind,'partition',c.relispartition,'ownerMatches',c.relowner=n.nspowner,
+                        'runtimeOwnerMember',pg_has_role(current_user,c.relowner,'MEMBER'))::text
+                    FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+                    WHERE n.nspname='finance' AND c.relkind IN ('r','p','f')
+                    UNION ALL SELECT 'fk',c.conname,pg_get_constraintdef(c.oid,true)
+                    FROM pg_constraint c JOIN pg_class a ON a.oid=c.conrelid JOIN pg_namespace n ON n.oid=a.relnamespace
+                    WHERE n.nspname='finance' AND c.contype='f'
+                    """)) {
+                    while(rows.next())System.out.println("D_COVERAGE_METADATA "+rows.getString(1)+" "+rows.getString(2)+" "+rows.getString(3));
+                }
+            }
+            assertEquals(expected,actual,"D_FINANCE_STRUCTURAL_SOURCE_COVERAGE");
         }
     }
 
