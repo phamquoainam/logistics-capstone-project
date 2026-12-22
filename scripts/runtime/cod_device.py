@@ -190,12 +190,19 @@ def flattened_content(row, load, headers, assignment, labels, parcel_panel):
         panels = nodes(row, "courier-delivery-completion")
         require(len(panels) == 1)
         panel = panels[0]
-        require(panel in list(row) and len(panel) == 0 and panel.get("enabled") == "true")
+        require(panel in list(row) and panel.get("enabled") == "true")
         require(contains_bounds(load_box, node_bounds(panel)))
     else:
         require(not nodes(row, "courier-delivery-completion"))
     region = node_bounds(panel)
     projected = Element("node", panel.attrib)
+    if parcel_panel:
+        # The load marker may flatten while the non-collapsable POD View retains
+        # children. Keep that subtree, subject to the same proven panel bounds
+        # as flattened siblings; no text from outside may supply evidence.
+        for child in panel:
+            require(all(contains_bounds(region, node_bounds(n)) for n in child.iter("node")))
+            projected.append(deepcopy(child))
     for child in row:
         if child in markers or child is panel:
             continue

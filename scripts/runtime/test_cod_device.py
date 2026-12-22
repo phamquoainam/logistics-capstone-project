@@ -439,6 +439,69 @@ class Frames(TestCase):
                 with self.assertRaises(ValueError):
                     cod.observe(tree, PAIR, "release")
 
+    def test_flat_load_with_retained_pod_children_keeps_exact_business_binding(self):
+        from copy import deepcopy
+
+        def frame(step, mixed=False):
+            tree, panel = photo(int(step[-1]) - 1, step.startswith("after"))
+            row, load = tree[0], tree[0][1]
+            load.remove(panel)
+            row.append(panel)
+            expanded = node(row, "delivery-expanded-" + PAIR["assignmentId"])
+            expanded.set("bounds", "[81,581][999,2200]")
+            row[0].set("bounds", "[81,605][999,823]")
+            load.set("bounds", "[81,822][999,2200]")
+            panel.set("bounds", "[81,900][999,2100]")
+            for child in panel:
+                child.set("bounds", "[90,1000][980,1100]")
+            if mixed:
+                # Android can retain some children while flattening other Texts.
+                child = panel[2]
+                panel.remove(child)
+                row.append(child)
+            # Real POD content includes nested Views, not only direct Texts.
+            body = list(panel)[1:]
+            group = node(panel)
+            group.set("bounds", panel.get("bounds"))
+            for child in body:
+                panel.remove(child)
+                group.append(child)
+            return tree, panel
+
+        for step in cod.PHOTOS:
+            for mixed in (False, True):
+                with self.subTest(step=step, mixed=mixed):
+                    tree, panel = frame(step, mixed)
+                    self.assertEqual(cod.observe(tree, PAIR, step), step.upper() + "_VND_MATCH")
+                    with self.assertRaises(ValueError):
+                        cod.observe(tree, {**PAIR, "expectedVnd": PAIR["expectedVnd"] + 1}, step)
+                    with self.assertRaises(ValueError):
+                        cod.observe(tree, PAIR, "after1" if step == "before1" else "before1")
+                    for defect in ("disabled-panel", "outside-child", "outside-descendant", "wrong-parcel",
+                                   "duplicate-panel", "foreign-assignment", "missing-barcode", "duplicate-amount"):
+                        changed = deepcopy(tree)
+                        row = changed[0]
+                        body = cod.nodes(row, "courier-delivery-completion")[0]
+                        if defect == "disabled-panel":
+                            body.set("enabled", "false")
+                        elif defect == "outside-child":
+                            body[0].set("bounds", "[90,2101][980,2200]")
+                        elif defect == "outside-descendant":
+                            child = node(body[0], text="outside")
+                            child.set("bounds", "[90,2101][980,2200]")
+                        elif defect == "wrong-parcel":
+                            body[0].set("text", "AP-P-" + UUID(uid(99)).hex)
+                        elif defect == "duplicate-panel":
+                            row.append(deepcopy(body))
+                        elif defect == "foreign-assignment":
+                            node(body, "delivery-expanded-" + uid(99)).set("bounds", body.get("bounds"))
+                        elif defect == "missing-barcode":
+                            body.remove(body[0])
+                        else:
+                            node(body, text="301.005 VND").set("bounds", body[0].get("bounds"))
+                        with self.assertRaises(ValueError):
+                            cod.observe(changed, PAIR, step)
+
     def test_flattened_assignment_steps_keep_the_same_panel_and_business_checks(self):
         from copy import deepcopy
 
