@@ -8452,3 +8452,12 @@ Personal Quote and Business COD policy unit suites PASS; exact counts and hashes
 are retained in the V5 local evidence. No schema/ACL or activation flag changes.
 Fresh/upgrade PostgreSQL behavior and genuine integrated acceptance still require
 verification on this combined candidate; old CI is not a PASS for the new tree.
+
+The Pickup Booking source increment reuses the existing private Quote snapshot,
+fresh request writer, sender revisions and owning Orders configuration from
+`86bb870f`. Its V69 initializer requires the original fresh Booking/Request and
+checks baseline completion through commit; historical eligibility is unchanged.
+Compilation plus three Booking snapshot tests and seven impacted provider/policy
+tests PASS. PostgreSQL atomicity, rollback and the full combined Booking workflow
+remain pending; no migration, target, permission or API activation accompanies this
+source increment.
