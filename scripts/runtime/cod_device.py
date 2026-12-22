@@ -26,7 +26,6 @@ Evidence requires MainActivity focus before and after the frame. Only camera
 diagnostics report a focus change or unknown focus, both inconclusive.
 Busy media does not prove an upload.
 """
-from copy import deepcopy
 from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -128,15 +127,31 @@ def visible_texts(panel):
 
 
 
-def node_bounds(n):
+def node_bounds(n, allow_empty=False):
     match = re.fullmatch(r"\[(\d+),(\d+)]\[(\d+),(\d+)]", n.get("bounds", ""))
     require(match is not None)
     left, top, right, bottom = map(int, match.groups())
-    require(left < right and top < bottom)
+    require(left <= right and top <= bottom)
+    require(allow_empty or left < right and top < bottom)
     return left, top, right, bottom
 
 def contains_bounds(outer, inner):
     return outer[0] <= inner[0] < inner[2] <= outer[2] and outer[1] <= inner[1] < inner[3] <= outer[3]
+
+
+def bounded_subtree(n, region):
+    """Anonymous zero-area layout supplies no facts; every semantic node stays bounded."""
+    from xml.etree.ElementTree import Element
+
+    box = node_bounds(n, allow_empty=True)
+    if box[0] == box[2] or box[1] == box[3]:
+        require(not key(n) and not n.get("text", "") and not n.get("content-desc", ""))
+    else:
+        require(contains_bounds(region, box))
+    copied = Element(n.tag, n.attrib)
+    for child in n:
+        copied.append(bounded_subtree(child, region))
+    return copied
 
 
 def flattened_release_texts(row, load, headers, expanded, assignment):
@@ -201,15 +216,14 @@ def flattened_content(row, load, headers, assignment, labels, parcel_panel):
         # children. Keep that subtree, subject to the same proven panel bounds
         # as flattened siblings; no text from outside may supply evidence.
         for child in panel:
-            require(all(contains_bounds(region, node_bounds(n)) for n in child.iter("node")))
-            projected.append(deepcopy(child))
+            projected.append(bounded_subtree(child, region))
     for child in row:
         if child in markers or child is panel:
             continue
         # Text outside the proven assignment/panel cannot supply this step's state.
-        if contains_bounds(region, node_bounds(child)):
-            require(all(contains_bounds(region, node_bounds(n)) for n in child.iter("node")))
-            projected.append(deepcopy(child))
+        box = node_bounds(child, allow_empty=True)
+        if box[0] == box[2] or box[1] == box[3] or contains_bounds(region, box):
+            projected.append(bounded_subtree(child, region))
     if parcel_panel:
         barcodes = [t for t in visible_texts(projected) if t.startswith("AP-P-")]
         require(len(barcodes) == 1 and barcodes[0] in labels)

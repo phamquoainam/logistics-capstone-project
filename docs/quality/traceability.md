@@ -8420,3 +8420,8 @@ phải giữ nguyên phạm vi khi đọc lại.
   cùng kho loại trừ kiện của Operator. Sau thu hồi, kiểm tra mất quyền truy cập
   và không còn grant của thành viên. Giữ kiểm tra hồi quy và giới hạn phiên.
   Còn CI trên HEAD cuối, merge hợp lệ và hậu kiểm. MER-04 vẫn TESTING.
+
+
+### V5 POD nonvisual accessibility geometry — 2026-12-22
+
+E279 completed genuine Native load of both Parcels and Station Release, then failed BEFORE1: a retained POD descendant parsed numeric bounds but failed positive area. Exact node identity was not retained; no POD/COD/FIN03 claim. The read-only projection now tolerates only anonymous zero-area layout nodes with no text, content description or resource ID; every semantic descendant must still have positive bounds inside the proven panel. Missing/reversed geometry, zero-area semantic evidence, denial markers, foreign IDs and escaping children remain rejected. Regression RED:8topology errors; GREEN:38Python methods plus3canonical readiness cases PASS. Product/API/DB/IAM/deadlines unchanged. Genuine runtime and required CI remain outstanding for this delta.

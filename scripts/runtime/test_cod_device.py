@@ -502,6 +502,55 @@ class Frames(TestCase):
                         with self.assertRaises(ValueError):
                             cod.observe(changed, PAIR, step)
 
+    @staticmethod
+    def retained_photo_frame(step):
+        tree, panel = photo(int(step[-1]) - 1, step.startswith("after"))
+        row = tree[0]
+        load = row[1]
+        load.remove(panel)
+        row.append(panel)
+        node(row, "delivery-expanded-" + PAIR["assignmentId"]).set("bounds", "[81,581][999,2200]")
+        row[0].set("bounds", "[81,605][999,823]")
+        load.set("bounds", "[81,822][999,2200]")
+        panel.set("bounds", "[81,900][999,2100]")
+        for child in panel:
+            child.set("bounds", "[90,1000][980,1100]")
+        return tree, panel
+
+    def test_nonvisual_anonymous_layout_does_not_supply_or_hide_photo_evidence(self):
+        for step in cod.PHOTOS:
+            for nested in (False, True):
+                with self.subTest(step=step, nested=nested):
+                    tree, panel = self.retained_photo_frame(step)
+                    spacer = node(panel)
+                    spacer.set("class", "android.view.ViewGroup")
+                    spacer.set("bounds", "[0,0][0,0]")
+                    if nested:
+                        child = panel[0]
+                        panel.remove(child)
+                        spacer.append(child)
+                    self.assertEqual(cod.observe(tree, PAIR, step), step.upper() + "_VND_MATCH")
+
+    def test_degenerate_semantic_and_malformed_layout_cannot_pass_photo_checks(self):
+        for defect in ("amount", "barcode", "progress", "busy", "foreign", "description", "layout-escape", "reversed", "missing"):
+            with self.subTest(defect=defect):
+                tree, panel = self.retained_photo_frame("before1")
+                if defect in ("amount", "barcode", "progress"):
+                    target = next(n for n in panel if n.get("text", "").startswith(
+                        {"amount": "301.005", "barcode": "AP-P-", "progress": "Đã nhận ảnh"}[defect]))
+                else:
+                    target = node(panel, "delivery-completion-loading" if defect == "busy" else
+                                  "delivery-assignment-" + uid(99) if defect == "foreign" else "")
+                    target.set("class", "android.view.ViewGroup")
+                target.set("bounds", "[0,0][0,0]")
+                if defect == "description": target.set("content-desc", "Mở camera chụp ảnh POD")
+                if defect == "layout-escape":
+                    node(target, text="301.005 VND").set("bounds", "[90,2300][980,2400]")
+                if defect == "reversed": target.set("bounds", "[10,10][0,0]")
+                if defect == "missing": target.attrib.pop("bounds")
+                with self.assertRaises(ValueError):
+                    cod.observe(tree, PAIR, "before1")
+
     def test_flattened_assignment_steps_keep_the_same_panel_and_business_checks(self):
         from copy import deepcopy
 
