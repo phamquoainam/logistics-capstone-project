@@ -8493,3 +8493,19 @@ The combined candidate reused Main V88/V89 but lacked the owning producer's Post
 ### V5 qualified Pickup device and HTTPS adapters — 2026-12-22
 
 Reuse PickupNativeHttpsRuntime, the narrowly scoped Ops relay overload, AndroidUI and47driver tests from qualifiedA86bb870f. Preserve every E-specific helper-hash class and original deadline method when adding the five Pickup binding types. Existing NodeOpsJourney client remains the owning Web consumer.14NativeHttpsPreparation Java cases PASS, including three reused Pickup settings/relay/handover cases;47Python driver contracts PASS on the current consumer. Main code/API/migrations/authority unchanged. No emulator, cohort or grant opened. A concrete Journey implementation, current-slot genuine Browser/Native/Station acceptance, requiredCI and final release gates remain outstanding; these source tests do not attest Native business completion.
+
+
+### Solo V5 Pickup genuine Booking browser increment — 22 December 2026
+
+`pickupBookingUsesGenuineHttpsBrowserAndPostgres` reuses the existing protected
+Network fixture and SMTP-verified customer. The actual Personal UI chooses a
+published Pickup slot, quotes, books exactly two Parcels, downloads their PDF,
+and reloads the same Shipment without a second Booking POST. PostgreSQL read-back
+checks the exact slot/request, V89 BOOK observation (no ASSIGN), V69 initial
+restrictions and both versioned V71 sources, UNPAID obligation and zero custody.
+No Main source, schema, IAM grant, fake Assignment or collection is introduced.
+The final execution `22648687-b80c-4f1a-b791-33dfc215919d` passed one Browser and
+one PostgreSQL JUnit case; canonical cleanup preserved 106 existing volumes.
+This is a genuine Booking checkpoint, not complete M5.1 Native/Station acceptance.
+The branch remains pending exact-final-source CI, legal merge and post-merge
+verification; no parent Task or Milestone is marked DONE.

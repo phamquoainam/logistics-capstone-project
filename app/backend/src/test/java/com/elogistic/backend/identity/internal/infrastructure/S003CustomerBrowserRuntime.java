@@ -702,6 +702,84 @@ final class S003CustomerBrowserRuntime {
     }
 
     /** One real Ops invitation + Customer booking + site-bound intake; all targets owned by this fixture. */
+    @TestConfiguration(proxyBeanMethods=false)
+    @Import({Host.class, com.elogistic.backend.merchant.internal.OperationsCoverageConfiguration.class,
+        com.elogistic.backend.dispatch.internal.infrastructure.JdbcCarrierNetworkReads.class,
+        com.elogistic.backend.dispatch.internal.PickupAssignmentHistoryConfiguration.class,
+        com.elogistic.backend.workflow.internal.PickupBookingWorkflow.class})
+    static class PickupBookingHost {}
+
+    /** Real Customer UI/HTTPS booking on the caller's existing owned Network fixture.
+     * No staff grant, assignment, collection or custody is created by this slice. */
+    static void runPickupBooking(DataSource source, UUID slot) throws Exception {
+        Path root=Path.of("").toAbsolutePath().normalize().getParent().getParent();
+        Path web=root.resolve("app/frontend/web");
+        Path directory=Files.createTempDirectory(Path.of(Objects.requireNonNull(
+                System.getenv("TASK_C_PRIVATE_DIRECTORY"))),"pickup-booking-browser-");
+        Map<String,Object> settings=new HashMap<>();
+        try {
+            assertTrue(Files.isRegularFile(web.resolve("dist-customer/index.html")));
+            String password=randomKey();var cert=certificate(directory,password);
+            String pin=Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest(cert.getPublicKey().getEncoded()));
+            int port=freeLoopbackPort();String origin="https://127.0.0.1:"+port;
+            try(var smtp=new CustomerSmtpTestInbox(1,false,false,250,null,120000);
+                var control=new InboxControl(smtp,origin,"customer@example.invalid",false)) {
+                settings=properties(web,directory,password,origin,port,smtp.port());
+                var jdbc=new org.springframework.jdbc.core.JdbcTemplate(source);
+                var now=java.time.Instant.now();
+                var tariffs=jdbc.queryForList("SELECT version FROM pricing.pilot_tariff_version WHERE service_code='ROAD_STANDARD' AND effective_from<=? AND (effective_to IS NULL OR effective_to>?) ORDER BY effective_from DESC LIMIT 1",String.class,java.sql.Timestamp.from(now),java.sql.Timestamp.from(now));
+                assertEquals(1,tariffs.size());
+                settings.put("identity.admin-dashboard.environment","TEST");
+                settings.put("identity.admin-dashboard.enabled",true);
+                settings.put("dispatch.network-write.enabled",true);
+                settings.put("identity.operations.enabled",true);settings.put("identity.operations.environment","TEST");
+                settings.put("shipping.pilot.station-inventory-enabled",true);
+                settings.put("merchant.network-coverage-write.enabled",true);
+                settings.put("shipping.pilot.pickup-enabled",true);
+                settings.put("shipping.pilot.pickup-policy-version","PICKUP-TEST-1");
+                settings.put("shipping.pilot.pickup-tariff-version",tariffs.getFirst());
+                settings.put("shipping.pilot.pickup-surcharge-vnd",0);
+                settings.put("shipping.pilot.pickup-effective-from",now.minusSeconds(60).toString());
+                settings.put("shipping.pilot.pickup-effective-to",now.plusSeconds(3600).toString());
+                settings.put("shipping.pilot.current-delivery-facts-enabled",true);
+                settings.put("shipping.pilot.current-delivery-facts-policy-reference","M4-CURRENT-DELIVERY-FACTS-20261206");
+                settings.put("shipping.pilot.current-delivery-facts-policy-version","1");
+                settings.put("shipping.pilot.delivery-restrictions-enabled",true);
+                settings.put("shipping.pilot.delivery-restrictions-policy-reference","M3-OPS09A-LOCAL-20261204");
+                settings.put("shipping.pilot.delivery-restrictions-policy-version","1");
+                try(var context=host(source,settings,PickupBookingHost.class)) {
+                    assertNotNull(context.getBean(com.elogistic.backend.workflow.internal.PickupBookingWorkflow.class));
+                    node(web,directory,origin,control,pin,"playwright-pickup-booking-runtime.config.ts");
+                    var result=JSON.readTree(Files.readAllBytes(directory.resolve("safe-browser-results.json")));
+                    assertEquals("passed",result.path("status").asString());assertEquals(1,result.path("passed").asInt());
+                    var trace=JSON.readTree(Files.readAllBytes(directory.resolve("pickup-booking-trace.json")));
+                    UUID shipment=UUID.fromString(trace.path("shipmentId").asString());
+                    assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM orders.pilot_shipment WHERE id=?",Integer.class,shipment));
+                    assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM orders.pilot_parcel WHERE shipment_id=?",Integer.class,shipment));
+                    assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM orders.pickup_request_revision WHERE shipment_id=? AND slot_id=? AND revision=1",Integer.class,shipment,slot));
+                    assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM dispatch.pickup_assignment WHERE shipment_id=? AND kind='BOOK'",Integer.class,shipment));
+                    assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM dispatch.pickup_assignment WHERE shipment_id=? AND kind='ASSIGN'",Integer.class,shipment));
+                    assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM finance.pilot_shipping_obligation WHERE shipment_id=? AND state='UNPAID'",Integer.class,shipment));
+                    for(String[] tables:List.of(new String[]{"dispatch.delivery_assignment_revision","dispatch.delivery_assignment_source"},
+                            new String[]{"orders.terminal_delivery_revision","orders.terminal_delivery_source"}))
+                        assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM "+tables[0]+" r JOIN "+tables[1]
+                                +" s ON s.reference=r.source_reference WHERE r.shipment_id=? AND r.revision=1 AND r.observation='NONE'"
+                                +" AND s.environment='TEST' AND s.policy_reference='M4-CURRENT-DELIVERY-FACTS-20261206' AND s.policy_version='1'",Integer.class,shipment));
+                    assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM orders.delivery_restriction_revision WHERE shipment_id=? AND revision=1 AND source_kind='BOOKING_BASELINE' AND restriction_disposition='CLEAR' AND hold_disposition='CLEAR' AND cancellation_disposition='CLEAR' AND return_disposition='CLEAR' AND policy_reference='M3-OPS09A-LOCAL-20261204' AND policy_version='1'",Integer.class,shipment));
+                    assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM dispatch.pilot_custody",Integer.class));
+                    Path labels=directory.resolve("pickup-booking-labels.pdf");
+                    try(var pdf=org.apache.pdfbox.Loader.loadPDF(labels.toFile())) {
+                        assertEquals(2,pdf.getNumberOfPages());
+                        String text=new org.apache.pdfbox.text.PDFTextStripper().getText(pdf);
+                        assertTrue(text.contains("UNPAID")&&text.contains("LOCAL/TEST SIMULATION"));
+                        for(var parcel:jdbc.queryForList("SELECT id FROM orders.pilot_parcel WHERE shipment_id=?",UUID.class,shipment))
+                            assertTrue(text.contains("AP-P-"+parcel.toString().replace("-","")));
+                    }
+                }
+            }
+        } finally { settings.clear();Files.deleteIfExists(directory.resolve("server.p12")); }
+    }
+
     static void runOperations(DataSource source,DataSource operator,UUID site)throws Exception{
         runOperations(source,operator,site,false);
     }

@@ -155,6 +155,9 @@ class IdentityGrantApplicationTests {
     @Test void pickupStorageV89PreservesIntakeAndRejectsUnboundEvidence() throws Exception {
         PickupStoragePostgresCases.verify(POSTGRES);
     }
+    @Test void pickupBookingUsesGenuineHttpsBrowserAndPostgres() throws Exception {
+        new NetworkRegistryPostgresCases(POSTGRES).pickupBookingBrowser();
+    }
     @Test void pickupBookingV88BindsBothOwnersAndRollsBackIncompleteHistory() throws Exception {
         new NetworkRegistryPostgresCases(POSTGRES).pickupBookings();
     }

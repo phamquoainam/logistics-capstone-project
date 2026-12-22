@@ -60,7 +60,11 @@ final class NetworkRegistryPostgresCases {
         this.container=container;this.completionConsumer=Objects.requireNonNull(completionConsumer);
     }
     /** Only the versioned slot is test configuration. Network and Booking use owning commands. */
-    void pickupBookings() throws Exception {
+    void pickupBookings() throws Exception { pickupBookings(false); }
+
+    void pickupBookingBrowser() throws Exception { pickupBookings(true); }
+
+    private void pickupBookings(boolean browser) throws Exception {
         var realm = UUID.randomUUID();
         var password = PostgresTestcontainersSupport.password();
         try (var fixture = new AdminOnboardingPostgresFixture(container,realm)) {
@@ -134,6 +138,10 @@ final class NetworkRegistryPostgresCases {
             S003CustomerBrowserRuntime.registerVerifiedOperationsCustomer(source);
             var customer = jdbc.queryForObject("SELECT account_id FROM identity.customer_identifier "
                     +"WHERE exact_email='customer@example.invalid' AND status='ACTIVE'",UUID.class);
+            if (browser) {
+                S003CustomerBrowserRuntime.runPickupBooking(source, slot);
+                return;
+            }
             var org = UUID.randomUUID();
             db.ownerExecute("SET argopost.operator_environment='TEST';SELECT merchant.configure_local_workspace('"
                     +UUID.randomUUID()+"','PROVISION','"+org+"','Synthetic Pickup organization','"+customer
