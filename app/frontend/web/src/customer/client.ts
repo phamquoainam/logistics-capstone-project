@@ -487,6 +487,24 @@ export function createCustomerClient(ports: Ports = { fetch: (...args) => fetch(
       clearEntryProof();
     },
     async confirmRecovery(newPassword: string, key: string): Promise<void> { await withEntryProof('recovery', proof => preauth('recovery-confirm', { ...proof, newPassword }, key, true)); clearEntryProof(); },
+    readStatement: (context: BusinessContext, selector: { businessDate: string } | { settlementId: string }) => ports.lock(async () => {
+      if (context.statementRead !== true || !uuid.test(context.organizationId)) throw new CustomerApiError('RESOURCE_NOT_FOUND', 404);
+      const list = 'businessDate' in selector;
+      if (Object.keys(selector).length !== 1 || (list ? !/^\d{4}-\d{2}-\d{2}$/.test(selector.businessDate) : !uuid.test(selector.settlementId))) {
+        throw new CustomerApiError('VALIDATION_FAILED');
+      }
+      await ensureAccess();
+      const current = generation, challenge = await csrf();
+      if (current !== generation || !access) throw new CustomerApiError('SESSION_CHANGED');
+      const path = 'customer/organizations/' + context.organizationId + '/cod-statements/' + (list ? 'list' : 'detail');
+      const body = list ? { businessDate: selector.businessDate } : { settlementId: selector.settlementId };
+      const result = await request(path, 'POST', JSON.stringify(body), {
+        Authorization: 'Bearer ' + access.accessToken, 'X-CSRF-Token': challenge,
+      }, 4 * 1024 * 1024);
+      if (current !== generation) throw new CustomerApiError('SESSION_CHANGED');
+      if (result.response.headers.get('Cache-Control') !== 'no-store') malformed();
+      return result.value;
+    }),
     businessContexts: () => ports.lock(async () => {
       await ensureAccess(); const current = generation;
       const { value, response } = await request('customer/business-contexts', 'GET', undefined, { Authorization: 'Bearer ' + access!.accessToken });

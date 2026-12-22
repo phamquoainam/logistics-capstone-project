@@ -25,6 +25,12 @@
 Giữ cước, khấu trừ, hoàn cước, điều chỉnh và lịch sử bắt buộc theo FIN-01, FIN-05
 và FR-F04 trong v1.0. Hoãn billing nâng cao, tín dụng, công nợ và quản lý hóa đơn.
 
+Ca E chỉ hiển thị [phần cước trong quyết toán theo DEC-19](../../../specs/019-cod-reconciliation-merchant-settlement/spec.md#freight-discharge)
+tại Finance → Đối soát COD. Dùng `SettlementFreight` với dự tính hoặc lịch sử
+đã xác minh của FIN-05. Đối chiếu trước khi lập, sau duyệt, khi chờ chi,
+khi có kết quả và sau tải lại. Không cộng phần này với COD phải trả Merchant
+hoặc suy ra tổng công nợ toàn tổ chức.
+
 Các tiêu chí bên dưới giữ đầy đủ backlog. Áp dụng Full DoD cho phần giữ lại.
 
 ## 1. Mục tiêu, phạm vi & actor

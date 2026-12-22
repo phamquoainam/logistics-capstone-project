@@ -1,3 +1,4 @@
+import { reconciliationTarget } from '../customer/reconciliation-target';
 import { useLocation } from 'react-router-dom';
 import AdminApp from '../admin/AdminApp';
 import StaffApp from '../customer/StaffApp';
@@ -11,6 +12,6 @@ export default function InternalApp() {
   if (path === '/admin' || path.startsWith('/admin/')) return <AdminApp />;
   if (path === '/ops' || path.startsWith('/ops/')) return <OperationsApp />;
   if (path === '/finance/pricing' || path.startsWith('/finance/pricing/')) return <PricingApp />;
-  if (path === '/finance/charges' || path.startsWith('/finance/charges/')) return <FinanceApp />;
+  if ((reconciliationTarget && path === '/finance/reconciliation') || path === '/finance/charges' || path.startsWith('/finance/charges/')) return <FinanceApp />;
   return <StaffApp />;
 }
