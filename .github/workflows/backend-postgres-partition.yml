@@ -6,6 +6,9 @@ on:
       lane:
         required: true
         type: string
+      maven_mode:
+        type: string
+        default: cold
     outputs:
       artifact_id:
         value: ${{ jobs.partition.outputs.artifact_id }}
@@ -82,7 +85,7 @@ jobs:
       - name: Prepare disposable PostgreSQL 18
         run: python3 -B scripts/ci/prepare-postgres.py start --directory "$RUNNER_TEMP/d1-05-postgres"
       - name: Restore public Maven inputs outside the Maven home
-        if: github.event_name != 'workflow_dispatch'
+        if: github.event_name != 'workflow_dispatch' || inputs.maven_mode == 'verified-cache'
         id: public_maven
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -91,6 +94,7 @@ jobs:
       - name: Clean Maven Wrapper verify and test discovery audit
         env:
           PUBLIC_MAVEN_HIT: ${{ steps.public_maven.outputs.cache-hit }}
+          MAVEN_INPUT_MODE: ${{ inputs.maven_mode }}
         run: bash scripts/ci/run-backend.sh postgres "$POSTGRES_LANE"
       - name: Classify failures without publishing raw diagnostics
         if: failure() || cancelled()
@@ -101,10 +105,10 @@ jobs:
         if: always()
         run: python3 -B scripts/ci/prepare-postgres.py cleanup --directory "$RUNNER_TEMP/d1-05-postgres" --require-owned
       - name: Select and verify public dependencies from successful clean verify
-        if: github.event_name != 'workflow_dispatch' && steps.public_maven.outputs.cache-matched-key == ''
+        if: (github.event_name != 'workflow_dispatch' || inputs.maven_mode == 'verified-cache') && steps.public_maven.outputs.cache-matched-key == ''
         run: bash scripts/ci/maven-public.sh "$RUNNER_TEMP/d1-05-maven/repository" "$RUNNER_TEMP/argopost-public-maven"
       - name: Save only the locked public POM and JAR files
-        if: github.event_name != 'workflow_dispatch' && steps.public_maven.outputs.cache-matched-key == ''
+        if: (github.event_name != 'workflow_dispatch' || inputs.maven_mode == 'verified-cache') && steps.public_maven.outputs.cache-matched-key == ''
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           key: public-maven-v1-${{ hashFiles('scripts/ci/maven-public.sha256') }}
