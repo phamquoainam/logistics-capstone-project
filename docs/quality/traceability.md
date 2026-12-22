@@ -8535,3 +8535,28 @@ E279 completed genuine Native load of both Parcels and Station Release, then fai
 ### V5 POD off-panel clipped siblings — 2026-12-22
 
 E90041397 provided the missing latest-frame evidence: after the complete POD panel was scrolled into view, its subtree had zero invalid nodes, but `flattened_content` still rejected a clipped sibling outside that panel at the pre-projection bounds check. No POD or COD was submitted. Original five FIN-02 grants, sessions and owned runtime were cleaned;106 existing volumes were preserved. The read-only photo projection now excludes an entire off-panel sibling whose numeric rectangle is reversed; excluded nodes supply no facts. Assignment/load/panel markers and every retained panel descendant still require their original bounds and identity checks. Missing photo facts cannot be supplied by excluded siblings. Exact-stack regression RED, then41reader methods GREEN; product, API, DB, IAM, ACK order and90-second timeouts unchanged. Required CI and genuine Native rerun remain pending; no Runtime Acceptance or Full DoD claim.
+
+
+### V5 coherent candidate affected acceptance and finite CI inventory — 23 December 2026
+
+Normal local integration preserves current develop d9d6f406, Pickup844f2189,
+qualified cancellation041cfeb9 and the exact POD reader/tests1fc0098b.
+At integration base5f4b6a21, Customer22Browser/oneJUnit passed in execution
+c5e86533-ac7e-4224-b5dc-2c5011e2598d. That batch also retained two failures:
+a just-issued fixture invitation observed before its createdAt, and D's final
+accepted-Shipment reload lacking its heading after cancellation had completed.
+No customer assertion or product security/business guard was removed.
+The fixture now waits at most100ms using real time before opening a slightly
+future invitation; materially future/expired proofs still fail. The D change
+only records bounded auth/shipment HTTP metadata and a private screenshot on
+that unchanged assertion failure. Its original cause is not claimed resolved.
+Followup1547ba29-9856-4aad-8a21-a6ce62649b36 passed both genuine Pickup Booking
+and D Personal Browser/HTTPS/PG cases, with cleanup preserving106volumes.
+
+Add the three new Pickup PostgreSQL cases and three Native preparation cases
+to the explicit required CI inventory. A guard test verifies every added case
+cannot be missing/skipped in its applicable lane; nine existing partition
+tests also pass. These guard tests use synthetic report fixtures and are not
+product PostgreSQL acceptance results. Required full CI, genuine Native
+Pickup/Station and E POD/COD/FIN03, protected merge/postmerge and the measured
+final rehearsal remain outstanding. No task, milestone or V5 completion claim.

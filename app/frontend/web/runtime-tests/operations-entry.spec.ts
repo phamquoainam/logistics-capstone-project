@@ -354,8 +354,23 @@ test('verified Operations Staff accepts both real Customer parcels at its assign
       expect([scanPosts, acceptancePosts]).toEqual([previousScans + 1, previousAcceptances]);
       saveTrace('CANCELLATION_CONFIRMED');
     }
-    await sender.reload();
-    await expect(sender.locator('.pb-shipment-heading')).toContainText('UNPAID');
+    const readbackProtocol: { endpoint: string; method: string; status: number }[] = [];
+    const recordReadback = (response: Response) => {
+      const path = new URL(response.url()).pathname;
+      const endpoint = /^\/api\/v1\/customer-auth\/(csrf|refresh|me)$/.exec(path)?.[1]
+        ?? (path === '/api/v1/customer/shipments/' + trace.shipmentId ? 'SHIPMENT' : undefined);
+      if (endpoint && readbackProtocol.length < 12)
+        readbackProtocol.push({ endpoint, method: response.request().method(), status: response.status() });
+    };
+    sender.on('response', recordReadback);
+    try {
+      await sender.reload();
+      await expect(sender.locator('.pb-shipment-heading')).toContainText('UNPAID');
+    } catch (failure) {
+      writeFileSync(directory + '/accepted-readback-protocol-safe.json', JSON.stringify(readbackProtocol));
+      await sender.screenshot({ path: directory + '/accepted-readback-failure-private.png', fullPage: true });
+      throw failure;
+    } finally { sender.off('response', recordReadback); }
     const panel = await openStationTracking(sender, trace.shipmentId, organization);
     await expect(panel).toContainText(organization ? 'Carrier đã tiếp nhận tại SIM-DROP-A1' : 'Carrier tiếp nhận tại Station');
     saveTrace('CUSTOMER_READBACK_PASS');

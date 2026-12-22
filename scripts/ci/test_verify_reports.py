@@ -16,6 +16,37 @@ spec.loader.exec_module(reports)
 
 
 class ReportGuardTests(unittest.TestCase):
+    def test_v5_pickup_real_booking_schema_and_native_preparation_cannot_be_omitted_or_skipped(self):
+        native = reports.BASE + 'identity.internal.infrastructure.NativeHttpsPreparationTests'
+        groups = [
+            ('postgres', reports.IDENTITY_GRANTS, [
+                'pickupRevisionV88PreservesLegacyAclAndRejectsUnboundWrites',
+                'pickupStorageV89PreservesIntakeAndRejectsUnboundEvidence',
+                'pickupBookingUsesGenuineHttpsBrowserAndPostgres',
+            ]),
+            *[(mode, native, [
+                'pickupStartupRequiresExplicitTestRosterRateAndOriginalPolicyWindow',
+                'pickupWebOnlyRelaysTheAssignedRequestThenTheVerifiedStationProof',
+                'pickupDeviceHandoffStopsBeforeStationOnChangedCohortOrExpiryAndChecksReceipt',
+            ]) for mode in ('h2', 'postgres')],
+        ]
+        for mode, name, methods in groups:
+            for method in methods:
+                self.assertIn(method, reports.expected_suites(mode)[name])
+                for mutation in ('missing', 'skipped'):
+                    with self.subTest(mode=mode, method=method, mutation=mutation):
+                        self.fixture(mode)
+                        suite = ET.parse(self.source / ('TEST-' + name + '.xml')).getroot()
+                        case = next(c for c in suite.findall('testcase') if c.get('name') == method)
+                        if mutation == 'missing':
+                            suite.remove(case)
+                            suite.set('tests', str(len(suite.findall('testcase'))))
+                        else:
+                            ET.SubElement(case, 'skipped')
+                            suite.set('skipped', '1')
+                        self.save(suite)
+                        self.assertFalse(self.check(mode))
+
     def test_ops_web_entry_binding_is_mandatory_in_both_backend_modes(self):
         suite_name = reports.BASE + 'identity.internal.infrastructure.NativeHttpsPreparationTests'
         method = 'owningOpsFrontendRejectsStaleEntryBeforeStartupAndLaterBundleChanges'

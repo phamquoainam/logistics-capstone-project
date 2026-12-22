@@ -99,7 +99,19 @@ public final class AdminOnboardingPostgresFixture implements AutoCloseable {
             q.setObject(1,account);try(var r=q.executeQuery()){
                 if(!r.next())throw new IllegalStateException("AON_FIXTURE_INVITATION_MISSING");proof=r.getObject("proof_id",UUID.class);
                 var context=new InvitationProtection.Context(r.getObject("id",UUID.class),proof,account,realm,r.getString("destination"),r.getTimestamp("created_at").toInstant(),r.getTimestamp("expires_at").toInstant(),r.getString("verifier_key_id"),r.getString("encryption_key_id"));
-                var now=java.time.Instant.now();var nonce=r.getBytes("nonce");var cipher=r.getBytes("ciphertext");
+                var now=java.time.Instant.now();
+                // Real time only: PostgreSQL timestamp precision may place a just-issued
+                // proof slightly ahead of the next JVM observation. Never open it early,
+                // offset a security clock, alter the proof or wait for a materially future one.
+                if(now.isBefore(context.createdAt())) {
+                    if(java.time.Duration.between(now,context.createdAt()).compareTo(java.time.Duration.ofMillis(100))>0)
+                        throw new IllegalStateException("AON_FIXTURE_FUTURE_PROOF");
+                    long stop=System.nanoTime()+java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(100);
+                    while(now.isBefore(context.createdAt())&&System.nanoTime()<stop) {
+                        Thread.sleep(1);now=java.time.Instant.now();
+                    }
+                }
+                var nonce=r.getBytes("nonce");var cipher=r.getBytes("ciphertext");
                 try{token=protection.open(context,nonce,cipher,now);}catch(IllegalStateException rejected){
                     throw new IllegalStateException("AON_FIXTURE_PROTECTION_CONTEXT beforeCreated="+now.isBefore(context.createdAt())+" expired="+!now.isBefore(context.expiresAt())+" nonceBytes="+(nonce==null?-1:nonce.length)+" cipherBytes="+(cipher==null?-1:cipher.length),rejected);
                 }

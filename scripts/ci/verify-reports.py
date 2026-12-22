@@ -980,6 +980,9 @@ REQUIRED[BASE + 'identity.internal.infrastructure.NativeHttpsPreparationTests'] 
     'owningOpsFrontendKeepsBoundAssetsActualTlsRelayAndClosedWriteBoundary',
     'owningOpsFrontendRejectsStaleEntryBeforeStartupAndLaterBundleChanges',
     'dispatchRequiresOriginalConsumedPreparedArtifactAndLiveDeadline',
+    'pickupStartupRequiresExplicitTestRosterRateAndOriginalPolicyWindow',
+    'pickupWebOnlyRelaysTheAssignedRequestThenTheVerifiedStationProof',
+    'pickupDeviceHandoffStopsBeforeStationOnChangedCohortOrExpiryAndChecksReceipt',
 ]
 SHIPMENT_NOTICE_CONSUMER_UNIT_REQUIRED = {
     BASE + 'workflow.internal.RetainedShipmentNoticesTests': [
@@ -2665,7 +2668,12 @@ REQUIRED[BASE + 'workflow.internal.web.SettlementPreviewHttpTests'] = [
 ]
 
 # V5 Pickup composition: finite reviewed source cases, never discovered from runtime reports.
-PICKUP_BOOKING_PG_REQUIRED = ['pickupBookingV88BindsBothOwnersAndRollsBackIncompleteHistory']
+PICKUP_BOOKING_PG_REQUIRED = [
+    'pickupRevisionV88PreservesLegacyAclAndRejectsUnboundWrites',
+    'pickupStorageV89PreservesIntakeAndRejectsUnboundEvidence',
+    'pickupBookingUsesGenuineHttpsBrowserAndPostgres',
+    'pickupBookingV88BindsBothOwnersAndRollsBackIncompleteHistory',
+]
 _at = REQUIRED[IDENTITY_GRANTS].index('linehaulIncidentHandlingUsesGenuineIamImmutablePolicyQueueAndAtomicReceipts')
 REQUIRED[IDENTITY_GRANTS][_at:_at] = PICKUP_BOOKING_PG_REQUIRED
 PICKUP_COMPOSITION_REQUIRED = {
