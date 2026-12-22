@@ -8424,35 +8424,23 @@ phải giữ nguyên phạm vi khi đọc lại.
 ### CUS-06 — Pickup composition on the V5 candidate (2026-12-22)
 
 The preparation branch starts at `bb6823f4` and reuses existing source from
-`86bb870f`: three Dispatch configurations; the owning Orders request reader/view;
-Pickup policy, private Quote selection and snapshot handling; fresh Booking and
-sender revision persistence. Existing Delivery/COD policy callbacks are retained.
-No schema, ACL, permission, target, HTTP adapter or activation flag is added.
-Pickup remains default-off and missing policy/source fails closed.
+`86bb870f`: owning Dispatch providers, Orders request/Booking sources, Pricing,
+scoped Quote/Booking and management workflows, Personal/Business HTTP adapters
+and private Booking/PDF handling. Existing COD policy calls, Drop-off behavior,
+UNPAID obligations, callback lifetimes and source checks are retained. Pickup
+is default-off; no schema, ACL, permission, target or activation flag changes.
 
-Verified on the combined source with Java21 and the existing isolated Maven
-repository: all Main/test sources compile; seven affected unit suites pass with
-67 distinct tests (5 provider configuration, 28 request views, 2 Pickup policy,
-7 Pickup snapshots, 5 Personal Quote snapshots, 17 Business COD policy and
-3 private Booking snapshots). The provider/policy suites were rechecked after
-Booking composition; repeated tests are not counted again.
+All Main/test sources compile with Java21. Eleven affected unit suites have
+108 distinct passing tests: provider configuration5, request views28, Pickup
+policy2, Pickup snapshots7, Personal Quote5, Business COD policy17, private
+Booking snapshots3, fresh Booking callbacks14, slot selection19, HTTP helpers3
+and PDF/barcodes5. Repeated verification is not counted again. Test commands
+use `./mvnw.cmd -o -Dtest=<affected classes> test` with the existing isolated
+Maven repository. The canonical read-only POD observer repair is also present;
+its 36 Python tests PASS. These checks do not prove real HTTP/Browser/PostgreSQL
+or Native acceptance on the combined tree.
 
-Commands use `./mvnw.cmd -o -Dtest=<affected classes> test`; the classes are
-`PickupAssignmentHistoryConfigurationTests`, `PickupRequestViewTests`,
-`PickupPolicyConfigurationTests`, `PickupQuoteSnapshotTests`,
-`PilotQuoteSnapshotTests`, `BusinessCodQuotePolicyTests` and
-`PickupBookingSnapshotTests`. These are unit/source checks, not database,
-Browser, Native, CI or runtime acceptance evidence.
-
-Remaining: combine the workflow/HTTP/UI, verify PostgreSQL fresh/upgrade,
-atomicity/rollback and genuine Native/Station acceptance, then required CI,
-valid merge and final integrated verification. The separately approved E
-candidate and its source/artifact bindings remain unchanged.
-
-Quote/Booking workflow composition also reuses the existing Pickup sender,
-slot/network selection, request lock, changes and management coordinators plus
-additive Coverage and fresh-baseline participants from `86bb870f`. The 14 fresh
-Booking callback tests and 19 slot-selection tests PASS on the combined tree;
-existing COD baseline methods are retained. This adds no HTTP or activation.
-The remaining HTTP/UI and persisted PostgreSQL workflow must be verified before
-claiming a usable Pickup producer or integrated acceptance.
+Remaining: Dispatch/Receiving composition and UI, persisted PostgreSQL workflow,
+Native/Station same-cohort acceptance, required CI, valid merge and final
+integrated verification. Source reuse is not authority to activate a target.
+The separately approved E candidate and its artifact bindings remain unchanged.
