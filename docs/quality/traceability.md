@@ -8471,3 +8471,8 @@ Reused qualified Pickup Dispatch/Receiving screens, typed clients and existing B
 ### V5 candidate observer synchronization — 2026-12-22
 
 The final candidate includes byte-identical read-only observer/test files from `90fcf4f3`:38Python tests and3canonical readiness cases PASS in the owning observer branch. No application code changed in that observer increment; exact observer CI51064104609 is still in progress. This does not claim full candidate CI or genuine POD acceptance. E279 remains CLOSED with cleanup verified.
+
+
+### V5 Pickup CI inventory reconciliation - 2026-12-22
+
+Combined-source CI51069006610 stopped before application tests: the finite evidence inventory lacked the genuine Pickup Booking PG entry and 138 added unit cases across17 suites. Three source/inventory assertions correctly failed. Added exactly these reviewed methods to the mandatory inventory, preserving original order and all old cases. Added source-binding and missing/renamed/failed/errored/skipped-report denial checks. Updated exact totals by138unit+1PG: H2=2112PASS/17catalog skips; PG=2822PASS/5catalog skips; Identity PG=593cases. Targeted12distinct inventory/count/denial tests PASS. The first local full run was stopped after known stale total assertions failed; it is not recorded as full PASS. No workflow timeout, assertion bypass, application, DB, IAM or runtime change. Required full guard and CI remain pending on the corrected revision.
