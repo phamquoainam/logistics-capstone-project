@@ -525,7 +525,8 @@ function ParcelCompletion({service,load,binding,onClose,captureFactory=createExp
         onPress={() => void openFailureDraft(review)}>
         <Text style={styles.action}>Không giao được kiện</Text>
       </Pressable>}
-      {camera&&<><CameraView ref={cameraRef} facing="back" style={styles.camera} onLayout={revealActions} testID="delivery-pod-camera" onCameraReady={()=>{readyRef.current=true;setReady(true);}} onMountError={()=>{readyRef.current=false;setReady(false);setCamera(false);setError('Không mở được camera. Hãy thử lại.');}}/>
+      {/* Expo's delayed white shutter overlay can outlive this camera when capture opens the preview. */}
+      {camera&&<><CameraView ref={cameraRef} facing="back" animateShutter={false} style={styles.camera} onLayout={revealActions} testID="delivery-pod-camera" onCameraReady={()=>{readyRef.current=true;setReady(true);}} onMountError={()=>{readyRef.current=false;setReady(false);setCamera(false);setError('Không mở được camera. Hãy thử lại.');}}/>
         <Pressable key={`shutter-${controlTurn}`} accessibilityRole="button" onLayout={revealActions} disabled={busy||!ready}
           style={[styles.button,styles.primary,(busy||!ready)&&styles.disabled]} onPress={() => void takePhoto()}>
           <Text style={styles.primaryText}>Chụp ảnh POD</Text>

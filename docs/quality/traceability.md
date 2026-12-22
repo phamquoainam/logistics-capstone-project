@@ -8574,3 +8574,17 @@ against source. All18 missing/skipped negative checks remain; their fixture setu
 is reused to avoid redundant file writes. The nine affected guard methods PASS;
 the full332guard suite and required exact-HEAD CI remain separate evidence.
 No Main/Web/Mobile code, business rule, security clock, timeout or permission changes.
+
+### V5 POD camera preview: shutter overlay regression (2026-12-23)
+
+`CourierDeliveryCompletionPanel` disables only the optional CameraView shutter animation.
+Expo Camera57 sets a delayed white foreground on `rootView`; the captured-photo
+transition unmounts that camera before its cleanup can clear the original root.
+A guest-only actual Native capture reproduced a white screen with both default
+and swangle renderers. Keeping the default renderer and setting
+`animateShutter={false}` produced two visible captured-image previews, with both
+local guest images removed through the UI. The existing capture implementation,
+photo bytes, explicit upload, current authorization and COD confirmation remain
+unchanged. This is camera/preview qualification, not successful POD upload or
+FIN-02/FIN-03 acceptance. Required current-source CI and the remaining genuine
+E workflow, protected merge and post-merge verification still apply.
