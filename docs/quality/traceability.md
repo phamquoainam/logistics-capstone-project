@@ -8444,3 +8444,11 @@ late revocation, exact labels, Station/Courier binding, thread/transaction lifet
 and closed/cancelled requests. No database or native acceptance is claimed by these
 unit checks. The reader remains unregistered until the owning policy/workflow
 composition is integrated; no existing Delivery/COD configuration is overwritten.
+
+Pickup Quote composition reuses the ten Pricing source files and two existing
+Pickup test classes from `86bb870f`, retaining legacy constructors, Drop-off SQL
+and the Business COD policy callbacks. The affected Pickup policy/snapshot,
+Personal Quote and Business COD policy unit suites PASS; exact counts and hashes
+are retained in the V5 local evidence. No schema/ACL or activation flag changes.
+Fresh/upgrade PostgreSQL behavior and genuine integrated acceptance still require
+verification on this combined candidate; old CI is not a PASS for the new tree.
