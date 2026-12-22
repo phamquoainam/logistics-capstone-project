@@ -439,6 +439,153 @@ class Frames(TestCase):
                 with self.assertRaises(ValueError):
                     cod.observe(tree, PAIR, "release")
 
+    def test_flat_load_with_retained_pod_children_keeps_exact_business_binding(self):
+        from copy import deepcopy
+
+        def frame(step, mixed=False):
+            tree, panel = photo(int(step[-1]) - 1, step.startswith("after"))
+            row, load = tree[0], tree[0][1]
+            load.remove(panel)
+            row.append(panel)
+            expanded = node(row, "delivery-expanded-" + PAIR["assignmentId"])
+            expanded.set("bounds", "[81,581][999,2200]")
+            row[0].set("bounds", "[81,605][999,823]")
+            load.set("bounds", "[81,822][999,2200]")
+            panel.set("bounds", "[81,900][999,2100]")
+            for child in panel:
+                child.set("bounds", "[90,1000][980,1100]")
+            if mixed:
+                # Android can retain some children while flattening other Texts.
+                child = panel[2]
+                panel.remove(child)
+                row.append(child)
+            # Real POD content includes nested Views, not only direct Texts.
+            body = list(panel)[1:]
+            group = node(panel)
+            group.set("bounds", panel.get("bounds"))
+            for child in body:
+                panel.remove(child)
+                group.append(child)
+            return tree, panel
+
+        for step in cod.PHOTOS:
+            for mixed in (False, True):
+                with self.subTest(step=step, mixed=mixed):
+                    tree, panel = frame(step, mixed)
+                    self.assertEqual(cod.observe(tree, PAIR, step), step.upper() + "_VND_MATCH")
+                    with self.assertRaises(ValueError):
+                        cod.observe(tree, {**PAIR, "expectedVnd": PAIR["expectedVnd"] + 1}, step)
+                    with self.assertRaises(ValueError):
+                        cod.observe(tree, PAIR, "after1" if step == "before1" else "before1")
+                    for defect in ("disabled-panel", "outside-child", "outside-descendant", "wrong-parcel",
+                                   "duplicate-panel", "foreign-assignment", "missing-barcode", "duplicate-amount"):
+                        changed = deepcopy(tree)
+                        row = changed[0]
+                        body = cod.nodes(row, "courier-delivery-completion")[0]
+                        if defect == "disabled-panel":
+                            body.set("enabled", "false")
+                        elif defect == "outside-child":
+                            body[0].set("bounds", "[90,2101][980,2200]")
+                        elif defect == "outside-descendant":
+                            child = node(body[0], text="outside")
+                            child.set("bounds", "[90,2101][980,2200]")
+                        elif defect == "wrong-parcel":
+                            body[0].set("text", "AP-P-" + UUID(uid(99)).hex)
+                        elif defect == "duplicate-panel":
+                            row.append(deepcopy(body))
+                        elif defect == "foreign-assignment":
+                            node(body, "delivery-expanded-" + uid(99)).set("bounds", body.get("bounds"))
+                        elif defect == "missing-barcode":
+                            body.remove(body[0])
+                        else:
+                            node(body, text="301.005 VND").set("bounds", body[0].get("bounds"))
+                        with self.assertRaises(ValueError):
+                            cod.observe(changed, PAIR, step)
+
+    @staticmethod
+    def retained_photo_frame(step):
+        tree, panel = photo(int(step[-1]) - 1, step.startswith("after"))
+        row = tree[0]
+        load = row[1]
+        load.remove(panel)
+        row.append(panel)
+        node(row, "delivery-expanded-" + PAIR["assignmentId"]).set("bounds", "[81,581][999,2200]")
+        row[0].set("bounds", "[81,605][999,823]")
+        load.set("bounds", "[81,822][999,2200]")
+        panel.set("bounds", "[81,900][999,2100]")
+        for child in panel:
+            child.set("bounds", "[90,1000][980,1100]")
+        return tree, panel
+
+    def test_nonvisual_anonymous_layout_does_not_supply_or_hide_photo_evidence(self):
+        for step in cod.PHOTOS:
+            for nested in (False, True):
+                with self.subTest(step=step, nested=nested):
+                    tree, panel = self.retained_photo_frame(step)
+                    spacer = node(panel)
+                    spacer.set("class", "android.view.ViewGroup")
+                    spacer.set("bounds", "[0,0][0,0]")
+                    if nested:
+                        child = panel[0]
+                        panel.remove(child)
+                        spacer.append(child)
+                    self.assertEqual(cod.observe(tree, PAIR, step), step.upper() + "_VND_MATCH")
+
+    def test_degenerate_semantic_and_malformed_layout_cannot_pass_photo_checks(self):
+        for defect in ("amount", "barcode", "progress", "busy", "foreign", "description", "layout-escape", "reversed", "missing"):
+            with self.subTest(defect=defect):
+                tree, panel = self.retained_photo_frame("before1")
+                if defect in ("amount", "barcode", "progress"):
+                    target = next(n for n in panel if n.get("text", "").startswith(
+                        {"amount": "301.005", "barcode": "AP-P-", "progress": "Đã nhận ảnh"}[defect]))
+                else:
+                    target = node(panel, "delivery-completion-loading" if defect == "busy" else
+                                  "delivery-assignment-" + uid(99) if defect == "foreign" else "")
+                    target.set("class", "android.view.ViewGroup")
+                target.set("bounds", "[0,0][0,0]")
+                if defect == "description": target.set("content-desc", "Mở camera chụp ảnh POD")
+                if defect == "layout-escape":
+                    node(target, text="301.005 VND").set("bounds", "[90,2300][980,2400]")
+                if defect == "reversed": target.set("bounds", "[10,10][0,0]")
+                if defect == "missing": target.attrib.pop("bounds")
+                with self.assertRaises(ValueError):
+                    cod.observe(tree, PAIR, "before1")
+
+    def test_clipped_off_panel_sibling_is_not_part_of_visible_pod_evidence(self):
+        # E90041397: after scrolling, the POD subtree is valid; Android retains
+        # unrelated off-panel siblings with reversed clipped rectangles.
+        for step in cod.PHOTOS:
+            tree, panel = self.retained_photo_frame(step)
+            clipped = node(tree[0], text="Unrelated off-panel action")
+            clipped.set("class", "android.widget.Button")
+            clipped.set("bounds", "[81,2263][999,2205]")
+            child = node(clipped, text="Unrelated off-panel label")
+            child.set("bounds", "[81,2300][999,2205]")
+            self.assertEqual(cod.observe(tree, PAIR, step), step.upper() + "_VND_MATCH")
+
+    def test_clipped_sibling_cannot_supply_a_missing_pod_fact(self):
+        for step in cod.PHOTOS:
+            for index in range(5):
+                tree, panel = self.retained_photo_frame(step)
+                missing = panel[index]
+                panel.remove(missing)
+                tree[0].append(missing)
+                missing.set("bounds", "[81,2263][999,2205]")
+                with self.assertRaises(ValueError):
+                    cod.observe(tree, PAIR, step)
+
+    def test_clipped_geometry_never_replaces_assignment_or_panel_binding(self):
+        for kind in ("header", "load", "panel", "foreign-assignment"):
+            tree, panel = self.retained_photo_frame("before1")
+            row = tree[0]
+            if kind == "foreign-assignment":
+                target = node(row, "delivery-assignment-" + uid(99))
+            else:
+                target = {"header": row[0], "load": row[1], "panel": panel}[kind]
+            target.set("bounds", "[81,2263][999,2205]")
+            with self.assertRaises(ValueError):
+                cod.observe(tree, PAIR, "before1")
+
     def test_flattened_assignment_steps_keep_the_same_panel_and_business_checks(self):
         from copy import deepcopy
 
