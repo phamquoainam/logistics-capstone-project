@@ -8466,3 +8466,8 @@ Reused existing qualified Pickup Assignment/Courier/Station Receiving workflow a
 ### V5 Pickup Operations UI composition — 2026-12-22
 
 Reused qualified Pickup Dispatch/Receiving screens, typed clients and existing Browser helper from `86bb870f`; integrated additively with current Cashier, Finance admission, reconciliation and settlement. Shared transport and Finance tail preserved byte-for-byte; explicit Pickup request-version header and existing default-off route/menu gates. Localized Operations loading message. Verification:608Web unit tests PASS;88/89enabled Browser fixture cases initially PASS, affected loading case PASS after translation;2default-off cases PASS after restoring exact route guards. Customer/main builds,typecheck and scoped lint PASS. These are synthetic Browser fixtures, not genuine Native/Station acceptance. No target flags, grant, migration or runtime activated.
+
+
+### V5 candidate observer synchronization — 2026-12-22
+
+The final candidate includes byte-identical read-only observer/test files from `90fcf4f3`:38Python tests and3canonical readiness cases PASS in the owning observer branch. No application code changed in that observer increment; exact observer CI51064104609 is still in progress. This does not claim full candidate CI or genuine POD acceptance. E279 remains CLOSED with cleanup verified.
