@@ -119,7 +119,11 @@ final class FinanceHttpsRuntime {
         com.elogistic.backend.workflow.internal.web.SettlementPreparationHttp.class,
         com.elogistic.backend.workflow.internal.web.SettlementApprovalHttp.class,
         com.elogistic.backend.workflow.internal.web.SettlementPayoutHttp.class})
-    static class Settlement {}
+    static class Settlement implements org.springframework.web.servlet.config.annotation.WebMvcConfigurer {
+        @Override public void addViewControllers(org.springframework.web.servlet.config.annotation.ViewControllerRegistry routes){
+            routes.addViewController("/finance/reconciliation").setViewName("forward:/index.html");
+        }
+    }
 
     /** Non-privileged startup probe. No duties, sessions, Booking or financial
      * results are created. This verifies composition, never E acceptance. */
@@ -158,6 +162,10 @@ final class FinanceHttpsRuntime {
         String origin="https://127.0.0.1:"+port;
         try(var inbox=new CustomerSmtpTestInbox(1,false,false,250,null,120000)){
             var properties=settings(fixture,dir,password,port,origin,inbox);
+            Path web=Path.of("").toAbsolutePath().normalize().getParent()
+                    .resolve("frontend/web/dist-customer").toRealPath();
+            assertTrue(Files.isRegularFile(web.resolve("index.html")),"BUILT_FINANCE_WEB_REQUIRED");
+            NativeCounterWeb.serve(properties,web);
             properties.put("shipping.pilot.cod-review-coverage-enabled",true);
             for(String name:List.of("reconciliation.read","reconciliation.preview","reconciliation.close",
                     "reconciliation.controls","reconciliation.review-evidence","freight.deduction-approval",
@@ -200,6 +208,10 @@ final class FinanceHttpsRuntime {
             });var client=new WorkforceHttpsRuntime.Client(origin,tls,false)){
                 assertSame(source,host.getBean("dataSource"));
                 assertSame(coverage,host.getBean(coverage.getClass()));
+                var page=client.call("GET","/finance/reconciliation",null,null,false,Map.of());
+                assertEquals(200,page.statusCode(),"FINANCE_RECONCILIATION_DEEP_LINK_REQUIRED");
+                assertEquals(Files.readString(web.resolve("index.html")),page.body());
+                assertTrue(page.headers().firstValue("Cache-Control").orElse("").contains("no-store"));
                 for(Class<?> type:List.of(com.elogistic.backend.finance.api.CodReconciliationPreview.class,
                         com.elogistic.backend.finance.api.CodReconciliationClose.class,
                         com.elogistic.backend.workflow.internal.web.ReconciliationControlHttp.class,
