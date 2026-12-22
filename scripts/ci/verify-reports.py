@@ -2422,6 +2422,7 @@ REQUIRED[BASE + 'identity.internal.infrastructure.NativeCodFinalLeaseTests'] = [
     'wrongDeadlineNeverEntersConsumer',
     'invalidActorSiteAndClockDeniedBeforeProvisioning',
     'finalEntryRejectsUnqualifiedOrSharedTargets',
+    'delegatedAndroidStillRequiresTheSeparateManualWebOperator',
 ]
 REQUIRED[BASE + 'identity.internal.web.CashierJournalGuardTests'] = [
     'bothHolderPostsRequireAnExactStationAndOriginalKey',

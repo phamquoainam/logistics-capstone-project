@@ -279,4 +279,16 @@ class NativeCodFinalLeaseTests {
         assertThrows(IllegalStateException.class,()->NativeCodFinalAcceptance.preflight("","55421",55422,true));
         assertThrows(IllegalStateException.class,()->NativeCodFinalAcceptance.preflight("E_FINAL_SINGLE","55421",55422,false));
     }
+    @Test void delegatedAndroidStillRequiresTheSeparateManualWebOperator(){
+        NativeCodFinalAcceptance.requireOperators("PRESENT_E_FIN02_FIN03",null,null);
+        NativeCodFinalAcceptance.requireOperators(null,"OWNER_DELEGATED","PRESENT_FIN03_WEB");
+        for(String[] input:new String[][]{
+                {null,null,null},{null,"OWNER_DELEGATED",null},
+                {null,"OWNER_DELEGATED","OWNER_DELEGATED"},{null,"OWNER_DELEGATED",""},
+                {null,null,"PRESENT_FIN03_WEB"},{"PRESENT_E_FIN02_FIN03","OWNER_DELEGATED",null},
+                {"PRESENT_E_FIN02_FIN03",null,"PRESENT_FIN03_WEB"},
+                {null,"PRESENT","PRESENT_FIN03_WEB"},{"injected",null,null}})
+            assertThrows(IllegalStateException.class,()->
+                NativeCodFinalAcceptance.requireOperators(input[0],input[1],input[2]));
+    }
 }

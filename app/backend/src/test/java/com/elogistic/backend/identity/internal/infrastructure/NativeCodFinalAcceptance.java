@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Explicit manual selector only. Never included in the assignment-only suite. */
+/** Explicit operator selector only. Never included in the assignment-only suite. */
 @Tag("task-c")
 final class NativeCodFinalAcceptance {
     private static final Set<Integer> EXCLUDED=Set.of(5743,19443,19082);
@@ -19,8 +19,17 @@ final class NativeCodFinalAcceptance {
             throw new IllegalStateException("E_ISOLATED_CONFIG_REQUIRED");
     }
 
+    /** Android delegation does not authorize the FIN-03 Web confirmations. */
+    static void requireOperators(String manual,String android,String web) {
+        boolean present="PRESENT_E_FIN02_FIN03".equals(manual) && android==null && web==null;
+        boolean delegated=manual==null && "OWNER_DELEGATED".equals(android)
+                && "PRESENT_FIN03_WEB".equals(web);
+        if(!present && !delegated)throw new IllegalStateException("E_OPERATOR_SCOPE_REQUIRED");
+    }
+
     @Test void originalPairThroughNativeCollection() throws Exception {
-        assertEquals("PRESENT_E_FIN02_FIN03",System.getenv("E_MANUAL_OPERATOR"));
+        requireOperators(System.getenv("E_MANUAL_OPERATOR"),System.getenv("E_ANDROID_OPERATOR"),
+                System.getenv("E_WEB_OPERATOR"));
         assertNull(System.getenv("E_COUNTER_CHECK"));
         NativeCounterWeb.validated("E_COUNTER_OPERATOR");
         NativeCounterWeb.validated("E_COUNTER_INDEX");
