@@ -8420,3 +8420,19 @@ phải giữ nguyên phạm vi khi đọc lại.
   cùng kho loại trừ kiện của Operator. Sau thu hồi, kiểm tra mất quyền truy cập
   và không còn grant của thành viên. Giữ kiểm tra hồi quy và giới hạn phiên.
   Còn CI trên HEAD cuối, merge hợp lệ và hậu kiểm. MER-04 vẫn TESTING.
+
+### CUS-06 — Pickup provider composition on the V5 candidate (2026-12-22)
+
+Candidate `bb6823f4` already contains the Pickup API/JDBC implementations but lacks
+three owning Dispatch configurations. Reuse `PickupAssignmentHistoryConfiguration`,
+`PickupAssignmentConfiguration` and `CourierPickupConfiguration` byte-for-byte from
+`86bb870f`; preserve their independent default-off switches and current policy checks.
+The existing `PickupAssignmentHistoryConfigurationTests` now registers all three
+configurations: five tests verify default-off ports, the isolated history factory,
+invalid deployments, changed policy and missing Orders source, without database access.
+Command: `./mvnw.cmd -o -Dtest=PickupAssignmentHistoryConfigurationTests test` using
+Java21 and the existing isolated Maven repository; compilation and 5/5 tests PASS.
+No schema, ACL, permission, HTTP adapter, target or runtime activation changes.
+Orders/workflow/HTTP composition, genuine Native Pickup, required CI and integrated
+acceptance remain unverified on this preparation branch. The approved E candidate
+and its source/artifact bindings are unchanged.
