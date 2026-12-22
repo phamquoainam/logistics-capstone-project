@@ -551,6 +551,41 @@ class Frames(TestCase):
                 with self.assertRaises(ValueError):
                     cod.observe(tree, PAIR, "before1")
 
+    def test_clipped_off_panel_sibling_is_not_part_of_visible_pod_evidence(self):
+        # E90041397: after scrolling, the POD subtree is valid; Android retains
+        # unrelated off-panel siblings with reversed clipped rectangles.
+        for step in cod.PHOTOS:
+            tree, panel = self.retained_photo_frame(step)
+            clipped = node(tree[0], text="Unrelated off-panel action")
+            clipped.set("class", "android.widget.Button")
+            clipped.set("bounds", "[81,2263][999,2205]")
+            child = node(clipped, text="Unrelated off-panel label")
+            child.set("bounds", "[81,2300][999,2205]")
+            self.assertEqual(cod.observe(tree, PAIR, step), step.upper() + "_VND_MATCH")
+
+    def test_clipped_sibling_cannot_supply_a_missing_pod_fact(self):
+        for step in cod.PHOTOS:
+            for index in range(5):
+                tree, panel = self.retained_photo_frame(step)
+                missing = panel[index]
+                panel.remove(missing)
+                tree[0].append(missing)
+                missing.set("bounds", "[81,2263][999,2205]")
+                with self.assertRaises(ValueError):
+                    cod.observe(tree, PAIR, step)
+
+    def test_clipped_geometry_never_replaces_assignment_or_panel_binding(self):
+        for kind in ("header", "load", "panel", "foreign-assignment"):
+            tree, panel = self.retained_photo_frame("before1")
+            row = tree[0]
+            if kind == "foreign-assignment":
+                target = node(row, "delivery-assignment-" + uid(99))
+            else:
+                target = {"header": row[0], "load": row[1], "panel": panel}[kind]
+            target.set("bounds", "[81,2263][999,2205]")
+            with self.assertRaises(ValueError):
+                cod.observe(tree, PAIR, "before1")
+
     def test_flattened_assignment_steps_keep_the_same_panel_and_business_checks(self):
         from copy import deepcopy
 
