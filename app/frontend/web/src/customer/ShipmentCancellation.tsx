@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { BusinessContext } from './business-data';
 import { customerClient, CustomerApiError, type BusinessShipmentView,
   type CancellationReceipt, type PilotHandling, type PilotShipment } from './client';
@@ -32,7 +32,20 @@ export function ShipmentCancellation(props: Props) {
   const [step, setStep] = useState<Step>(() => customerClient.cancellationConflict(props.shipment.id)
     ? 'conflict' : original.current ? 'unknown' : 'idle');
   const [receipt, setReceipt] = useState<CancellationReceipt>();
+  const [statusRead, setStatusRead] = useState<'loading' | 'ready' | 'error'>(customerClient.preIntakeEnabled ? 'loading' : 'ready');
+  const [readVersion, setReadVersion] = useState(0);
   const running = useRef(false);
+  const shipmentId = props.shipment.id;
+  const organizationId = props.context?.organizationId;
+  useEffect(() => {
+    if (!customerClient.preIntakeEnabled) return;
+    let active = true;
+    setStatusRead('loading'); setReceipt(undefined);
+    void customerClient.cancellationStatus(shipmentId, organizationId).then(result => {
+      if (active) { setReceipt(result); setStatusRead('ready'); }
+    }).catch(() => { if (active) setStatusRead('error'); });
+    return () => { active = false; };
+  }, [shipmentId, organizationId, readVersion]);
   if (!customerClient.preIntakeEnabled) return props.children;
   const scope = cancellationScope(props);
   const { code, parcels } = props.shipment;
@@ -64,6 +77,11 @@ export function ShipmentCancellation(props: Props) {
       else setStep('unknown');
     } finally { running.current = false; }
   }
+  if (statusRead === 'loading') return <p role="status">Đang kiểm tra trạng thái hủy vận đơn…</p>;
+  if (statusRead === 'error') return <section className="pw-panel sd-detail">
+    <p role="alert">Chưa xác minh được trạng thái hủy. Hãy kiểm tra lại trước khi gửi hàng.</p>
+    <button type="button" className="pw-secondary" onClick={() => setReadVersion(v => v + 1)}>Kiểm tra lại trạng thái hủy</button>
+  </section>;
   if (receipt) return <section className="pw-panel sd-detail" role="status">
     <h2>Đã hủy vận đơn {code}</h2>
     <p>Đã hủy toàn bộ {parcels.length} kiện. Không dùng nhãn cũ để gửi hàng.</p>

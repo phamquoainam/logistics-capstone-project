@@ -217,7 +217,7 @@ test('verified Operations Staff accepts both real Customer parcels at its assign
     await page.screenshot({ path: process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/operations-real-mobile.png', fullPage: true, animations: 'disabled' });
     if (cancellationTest) {
       // Keep the accepted order's genuine pre-intake view open until the server has committed Intake.
-      const late = sender.waitForResponse(r => new URL(r.url()).pathname.endsWith('/' + trace.shipmentId + '/cancellation'));
+      const late = sender.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/' + trace.shipmentId + '/cancellation'));
       await sender.getByRole('button', { name: 'Hủy vận đơn', exact: true }).click();
       await sender.getByRole('button', { name: 'Xác nhận hủy vận đơn', exact: true }).click();
       expect((await late).status()).toBe(409);
@@ -261,6 +261,19 @@ test('verified Operations Staff accepts both real Customer parcels at its assign
       await expect(stale.getByText(saved.id, { exact: true })).toHaveCount(0);
       expect(attempts).toBe(1);
       await stale.close();
+      let reloadCommands = 0;
+      pending.on('request', r => { if (r.method() === 'POST' && r.url().startsWith(cancellationUrl)) reloadCommands++; });
+      const reloadStatus = pending.waitForResponse(r => r.request().method() === 'GET' && r.url() === cancellationUrl);
+      await pending.reload();
+      const status = await reloadStatus;
+      expect(status.status()).toBe(200);
+      expect(status.headers()['cache-control']).toBe('no-store');
+      expect(await status.json()).toEqual({ status: 'CANCELLED', ...saved });
+      await expect(pending.getByRole('heading', { name: /Đã hủy vận đơn/ })).toBeVisible();
+      await expect(pending.getByText(saved.id, { exact: true })).toBeVisible();
+      await expect(pending.getByRole('button', { name: /hủy vận đơn|Tải \/ In nhãn/i })).toHaveCount(0);
+      expect(reloadCommands).toBe(0);
+      await pending.screenshot({ path: process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/cancelled-after-reload.png', fullPage: true });
       await pending.close();
       // Keep the original Ops session and both labels. The first order's receipt must disappear.
       const previousScans = scanPosts, previousAcceptances = acceptancePosts;

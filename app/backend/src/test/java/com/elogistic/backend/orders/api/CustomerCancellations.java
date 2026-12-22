@@ -27,6 +27,29 @@ public interface CustomerCancellations {
         @Override public String toString() { return "CancellationReceipt[redacted]"; }
     }
 
+    @FunctionalInterface
+    interface StatusAccess {
+        StatusIdentity requireCurrent(Object resource, UUID shipment, UUID bookedFacility);
+    }
+
+    /** Identity only; a null Facility callback is discovery, never authorization to disclose. */
+    record StatusIdentity(UUID account, UUID session, UUID organization) {
+        public StatusIdentity { Objects.requireNonNull(account); Objects.requireNonNull(session); }
+        @Override public String toString() { return "CancellationStatusIdentity[redacted]"; }
+    }
+
+    record Status(String status, UUID id, Instant recordedAt) {
+        public Status {
+            if (!"CANCELLED".equals(status)) throw new IllegalArgumentException();
+            Objects.requireNonNull(id);
+            Objects.requireNonNull(recordedAt);
+        }
+    }
+
+    default Optional<Status> status(StatusAccess access, UUID shipment) {
+        throw new IllegalStateException("CANCEL_SOURCE_UNAVAILABLE");
+    }
+
     static List<UUID> ordered(List<UUID> input) {
         var ids=List.copyOf(input);
         if (ids.isEmpty() || ids.size()!=new HashSet<>(ids).size())

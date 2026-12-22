@@ -448,6 +448,20 @@ export function createCustomerClient(ports: Ports = { fetch: (...args) => fetch(
       try { return parseAnalytics(value); } catch { return malformed(); }
     }),
     preIntakeEnabled: ports.preIntakeTest === true,
+    cancellationStatus: (shipmentId: string, organizationId?: string) => ports.lock(async (): Promise<CancellationReceipt | undefined> => {
+      if (ports.preIntakeTest !== true) throw new CustomerApiError('ACTION_UNAVAILABLE');
+      if (!uuid.test(shipmentId) || organizationId !== undefined && !uuid.test(organizationId)) throw new CustomerApiError('VALIDATION_FAILED');
+      await ensureAccess(); const current = generation;
+      const root = organizationId ? 'merchant-organizations/' + organizationId : 'customer';
+      const { response, value } = await request(root + '/shipments/' + shipmentId + '/cancellation', 'GET', undefined, { Authorization: 'Bearer ' + access!.accessToken });
+      if (current !== generation) throw new CustomerApiError('SESSION_CHANGED');
+      if (response.headers.get('Cache-Control') !== 'no-store') malformed();
+      if (response.status === 204) return undefined;
+      if (response.status !== 200 || !record(value) || !exact(value, ['status', 'id', 'recordedAt']) || value.status !== 'CANCELLED'
+          || typeof value.id !== 'string' || !uuid.test(value.id) || value.id === '00000000-0000-0000-0000-000000000000'
+          || !date(value.recordedAt) || !value.recordedAt.endsWith('Z')) return malformed();
+      return { id: value.id, recordedAt: value.recordedAt };
+    }),
     cancellationLookup: (shipmentId: string) => {
       const command = cancellations.get(shipmentId);
       if (command && 'key' in command && command.accountId === state.subject?.accountId) return structuredClone(command);

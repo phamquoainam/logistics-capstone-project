@@ -378,6 +378,28 @@ gốc trong bộ nhớ của phiên hiện tại và xóa khi đăng xuất. Kh�
 URL, log hay bộ nhớ bền của trình duyệt. Sau khi đóng hoặc tải lại toàn bộ trang,
 không suy trạng thái hủy từ nhãn, số tiền hoặc trạng thái bàn giao.
 
+**Đọc trạng thái sau tải lại — D-CANCELLATION-RELOAD-STATUS-TEST-1 (Owner duyệt
+22/12).** Trong đúng composition TEST mặc định tắt ở trên, GET trên hai đường
+dẫn `/cancellation` trả trạng thái đã lưu mà không cần khóa lệnh cũ. Không nhận
+query hoặc body. Orders tự lấy Facility và toàn bộ Parcel từ Booking; Personal
+phải là chủ đơn, Business phải còn membership và `shipment.actions.manage` tại
+đúng Organization/Facility gốc. Identity và Merchant giữ khóa, quyền hiện hành
+đến commit; Orders giữ cùng khóa Intake/cancellation để đọc nhất quán.
+
+200 chỉ gồm `status: CANCELLED`, `id` và `recordedAt` UTC của revision đã commit,
+đúng đầy đủ tập kiện. 204 chỉ khi nguồn TEST đã được xác minh đầy đủ và chưa có
+quyết định hủy; không cấp quyền hủy hoặc bàn giao. Thiếu nguồn, policy, tập kiện
+hoặc binding phải fail closed. Mọi phản hồi dùng `Cache-Control: no-store`.
+Không công bố khóa, digest, người thực hiện hay dữ liệu tài chính. POST và tra
+biên nhận bằng khóa gốc giữ nguyên. Không thêm DB/IAM hoặc bật target dùng chung.
+
+Web kiểm tra trạng thái trước khi hiện nội dung giao hàng. Khi có revision hủy,
+hiện biên nhận/thời điểm gốc và ẩn thao tác hủy, nhãn cùng trạng thái chờ bàn giao.
+Khi không đọc được nguồn, hiện lỗi và nút đọc lại; không tự gửi lệnh hủy mới.
+Browser/HTTPS/PostgreSQL kiểm cả Personal và Business reload, không thêm POST,
+giữ đúng một revision/hai dòng kiện, không phát sinh custody; kiểm sai chủ đơn,
+quyền Business bị thu hồi, nguồn thiếu/tắt và các race/rollback đã có.
+
 Để kiểm tra trên PostgreSQL TEST dùng một lần, build riêng Customer với
 `VITE_PRE_INTAKE_TEST=true` cho HTTPS loopback. Chạy
 `IdentityGrantApplicationTests#nwsRealHttpsBrowserAndPostgres` theo quy trình

@@ -47,6 +47,21 @@ public final class CustomerCancellationHttp {
         return execute(request,shipment,organization,true);
     }
 
+    @GetMapping({PERSONAL,BUSINESS})
+    public ResponseEntity<?> status(@PathVariable String shipment, @PathVariable(required=false) String organization,
+                                    HttpServletRequest request) throws IOException {
+        var origins=Collections.list(request.getHeaders("Origin"));
+        if(!request.isSecure() || !origins.isEmpty() && !origins.equals(List.of(origin)))throw problem(403,"ORIGIN_REJECTED");
+        if(request.getQueryString()!=null || request.getContentLengthLong()>0
+                || request.getHeader("Transfer-Encoding")!=null || request.getInputStream().read()!=-1)
+            throw problem(400,"VALIDATION_FAILED");
+        var id=id(shipment);
+        var saved=actions.readCancellation(requests.current(),organization==null?null:id(organization),id,
+                access->orders.status(access,id));
+        if(saved.isEmpty())return ResponseEntity.noContent().headers(PublicShipmentTrackingHttp.headers()).build();
+        return ResponseEntity.ok().headers(PublicShipmentTrackingHttp.headers()).body(saved.get());
+    }
+
     @PostMapping({PERSONAL+"/receipt",BUSINESS+"/receipt"})
     public ResponseEntity<?> receipt(@PathVariable String shipment, @PathVariable(required=false) String organization,
                                      HttpServletRequest request) throws IOException {

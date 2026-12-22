@@ -272,6 +272,11 @@ final class CancellationPostgresCases {
     private void exercise(UUID historical, UUID fresh, UUID late) throws Exception {
         var cancel=command(fresh);
         var accepted=command(late);
+        assertTrue(status(fresh).isEmpty());
+        assertThrows(IllegalStateException.class,()->status(historical));
+        enabled.set(false);
+        try { assertThrows(IllegalStateException.class,()->status(fresh)); }
+        finally { enabled.set(true); }
         assertThrows(IllegalStateException.class,()->intakeCheck(command(historical)));
         intakeCheck(cancel);
         assertThrows(IllegalStateException.class,()->cancel(
@@ -324,6 +329,9 @@ final class CancellationPostgresCases {
             assertTrue(lockChecked.get());
         }
         assertEquals(committed,cancel(new Command(fresh,cancel.parcels().reversed(),cancel.originalKey()),()->{}));
+        var visible=status(fresh).orElseThrow();
+        assertEquals(committed.id(),visible.id());
+        assertEquals(committed.recordedAt(),visible.recordedAt());
         assertEquals("CANCEL_KEY_CONFLICT",assertThrows(IllegalStateException.class,()->cancel(
                 new Command(late,accepted.parcels(),cancel.originalKey()),()->{})).getMessage());
         assertThrows(IllegalStateException.class,()->cancel(command(fresh),()->{}));
@@ -335,5 +343,17 @@ final class CancellationPostgresCases {
                 """,UUID.class,committed.id(),fresh));
         assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM dispatch.pilot_intake_acceptance WHERE shipment_id=?",Integer.class,late));
         assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM dispatch.pilot_custody WHERE shipment_id=?",Integer.class,fresh));
+    }
+
+    private java.util.Optional<com.elogistic.backend.orders.api.CustomerCancellations.Status> status(UUID shipment) {
+        return admission.execute("synthetic-verified-claim",UUID.randomUUID(),Set.of(),ctx->
+            writer.status((resource,id,facility)->{
+                admission.requireCurrent(ctx);
+                assertSame(TransactionSynchronizationManager.getResource(source),resource);
+                assertEquals(shipment,id);
+                assertNull(facility);
+                return new com.elogistic.backend.orders.api.CustomerCancellations.StatusIdentity(
+                        ctx.actor().accountId(),ctx.sessionId(),null);
+            },shipment));
     }
 }

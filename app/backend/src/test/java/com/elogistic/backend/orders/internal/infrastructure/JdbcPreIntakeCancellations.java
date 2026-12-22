@@ -73,6 +73,45 @@ public final class JdbcPreIntakeCancellations implements PreIntakeCancellations,
                 """,Boolean.class,shipment));
     }
 
+    @Override public Optional<Status> status(StatusAccess access, UUID shipment) {
+        var resource=TransactionSynchronizationManager.getResource(source);
+        requireTransaction(resource);
+        var principal=Objects.requireNonNull(access.requireCurrent(resource,shipment,null));
+        var facilities=jdbc.query("""
+                SELECT facility_id FROM orders.pilot_shipment
+                WHERE id=? AND ((? AND owner_type='PERSONAL' AND owner_id=?)
+                  OR (owner_type='BUSINESS' AND organization_id=?))
+                """,(rs,n)->rs.getObject(1,UUID.class),shipment,principal.organization()==null,
+                principal.account(),principal.organization());
+        if(facilities.size()!=1)throw new NotVisible();
+        var who=Objects.requireNonNull(access.requireCurrent(resource,shipment,facilities.getFirst()));
+        if(!principal.account().equals(who.account()) || !Objects.equals(principal.organization(),who.organization()))throw unavailable();
+        if(who.organization()!=null){
+            jdbc.execute("SELECT pg_advisory_xact_lock(730023,1)");
+            jdbc.execute("SELECT pg_advisory_xact_lock(730022,1)");
+            jdbc.execute("SELECT pg_advisory_xact_lock(730035,1)");
+        }
+        var parcels=CustomerCancellations.ordered(jdbc.queryForList(
+                "SELECT id FROM orders.pilot_parcel WHERE shipment_id=? ORDER BY id",UUID.class,shipment));
+        lockAndCheck(shipment,parcels);
+        var rows=jdbc.query("""
+                SELECT revision_id,recorded_at,xmin<>pg_current_xact_id()::xid AS committed,audit_id
+                FROM orders.shipment_action_revision
+                WHERE shipment_id=? AND kind='CANCEL' AND decision='CANCELLED'
+                """,(rs,n)->{
+                    if(!rs.getBoolean(3) || rs.getObject(4)==null)throw unavailable();
+                    return new Status("CANCELLED",rs.getObject(1,UUID.class),rs.getTimestamp(2).toInstant());
+                },shipment);
+        if(rows.size()>1)throw unavailable();
+        if(!rows.isEmpty() && !parcels.equals(jdbc.queryForList("""
+                SELECT parcel_id FROM orders.shipment_action_item
+                WHERE revision_id=? AND shipment_id=? ORDER BY parcel_id
+                """,UUID.class,rows.getFirst().id(),shipment)))throw unavailable();
+        if(!who.equals(access.requireCurrent(resource,shipment,facilities.getFirst())))throw unavailable();
+        requireTransaction(resource);
+        return rows.stream().findFirst();
+    }
+
     /** A missing committed receipt never issues a new cancellation. */
     public Optional<Receipt> receipt(Access access, Command command) {
         return Optional.ofNullable(resolve(access,command,false));

@@ -4,6 +4,8 @@ import com.elogistic.backend.identity.api.customer.CustomerAdmission;
 import com.elogistic.backend.identity.api.customer.CustomerRequestContext;
 import com.elogistic.backend.merchant.api.customer.BusinessWorkspaces;
 import com.elogistic.backend.orders.api.CustomerReturnRequests;
+import com.elogistic.backend.orders.api.CustomerCancellations;
+import java.util.function.Function;
 import com.elogistic.backend.orders.api.CustomerReturnRequests.Requester;
 import java.util.Objects;
 import java.util.function.BiFunction;
@@ -47,6 +49,47 @@ public final class CustomerShipmentActionAdmission {
                 return subject!=null && subject.eligible();
             }
         };
+    }
+
+    public <T> T readCancellation(CustomerRequestContext.Request session, UUID organization, UUID shipment,
+                                 Function<CustomerCancellations.StatusAccess,T> work) {
+        if (organization==null)
+            return admission.execute(session.encodedAccess(),session.requestId(),Set.of(),
+                    context->readCancellation(context,null,null,shipment,work));
+        var owners=admission.execute(session.encodedAccess(),session.requestId(),Set.of(),
+                context->merchants.references(actor(context),organization));
+        return admission.execute(session.encodedAccess(),session.requestId(),owners,context->
+                merchants.inOrganization(actor(context),organization,
+                        scope->readCancellation(context,organization,scope,shipment,work)));
+    }
+
+    private <T> T readCancellation(CustomerAdmission.Context context, UUID organization,
+                                  BusinessWorkspaces.Scope scope, UUID shipment,
+                                  Function<CustomerCancellations.StatusAccess,T> work) {
+        var resource=TransactionSynchronizationManager.getResource(source);
+        if (resource==null || !context.actor().eligible() || organization!=null && scope==null) throw denied();
+        var membership=scope==null?null:scope.context();
+        UUID[] resolved={null};
+        CustomerCancellations.StatusAccess access=(candidate,id,facility)->{
+            admission.requireCurrent(context);
+            if(candidate!=resource || resource!=TransactionSynchronizationManager.getResource(source)
+                    || !shipment.equals(id))throw denied();
+            if(scope==null){if(facility!=null)throw denied();}
+            else{
+                scope.requireCurrent();
+                if(!membership.equals(scope.context()) || !organization.equals(membership.organizationId()))throw denied();
+                // Null is discovery only. Orders must resolve the immutable Booking Facility before returning data.
+                if(facility!=null){
+                    if(!scope.permits("shipment.actions.manage",facility))throw denied();
+                    scope.requireActiveFacility(facility);resolved[0]=facility;
+                }
+            }
+            return new CustomerCancellations.StatusIdentity(context.actor().accountId(),context.sessionId(),organization);
+        };
+        var result=work.apply(access);
+        if(scope!=null && resolved[0]==null)throw denied();
+        access.requireCurrent(resource,shipment,resolved[0]);
+        return result;
     }
 
     private <T> T invoke(CustomerAdmission.Context context, UUID organization, UUID facility,

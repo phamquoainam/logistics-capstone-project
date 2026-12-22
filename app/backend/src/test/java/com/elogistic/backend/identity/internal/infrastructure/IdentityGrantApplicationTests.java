@@ -286,6 +286,15 @@ class IdentityGrantApplicationTests {
                     if (!revoked) assertEquals(Set.of("id","recordedAt"),intakeJson(response).propertyNames());
                 }
                 if (!revoked) assertEquals(intakeJson(saved),intakeJson(recovered));
+                var status=httpRead(mvc,path,owner.access());
+                assertEquals(revoked ? 403 : 200,status.getStatus(),this::safeOnboardingFailure);
+                assertEquals("no-store",status.getHeader("Cache-Control"));
+                if(!revoked){
+                    assertEquals(Set.of("status","id","recordedAt"),intakeJson(status).propertyNames());
+                    assertEquals("CANCELLED",intakeJson(status).get("status").asString());
+                    assertEquals(intakeJson(saved).get("id"),intakeJson(status).get("id"));
+                    assertEquals(intakeJson(saved).get("recordedAt"),intakeJson(status).get("recordedAt"));
+                }
             });
         }
         assertEquals(before,restrictionBusinessDigest());
@@ -300,6 +309,10 @@ class IdentityGrantApplicationTests {
             parcels.add(item.get("id").asString());
         assertEquals(2,parcels.size());
         var body=Map.of("parcelIds",parcels);
+        var absent=httpRead(mvc,path,owner.access());
+        assertEquals(204,absent.getStatus(),this::safeOnboardingFailure);
+        assertEquals("no-store",absent.getHeader("Cache-Control"));
+        assertEquals(400,httpRead(mvc,path+"?key=not-allowed",owner.access()).getStatus());
         assertEquals(400,onboardingWrite(mvc,owner,"POST",path,key,null,
                 Map.of("parcelIds",parcels,"actorId",UUID.randomUUID())).getStatus());
         assertEquals(400,onboardingWrite(mvc,owner,"POST",path,key,null,
@@ -313,6 +326,17 @@ class IdentityGrantApplicationTests {
         assertEquals(200,saved.getStatus(),this::safeOnboardingFailure);
         assertEquals(Set.of("id","recordedAt"),intakeJson(saved).propertyNames());
         assertEquals("no-store",saved.getHeader("Cache-Control"));
+        var status=httpRead(mvc,path,owner.access());
+        assertEquals(200,status.getStatus(),this::safeOnboardingFailure);
+        assertEquals(Set.of("status","id","recordedAt"),intakeJson(status).propertyNames());
+        assertEquals("CANCELLED",intakeJson(status).get("status").asString());
+        assertEquals(intakeJson(saved).get("id"),intakeJson(status).get("id"));
+        assertEquals(intakeJson(saved).get("recordedAt"),intakeJson(status).get("recordedAt"));
+        assertEquals("no-store",status.getHeader("Cache-Control"));
+        var deniedStatus=httpRead(mvc,path,other.access());
+        var missingStatus=httpRead(mvc,root+UUID.randomUUID()+"/cancellation",other.access());
+        assertEquals(404,deniedStatus.getStatus());
+        assertEquals(deniedStatus.getContentAsString(),missingStatus.getContentAsString());
         for(var suffix:List.of("/receipt","")) {
             var recovered=onboardingWrite(mvc,owner,"POST",path+suffix,key,null,Map.of("parcelIds",parcels.reversed()));
             assertEquals(200,recovered.getStatus(),this::safeOnboardingFailure);
