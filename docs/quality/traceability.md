@@ -8425,29 +8425,29 @@ phải giữ nguyên phạm vi khi đọc lại.
 
 The preparation branch starts at `bb6823f4` and reuses existing source from
 `86bb870f`: owning Dispatch providers, Orders request/Booking sources, Pricing,
-scoped Quote/Booking and management workflows, Personal/Business HTTP adapters
-and private Booking/PDF handling. Existing COD policy calls, Drop-off behavior,
-UNPAID obligations, callback lifetimes and source checks are retained. Pickup
+scoped Quote/Booking and management workflows, Pool/context, Personal/Business
+HTTP adapters and private Booking/PDF handling. Existing COD policy calls,
+Drop-off behavior, UNPAID obligations and source checks are retained. Pickup
 is default-off; no schema, ACL, permission, target or activation flag changes.
 
-All Main/test sources compile with Java21. Eleven affected unit suites have
-108 distinct passing tests: provider configuration5, request views28, Pickup
-policy2, Pickup snapshots7, Personal Quote5, Business COD policy17, private
-Booking snapshots3, fresh Booking callbacks14, slot selection19, HTTP helpers3
-and PDF/barcodes5. Repeated verification is not counted again. Test commands
-use `./mvnw.cmd -o -Dtest=<affected classes> test` with the existing isolated
-Maven repository. The canonical read-only POD observer repair is also present;
-its 36 Python tests PASS. These checks do not prove real HTTP/Browser/PostgreSQL
-or Native acceptance on the combined tree.
+Java21 compilation and twelve affected unit suites PASS with113 distinct tests;
+repeat runs are not counted twice. They cover provider configuration, request
+views, policy and snapshots, legacy Personal Quote, Business COD policy, fresh
+Booking callbacks, slot selection, HTTP helpers, PDF/barcodes and Dispatch
+context. The canonical read-only POD observer repair is also present, with
+36 Python tests PASS. These are scoped checks, not whole-feature acceptance.
 
-Remaining: Dispatch/Receiving composition and UI, persisted PostgreSQL workflow,
-Native/Station same-cohort acceptance, required CI, valid merge and final
-integrated verification. Source reuse is not authority to activate a target.
-The separately approved E candidate and its artifact bindings remain unchanged.
+At source `582fda6382a5c69658dd7caff7c561f0582df0b1`, isolated PostgreSQL execution
+`9ef5d2b3-6ef7-4017-ba3f-5bc7c456dd4e` PASS1/1 for the original
+`IdentityGrantApplicationTests#pickupBookingV88BindsBothOwnersAndRollsBackIncompleteHistory`.
+The original case exercises Personal/Business Booking, history/source binding,
+rollback and current route/Station policy. Sender and history callbacks are
+explicit test boundaries; this does not prove real Browser/Native/IAM acceptance.
+Canonical bootstrap cleanup exit0,106 existing volumes verified and source
+unchanged. No 19443/5743 target or E attempt was activated by this test.
 
-Pool/context and the existing Pickup handling participant are also composed from
-`86bb870f`; five Dispatch context tests PASS, bringing the distinct affected Java
-unit coverage to113. The original `pickupBookingV88BindsBothOwnersAndRollsBackIncompleteHistory`
-PostgreSQL entry is reused unchanged, with additive fixture hooks preserving the
-newer Finance tests. Its combined-tree database result is still pending; no
-Source/Producer/Runtime readiness is inferred from compiling this entry.
+Remaining: complete Dispatch/Receiving composition and UI, verify broader
+PostgreSQL compatibility and genuine Native/Station same-cohort acceptance,
+required CI, valid merge and final integrated verification. Source reuse is not
+authority to activate a target. The separately approved E candidate and its
+source/artifact bindings remain unchanged.
