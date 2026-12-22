@@ -8436,3 +8436,11 @@ No schema, ACL, permission, HTTP adapter, target or runtime activation changes.
 Orders/workflow/HTTP composition, genuine Native Pickup, required CI and integrated
 acceptance remain unverified on this preparation branch. The approved E candidate
 and its source/artifact bindings are unchanged.
+
+The same preparation branch also reuses `JdbcPickupRequestReads` and
+`PickupRequestView` plus their existing `PickupRequestViewTests` from `86bb870f`.
+Compilation and 28/28 callback/scope/lifetime tests PASS, covering changed sources,
+late revocation, exact labels, Station/Courier binding, thread/transaction lifetime
+and closed/cancelled requests. No database or native acceptance is claimed by these
+unit checks. The reader remains unregistered until the owning policy/workflow
+composition is integrated; no existing Delivery/COD configuration is overwritten.
