@@ -37,6 +37,26 @@ class NativeCodPreflightTests {
         body.putArray("parcelIds").add(pair.getLast().parcelId().toString()).add(pair.getFirst().parcelId().toString());
         return body;
     }
+    @Test void independentCaseCannotRenewAnIssuedPolicy() throws Exception {
+        var from=BusinessCodBrowserConfiguration.START;
+        var until=BusinessCodBrowserConfiguration.END;
+        var terms=new com.elogistic.backend.pricing.api.BusinessQuotes.CodSelection(
+                345678,"VND","BUSINESS_COD_CASH_V1","TEST",from,until);
+        var issued=BusinessCodBrowserConfiguration.policies();
+        assertTrue(issued.apply(terms).isPresent());
+        Thread.sleep(2); // Cross one microsecond without changing any system or security clock.
+        BusinessCodBrowserConfiguration.startIndependentTestCase();
+        assertNotEquals(from,BusinessCodBrowserConfiguration.START);
+        assertEquals(java.time.Duration.ofSeconds(960),java.time.Duration.between(
+                BusinessCodBrowserConfiguration.START,BusinessCodBrowserConfiguration.END));
+        assertTrue(issued.apply(terms).isPresent(),"An existing host keeps its original policy");
+        assertTrue(BusinessCodBrowserConfiguration.policies().apply(terms).isEmpty(),
+                "A separate case cannot adopt the previous case's Quote");
+        var settings=new java.util.HashMap<String,Object>();
+        settings.put("shipping.pilot.environment","TEST");settings.put("customer.rollout","SANDBOX");
+        assertThrows(IllegalStateException.class,()->NativeCodCohortProof.configureDispatch(settings,from,until,until));
+        assertEquals(2,settings.size(),"Expired policy still fails before activation properties are written");
+    }
     @Test void deadlineCannotOutliveEitherGrantOrQuote() {
         var limit=original.until();
         assertEquals(limit,NativeCodCohortProof.deadline(limit.plusSeconds(300),original));

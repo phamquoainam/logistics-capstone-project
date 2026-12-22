@@ -2371,6 +2371,7 @@ REQUIRED[BASE + 'identity.internal.infrastructure.NativeCodCohortProofTests'] = 
     'sourcePolicyOnly',
 ]
 REQUIRED[BASE + 'identity.internal.infrastructure.NativeCodPreflightTests'] = [
+    'independentCaseCannotRenewAnIssuedPolicy',
     'deadlineCannotOutliveEitherGrantOrQuote',
     'differentValidAmountOrObligationCannotSatisfyTheOriginal',
     'expiryAndCohortMismatchFailBeforeRead',

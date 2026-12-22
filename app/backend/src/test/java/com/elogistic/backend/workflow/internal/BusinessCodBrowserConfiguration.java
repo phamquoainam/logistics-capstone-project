@@ -68,12 +68,21 @@ public class BusinessCodBrowserConfiguration {
             assertTrue(ctx.getBeansOfType(CourierCodReceiptLookup.class).isEmpty());
         }
     }
-    public static final Instant START=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS).minusSeconds(60);
-    public static final Instant END=START.plusSeconds(960);
-    private static final BusinessCodQuotePolicy.Policy active=new BusinessCodQuotePolicy.Policy(
-            BusinessCodQuotePolicy.Edition.BUSINESS_COD_CASH_V1,START,END);
-    public static java.util.function.Function<com.elogistic.backend.pricing.api.BusinessQuotes.CodSelection,Optional<DeliveryRestrictionReads.Policy>> policies(){
-        return BusinessCodQuotePolicy.restrictions("TEST",()->active,Clock.systemUTC());
+    // Each isolated JUnit case owns a fresh policy; a long suite is not one business cohort.
+    // The standalone Native selector never calls this reset: its original finite window stays fixed.
+    public static Instant START;
+    public static Instant END;
+    private static BusinessCodQuotePolicy.Policy active;
+    static { startIndependentTestCase(); }
+    public static synchronized void startIndependentTestCase() {
+        START=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS).minusSeconds(60);
+        END=START.plusSeconds(960);
+        active=new BusinessCodQuotePolicy.Policy(BusinessCodQuotePolicy.Edition.BUSINESS_COD_CASH_V1,START,END);
+    }
+    public static synchronized java.util.function.Function<com.elogistic.backend.pricing.api.BusinessQuotes.CodSelection,Optional<DeliveryRestrictionReads.Policy>> policies(){
+        // Existing hosts retain the policy they received, including its original expiry.
+        var original=active;
+        return BusinessCodQuotePolicy.restrictions("TEST",()->original,Clock.systemUTC());
     }
     public static DeliveryAssignmentCommands assignment(DeliveryAssignments assignments,DestinationDeliveryFacts physical,
             StationParcelRoutingReads routing,DeliveryRestrictionReads restrictions,DeliveryRestrictionReads.Policy policy,

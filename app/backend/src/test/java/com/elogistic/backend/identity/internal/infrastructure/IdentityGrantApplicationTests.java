@@ -70,6 +70,7 @@ class IdentityGrantApplicationTests {
     private GrantAuthority authority;
 
     @BeforeEach void fixture() throws Exception {
+        com.elogistic.backend.workflow.internal.BusinessCodBrowserConfiguration.startIndependentTestCase();
         db = PostgresTestcontainersSupport.database(POSTGRES);
         // Build each fresh application fixture atomically; migration/upgrade suites still
         // exercise normal per-version transactions. Preserve all frozen migrations;
