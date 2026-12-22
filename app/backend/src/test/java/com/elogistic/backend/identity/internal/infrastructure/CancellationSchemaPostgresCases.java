@@ -134,7 +134,10 @@ final class CancellationSchemaPostgresCases {
                     FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace JOIN pg_language l ON l.oid=p.prolang
                     WHERE p.oid IN ('pricing.check_cod_selection()'::regprocedure,'finance.check_cod_booking()'::regprocedure,
                       'finance.check_cod_completion()'::regprocedure,'finance.guard_cod_record()'::regprocedure)
-                    UNION ALL SELECT 'trigger',t.tgname,pg_get_triggerdef(t.oid,true)
+                    UNION ALL SELECT 'trigger',t.tgname,jsonb_build_object('definition',pg_get_triggerdef(t.oid,true),
+                      'kind',t.tgtype,'enabled',t.tgenabled,'deferrable',t.tgdeferrable,'initial',t.tginitdeferred,
+                      'constraint',t.tgconstraint,'attrs',t.tgattr::text,'args',t.tgnargs,'parent',t.tgparentid,
+                      'old',t.tgoldtable,'new',t.tgnewtable)::text
                     FROM pg_trigger t WHERE t.tgname LIKE 'cod_%' AND NOT t.tgisinternal
                     UNION ALL SELECT 'relation',c.oid::regclass::text,
                       jsonb_build_object('kind',c.relkind,'partition',c.relispartition,'ownerMatches',c.relowner=n.nspowner,
