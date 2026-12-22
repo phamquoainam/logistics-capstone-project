@@ -220,7 +220,7 @@ shutil.copyfile(os.environ['FIXTURE_TGZ' if sys.argv[-2].endswith('.tar.gz') els
 
 @unittest.skipUnless(os.name == 'posix' and shutil.which('bash'), 'Requires the POSIX CI shell')
 class MainArtifactPreparationTests(unittest.TestCase):
-    def execute(self, mode='postgres', package_exit=0, verify_exit=0):
+    def execute(self, mode='postgres', package_exit=0, verify_exit=0, private_logs=None):
         source = (ROOT / 'scripts/ci/run-backend.sh').read_text(encoding='utf-8')
         script = source.split('code=0\n# Build the same-checkout Main artifact', 1)[1]
         script = 'code=0\n# Build the same-checkout Main artifact' + script.split(
@@ -232,7 +232,10 @@ class MainArtifactPreparationTests(unittest.TestCase):
 printf '%s\\n' "$*" >> calls
 case " $* " in
   *" package "*)
-    [[ "$PACKAGE_EXIT" == 0 ]] || exit "$PACKAGE_EXIT"
+    if [[ "$PACKAGE_EXIT" != 0 ]]; then
+      printf '[ERROR] Could not transfer artifact https://private.invalid/private-canary status code: 429\\n'
+      exit "$PACKAGE_EXIT"
+    fi
     mkdir -p target
     printf 'same-checkout-main' > target/backend-0.0.1-SNAPSHOT.jar ;;
   *" verify "*)
@@ -254,6 +257,10 @@ esac
                                     cwd=root, env=env, capture_output=True, text=True, timeout=15)
             calls = (root / 'calls').read_text().splitlines()
             jar = (root / 'private/backend-main.jar')
+            if private_logs is not None:
+                for name in ('main-artifact.log', 'maven.log'):
+                    path = root / 'private' / name
+                    private_logs[name] = path.read_text() if path.exists() else None
             return result, calls, jar.read_bytes() if jar.exists() else None
 
     def test_packaged_same_checkout_artifact_survives_the_mandatory_clean_verify(self):
@@ -281,6 +288,17 @@ esac
             self.assertEqual(0, result.returncode, result.stderr)
             self.assertEqual(['-B -Dtest=original-selector clean verify'], calls)
             self.assertIsNone(jar)
+
+    def test_failed_packaging_keeps_private_diagnostics_without_running_verify_or_echoing_them(self):
+        logs = {}
+        result, calls, jar = self.execute(package_exit=23, private_logs=logs)
+        self.assertEqual(23, result.returncode)
+        self.assertEqual(1, len(calls))
+        self.assertIsNone(jar)
+        self.assertIn('Could not transfer artifact', logs['main-artifact.log'])
+        self.assertEqual(logs['main-artifact.log'], logs['maven.log'])
+        self.assertNotIn('private-canary', result.stdout + result.stderr)
+        self.assertNotIn('private.invalid', result.stdout + result.stderr)
 
 
 class MavenBootstrapPrivacyTests(unittest.TestCase):

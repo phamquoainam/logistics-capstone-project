@@ -142,7 +142,9 @@ phase_started=$SECONDS
 if [[ "$code" == 0 ]]; then
   if bash ./mvnw "${args[@]}" clean verify > "$private/maven.log" 2>&1; then code=0; else code=$?; fi
 else
-  : > "$private/maven.log"
+  # Keep the failed preparation visible to the existing bounded private-log
+  # classifier. Neither log is streamed or uploaded, and verification stays failed.
+  cp -- "$private/main-artifact.log" "$private/maven.log"
 fi
 printf 'CI_PHASE_TIMING phase=MAVEN_CLEAN_VERIFY elapsed_seconds=%d exit_code=%d\n' "$((SECONDS - phase_started))" "$code"
 phase_started=$SECONDS
