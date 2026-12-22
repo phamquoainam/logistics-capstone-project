@@ -15,9 +15,12 @@ async function run(){
   const { origin, certificate, limit, site, ops, clerk }=input;
   const url=new URL(origin);
   const operator=Boolean(ops);
+  const { E_MANUAL_OPERATOR: manual, E_ANDROID_OPERATOR: android, E_WEB_OPERATOR: web }=process.env;
+  const present=manual==='PRESENT_E_FIN02_FIN03' && android===undefined && web===undefined;
+  const delegated=manual===undefined && android==='OWNER_DELEGATED' && web==='PRESENT_FIN03_WEB';
   if(url.origin!==origin || url.hostname!=='127.0.0.1' || url.protocol!=='https:' ||
       !url.port || ['19443','5743','19082'].includes(url.port) || !/^[a-f0-9-]{36}$/.test(site) ||
-      operator!==Boolean(clerk) || (operator ? process.env.E_MANUAL_OPERATOR!=='PRESENT_E_FIN02_FIN03'
+      operator!==Boolean(clerk) || (operator ? !(present || delegated)
         : process.env.E_COUNTER_CHECK!=='PREFLIGHT_ONLY'))fail();
   const remaining=()=>{const ms=Date.parse(limit)-Date.now();if(!Number.isFinite(ms)||ms<1||ms>900000)fail();return ms;};
   stage='TLS';
