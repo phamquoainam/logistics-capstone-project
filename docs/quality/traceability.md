@@ -8461,3 +8461,8 @@ Reused qualified Pickup UI/client from `86bb870f` on the separate final candidat
 ### V5 physical Pickup composition — 2026-12-22
 
 Reused existing qualified Pickup Assignment/Courier/Station Receiving workflow and default-off HTTP from `86bb870f`. Reused same-package parser overloads and admission adapter after preserving both current helper files. Current Finance shift/remittance Station scope and inventory implementation are byte-identical to the candidate base. Verification: 66 tests across 10 HTTP/config/workflow classes PASS, including Station Release regression and shared parser/admission use by Courier Pickup; all Main/test sources compile. No migration, grant, target flag or business runtime activated. Genuine Native/Station and combined-source CI remain required.
+
+
+### V5 Pickup Operations UI composition — 2026-12-22
+
+Reused qualified Pickup Dispatch/Receiving screens, typed clients and existing Browser helper from `86bb870f`; integrated additively with current Cashier, Finance admission, reconciliation and settlement. Shared transport and Finance tail preserved byte-for-byte; explicit Pickup request-version header and existing default-off route/menu gates. Localized Operations loading message. Verification:608Web unit tests PASS;88/89enabled Browser fixture cases initially PASS, affected loading case PASS after translation;2default-off cases PASS after restoring exact route guards. Customer/main builds,typecheck and scoped lint PASS. These are synthetic Browser fixtures, not genuine Native/Station acceptance. No target flags, grant, migration or runtime activated.

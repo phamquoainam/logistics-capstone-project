@@ -11,6 +11,10 @@ import { clearStaffInvitation, withStaffInvitation } from './staff-invitation-pr
 import { staffSupportReceipt, supportDetail, supportPage, supportSummary } from './support-ticket-data';
 import type { StaffSupportOperation } from './support-ticket-data';
 
+export type PickupAssignmentSelection = Readonly<{
+  stationId: string; stationVersion: number; requestId: string; requestVersion: number; courierId: string; operationKey: string;
+  replacement?: Readonly<{ previousAssignmentId: string; previousAssignmentVersion: number; reason: string }>;
+}>;
 export type StaffSubject = { accountId: string; displayName: string; principalType: 'STAFF'; purpose: 'SUPPORT'; environment: 'LOCAL' | 'TEST' };
 export type PricingSubject = { accountId: string; principalType: 'STAFF'; purpose: 'PRICING'; environment: 'LOCAL' | 'TEST'; permissionVersion: string; permissions: { scope: { serviceCode: string; datasetVersion: string; originCode: string; destinationCode: string }; permission: 'TARIFF_PROPOSE' | 'TARIFF_DRAFT' | 'TARIFF_PUBLISH'; version: number }[] };
 export type FinanceSubject = { accountId: string; realmId: string; principalType: 'STAFF'; purpose: 'FINANCE'; environment: 'LOCAL' | 'TEST'; permissionVersion: string; permissions: { scope: { kind: 'ORGANIZATION' | 'FACILITY' | 'PERSONAL_OBLIGATION' | 'BUSINESS_OBLIGATION'; id: string; organizationId: string | null }; permission: 'FINANCE_CHARGES_READ'; version: number }[] };
@@ -125,12 +129,16 @@ export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING'
     if (!access) throw new CustomerApiError('SESSION_INVALID');
     return access;
   }
-  async function authorized<T>(path: string, parse: (v: unknown) => T, method = 'GET', body?: unknown, key?: string, version?: number, intake = false, assignment = false, operator?: State<P>['subject']) {
+  async function authorized<T>(path: string, parse: (v: unknown) => T, method = 'GET', body?: unknown, key?: string, version?: number, intake = false, assignment: boolean | 'pickup' = false, operator?: State<P>['subject']) {
     if (purpose === 'PRICING' && !path.startsWith('pricing-operations/')) throw new CustomerApiError('AUTHORITY_REQUIRED');
     if (purpose === 'FINANCE' && (!path.startsWith('finance-operations/charges') || method !== 'GET')) throw new CustomerApiError('AUTHORITY_REQUIRED');
     const current = await currentAccess(operator);
     const headers: Record<string, string> = { Authorization: 'Bearer ' + current.token };
-    if (purpose === 'OPERATIONS' && intake) headers.Accept = 'application/vnd.argopost.station-cargo.v2+json';
+    if (purpose === 'OPERATIONS' && intake && !/^ops\/sites\/[a-f0-9-]{36}\/(?:pickup-receiving(?:[/?]|$)|pickup-requests(?:\/[a-f0-9-]{36}\/couriers)?(?:\?|$))/.test(path)) headers.Accept = 'application/vnd.argopost.station-cargo.v2+json';
+    if (assignment === 'pickup') {
+      if (!Number.isSafeInteger(version) || Number(version) < 1) throw new CustomerApiError('VALIDATION_FAILED');
+      headers['If-Match'] = '"' + version + '"';
+    }
     if (method !== 'GET') {
       headers['X-CSRF-Token'] = await csrf(); headers['Idempotency-Key'] = requireId(key ?? '');
       if (assignment) {
@@ -165,6 +173,28 @@ export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING'
     operationsRequest: <T>(path: string, parse: (v: unknown) => T, method = 'GET', body?: unknown, key?: string, version?: number) => operationsLock(operator => {
       if (purpose !== 'OPERATIONS' || !/^ops\/sites(?:\/[a-f0-9-]{36}(?:\/.*)?)?$/.test(path)) throw new CustomerApiError('AUTHORITY_REQUIRED');
       return authorized(path, parse, method, body, key, version, true, false, operator);
+    }),
+    pickupAssignmentRequest: <T>({ stationId, requestId, courierId, operationKey, stationVersion, requestVersion, replacement }: PickupAssignmentSelection,
+      parse: (value: unknown) => T, method: 'POST' | 'GET') => operationsLock(operator => {
+      if (purpose !== 'OPERATIONS' || (method !== 'POST' && method !== 'GET')) throw new CustomerApiError('AUTHORITY_REQUIRED');
+      if (![stationId, requestId, courierId, operationKey].every(id)
+        || !Number.isSafeInteger(stationVersion) || stationVersion < 1
+        || !Number.isSafeInteger(requestVersion) || requestVersion < 1) throw new CustomerApiError('VALIDATION_FAILED');
+      const base = 'ops/sites/' + stationId + '/pickup-requests/' + requestId + '/assignments';
+      if (replacement !== undefined) {
+        const { previousAssignmentId, previousAssignmentVersion, reason } = replacement;
+        if (!id(previousAssignmentId) || !Number.isSafeInteger(previousAssignmentVersion)
+          || previousAssignmentVersion < 1 || previousAssignmentVersion >= Number.MAX_SAFE_INTEGER
+          || typeof reason !== 'string' || !reason || reason !== reason.trim() || [...reason].length > 250
+          || /[\p{Cc}\p{Cs}]/u.test(reason)) throw new CustomerApiError('VALIDATION_FAILED');
+        // Both requests need the same private body. The lookup route cannot write an assignment.
+        const path = base + (method === 'POST' ? '/reassign' : '/reassign/lookup');
+        return authorized(path, parse, 'POST', { stationVersion, courierId, previousAssignmentId, previousAssignmentVersion, reason },
+          operationKey, requestVersion, false, 'pickup', operator);
+      }
+      if (method === 'POST') return authorized(base, parse, method, { stationVersion, courierId }, operationKey, requestVersion, false, 'pickup', operator);
+      const query = new URLSearchParams({ stationVersion: String(stationVersion), courierId });
+      return authorized(base + '/commands/' + operationKey + '?' + query, parse, method, undefined, undefined, requestVersion, false, 'pickup', operator);
     }),
     deliveryAssignmentRequest: <T>(path: string, parse: (v: unknown) => T, method = 'GET', body?: unknown, key?: string, version?: number) => operationsLock(operator => {
       const match = /^ops\/sites\/([a-f0-9-]{36})\/(delivery-assignments|delivery-assignment-candidates)(?:\/([a-f0-9-]{36})(?:\/(reassign|revoke))?)?(?:\?([A-Za-z0-9_.:%=&-]+))?$/.exec(path);
