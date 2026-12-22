@@ -8444,3 +8444,10 @@ Remaining: Dispatch/Receiving composition and UI, persisted PostgreSQL workflow,
 Native/Station same-cohort acceptance, required CI, valid merge and final
 integrated verification. Source reuse is not authority to activate a target.
 The separately approved E candidate and its artifact bindings remain unchanged.
+
+Pool/context and the existing Pickup handling participant are also composed from
+`86bb870f`; five Dispatch context tests PASS, bringing the distinct affected Java
+unit coverage to113. The original `pickupBookingV88BindsBothOwnersAndRollsBackIncompleteHistory`
+PostgreSQL entry is reused unchanged, with additive fixture hooks preserving the
+newer Finance tests. Its combined-tree database result is still pending; no
+Source/Producer/Runtime readiness is inferred from compiling this entry.
