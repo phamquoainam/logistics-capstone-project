@@ -8476,3 +8476,10 @@ The final candidate includes byte-identical read-only observer/test files from `
 ### V5 Pickup CI inventory reconciliation - 2026-12-22
 
 Combined-source CI51069006610 stopped before application tests: the finite evidence inventory lacked the genuine Pickup Booking PG entry and 138 added unit cases across17 suites. Three source/inventory assertions correctly failed. Added exactly these reviewed methods to the mandatory inventory, preserving original order and all old cases. Added source-binding and missing/renamed/failed/errored/skipped-report denial checks. Updated exact totals by138unit+1PG: H2=2112PASS/17catalog skips; PG=2822PASS/5catalog skips; Identity PG=593cases. Targeted12distinct inventory/count/denial tests PASS. The first local full run was stopped after known stale total assertions failed; it is not recorded as full PASS. No workflow timeout, assertion bypass, application, DB, IAM or runtime change. Required full guard and CI remain pending on the corrected revision.
+
+
+### V5 Pickup diagnostic capacity and genuine Customer regression - 2026-12-22
+
+CI51072585843 ran331guard tests;330passed and one rejected the unchanged258-suite diagnostic ceiling after the finite catalog grew to274real classes. Raised only that finite ceiling to274; pending16/output8192/read limits and privacy remain unchanged. MavenProgressDiagnosticTests:16PASS,1host symlink-creation skip; mocked link/reparse refusal still executes. Full CI must pass on the new revision.
+
+Genuine affected Customer regression on application source8154800c, execution26f3f398-5d14-44f4-bc5b-217ec53b1b1b:22Browser and1JUnit PASS, HTTPS/SMTP/PostgreSQL; source unchanged and106existing volumes preserved after owned PG cleanup. Covers existing profile/address/Staff/Excel-to-Booking/labels paths touched by Pickup composition. This is not Pickup Native/Station or E/FIN03 acceptance, not final rehearsal or FullDoD.
