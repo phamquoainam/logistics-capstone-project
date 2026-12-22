@@ -8421,43 +8421,30 @@ phải giữ nguyên phạm vi khi đọc lại.
   và không còn grant của thành viên. Giữ kiểm tra hồi quy và giới hạn phiên.
   Còn CI trên HEAD cuối, merge hợp lệ và hậu kiểm. MER-04 vẫn TESTING.
 
-### CUS-06 — Pickup provider composition on the V5 candidate (2026-12-22)
+### CUS-06 — Pickup composition on the V5 candidate (2026-12-22)
 
-Candidate `bb6823f4` already contains the Pickup API/JDBC implementations but lacks
-three owning Dispatch configurations. Reuse `PickupAssignmentHistoryConfiguration`,
-`PickupAssignmentConfiguration` and `CourierPickupConfiguration` byte-for-byte from
-`86bb870f`; preserve their independent default-off switches and current policy checks.
-The existing `PickupAssignmentHistoryConfigurationTests` now registers all three
-configurations: five tests verify default-off ports, the isolated history factory,
-invalid deployments, changed policy and missing Orders source, without database access.
-Command: `./mvnw.cmd -o -Dtest=PickupAssignmentHistoryConfigurationTests test` using
-Java21 and the existing isolated Maven repository; compilation and 5/5 tests PASS.
-No schema, ACL, permission, HTTP adapter, target or runtime activation changes.
-Orders/workflow/HTTP composition, genuine Native Pickup, required CI and integrated
-acceptance remain unverified on this preparation branch. The approved E candidate
-and its source/artifact bindings are unchanged.
+The preparation branch starts at `bb6823f4` and reuses existing source from
+`86bb870f`: three Dispatch configurations; the owning Orders request reader/view;
+Pickup policy, private Quote selection and snapshot handling; fresh Booking and
+sender revision persistence. Existing Delivery/COD policy callbacks are retained.
+No schema, ACL, permission, target, HTTP adapter or activation flag is added.
+Pickup remains default-off and missing policy/source fails closed.
 
-The same preparation branch also reuses `JdbcPickupRequestReads` and
-`PickupRequestView` plus their existing `PickupRequestViewTests` from `86bb870f`.
-Compilation and 28/28 callback/scope/lifetime tests PASS, covering changed sources,
-late revocation, exact labels, Station/Courier binding, thread/transaction lifetime
-and closed/cancelled requests. No database or native acceptance is claimed by these
-unit checks. The reader remains unregistered until the owning policy/workflow
-composition is integrated; no existing Delivery/COD configuration is overwritten.
+Verified on the combined source with Java21 and the existing isolated Maven
+repository: all Main/test sources compile; seven affected unit suites pass with
+67 distinct tests (5 provider configuration, 28 request views, 2 Pickup policy,
+7 Pickup snapshots, 5 Personal Quote snapshots, 17 Business COD policy and
+3 private Booking snapshots). The provider/policy suites were rechecked after
+Booking composition; repeated tests are not counted again.
 
-Pickup Quote composition reuses the ten Pricing source files and two existing
-Pickup test classes from `86bb870f`, retaining legacy constructors, Drop-off SQL
-and the Business COD policy callbacks. The affected Pickup policy/snapshot,
-Personal Quote and Business COD policy unit suites PASS; exact counts and hashes
-are retained in the V5 local evidence. No schema/ACL or activation flag changes.
-Fresh/upgrade PostgreSQL behavior and genuine integrated acceptance still require
-verification on this combined candidate; old CI is not a PASS for the new tree.
+Commands use `./mvnw.cmd -o -Dtest=<affected classes> test`; the classes are
+`PickupAssignmentHistoryConfigurationTests`, `PickupRequestViewTests`,
+`PickupPolicyConfigurationTests`, `PickupQuoteSnapshotTests`,
+`PilotQuoteSnapshotTests`, `BusinessCodQuotePolicyTests` and
+`PickupBookingSnapshotTests`. These are unit/source checks, not database,
+Browser, Native, CI or runtime acceptance evidence.
 
-The Pickup Booking source increment reuses the existing private Quote snapshot,
-fresh request writer, sender revisions and owning Orders configuration from
-`86bb870f`. Its V69 initializer requires the original fresh Booking/Request and
-checks baseline completion through commit; historical eligibility is unchanged.
-Compilation plus three Booking snapshot tests and seven impacted provider/policy
-tests PASS. PostgreSQL atomicity, rollback and the full combined Booking workflow
-remain pending; no migration, target, permission or API activation accompanies this
-source increment.
+Remaining: combine the workflow/HTTP/UI, verify PostgreSQL fresh/upgrade,
+atomicity/rollback and genuine Native/Station acceptance, then required CI,
+valid merge and final integrated verification. The separately approved E
+candidate and its source/artifact bindings remain unchanged.
