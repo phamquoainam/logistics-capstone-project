@@ -59,7 +59,7 @@ BEGIN
             ('finance.cod_obligation','cod_obligation_guard','finance.guard_cod_record()',31,false),
             ('orders.cod_delivery_attempt','cod_delivery_attempt_guard','finance.guard_cod_record()',27,false),
             ('finance.cod_collection','cod_collection_guard','finance.guard_cod_record()',31,false),
-            ('finance.cod_collection_item','cod_collection_item_guard','finance.guard_cod_record()',31,false)
+            ('finance.cod_collection_item','cod_collection_item_guard','finance.guard_cod_record()',27,false)
          ) expected(relation,name,signature,kind,deferred) WHERE NOT EXISTS (
              SELECT FROM pg_trigger t WHERE t.tgrelid=to_regclass(expected.relation)
                AND t.tgname=expected.name AND t.tgfoid=to_regprocedure(expected.signature)

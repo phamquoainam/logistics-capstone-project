@@ -120,37 +120,6 @@ final class CancellationSchemaPostgresCases {
     private static void assertCoverage(Database db,String query,boolean expected) throws Exception {
         try(var connection=db.runtimeConnection();var q=connection.createStatement();var r=q.executeQuery(query)) {
             assertTrue(r.next());boolean actual=r.getBoolean(1);assertFalse(r.wasNull());assertFalse(r.next());
-            if(expected && !actual) {
-                String gate=query.substring("SELECT ".length()).strip();
-                String[] clauses=gate.substring(1,gate.length()-1).split("\n         AND ");
-                for(int i=0;i<clauses.length;i++)try(var diagnostic=connection.createStatement();
-                        var value=diagnostic.executeQuery("SELECT ("+clauses[i]+")")) {
-                    assertTrue(value.next());System.out.println("D_COVERAGE_CLAUSE "+i+" "+value.getString(1));
-                }
-                try(var diagnostic=connection.createStatement();var rows=diagnostic.executeQuery("""
-                    SELECT 'function' kind,p.oid::regprocedure::text name,
-                      jsonb_build_object('hash',md5(replace(p.prosrc,E'\\r','')),'ownerMatches',p.proowner=n.nspowner,
-                        'config',p.proconfig,'language',l.lanname,'securityDefiner',p.prosecdef,'volatility',p.provolatile)::text detail
-                    FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace JOIN pg_language l ON l.oid=p.prolang
-                    WHERE p.oid IN ('pricing.check_cod_selection()'::regprocedure,'finance.check_cod_booking()'::regprocedure,
-                      'finance.check_cod_completion()'::regprocedure,'finance.guard_cod_record()'::regprocedure)
-                    UNION ALL SELECT 'trigger',t.tgname,jsonb_build_object('definition',pg_get_triggerdef(t.oid,true),
-                      'kind',t.tgtype,'enabled',t.tgenabled,'deferrable',t.tgdeferrable,'initial',t.tginitdeferred,
-                      'constraint',t.tgconstraint,'attrs',t.tgattr::text,'args',t.tgnargs,'parent',t.tgparentid,
-                      'old',t.tgoldtable,'new',t.tgnewtable)::text
-                    FROM pg_trigger t WHERE t.tgname LIKE 'cod_%' AND NOT t.tgisinternal
-                    UNION ALL SELECT 'relation',c.oid::regclass::text,
-                      jsonb_build_object('kind',c.relkind,'partition',c.relispartition,'ownerMatches',c.relowner=n.nspowner,
-                        'runtimeOwnerMember',pg_has_role(current_user,c.relowner,'MEMBER'))::text
-                    FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-                    WHERE n.nspname='finance' AND c.relkind IN ('r','p','f')
-                    UNION ALL SELECT 'fk',c.conname,pg_get_constraintdef(c.oid,true)
-                    FROM pg_constraint c JOIN pg_class a ON a.oid=c.conrelid JOIN pg_namespace n ON n.oid=a.relnamespace
-                    WHERE n.nspname='finance' AND c.contype='f'
-                    """)) {
-                    while(rows.next())System.out.println("D_COVERAGE_METADATA "+rows.getString(1)+" "+rows.getString(2)+" "+rows.getString(3));
-                }
-            }
             assertEquals(expected,actual,"D_FINANCE_STRUCTURAL_SOURCE_COVERAGE");
         }
     }
