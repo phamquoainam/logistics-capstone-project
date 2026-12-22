@@ -18,10 +18,17 @@ final class CancellationSchemaPostgresCases {
                 "classpath:cancellation-migration");
         var flyway=Flyway.configure().configuration(baseline.getConfiguration())
                 .locations(locations.toArray(String[]::new)).load();
-        flyway.migrate();
-        assertEquals("95.21",flyway.info().current().getVersion().getVersion());
+        var prior=Flyway.configure().configuration(baseline.getConfiguration())
+                .locations(locations.toArray(String[]::new)).target("95.21").load();
+        prior.migrate();
+        var oldChecksums=java.util.Arrays.stream(prior.info().applied()).map(m->m.getChecksum()).toList();
+        assertEquals(1,flyway.migrate().migrationsExecuted);
+        assertEquals("95.22",flyway.info().current().getVersion().getVersion());
+        assertEquals(oldChecksums,java.util.Arrays.stream(flyway.info().applied())
+                .limit(oldChecksums.size()).map(m->m.getChecksum()).toList());
         assertTrue(flyway.validateWithResult().validationSuccessful);
         assertEquals(0,flyway.migrate().migrationsExecuted);
+        verifyFinanceCoverage(db);
         try (var connection=db.runtimeConnection(); var s=connection.createStatement()) {
             for (String table:List.of("orders.shipment_action_revision","orders.shipment_action_item")) {
                 try (var r=s.executeQuery("""
@@ -52,4 +59,69 @@ final class CancellationSchemaPostgresCases {
                     "SELECT orders.require_current_return_action(NULL,NULL,NULL,NULL,NULL)")).getSQLState());
         }
     }
+    /** Executes the actual gate against catalog changes before any business records exist.
+     * Expected results are literal: the admitted V91 schema passes; each loss of proof denies. */
+    private static void verifyFinanceCoverage(Database db) throws Exception {
+        String body;
+        try(var connection=db.runtimeConnection();var q=connection.createStatement();var r=q.executeQuery(
+                "SELECT prosrc FROM pg_proc WHERE oid='orders.guard_shipment_action()'::regprocedure")) {
+            assertTrue(r.next());body=r.getString(1);
+        }
+        String begin="/* D_FINANCE_COVERAGE_BEGIN */",end="/* D_FINANCE_COVERAGE_END */";
+        int first=body.indexOf(begin),last=body.indexOf(end);
+        assertTrue(first>=0 && last>first && first==body.lastIndexOf(begin) && last==body.lastIndexOf(end));
+        String query="SELECT "+body.substring(first+begin.length(),last);
+        assertCoverage(db,query,true);
+        try(var owner=db.migrationConnection();var q=owner.createStatement()) {
+            q.execute("SET ROLE "+db.owner());
+            try {
+                q.execute("CREATE TABLE finance.unadmitted_d_coverage(id uuid)");
+                try {assertCoverage(db,query,false);}finally {q.execute("DROP TABLE finance.unadmitted_d_coverage");}
+                assertCoverage(db,query,true);
+                q.execute("ALTER TABLE finance.cod_obligation DISABLE TRIGGER cod_booking_required");
+                try {assertCoverage(db,query,false);}finally {
+                    q.execute("ALTER TABLE finance.cod_obligation ENABLE TRIGGER cod_booking_required");
+                }
+                assertCoverage(db,query,true);
+                String restore;
+                try(var r=q.executeQuery("SELECT pg_get_functiondef('finance.check_cod_booking()'::regprocedure)")) {
+                    assertTrue(r.next());restore=r.getString(1);
+                }
+                q.execute("CREATE OR REPLACE FUNCTION finance.check_cod_booking() RETURNS trigger LANGUAGE plpgsql "
+                        +"SECURITY INVOKER SET search_path=pg_catalog AS 'BEGIN RETURN NULL; END'");
+                try {assertCoverage(db,query,false);}finally {q.execute(restore);}
+                assertCoverage(db,query,true);
+                q.execute("ALTER TABLE finance.cod_collection DROP CONSTRAINT cod_collection_obligation_id_fkey");
+                try {assertCoverage(db,query,false);}finally {
+                    q.execute("ALTER TABLE finance.cod_collection ADD CONSTRAINT cod_collection_obligation_id_fkey "
+                            +"FOREIGN KEY (obligation_id) REFERENCES finance.cod_obligation(id)");
+                }
+                assertCoverage(db,query,true);
+                q.execute("ALTER TABLE finance.cod_collection_item DROP CONSTRAINT cod_collection_item_parcel_id_fkey");
+                try {assertCoverage(db,query,false);}finally {
+                    q.execute("ALTER TABLE finance.cod_collection_item ADD CONSTRAINT cod_collection_item_parcel_id_fkey "
+                            +"FOREIGN KEY (parcel_id) REFERENCES orders.pilot_parcel(id)");
+                }
+                assertCoverage(db,query,true);
+                q.execute("DROP TRIGGER cod_quote_guard ON pricing.pilot_quote");
+                try {
+                    q.execute("CREATE TRIGGER cod_quote_guard BEFORE INSERT ON pricing.pilot_quote "
+                            +"FOR EACH ROW WHEN (false) EXECUTE FUNCTION pricing.check_cod_selection()");
+                    assertCoverage(db,query,false);
+                }finally {
+                    q.execute("DROP TRIGGER IF EXISTS cod_quote_guard ON pricing.pilot_quote");
+                    q.execute("CREATE TRIGGER cod_quote_guard BEFORE INSERT ON pricing.pilot_quote "
+                            +"FOR EACH ROW WHEN (NEW.cod_selection IS NOT NULL) EXECUTE FUNCTION pricing.check_cod_selection()");
+                }
+                assertCoverage(db,query,true);
+            }finally {q.execute("RESET ROLE");}
+        }
+    }
+    private static void assertCoverage(Database db,String query,boolean expected) throws Exception {
+        try(var connection=db.runtimeConnection();var q=connection.createStatement();var r=q.executeQuery(query)) {
+            assertTrue(r.next());assertEquals(expected,r.getBoolean(1),"D_FINANCE_STRUCTURAL_SOURCE_COVERAGE");
+            assertFalse(r.wasNull());assertFalse(r.next());
+        }
+    }
+
 }
