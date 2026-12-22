@@ -8483,3 +8483,8 @@ Combined-source CI51069006610 stopped before application tests: the finite evide
 CI51072585843 ran331guard tests;330passed and one rejected the unchanged258-suite diagnostic ceiling after the finite catalog grew to274real classes. Raised only that finite ceiling to274; pending16/output8192/read limits and privacy remain unchanged. MavenProgressDiagnosticTests:16PASS,1host symlink-creation skip; mocked link/reparse refusal still executes. Full CI must pass on the new revision.
 
 Genuine affected Customer regression on application source8154800c, execution26f3f398-5d14-44f4-bc5b-217ec53b1b1b:22Browser and1JUnit PASS, HTTPS/SMTP/PostgreSQL; source unchanged and106existing volumes preserved after owned PG cleanup. Covers existing profile/address/Staff/Excel-to-Booking/labels paths touched by Pickup composition. This is not Pickup Native/Station or E/FIN03 acceptance, not final rehearsal or FullDoD.
+
+
+### V5 Pickup V88/V89 producer schema coverage — 2026-12-22
+
+The combined candidate reused Main V88/V89 but lacked the owning producer's PostgreSQL storage regression selectors. Reuse four unchanged test helpers from OPS-10 d819bb7fedf8d91cdd416324075ae5e23c1b68e2 after verifying both migration blobs identical, and wire the two existing Identity PG selectors. Execution40c1e69b-1487-4d3e-8bc5-16f925c12e34:2JUnit PASS, fresh/upgrade/reapply, legacy ACL preservation, exact least privileges, missing policy/slot/request rejection and denied unbound scan/custody evidence; canonical cleanup preserved106volumes. No Main code, migration, permission or business fact changed. This is isolated SOURCE/TEST coverage, not a genuine Native Pickup/Station flow. Native integration and final release gates remain pending.
