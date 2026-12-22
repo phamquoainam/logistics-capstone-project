@@ -54,6 +54,8 @@ public final class JdbcTerminalDeliveryFacts implements TerminalDeliveryFacts {
             (row, index) -> 0, parcel);
     }
 
+    void lockShared(UUID parcel) { lock(parcel, true); }
+
     private Optional<Source> catalog() {
         if (!enabled.getAsBoolean()) return Optional.empty();
         return jdbc.query("SELECT reference,revision FROM orders.terminal_delivery_source"
@@ -120,7 +122,7 @@ public final class JdbcTerminalDeliveryFacts implements TerminalDeliveryFacts {
         };
         admit.run();
         bindings.stream().map(StationParcelReads.Binding::parcelId)
-            .sorted(Comparator.comparing(UUID::toString)).forEach(parcel -> lock(parcel, true));
+            .sorted(Comparator.comparing(UUID::toString)).forEach(this::lockShared);
         Result captured = stored(bindings);
         Runnable current = () -> {
             physical.run();
