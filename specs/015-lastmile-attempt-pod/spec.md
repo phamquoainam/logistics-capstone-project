@@ -14,7 +14,7 @@ Workflow: OFD→POD hoặc failed reason; COD theo giá trị chốt; orphan upl
 
 Hard minimum contracts: L009, L014, L017. Consumer/soft: none. Hard là dependency chức năng tối thiểu đã chứng minh, không buộc cả spec upstream accepted. Soft không cho phép fake missing facts.
 
-Blockers trước first use: DEC-15; DEC-16; D-V3-04. [Decision register](../../docs/reconciliation/v3/decisions.md).
+Blockers trước first use: DEC-15; [DEC-16 ngoài phạm vi đã duyệt](../015-lastmile-attempt-pod/design.md#dec16-failed-delivery); D-V3-04. [Decision register](../../docs/reconciliation/v3/decisions.md).
 
 ## Requirements và acceptance từng BC
 
@@ -53,6 +53,8 @@ Source: BC-084/R10/M10, CORE; [matrix](../../docs/business-references/E_Logistic
 ### REQ-V3-BC-227 — Ghi nhận bằng chứng và tăng số lần giao thất bại
 
 Source: BC-227/R09/M10, CORE; [matrix](../../docs/business-references/E_Logistics_Role_Module_Business_Capability_Matrix_GroupEF_Full.md). Guard: Lý do, timestamp, evidence, attempt ID độc lập; không xóa history; permission code DECISION_REQUIRED (no runtime allowlist expansion). Scope: ASSIGNMENT_STATION_HUB_REGION_CASE. Owner `orders`.
+
+Áp dụng [quy tắc xác minh tại điểm giao](design.md#cur07-contact-20261216) cho lô mới CUR-07 Personal/Business non-COD LOCAL/TEST. Kiểm riêng kết quả liên hệ, xác minh tại điểm giao và lý do. Thiếu bằng chứng hoặc cố tình chọn sai lý do phải bị từ chối và không tăng số lần giao.
 
 - **AC-BC-227-SUCCESS:** Given current subject và resource đúng ASSIGNMENT_STATION_HUB_REGION_CASE; When Ghi nhận bằng chứng và tăng số lần giao thất bại; Then outcome lưu/đọc đúng delivery attempt/POD/instructions, giữ guard «Lý do, timestamp, evidence, attempt ID độc lập»; reload/API/PG assertion; TEST-V3-BC-227-FLOW.
 - **AC-BC-227-DENY:** Given wrong subject/tenant/assignment, expired/revoked authority hoặc illegal state; When direct API/query/submit/replay; Then no unauthorized effect, no private data/receipt disclosure, safe error và UI không báo success.

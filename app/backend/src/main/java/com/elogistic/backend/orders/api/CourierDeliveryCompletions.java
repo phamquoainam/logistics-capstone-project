@@ -32,6 +32,14 @@ public interface CourierDeliveryCompletions {
         void requireCurrent(Object physicalTransactionResource);
         void requireExact(Reference reference, StationParcelReads.Binding binding);
         UUID courierId(); UUID siteId(); UUID releaseMovementId(); long currentCustodyVersion();
+
+        /** Only a live Dispatch issuer may link this one-item successor to the committed approval.
+         * It must retain its own assignment, possession and lineage checks through commit. */
+        default void requireRecordedSuccessor(Object resource, FailedDeliveryReads.Release original,
+                FailedDeliveryReads.Release effective, FailedDeliveryReads.Revision history,
+                FailedDeliveryReads.Revision decision) {
+            throw new Failure(Code.STATE_CONFLICT);
+        }
     }
     enum Operation { RESERVE, ACCEPT, COMPLETE }
     /** operationId is a DISTINCT server-generated persisted operation UUID, not

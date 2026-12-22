@@ -76,7 +76,12 @@ export type CarrierStationView = { cargo: CarrierCargo; scans: StationScan[]; pa
 export type SessionState = Readonly<{ status: 'loading' | 'guest' | 'authenticated'; subject: Subject | null; error: string | null }>;
 type Access = { accessToken: string; expiresAt: string; accountId: string };
 type Lock = <T>(work: () => Promise<T>) => Promise<T>;
-type Ports = { fetch: typeof fetch; lock: Lock; now: () => number };
+type Ports = { fetch: typeof fetch; lock: Lock; now: () => number; preIntakeTest?: boolean };
+export type CancellationCommand = {
+  accountId: string; shipmentId: string; parcelIds: readonly string[]; key: string;
+  business?: { organizationId: string; facilityId: string };
+};
+export type CancellationReceipt = { id: string; recordedAt: string };
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const record = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const text = (v: unknown, maximum: number): v is string => typeof v === 'string' && v.length > 0 && v.length <= maximum;
@@ -99,10 +104,12 @@ export function createCustomerClient(ports: Ports = { fetch: (...args) => fetch(
   let access: Access | undefined, generation = 0, initialization: Promise<void> | undefined;
   let state: SessionState = Object.freeze({ status: 'loading', subject: null, error: null });
   let pending: { key: string; route: string; body: string; challenge: string } | undefined;
+  // Session memory only. Remounting the detail must not issue another cancellation.
+  const cancellations = new Map<string, CancellationCommand | { accountId: string; conflict: true }>();
   const listeners = new Set<() => void>();
   const channel = typeof window !== 'undefined' && typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('elogistics.customer.session-state') : undefined;
   function publish(next: SessionState) { state = Object.freeze(next); listeners.forEach(f => f()); }
-  function forget(error: string | null = null) { access = undefined; generation++; pending = undefined; publish({ status: 'guest', subject: null, error }); }
+  function forget(error: string | null = null) { access = undefined; generation++; pending = undefined; cancellations.clear(); publish({ status: 'guest', subject: null, error }); }
   if (channel) channel.onmessage = () => forget('SESSION_CHANGED');
   async function request(path: string, method = 'GET', body?: string | FormData, headers: Record<string, string> = {}, maximum = 65536): Promise<{ value: unknown; response: Response }> {
     let response: Response;
@@ -440,6 +447,72 @@ export function createCustomerClient(ports: Ports = { fetch: (...args) => fetch(
       const { value } = await pilotRead('personal-analytics?' + parameters.toString(), 1024 * 1024);
       try { return parseAnalytics(value); } catch { return malformed(); }
     }),
+    preIntakeEnabled: ports.preIntakeTest === true,
+    cancellationStatus: (shipmentId: string, organizationId?: string) => ports.lock(async (): Promise<CancellationReceipt | undefined> => {
+      if (ports.preIntakeTest !== true) throw new CustomerApiError('ACTION_UNAVAILABLE');
+      if (!uuid.test(shipmentId) || organizationId !== undefined && !uuid.test(organizationId)) throw new CustomerApiError('VALIDATION_FAILED');
+      await ensureAccess(); const current = generation;
+      const root = organizationId ? 'merchant-organizations/' + organizationId : 'customer';
+      const { response, value } = await request(root + '/shipments/' + shipmentId + '/cancellation', 'GET', undefined, { Authorization: 'Bearer ' + access!.accessToken });
+      if (current !== generation) throw new CustomerApiError('SESSION_CHANGED');
+      if (response.headers.get('Cache-Control') !== 'no-store') malformed();
+      if (response.status === 204) return undefined;
+      if (response.status !== 200 || !record(value) || !exact(value, ['status', 'id', 'recordedAt']) || value.status !== 'CANCELLED'
+          || typeof value.id !== 'string' || !uuid.test(value.id) || value.id === '00000000-0000-0000-0000-000000000000'
+          || !date(value.recordedAt) || !value.recordedAt.endsWith('Z')) return malformed();
+      return { id: value.id, recordedAt: value.recordedAt };
+    }),
+    cancellationLookup: (shipmentId: string) => {
+      const command = cancellations.get(shipmentId);
+      if (command && 'key' in command && command.accountId === state.subject?.accountId) return structuredClone(command);
+    },
+    cancellationConflict: (shipmentId: string) => {
+      const prior = cancellations.get(shipmentId);
+      return !!prior && 'conflict' in prior && prior.accountId === state.subject?.accountId;
+    },
+    cancellation: (operation: 'submit' | 'receipt', command: CancellationCommand) => {
+      const { accountId, shipmentId, key } = command;
+      const parcelIds = [...command.parcelIds].sort();
+      const business = command.business && { ...command.business };
+      return ports.lock(async (): Promise<CancellationReceipt | undefined> => {
+        if (ports.preIntakeTest !== true) throw new CustomerApiError('ACTION_UNAVAILABLE');
+        const ids = [accountId, shipmentId, key, ...parcelIds, ...(business ? [business.organizationId, business.facilityId] : [])];
+        if (!['submit', 'receipt'].includes(operation) || ids.some(id => !uuid.test(id) || id === '00000000-0000-0000-0000-000000000000')
+            || !parcelIds.length || new Set(parcelIds).size !== parcelIds.length) throw new CustomerApiError('VALIDATION_FAILED');
+        if (state.subject?.accountId !== accountId) throw new CustomerApiError('SESSION_CHANGED');
+        const prior = cancellations.get(shipmentId);
+        if (prior && 'conflict' in prior) throw new CustomerApiError('SHIPMENT_CANCELLED', 409);
+        if (prior && (operation === 'submit' || prior.key !== key || prior.accountId !== accountId
+            || prior.business?.organizationId !== business?.organizationId || prior.business?.facilityId !== business?.facilityId
+            || prior.parcelIds.join() !== parcelIds.join())) throw new CustomerApiError('LOOKUP_REQUIRED');
+        await ensureAccess();
+        const current = generation, challenge = await csrf();
+        if (current !== generation || state.subject?.accountId !== accountId || access?.accountId !== accountId) throw new CustomerApiError('SESSION_CHANGED');
+        const root = business ? 'merchant-organizations/' + business.organizationId : 'customer';
+        const route = root + '/shipments/' + shipmentId + '/cancellation' + (operation === 'receipt' ? '/receipt' : '');
+        const body = business ? { parcelIds, facilityId: business.facilityId } : { parcelIds };
+        if (operation === 'submit') cancellations.set(shipmentId, { accountId, shipmentId, parcelIds, key, business });
+        const { response, value } = await request(route, 'POST', JSON.stringify(body), {
+          Authorization: 'Bearer ' + access.accessToken, 'X-CSRF-Token': challenge, 'Idempotency-Key': key,
+        }).catch(error => {
+          // A different command committed. Our key cannot recover its receipt.
+          if (operation === 'submit' && current === generation && error instanceof CustomerApiError
+              && error.status === 409 && error.code === 'SHIPMENT_CANCELLED')
+            cancellations.set(shipmentId, { accountId, conflict: true });
+          if (operation === 'submit' && current === generation && error instanceof CustomerApiError
+              && ([403, 404].includes(error.status) || (error.status === 409 && error.code === 'CANCEL_NOT_ELIGIBLE')))
+            cancellations.delete(shipmentId);
+          throw error;
+        });
+        if (current !== generation || state.subject?.accountId !== accountId) throw new CustomerApiError('SESSION_CHANGED');
+        if (response.headers.get('Cache-Control') !== 'no-store') throw unknown();
+        if (operation === 'receipt' && response.status === 204) return undefined;
+        if (response.status !== 200 || !record(value) || !exact(value, ['id', 'recordedAt'])
+            || typeof value.id !== 'string' || !uuid.test(value.id) || value.id === '00000000-0000-0000-0000-000000000000'
+            || !date(value.recordedAt) || !value.recordedAt.endsWith('Z')) throw unknown();
+        return { id: value.id, recordedAt: value.recordedAt };
+      });
+    },
     getSnapshot: () => state,
     subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
     initialize(): Promise<void> {
@@ -456,7 +529,7 @@ export function createCustomerClient(ports: Ports = { fetch: (...args) => fetch(
       await ports.lock(async () => {
         try {
           const challenge = await csrf(), { value } = await request('customer-auth/login', 'POST', JSON.stringify({ email, password }), { 'X-CSRF-Token': challenge });
-          access = readAccess(value); generation++; pending = undefined; const user = await subject(); publish({ status: 'authenticated', subject: user, error: null }); channel?.postMessage('changed');
+          access = readAccess(value); generation++; pending = undefined; cancellations.clear(); const user = await subject(); publish({ status: 'authenticated', subject: user, error: null }); channel?.postMessage('changed');
         } catch (error) { forget(error instanceof CustomerApiError ? error.code : 'SESSION_INVALID'); throw error; }
       });
     },
@@ -885,4 +958,9 @@ export function createCustomerClient(ports: Ports = { fetch: (...args) => fetch(
     dispose() { forget(); channel?.close(); listeners.clear(); },
   };
 }
-export const customerClient = createCustomerClient();
+export const customerClient = createCustomerClient({
+  fetch: (...args) => fetch(...args), lock: browserLock, now: () => Date.now(),
+  preIntakeTest: import.meta.env?.VITE_PRE_INTAKE_TEST === 'true'
+    && import.meta.env?.VITE_PORTAL_MODE === 'customer' && typeof window !== 'undefined'
+    && window.location.protocol === 'https:' && ['127.0.0.1', 'localhost'].includes(window.location.hostname),
+});

@@ -8420,3 +8420,21 @@ phải giữ nguyên phạm vi khi đọc lại.
   cùng kho loại trừ kiện của Operator. Sau thu hồi, kiểm tra mất quyền truy cập
   và không còn grant của thành viên. Giữ kiểm tra hồi quy và giới hạn phiên.
   Còn CI trên HEAD cuối, merge hợp lệ và hậu kiểm. MER-04 vẫn TESTING.
+
+
+### CUS-07 · D cancellation status after reload · 22/12/2026
+
+Owner approved D-CANCELLATION-RELOAD-STATUS-TEST-1, proposal SHA256
+`71053f432ba76ecabec6cbdce4b55f66e9d495c02e57160e031348eada1d923e`.
+The existing isolated, default-off Customer cancellation composition now exposes
+authorized GET status without persisting an original command key in the browser.
+[Contract](../../specs/016-returns-reverse-logistics/design.md#pre-intake-cancellation);
+[handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7941095309).
+
+- Backend test compilation, Customer build/typecheck and Web lint PASS.
+- Business disposable PostgreSQL execution `d0abc66c-ddd5-4aed-9c0f-c00c17985ce4`: two JUnit methods PASS, one real Browser case PASS.
+- Personal execution `f19f248b-2b5c-4e09-9ffc-ae15e895ba28`: same two methods PASS, one real Browser case PASS; includes missing/disabled source denial.
+- Selectors: `IdentityGrantApplicationTests#nwsRealHttpsBrowserAndPostgres+ordersDeliveryRestrictionsInitializeFreshPersonalBusinessOnlyAndRollbackAtomically`; choose `test.customer.cancellation=BUSINESS` or `PERSONAL` with the Customer bundle built using `VITE_PRE_INTAKE_TEST=true`.
+- Reload returns the original committed id/time and exactly three status fields, no-store; hides cancellation and labels, sends no cancellation POST. Existing PG assertions retain one revision/two items, no custody, late denial and stale-tab conflict. Wrong owner and revoked Business permission reject reads; unavailable history does not become verified absence.
+- Both runners removed only their owned disposable PostgreSQL and verified preservation of 106 existing volumes. No shared target, DB/IAM/migration delta, Public Website style/behavior change or financial mutation.
+- Remaining: required CI on final commit, legal merge and applicable post-merge verification. This scoped output does not complete CUS-07 or M5.2.

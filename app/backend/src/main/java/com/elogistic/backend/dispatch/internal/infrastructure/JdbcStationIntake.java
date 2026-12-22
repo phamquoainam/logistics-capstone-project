@@ -9,7 +9,9 @@ import java.sql.*;
 import java.time.*;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
+import java.util.function.BiConsumer;
 import javax.sql.DataSource;
+import org.springframework.jdbc.datasource.ConnectionHolder;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import static com.elogistic.backend.orders.api.PilotHandlingFailure.Code.*;
@@ -20,12 +22,46 @@ public final class JdbcStationIntake implements StationIntake,com.elogistic.back
     private record Authority(UUID id,long version,UUID siteId,UUID siteVersionId) {}
     private final com.elogistic.backend.identity.api.staff.OperationalStaffAdmission operations;
     private final PilotHandling handling;private final boolean businessEnabled;
+    private final Optional<BiConsumer<UUID,List<UUID>>> cancellationCheck;
     private record Facts(UUID id,Instant createdAt,List<UUID> parcels,PilotHandling.Handling state,String ownerType,UUID org,String station,String domain){}
     private static Facts facts(PilotHandling.Cargo c){return new Facts(c.shipment().id(),c.shipment().createdAt(),c.shipment().parcels().stream().map(PilotShipments.Parcel::id).toList(),c.handling(),"PERSONAL",null,c.dropOffCode(),"");}
     private record Saved(String operation,byte[] hash,UUID target,UUID shipment) {}
     public JdbcStationIntake(DataSource source,Clock clock,boolean enabled,String environment){this(source,clock,enabled,environment,null);}
     public JdbcStationIntake(DataSource source,Clock clock,boolean enabled,String environment,com.elogistic.backend.identity.api.staff.OperationalStaffAdmission operations){this(source,clock,enabled,environment,operations,null,false);}
-    public JdbcStationIntake(DataSource source,Clock clock,boolean enabled,String environment,com.elogistic.backend.identity.api.staff.OperationalStaffAdmission operations,PilotHandling handling,boolean businessEnabled){this.operations=operations;this.handling=handling;this.source=source;jdbc=new JdbcTemplate(source);this.clock=clock;this.enabled=enabled&&Set.of("LOCAL","TEST").contains(environment);this.environment=environment;this.businessEnabled=this.enabled&&businessEnabled;}
+    public JdbcStationIntake(DataSource source,Clock clock,boolean enabled,String environment,
+            com.elogistic.backend.identity.api.staff.OperationalStaffAdmission operations,PilotHandling handling,boolean businessEnabled) {
+        this(source,clock,enabled,environment,operations,handling,businessEnabled,Optional.empty());
+    }
+    /** Isolated TEST composition for bookings covered by the Orders cancellation source. */
+    public JdbcStationIntake(DataSource source,Clock clock,boolean enabled,String environment,
+            com.elogistic.backend.identity.api.staff.OperationalStaffAdmission operations,PilotHandling handling,
+            boolean businessEnabled,BiConsumer<UUID,List<UUID>> cancellationCheck) {
+        this(source,clock,enabled,environment,operations,handling,businessEnabled,Optional.of(cancellationCheck));
+        if (!"TEST".equals(environment)) throw new IllegalArgumentException("CANCELLATION_TEST_REQUIRED");
+    }
+    private JdbcStationIntake(DataSource source,Clock clock,boolean enabled,String environment,
+            com.elogistic.backend.identity.api.staff.OperationalStaffAdmission operations,PilotHandling handling,
+            boolean businessEnabled,Optional<BiConsumer<UUID,List<UUID>>> cancellationCheck) {
+        this.operations=operations;this.handling=handling;this.source=source;jdbc=new JdbcTemplate(source);
+        this.clock=clock;this.enabled=enabled&&Set.of("LOCAL","TEST").contains(environment);
+        this.environment=environment;this.businessEnabled=this.enabled&&businessEnabled;this.cancellationCheck=cancellationCheck;
+    }
+
+    // authorize already holds the Intake lock. Only new writes need the current
+    // Orders decision. A receipt lookup must never turn into another write.
+    private void requireOpen(Facts cargo) {
+        if (cancellationCheck.isEmpty()) return;
+        if (!(TransactionSynchronizationManager.getResource(source) instanceof ConnectionHolder holder))
+            throw fail(INTAKE_POLICY_BLOCKED);
+        try {
+            cancellationCheck.get().accept(cargo.id(),cargo.parcels());
+            if (holder.isRollbackOnly() || TransactionSynchronizationManager.getResource(source)!=holder)
+                throw fail(INTAKE_POLICY_BLOCKED);
+        } catch (RuntimeException unavailable) {
+            holder.setRollbackOnly();
+            throw fail(INTAKE_POLICY_BLOCKED);
+        }
+    }
     private static PilotHandlingFailure fail(PilotHandlingFailure.Code code){return new PilotHandlingFailure(code);}
     private Instant now(){return clock.instant().truncatedTo(ChronoUnit.MICROS);}
     private void admitted(Access a){a.requireCurrent();if(!enabled)throw fail(INTAKE_POLICY_BLOCKED);if(!TransactionSynchronizationManager.isActualTransactionActive()||!TransactionSynchronizationManager.hasResource(source))throw new IllegalStateException("STATION_ADMISSION_TRANSACTION_REQUIRED");jdbc.execute("SELECT pg_advisory_xact_lock(730021,1)");}
@@ -54,6 +90,7 @@ public final class JdbcStationIntake implements StationIntake,com.elogistic.back
         var permission=authorize(a,station);if(cargo==null||!station.equals(cargo.station()))throw fail(RESOURCE_NOT_FOUND);
         var parcel=cargo.state().parcels().stream().filter(p->p.barcode().equals(barcode)).findFirst().orElseThrow(()->fail(RESOURCE_NOT_FOUND));String canonical=cargo.domain()+"SCAN|"+cargo.id()+"|"+parcel.parcelId();
         var replay=saved(a,station,key,"SCAN",canonical);if(replay.isPresent())return readScan(a,station,replay.get().target());
+        requireOpen(cargo);
         if(cargo.state().version()!=0)throw fail(ALREADY_ACCEPTED);
         var existing=jdbc.query("SELECT * FROM dispatch.pilot_intake_scan WHERE actor_id=? AND station_code=? AND parcel_id=?",this::scanRow,a.actorId(),station,parcel.parcelId());Instant time=now();if(time.isBefore(cargo.createdAt()))throw fail(PARCEL_SET_INCOMPLETE);Scan result;
         if(existing.isEmpty()){
@@ -72,6 +109,7 @@ public final class JdbcStationIntake implements StationIntake,com.elogistic.back
         var replay=saved(a,station,key,"ACCEPT",canonical);if(replay.isPresent()){
             var rows=jdbc.query("SELECT id,shipment_id,station_code,occurred_at FROM dispatch.pilot_intake_acceptance WHERE id=? AND actor_id=? AND station_code=?",(r,n)->new Acceptance(r.getObject(1,UUID.class),r.getObject(2,UUID.class),r.getString(3),r.getTimestamp(4).toInstant(),false),replay.get().target(),a.actorId(),station);if(rows.size()!=1)throw new IllegalStateException("STATION_RECEIPT_BINDING_REQUIRED");return rows.getFirst();
         }
+        requireOpen(cargo);
         if(cargo.state().version()!=expected)throw fail(PRECONDITION_STALE);if(expected!=0||!cargo.state().state().equals("WAITING_FOR_HANDOVER"))throw fail(ALREADY_ACCEPTED);
         var required=new HashSet<>(cargo.parcels());var observed=new ArrayList<Scan>();
         for(UUID id:scanIds){var scan=readScan(a,station,id);if(!scan.shipmentId().equals(cargo.id())||scan.scannedAt().isBefore(cargo.createdAt())||scan.scannedAt().isAfter(now()))throw fail(PARCEL_SET_INCOMPLETE);observed.add(scan);}

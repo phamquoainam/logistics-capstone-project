@@ -298,4 +298,15 @@ final class CourierCompletionWriterPostgresCases {
         }finally{Arrays.fill(png,(byte)0);}
         }
     }
+
+    static void requireFailedAssignmentCannotReserve(DataSource source,JdbcCourierAdmission issuer,
+            JdbcStationDeliveryRelease release,StationDeliveryRelease.Reference reference,StationParcelReads.Binding binding,
+            JdbcFailedDelivery failures) {
+        var writer=new JdbcCourierDeliveryCompletions(source,"TEST",()->true,Clock.systemUTC(),Duration.ofSeconds(30),
+                Optional.of(failures));
+        var run=new Runner(issuer,writer,release,reference);
+        var content=new Content("image/jpeg",128,"a".repeat(64));
+        assertEquals(Code.STATE_CONFLICT,assertThrows(Failure.class,()->run.run(binding,
+                (pending,proof)->pending.reservePod(UUID.randomUUID(),content,proof))).code());
+    }
 }

@@ -3,6 +3,8 @@ package com.elogistic.backend.workflow.internal;
 import com.elogistic.backend.dispatch.api.ReleasedDeliveryAssignments;
 import com.elogistic.backend.dispatch.api.StationDeliveryRelease;
 import com.elogistic.backend.orders.api.CourierDeliveryCompletions;
+import com.elogistic.backend.orders.api.FailedDeliveryReads.Release;
+import com.elogistic.backend.orders.api.FailedDeliveryReads.Revision;
 import com.elogistic.backend.orders.api.StationParcelReads;
 import com.elogistic.backend.orders.api.TerminalDeliveryFacts;
 import java.util.Objects;
@@ -19,8 +21,27 @@ public final class CourierDeliveryCompletionCommands {
     public interface Access extends CourierDeliveryCompletions.Access, ReleasedDeliveryAssignments.CourierAccess {}
     private final CourierDeliveryCompletions completions;
     private final ReleasedDeliveryAssignments released;
+    @FunctionalInterface
+    public interface RecordedSuccessor {
+        void verify(Access courier, Object resource, UUID site, Release original, Release effective,
+                    Revision history, Revision decision);
+    }
+
+    private final RecordedSuccessor successor;
+
+    @org.springframework.beans.factory.annotation.Autowired
     public CourierDeliveryCompletionCommands(CourierDeliveryCompletions completions, ReleasedDeliveryAssignments released) {
-        this.completions=Objects.requireNonNull(completions);this.released=Objects.requireNonNull(released);
+        this(completions, released, (actor,resource,site,original,effective,history,decision) -> {
+            throw failure(STATE_CONFLICT);
+        });
+    }
+
+    /** Explicit TEST composition with Dispatch.requireRecordedSuccessor. No automatic activation. */
+    public CourierDeliveryCompletionCommands(CourierDeliveryCompletions completions, ReleasedDeliveryAssignments released,
+                                              RecordedSuccessor successor) {
+        this.completions=Objects.requireNonNull(completions);
+        this.released=Objects.requireNonNull(released);
+        this.successor=Objects.requireNonNull(successor);
     }
     public CourierDeliveryCompletions.ReservationBinding reservationBinding(Access access,UUID assignment,UUID parcel,UUID pod) {
         return completions.reservationBinding(access,assignment,parcel,pod);
@@ -110,6 +131,20 @@ public final class CourierDeliveryCompletionCommands {
                         public UUID siteId(){current();return snapshot.siteId();}
                         public UUID releaseMovementId(){current();return snapshot.movementId();}
                         public long currentCustodyVersion(){current();return item.custodyVersion();}
+                        public void requireRecordedSuccessor(Object resource, Release first, Release effective,
+                                                             Revision history, Revision decision) {
+                            requireCurrent(resource);
+                            if (!"TEST".equals(observed.environment()) || snapshot.items().size()!=1
+                                    || reference.assignmentVersion()!=1 || history.version()!=3 || decision.version()!=3
+                                    || !reference.assignmentId().equals(effective.assignment().id())
+                                    || effective.assignment().version()!=1 || !binding.equals(effective.binding())
+                                    || !snapshot.courierId().equals(effective.courierId())
+                                    || !snapshot.movementId().equals(effective.movementId())
+                                    || item.custodyVersion()!=effective.custodyVersion())
+                                throw failure(STATE_CONFLICT);
+                            successor.verify(observed,resource,snapshot.siteId(),first,effective,history,decision);
+                            requireCurrent(resource);
+                        }
                     };
                     proof.requireCurrent(original[0]);
                     return work.apply(p,proof);

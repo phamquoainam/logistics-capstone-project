@@ -12,7 +12,7 @@ Workflow: Failed→retry hoặc approved return→returning→handed back; khôn
 
 Hard minimum contracts: L011, L015. Consumer/soft: none. Hard là dependency chức năng tối thiểu đã chứng minh, không buộc cả spec upstream accepted. Soft không cho phép fake missing facts.
 
-Blockers trước first use: DEC-09; DEC-16; D-V3-05. [Decision register](../../docs/reconciliation/v3/decisions.md).
+Blockers trước first use: DEC-09; [DEC-16 ngoài phạm vi đã duyệt](../015-lastmile-attempt-pod/design.md#dec16-failed-delivery); D-V3-05. [Decision register](../../docs/reconciliation/v3/decisions.md).
 
 <a id="t14-return"></a>
 ## T14 — Bàn giao hoàn non-COD
@@ -27,6 +27,10 @@ Nam duyệt ngày 17/12/2026 cho Personal và Business LOCAL/TEST, CUS-07 và OP
 | Operations (Hoàng) | Kiểm tra điểm thực tế còn hoạt động, đúng đích, quyền người giao, custody, người nhận, tập kiện và mọi hold, restriction, dispute liên quan. Kiểm lại tới commit. |
 
 Thiếu căn cứ, sai phạm vi, quyền bị thu hồi, dữ liệu mâu thuẫn hoặc điều kiện chặn còn hiệu lực thì giữ kiện theo custody hiện hành, chuyển xác minh và không tự gỡ hold. Không suy diễn quyền từ thông tin do client gửi.
+
+**Luồng C Business, TEST cô lập.** Theo [quyết định ngày 20/12/2026](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7880325985), người nhận cần ủy quyền nhận hoàn riêng gắn với tài khoản đã xác minh, Organization, Facility gốc của Booking và đúng quyết định hoàn đang có hiệu lực. Kiểm tra membership, hiệu lực và thu hồi đến commit. Quyền bàn giao hàng đi `shipment.handover.manage`, quyền quản lý đơn, đọc kho, quyền cấp tổ chức và tên vai trò đều không thay thế được ủy quyền này.
+
+Kiểm thử cả trường hợp đủ bằng chứng và các trường hợp thiếu nguồn, sai tài khoản, sai Organization, sai Facility, quyết định khác hoặc đã đổi phiên bản, ủy quyền hết hạn hoặc bị thu hồi trước commit. Khi từ chối, giữ nguyên custody, không ghi biên nhận thành công hoặc `RETURNED`. Quyết định này chỉ chốt nghiệp vụ TEST, chưa cấp quyền ghi hay kích hoạt môi trường.
 
 Biên nhận thật liên kết Return, Shipment, tập Parcel đã xác nhận, điểm thực tế, hai bên đã xác minh, thời gian, kết quả, bằng chứng theo policy, chuyển custody và audit. Ghi nguyên tử, kiểm phiên bản, chống ghi trùng và tra biên nhận theo khóa gốc sau khi kiểm lại quyền. Chỉ chuyển `RETURNED` cho phần đã bàn giao thành công. Đến trạm chưa đủ. Còn kiện phải trả thì chưa hoàn tất cả vận đơn. Hàng WMS phải qua QC riêng trước khi cộng tồn khả dụng.
 

@@ -154,7 +154,7 @@ class IdentityGrantApplicationTests {
             historicalQuote=pilotQuoteId(pilotQuote(mvc,owner,historicalDraft,UUID.randomUUID(),"SIM-A1","SIM-A2"));historical=pilotShipmentId(pilotBook(mvc,owner,historicalDraft,historicalQuote,historicalKey));
             assertEquals(0,scalar("SELECT count(*) FROM orders.delivery_restriction_revision"));
         }
-        try(var inbox=new CustomerSmtpTestInbox(0,false,false,250,null);var context=customerHttpContext(PILOT_NOW,smtp(inbox,PILOT_NOW),true,"TEST",false,false,true)){
+        try(var inbox=new CustomerSmtpTestInbox(0,false,false,250,null);var context=customerHttpContext(PILOT_NOW,smtp(inbox,PILOT_NOW),true,"TEST",false,false,true,true)){
             var mvc=httpMvc(context);var owner=profileBrowser(mvc);
             assertEquals(historical,pilotShipmentId(pilotBook(mvc,owner,historicalDraft,historicalQuote,historicalKey)));
             assertEquals(0,scalar("SELECT count(*) FROM orders.delivery_restriction_revision WHERE shipment_id='"+historical+"'"));
@@ -211,8 +211,157 @@ class IdentityGrantApplicationTests {
             assertEquals(beforeInvalidWrites,restrictionBusinessDigest());
             DeliveryRestrictionSourcePostgresProbe.verify(context.getBean(javax.sql.DataSource.class),context.getBean(com.elogistic.backend.orders.api.DeliveryRestrictionReads.class),List.of(UUID.fromString(fresh),UUID.fromString(business)),UUID.fromString(historical),context.getEnvironment());
             DeliveryRestrictionSourcePostgresProbe.verifyAvailability(context.getBean(javax.sql.DataSource.class),context.getBean(com.elogistic.backend.orders.api.DeliveryRestrictionReads.class),context.getEnvironment());
+            verifyPreIntakeCancellation(mvc,owner,UUID.fromString(fresh));
         }
     }
+
+    private void verifyPreIntakeCancellation(org.springframework.test.web.servlet.MockMvc mvc,
+                                              ProfileBrowser owner, UUID historical) throws Exception {
+        ReturnActionPostgresCases.verifyStorage(db);
+        UUID org=UUID.randomUUID(),site=id(9781),other=id(9782);
+        businessShippingOwner(org);
+        businessTestContract(org);
+        businessCommand(UUID.randomUUID(),"GRANT",org,A,"OWNER","'dashboard.read','shipment.draft.read','shipment.actions.manage'");
+        String contact=new tools.jackson.databind.ObjectMapper().writeValueAsString(
+                shippingDraftInput("Site").get("sender")).replace("0901234567","+84901234567");
+        seedFacility(site,org,contact);
+        seedFacility(other,org,contact);
+        var input=new HashMap<>(pilotDraftInput("Before Intake at the booked facility"));
+        input.put("facilityId",site);
+        String draft=responseId(onboardingWrite(mvc,owner,"POST",preparationPath(org),UUID.randomUUID(),null,input),"id");
+        var quote=businessTestQuote(mvc,owner,org,draft,UUID.randomUUID());
+        assertEquals(201,quote.getStatus(),this::safeOnboardingFailure);
+        var booking=businessTestBook(mvc,owner,org,draft,intakeJson(quote).get("quote").get("id").asString(),UUID.randomUUID());
+        assertEquals(201,booking.getStatus(),this::safeOnboardingFailure);
+        var business=UUID.fromString(intakeJson(booking).get("shipment").get("id").asString());
+        var candidate=UUID.fromString(intakeBooked(mvc,owner));
+        String httpCandidate=intakeBooked(mvc,owner);
+        String late=intakeBooked(mvc,owner);
+        var clerk=addressOtherBrowser(mvc);
+        intakeAssignment(mvc,clerk,"SIM-DROP-A1");
+        var scans=intakeScans(mvc,clerk,intakeBarcodes(mvc,owner,late));
+        String racing=intakeBooked(mvc,owner);
+        var codes=intakeBarcodes(mvc,owner,racing);
+        var firstScanKey=UUID.randomUUID();
+        var originalScan=onboardingWrite(mvc,clerk,"POST",STATION_PATH+"SIM-DROP-A1/scans",
+                firstScanKey,null,Map.of("barcode",codes.getFirst()));
+        assertEquals(200,originalScan.getStatus(),this::safeOnboardingFailure);
+        var racingScans=List.of(intakeJson(originalScan).get("id").asString(),
+                intakeScans(mvc,clerk,List.of(codes.getLast())).getFirst());
+        var source=outboxDataSource();
+        Map<String,String> before;
+        try (var login=customerSessions(Instant.now()).loginIdentity(
+                new com.elogistic.backend.identity.api.IdentitySessionCommands.Login(
+                        CUSTOMER_EMAIL,SESSION_PASSWORD,UUID.randomUUID()))) {
+            var admission=customerAdmission(source,login.access(),Clock.systemUTC());
+            CancellationPostgresCases.verifyIntakeWins(source,admission,UUID.fromString(late),
+                    ()->intakeAccept(mvc,clerk,late,scans,UUID.randomUUID(),"\"i0\"").getStatus());
+            before=restrictionBusinessDigest();
+            CancellationPostgresCases.verify(source,admission,historical,candidate,UUID.fromString(late));
+            CancellationPostgresCases.verifyCancellationWins(source,admission,UUID.fromString(racing),
+                    ()->intakeAccept(mvc,clerk,racing,racingScans,UUID.randomUUID(),"\"i0\""),
+                    ()->onboardingWrite(mvc,clerk,"POST",STATION_PATH+"SIM-DROP-A1/scans",
+                            UUID.randomUUID(),null,Map.of("barcode",codes.getFirst())),
+                    ()->onboardingWrite(mvc,clerk,"POST",STATION_PATH+"SIM-DROP-A1/scans",
+                            firstScanKey,null,Map.of("barcode",codes.getFirst())),originalScan.getContentAsString());
+            verifyCancellationHttp(mvc,owner,clerk,httpCandidate,late);
+            CancellationPostgresCases.verifyBusiness(source,admission,org,site,other,business,()->{
+                businessCommand(UUID.randomUUID(),"REVOKE",org,A,"OWNER","'shipment.actions.manage'");
+                return true;
+            }, (command,revoked)->{
+                var path="/api/v1/merchant-organizations/"+org+"/shipments/"+business+"/cancellation";
+                var body=Map.of("facilityId",site,"parcelIds",command.parcels());
+                var key=command.originalKey();
+                if (!revoked) {
+                    assertEquals(204,onboardingWrite(mvc,owner,"POST",path+"/receipt",key,null,body).getStatus());
+                    for(var suffix:List.of("","/receipt"))
+                        assertEquals(404,onboardingWrite(mvc,owner,"POST",path+suffix,key,null,
+                                Map.of("facilityId",other,"parcelIds",command.parcels())).getStatus());
+                }
+                var saved=onboardingWrite(mvc,owner,"POST",path,key,null,body);
+                var recovered=onboardingWrite(mvc,owner,"POST",path+"/receipt",key,null,body);
+                for(var response:List.of(saved,recovered)) {
+                    assertEquals(revoked ? 403 : 200,response.getStatus(),this::safeOnboardingFailure);
+                    assertEquals("no-store",response.getHeader("Cache-Control"));
+                    if (!revoked) assertEquals(Set.of("id","recordedAt"),intakeJson(response).propertyNames());
+                }
+                if (!revoked) assertEquals(intakeJson(saved),intakeJson(recovered));
+                var status=httpRead(mvc,path,owner.access());
+                assertEquals(revoked ? 403 : 200,status.getStatus(),this::safeOnboardingFailure);
+                assertEquals("no-store",status.getHeader("Cache-Control"));
+                if(!revoked){
+                    assertEquals(Set.of("status","id","recordedAt"),intakeJson(status).propertyNames());
+                    assertEquals("CANCELLED",intakeJson(status).get("status").asString());
+                    assertEquals(intakeJson(saved).get("id"),intakeJson(status).get("id"));
+                    assertEquals(intakeJson(saved).get("recordedAt"),intakeJson(status).get("recordedAt"));
+                }
+            });
+        }
+        assertEquals(before,restrictionBusinessDigest());
+    }
+    private void verifyCancellationHttp(org.springframework.test.web.servlet.MockMvc mvc, ProfileBrowser owner,
+                                        ProfileBrowser other,String fresh,String late) throws Exception {
+        String root="/api/v1/customer/shipments/";
+        String path=root+fresh+"/cancellation";
+        var key=UUID.randomUUID();
+        var parcels=new ArrayList<String>();
+        for(var item:intakeJson(httpRead(mvc,root+fresh,owner.access())).get("shipment").get("parcels"))
+            parcels.add(item.get("id").asString());
+        assertEquals(2,parcels.size());
+        var body=Map.of("parcelIds",parcels);
+        var absent=httpRead(mvc,path,owner.access());
+        assertEquals(204,absent.getStatus(),this::safeOnboardingFailure);
+        assertEquals("no-store",absent.getHeader("Cache-Control"));
+        assertEquals(400,httpRead(mvc,path+"?key=not-allowed",owner.access()).getStatus());
+        assertEquals(400,onboardingWrite(mvc,owner,"POST",path,key,null,
+                Map.of("parcelIds",parcels,"actorId",UUID.randomUUID())).getStatus());
+        assertEquals(400,onboardingWrite(mvc,owner,"POST",path,key,null,
+                Map.of("parcelIds",List.of(parcels.getFirst(),parcels.getFirst()))).getStatus());
+        assertEquals(400,onboardingWrite(mvc,owner,"POST",path,null,null,body).getStatus());
+        assertEquals(400,onboardingWrite(mvc,owner,"POST",path+"?actor=owner",key,null,body).getStatus());
+        assertEquals(204,onboardingWrite(mvc,owner,"POST",path+"/receipt",key,null,body).getStatus(),
+                this::safeOnboardingFailure);
+        assertEquals(0,scalar("SELECT count(*) FROM orders.shipment_action_revision WHERE shipment_id='"+fresh+"'"));
+        var saved=onboardingWrite(mvc,owner,"POST",path,key,null,body);
+        assertEquals(200,saved.getStatus(),this::safeOnboardingFailure);
+        assertEquals(Set.of("id","recordedAt"),intakeJson(saved).propertyNames());
+        assertEquals("no-store",saved.getHeader("Cache-Control"));
+        var status=httpRead(mvc,path,owner.access());
+        assertEquals(200,status.getStatus(),this::safeOnboardingFailure);
+        assertEquals(Set.of("status","id","recordedAt"),intakeJson(status).propertyNames());
+        assertEquals("CANCELLED",intakeJson(status).get("status").asString());
+        assertEquals(intakeJson(saved).get("id"),intakeJson(status).get("id"));
+        assertEquals(intakeJson(saved).get("recordedAt"),intakeJson(status).get("recordedAt"));
+        assertEquals("no-store",status.getHeader("Cache-Control"));
+        var deniedStatus=httpRead(mvc,path,other.access());
+        var missingStatus=httpRead(mvc,root+UUID.randomUUID()+"/cancellation",other.access());
+        assertEquals(404,deniedStatus.getStatus());
+        assertEquals(deniedStatus.getContentAsString(),missingStatus.getContentAsString());
+        for(var suffix:List.of("/receipt","")) {
+            var recovered=onboardingWrite(mvc,owner,"POST",path+suffix,key,null,Map.of("parcelIds",parcels.reversed()));
+            assertEquals(200,recovered.getStatus(),this::safeOnboardingFailure);
+            assertEquals(intakeJson(saved),intakeJson(recovered));
+            var denied=onboardingWrite(mvc,other,"POST",path+suffix,key,null,body);
+            assertEquals(404,denied.getStatus());
+            var missing=onboardingWrite(mvc,other,"POST",root+UUID.randomUUID()+"/cancellation"+suffix,key,null,body);
+            assertEquals(denied.getStatus(),missing.getStatus());
+            assertEquals(denied.getContentAsString(),missing.getContentAsString());
+            assertFalse(denied.getContentAsString().contains(responseId(saved,"id")));
+        }
+        assertEquals(1,scalar("SELECT count(*) FROM orders.shipment_action_revision WHERE shipment_id='"+fresh+"'"));
+        assertEquals(2,scalar("SELECT count(*) FROM orders.shipment_action_item WHERE shipment_id='"+fresh+"'"));
+        assertEquals(0,scalar("SELECT count(*) FROM dispatch.pilot_custody WHERE shipment_id='"+fresh+"'"));
+        var accepted=new ArrayList<String>();
+        for(var item:intakeJson(httpRead(mvc,root+late,owner.access())).get("shipment").get("parcels"))
+            accepted.add(item.get("id").asString());
+        var rejected=onboardingWrite(mvc,owner,"POST",root+late+"/cancellation",UUID.randomUUID(),null,
+                Map.of("parcelIds",accepted));
+        assertEquals(409,rejected.getStatus(),this::safeOnboardingFailure);
+        assertEquals("CANCEL_NOT_ELIGIBLE",intakeJson(rejected).get("code").asString());
+        assertEquals(0,scalar("SELECT count(*) FROM orders.shipment_action_revision WHERE shipment_id='"+late+"'"));
+        assertEquals(2,scalar("SELECT count(*) FROM dispatch.pilot_custody WHERE shipment_id='"+late+"'"));
+    }
+
     @Test void deliveryAssignmentsUseGenuineNativeFreshDestinationAndPreserveCustody() throws Exception {
         new NetworkRegistryPostgresCases(POSTGRES).genuineDeliveryAssignmentFromFreshCleanReceiving();
     }
@@ -544,7 +693,24 @@ class IdentityGrantApplicationTests {
     }
     @Test void nwsRealHttpsBrowserAndPostgres()throws Exception {
         customerFixture(true);ensureStaffOperator();var operator=nwsOperator();UUID site=nwsSite(operator,"SIM-DROP-A1","STATION","SIM-A1",UUID.randomUUID()),hub=nwsSite(operator,"SIM-HUB-A","HUB","SIM-A1",UUID.randomUUID());nwsLink(operator,site,hub);
-        S003CustomerBrowserRuntime.runOperations(outboxDataSource(),operator,site);
+        var variant=System.getProperty("test.customer.cancellation","");
+        if(variant.isEmpty()){
+            S003CustomerBrowserRuntime.runOperations(outboxDataSource(),operator,site);
+            return;
+        }
+        assertTrue(Set.of("PERSONAL","BUSINESS").contains(variant));
+        ReturnActionPostgresCases.verifyStorage(db);
+        UUID organization=null;
+        if("BUSINESS".equals(variant)){
+            organization=UUID.randomUUID();
+            businessShippingOwner(organization);
+            businessTestContract(organization);
+            businessCommand(UUID.randomUUID(),"GRANT",organization,A,"OWNER","'dashboard.read','shipment.draft.read','shipment.actions.manage'");
+            String contact=new tools.jackson.databind.ObjectMapper().writeValueAsString(
+                    shippingDraftInput("Site").get("sender")).replace("0901234567","+84901234567");
+            seedFacility(id(9781),organization,contact);
+        }
+        S003CustomerBrowserRuntime.runOperations(outboxDataSource(),operator,site,true,organization,true);
     }
     // ADM-02–08 uses this existing owned lifecycle. No new suite alias or ownership/cleanup protocol change.
     private com.elogistic.backend.workflow.internal.web.AdminDashboardPostgresCases adminDashboardCases() throws Exception {
@@ -2587,7 +2753,11 @@ class IdentityGrantApplicationTests {
         return customerHttpContext(time,transport,profile,pilotMode,teamEnabled,organizationSupportEnabled,false);
     }
     private org.springframework.web.context.support.AnnotationConfigWebApplicationContext customerHttpContext(Instant time,com.elogistic.backend.identity.internal.application.port.CustomerDeliveryTransport transport,boolean profile,String pilotMode,boolean teamEnabled,boolean organizationSupportEnabled,boolean restrictionSourceEnabled)throws Exception{
-        Clock fixtureClock=liveStaffClock?Clock.systemUTC():Clock.fixed(time,ZoneOffset.UTC);
+        return customerHttpContext(time,transport,profile,pilotMode,teamEnabled,organizationSupportEnabled,restrictionSourceEnabled,false);
+    }
+    private org.springframework.web.context.support.AnnotationConfigWebApplicationContext customerHttpContext(Instant time,com.elogistic.backend.identity.internal.application.port.CustomerDeliveryTransport transport,boolean profile,String pilotMode,boolean teamEnabled,boolean organizationSupportEnabled,boolean restrictionSourceEnabled,boolean cancellationEnabled)throws Exception{
+        // V95.21 checks the bearer session against the live database clock through commit.
+        Clock fixtureClock=liveStaffClock || cancellationEnabled ? Clock.systemUTC() : Clock.fixed(time,ZoneOffset.UTC);
         boolean productionProfile=pilotMode.equals("TEST_WITH_PRODUCTION_PROFILE");String configuredMode=productionProfile?"TEST":pilotMode;
         HttpFixtureConfiguration.source=outboxDataSource();var source=HttpFixtureConfiguration.source;
         var key=new com.nimbusds.jose.jwk.RSAKey.Builder((java.security.interfaces.RSAPublicKey)httpKeys().getPublic()).privateKey((java.security.interfaces.RSAPrivateKey)httpKeys().getPrivate()).keyID("http-test").keyUse(com.nimbusds.jose.jwk.KeyUse.SIGNATURE).algorithm(com.nimbusds.jose.JWSAlgorithm.RS256).build();
@@ -2614,6 +2784,18 @@ class IdentityGrantApplicationTests {
         }
 
         context.addBeanFactoryPostProcessor(factory->{factory.registerSingleton("identityHttpClock",fixtureClock);factory.registerSingleton("customerServices",services);});
+        if(cancellationEnabled){
+            assertTrue(profile && restrictionSourceEnabled && "TEST".equals(pilotMode) && !biaHttpEnabled && !nwsHttpEnabled);
+            context.getEnvironment().addActiveProfile("pre-intake-test");
+            context.register(com.elogistic.backend.workflow.internal.web.CustomerCancellationHttp.class);
+            context.addBeanFactoryPostProcessor(factory->{
+                factory.registerSingleton("customerCancellations",
+                        new com.elogistic.backend.orders.internal.infrastructure.JdbcPreIntakeCancellations(source,"TEST",
+                                ()->context.getEnvironment().matchesProfiles("pre-intake-test")));
+                var intake=(org.springframework.beans.factory.support.AbstractBeanDefinition)factory.getBeanDefinition("stationIntake");
+                intake.setInstanceSupplier(()->CancellationPostgresCases.station(source,fixtureClock));
+            });
+        }
         context.register(com.elogistic.backend.orders.internal.TerminalDeliveryConfiguration.class,
             com.elogistic.backend.dispatch.internal.CurrentDeliveryConfiguration.class,
             com.elogistic.backend.dispatch.internal.DestinationDeliveryConfiguration.class,
@@ -4965,6 +5147,98 @@ class IdentityGrantApplicationTests {
     @Test void courierCompletionNativeHttpsBusinessConsumerUsesOriginalReleasedRecords() throws Exception {
         try(var prepared=CourierNativeHttpsPreparation.forRun()){
             new NetworkRegistryPostgresCases(POSTGRES,CourierCompletionCustomerNativeHttpsRuntime.consumer(prepared,null)).genuineCourierCompletionFromFreshCleanReceiving(true);
+        }
+    }
+
+    @Test void expiredSuccessorStoragePreservesOriginalKeysAndPrivileges() throws Exception {
+        FailedDeliveryStoragePostgresCases.expiredSuccessor(db,true);
+        FailedDeliveryStoragePostgresCases.expiredSuccessor(PostgresTestcontainersSupport.database(POSTGRES),false);
+    }
+
+    @Test void failedDeliveryStorageFreshUpgradePreservesPrivilegesAndHistory() throws Exception {
+        FailedDeliveryStoragePostgresCases.verify(POSTGRES, db);
+    }
+
+    @Test void failedDeliveryAndHandbackUseCurrentReleasedParcelProofs() throws Exception {
+        new NetworkRegistryPostgresCases(POSTGRES,new FailedDeliveryPostgresCases())
+                .genuineStationReleaseWorkflowFromFreshCleanReceiving();
+    }
+
+    @Test void failedDeliveryBusinessRecoversOriginalHandbackWithoutRepeatingDisposition() throws Exception {
+        new NetworkRegistryPostgresCases(POSTGRES,new FailedDeliveryPostgresCases())
+                .genuineBusinessStationReleaseWorkflowFromFreshCleanReceiving();
+    }
+
+    @Test void freshBusinessReturnSerializesWithClaimAndRequesterRevocation() throws Exception {
+        claimIntakeEnabled=true;
+        liveStaffClock=true;
+        customerFixture(true);
+        ReturnActionPostgresCases.verifyStorage(db);
+        staffFixtureId();
+        UUID org=id(9721),site=id(9722),key=UUID.randomUUID();
+        organizationSupportOwner(org);
+        businessTestContract(org);
+        String actionRights="'dashboard.read','shipment.draft.read','shipment.actions.manage'";
+        businessCommand(UUID.randomUUID(),"GRANT",org,A,"OWNER",actionRights);
+        var source=outboxDataSource();
+        var merchants=new com.elogistic.backend.merchant.internal.infrastructure.JdbcBusinessWorkspaces(source,true,"TEST");
+        var owners=new com.elogistic.backend.merchant.internal.infrastructure.JdbcShipmentNoticeRecipients(source,merchants,true,"TEST");
+        var identities=new JdbcCustomerRecipientEligibility(source);
+        var coverage=new java.util.concurrent.atomic.AtomicBoolean(true);
+        var guard=new com.elogistic.backend.orders.internal.infrastructure.JdbcBusinessReturnEligibility(
+                source,identities,merchants,owners,org,site,key,coverage::get);
+        var other=new com.elogistic.backend.orders.internal.infrastructure.JdbcBusinessReturnEligibility(
+                source,identities,merchants,owners,org,id(9723),key,coverage::get);
+        try(var inbox=new CustomerSmtpTestInbox(0,false,false,250,null);
+            var c=customerHttpContext(PILOT_NOW,smtp(inbox,PILOT_NOW),true,"TEST",false,true,true)) {
+            var mvc=httpMvc(c);
+            var owner=profileBrowser(mvc);
+            String contact=new tools.jackson.databind.ObjectMapper().writeValueAsString(
+                    shippingDraftInput("Site").get("sender")).replace("0901234567","+84901234567");
+            seedFacility(site,org,contact);
+            var input=new HashMap<>(pilotDraftInput("Return claim concurrency"));
+            input.put("facilityId",site);
+            String draft=responseId(onboardingWrite(mvc,owner,"POST",preparationPath(org),UUID.randomUUID(),null,input),"id");
+            var quote=businessTestQuote(mvc,owner,org,draft,UUID.randomUUID());
+            assertEquals(201,quote.getStatus(),this::safeOnboardingFailure);
+            var booking=businessTestBook(mvc,owner,org,draft,intakeJson(quote).get("quote").get("id").asString(),key);
+            assertEquals(201,booking.getStatus(),this::safeOnboardingFailure);
+            String shipment=intakeJson(booking).get("shipment").get("id").asString();
+            assertThrows(org.springframework.dao.EmptyResultDataAccessException.class,()->
+                    new com.elogistic.backend.orders.internal.infrastructure.JdbcBusinessReturnEligibility(
+                            source,identities,merchants,owners,org,site,key,coverage::get));
+            String root=businessShippingBase(org);
+            var ticketInput=new HashMap<>(organizationSupportInput());
+            ticketInput.put("kind","SHIPMENT");
+            ticketInput.put("shipmentId",shipment);
+            String ticket=supportId(onboardingWrite(mvc,owner,"POST",root+"/support-tickets",UUID.randomUUID(),null,ticketInput));
+            var claim=Map.of("ticketId",ticket,"category","LOSS","narrative","Synthetic dispute concurrency");
+            var claimId=new java.util.concurrent.atomic.AtomicReference<String>();
+            com.elogistic.backend.orders.internal.infrastructure.ReturnClaimPostgresCases.verify(
+                    source,guard,other,UUID.fromString(shipment),A,coverage,
+                    ()->{businessCommand(UUID.randomUUID(),"REVOKE",org,A,"OWNER","'shipment.actions.manage'");return true;},
+                    ()->{businessCommand(UUID.randomUUID(),"GRANT",org,A,"OWNER",actionRights);return true;},
+                    ()->{
+                        var created=onboardingWrite(mvc,owner,"POST",root+"/claim-intakes",UUID.randomUUID(),null,claim);
+                        if (created.getStatus()==201) claimId.set(intakeJson(created).get("intake").get("id").asString());
+                        return created.getStatus();
+                    },
+                    ()->{
+                        var staff=staffFixtureBrowser(mvc);
+                        organizationSupportStaff(org);
+                        assertEquals(200,supportWrite(mvc,staff,SUPPORT_STAFF+"/organization-cases/"+ticket+"/assignments",
+                                1,Map.of("assigneeAccountId",staffFixtureId())).getStatus());
+                        return supportWrite(mvc,staff,SUPPORT_STAFF+"/organization-claim-intakes/"+claimId.get()+"/commands",
+                                1,Map.of("action","CLOSE_WITHOUT_DECISION","message","Document review closed without award")).getStatus();
+                    });
+            assertEquals(1,scalar("SELECT count(*) FROM orders.organization_claim_intake WHERE state='CLOSED_WITHOUT_DECISION'"));
+            try(var login=customerSessions(Instant.now()).loginIdentity(
+                    new com.elogistic.backend.identity.api.IdentitySessionCommands.Login(
+                            CUSTOMER_EMAIL,SESSION_PASSWORD,UUID.randomUUID()))) {
+                var admission=customerAdmission(source,login.access(),Clock.systemUTC());
+                CancellationPostgresCases.verifyDisputed(source,admission,org,site,UUID.fromString(shipment));
+            }
+            assertEquals(1,scalar("SELECT count(*) FROM finance.pilot_shipping_obligation WHERE state='UNPAID'"));
         }
     }
 }
