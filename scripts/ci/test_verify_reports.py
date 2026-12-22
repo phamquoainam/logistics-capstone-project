@@ -369,8 +369,9 @@ class ReportGuardTests(unittest.TestCase):
         # Three terminal-delivery source cases cover blockers, mixed pages and unavailable facts.
         # Two page-integrity checks cover the physical source and the eligibility consumer.
         # Four notice checks and three post-delivery pool regressions run in both modes.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1973, 17),
-                                      ('postgres', 2682, 5), ('foundation', 5, 0)]:
+        # One independent-case COD policy regression is additive; no existing cases or skips change.
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1974, 17),
+                                      ('postgres', 2683, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
