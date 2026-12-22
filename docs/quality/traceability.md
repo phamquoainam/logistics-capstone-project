@@ -8560,3 +8560,17 @@ tests also pass. These guard tests use synthetic report fixtures and are not
 product PostgreSQL acceptance results. Required full CI, genuine Native
 Pickup/Station and E POD/COD/FIN03, protected merge/postmerge and the measured
 final rehearsal remain outstanding. No task, milestone or V5 completion claim.
+
+
+### PR237 finite CI self-test count correction
+
+Backend run51119447340 at562fa1e0 stopped at the report guard, before application
+tests: six Identity total assertions, one exact Pickup PG list and two mode-total
+subcases still described the catalog before the six additive Pickup tests.
+Pin the reviewed totals to596Identity PG methods,2115H2 and2828PostgreSQL required
+passed invocations (catalog sizes, not claimed product execution results), with
+the existing skip catalog unchanged. The exact four Pickup PG names are checked
+against source. All18 missing/skipped negative checks remain; their fixture setup
+is reused to avoid redundant file writes. The nine affected guard methods PASS;
+the full332guard suite and required exact-HEAD CI remain separate evidence.
+No Main/Web/Mobile code, business rule, security clock, timeout or permission changes.

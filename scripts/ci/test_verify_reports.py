@@ -18,34 +18,41 @@ spec.loader.exec_module(reports)
 class ReportGuardTests(unittest.TestCase):
     def test_v5_pickup_real_booking_schema_and_native_preparation_cannot_be_omitted_or_skipped(self):
         native = reports.BASE + 'identity.internal.infrastructure.NativeHttpsPreparationTests'
-        groups = [
-            ('postgres', reports.IDENTITY_GRANTS, [
-                'pickupRevisionV88PreservesLegacyAclAndRejectsUnboundWrites',
-                'pickupStorageV89PreservesIntakeAndRejectsUnboundEvidence',
-                'pickupBookingUsesGenuineHttpsBrowserAndPostgres',
-            ]),
-            *[(mode, native, [
-                'pickupStartupRequiresExplicitTestRosterRateAndOriginalPolicyWindow',
-                'pickupWebOnlyRelaysTheAssignedRequestThenTheVerifiedStationProof',
-                'pickupDeviceHandoffStopsBeforeStationOnChangedCohortOrExpiryAndChecksReceipt',
-            ]) for mode in ('h2', 'postgres')],
+        pg = [
+            'pickupRevisionV88PreservesLegacyAclAndRejectsUnboundWrites',
+            'pickupStorageV89PreservesIntakeAndRejectsUnboundEvidence',
+            'pickupBookingUsesGenuineHttpsBrowserAndPostgres',
         ]
-        for mode, name, methods in groups:
-            for method in methods:
-                self.assertIn(method, reports.expected_suites(mode)[name])
-                for mutation in ('missing', 'skipped'):
-                    with self.subTest(mode=mode, method=method, mutation=mutation):
-                        self.fixture(mode)
-                        suite = ET.parse(self.source / ('TEST-' + name + '.xml')).getroot()
-                        case = next(c for c in suite.findall('testcase') if c.get('name') == method)
-                        if mutation == 'missing':
-                            suite.remove(case)
-                            suite.set('tests', str(len(suite.findall('testcase'))))
-                        else:
-                            ET.SubElement(case, 'skipped')
-                            suite.set('skipped', '1')
-                        self.save(suite)
-                        self.assertFalse(self.check(mode))
+        preparation = [
+            'pickupStartupRequiresExplicitTestRosterRateAndOriginalPolicyWindow',
+            'pickupWebOnlyRelaysTheAssignedRequestThenTheVerifiedStationProof',
+            'pickupDeviceHandoffStopsBeforeStationOnChangedCohortOrExpiryAndChecksReceipt',
+        ]
+        for mode in ('h2', 'postgres'):
+            self.fixture(mode)
+            groups = [(native, preparation)]
+            if mode == 'postgres':
+                groups.append((reports.IDENTITY_GRANTS, pg))
+            for name, methods in groups:
+                path = self.source / ('TEST-' + name + '.xml')
+                original = path.read_bytes()
+                try:
+                    for method in methods:
+                        self.assertIn(method, reports.expected_suites(mode)[name])
+                        for mutation in ('missing', 'skipped'):
+                            with self.subTest(mode=mode, method=method, mutation=mutation):
+                                suite = ET.fromstring(original)
+                                case = next(c for c in suite.findall('testcase') if c.get('name') == method)
+                                if mutation == 'missing':
+                                    suite.remove(case)
+                                    suite.set('tests', str(len(suite.findall('testcase'))))
+                                else:
+                                    ET.SubElement(case, 'skipped')
+                                    suite.set('skipped', '1')
+                                self.save(suite)
+                                self.assertFalse(self.check(mode))
+                finally:
+                    path.write_bytes(original)
 
     def test_ops_web_entry_binding_is_mandatory_in_both_backend_modes(self):
         suite_name = reports.BASE + 'identity.internal.infrastructure.NativeHttpsPreparationTests'
@@ -401,9 +408,9 @@ class ReportGuardTests(unittest.TestCase):
         # Two page-integrity checks cover the physical source and the eligibility consumer.
         # Four notice checks and three post-delivery pool regressions run in both modes.
         # One independent-case COD policy regression is additive; no existing cases or skips change.
-        # Pickup composition adds138reviewed unit cases and1PGcase; all inherited cases/skips remain.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 2112, 17),
-                                      ('postgres', 2822, 5), ('foundation', 5, 0)]:
+        # Pickup composition adds138reviewed unit cases and1PGcase, then3Native preparation/3PG cases. No inherited case or skip changes.
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 2115, 17),
+                                      ('postgres', 2828, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
@@ -1744,7 +1751,7 @@ class IdentityActivationInventoryTests(unittest.TestCase):
         self.assertEqual(list(ACTIVATION_UNIT_METHODS), reports.REQUIRED[reports.IDENTITY_ACTIVATION_UNIT])
         self.assertEqual(list(ACTIVATION_PG_METHODS), reports.IDENTITY_ACTIVATION_PG_REQUIRED)
         self.assertEqual(12, len(ACTIVATION_UNIT_METHODS)); self.assertEqual(20, len(ACTIVATION_PG_METHODS))
-        self.assertEqual(593, len(reports.REQUIRED[reports.IDENTITY_GRANTS]))
+        self.assertEqual(596, len(reports.REQUIRED[reports.IDENTITY_GRANTS]))
         self.assertEqual(3, len(reports.TASK_C_SUITES))
         self.assertNotIn(reports.IDENTITY_GRANTS, reports.expected_suites('h2'))
         for mode in ('h2', 'postgres'): self.assertIn(reports.IDENTITY_ACTIVATION_UNIT, reports.expected_suites(mode))
@@ -1794,7 +1801,7 @@ class IdentitySessionInventoryTests(unittest.TestCase):
         self.assertEqual(re.findall(r'@Test\s+void\s+(session\w+)\s*\(', pg), reports.IDENTITY_SESSION_PG_REQUIRED)
         self.assertEqual(27, len(reports.IDENTITY_SESSION_UNIT_REQUIRED))
         self.assertEqual(23, len(reports.IDENTITY_SESSION_PG_REQUIRED))
-        self.assertEqual(593, len(reports.REQUIRED[reports.IDENTITY_GRANTS]))
+        self.assertEqual(596, len(reports.REQUIRED[reports.IDENTITY_GRANTS]))
         self.assertEqual(3, len(reports.TASK_C_SUITES))
         for mode in ('h2', 'postgres'): self.assertIn(reports.IDENTITY_SESSION_UNIT, reports.expected_suites(mode))
         self.assertNotIn(reports.IDENTITY_SESSION_UNIT, reports.expected_suites('architecture'))
@@ -1849,7 +1856,7 @@ class IdentityCurrentSessionInventoryTests(unittest.TestCase):
         self.assertEqual(re.findall(r'@Test\s+void\s+(currentSession\w+)\s*\(', pg), reports.IDENTITY_CURRENT_SESSION_PG_REQUIRED)
         self.assertEqual(21, len(reports.IDENTITY_CURRENT_SESSION_UNIT_REQUIRED))
         self.assertEqual(14, len(reports.IDENTITY_CURRENT_SESSION_PG_REQUIRED))
-        self.assertEqual(593, len(reports.REQUIRED[reports.IDENTITY_GRANTS]))
+        self.assertEqual(596, len(reports.REQUIRED[reports.IDENTITY_GRANTS]))
         self.assertEqual(3, len(reports.TASK_C_SUITES))
         self.assertNotIn('@Disabled', unit)
         for mode in ('h2', 'postgres'): self.assertIn(reports.IDENTITY_CURRENT_SESSION_UNIT, reports.expected_suites(mode))
@@ -1901,7 +1908,7 @@ class IdentityAdministrationInventoryTests(unittest.TestCase):
                          + reports.IDENTITY_ADMIN_PG_REQUIRED)
         self.assertEqual(36, len(reports.IDENTITY_ADMIN_UNIT_REQUIRED))
         self.assertEqual(34, len(reports.IDENTITY_ADMIN_PG_REQUIRED))
-        self.assertEqual(593, len(reports.REQUIRED[reports.IDENTITY_GRANTS]))
+        self.assertEqual(596, len(reports.REQUIRED[reports.IDENTITY_GRANTS]))
         self.assertEqual(3, len(reports.TASK_C_SUITES))
         composition = (root / 'app/backend/src/main/java/com/elogistic/backend/identity/internal/infrastructure/ProductionIdentityAdministrationComposition.java').read_text(encoding='utf-8')
         self.assertNotRegex(composition, r'@(Bean|Component|Configuration|Controller|RestController)\b')
@@ -1947,7 +1954,7 @@ class ProductionIdentityHttpInventoryTests(unittest.TestCase):
         self.assertEqual(re.findall(r'@Test\s+void\s+(\w+)\s*\(',unit),reports.IDENTITY_HTTP_UNIT_REQUIRED)
         self.assertEqual(re.findall(r'@Test\s+void\s+(httpRead\w+)\s*\(',pg),reports.IDENTITY_HTTP_PG_REQUIRED)
         self.assertEqual(44,len(reports.IDENTITY_HTTP_UNIT_REQUIRED));self.assertEqual(18,len(reports.IDENTITY_HTTP_PG_REQUIRED))
-        self.assertEqual(593,len(reports.REQUIRED[reports.IDENTITY_GRANTS]));self.assertEqual(3,len(reports.TASK_C_SUITES))
+        self.assertEqual(596,len(reports.REQUIRED[reports.IDENTITY_GRANTS]));self.assertEqual(3,len(reports.TASK_C_SUITES))
         self.assertNotIn('@Disabled',unit)
 
     def test_each_http_security_case_must_execute_and_cannot_be_skipped(self):
@@ -2260,7 +2267,7 @@ class AdminNotificationsInventoryTests(unittest.TestCase):
         self.assertEqual(14, sum(map(len, reports.ADMIN_NOTIFICATIONS_UNIT_REQUIRED.values())))
         self.assertEqual(5, len(reports.ADMIN_NOTIFICATIONS_PG_REQUIRED))
         self.assertTrue(set(reports.ADMIN_NOTIFICATIONS_PG_REQUIRED).issubset(reports.REQUIRED[reports.IDENTITY_GRANTS]))
-        self.assertEqual(593, len(reports.REQUIRED[reports.IDENTITY_GRANTS]))
+        self.assertEqual(596, len(reports.REQUIRED[reports.IDENTITY_GRANTS]))
         self.assertEqual(3, len(reports.TASK_C_SUITES))
 class BaselineSourceInventoryTests(unittest.TestCase):
     def test_new_baseline_unit_sources_and_modes_are_explicit(self):
@@ -3185,10 +3192,18 @@ class PickupCompositionInventoryTests(unittest.TestCase):
             self.assertTrue(set(methods) <= set(actual), name)
             for mode in ('h2', 'postgres'):
                 self.assertTrue(set(methods) <= set(reports.expected_suites(mode)[name]), name)
-        method = 'pickupBookingV88BindsBothOwnersAndRollsBackIncompleteHistory'
-        self.assertEqual([method], reports.PICKUP_BOOKING_PG_REQUIRED)
+        methods = [
+            'pickupRevisionV88PreservesLegacyAclAndRejectsUnboundWrites',
+            'pickupStorageV89PreservesIntakeAndRejectsUnboundEvidence',
+            'pickupBookingUsesGenuineHttpsBrowserAndPostgres',
+            'pickupBookingV88BindsBothOwnersAndRollsBackIncompleteHistory',
+        ]
+        self.assertEqual(methods, reports.PICKUP_BOOKING_PG_REQUIRED)
+        source = (root / (reports.IDENTITY_GRANTS.replace('.', '/') + '.java')).read_text(encoding='utf-8')
+        actual = re.findall(r'@Test\s+(?:public\s+)?void\s+(\w+)\s*\(', source)
+        self.assertTrue(set(methods) <= set(actual))
         self.assertNotIn(reports.IDENTITY_GRANTS, reports.expected_suites('h2'))
-        self.assertIn(method, reports.expected_suites('postgres')[reports.IDENTITY_GRANTS])
+        self.assertTrue(set(methods) <= set(reports.expected_suites('postgres')[reports.IDENTITY_GRANTS]))
 
     def test_pickup_reports_cannot_omit_skip_rename_or_fail_new_required_cases(self):
         inventories = dict(reports.PICKUP_COMPOSITION_REQUIRED)
