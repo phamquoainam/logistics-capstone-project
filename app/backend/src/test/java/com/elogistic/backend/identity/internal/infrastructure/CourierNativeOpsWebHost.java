@@ -22,6 +22,7 @@ final class CourierNativeOpsWebHost implements AutoCloseable {
     private final Instant deadline;private final Path assets;private final boolean handling,receiving;
     private final Map<Path, String> boundBundle;
     private final Set<String> stationWritePaths;
+    private final PickupNativeHttpsRuntime.WebSteps pickup;
     private final URI backend;private final HttpsServer server;private final ExecutorService executor=Executors.newFixedThreadPool(2);
     private final HttpClient client;private BooleanSupplier alive=()->false;private volatile boolean started,closed;
     CourierNativeOpsWebHost(CourierNativeHttpsPreparation prepared,Path web,Instant originalUntil)throws Exception{
@@ -50,6 +51,15 @@ final class CourierNativeOpsWebHost implements AutoCloseable {
     }
     private CourierNativeOpsWebHost(CourierNativeHttpsPreparation prepared,Path web,Instant originalUntil,boolean handling,
             boolean receiving,Set<String> stationWritePaths)throws Exception{
+        this(prepared,web,originalUntil,handling,receiving,stationWritePaths,null);
+    }
+    static CourierNativeOpsWebHost pickup(CourierNativeHttpsPreparation prepared, Path web, Instant until,
+                                         PickupNativeHttpsRuntime.WebSteps steps) throws Exception {
+        return new CourierNativeOpsWebHost(prepared, web, until, false, false, Set.of(), Objects.requireNonNull(steps));
+    }
+    private CourierNativeOpsWebHost(CourierNativeHttpsPreparation prepared,Path web,Instant originalUntil,boolean handling,
+            boolean receiving,Set<String> stationWritePaths, PickupNativeHttpsRuntime.WebSteps pickup)throws Exception{
+        this.pickup=pickup;
         this.stationWritePaths=stationWritePaths;
         this.handling=handling;this.receiving=receiving;Objects.requireNonNull(prepared);deadline=originalUntil.isBefore(prepared.certificate.getNotAfter().toInstant())?originalUntil:prepared.certificate.getNotAfter().toInstant();
         if(!Instant.now().isBefore(deadline))throw new IllegalArgumentException("ORIGINAL_WEB_DEADLINE_REQUIRED");assets=web.resolve("dist-customer").toRealPath();backend=prepared.origin;
@@ -135,12 +145,16 @@ final class CourierNativeOpsWebHost implements AutoCloseable {
                 if(!started||closed||!alive.getAsBoolean()||!Instant.now().isBefore(deadline))throw new IllegalStateException("OWNED_WEB_CLOSED");
                 String path=x.getRequestURI().getPath(),method=x.getRequestMethod();
                 if(path.indexOf((char)92)>=0||Arrays.stream(path.split("/")).anyMatch(segment->segment.equals(".")||segment.equals(".."))){reply(x,404,new byte[0]);return;}
-                if(api(method,path)){
+                boolean pickupPost = pickup != null && "POST".equals(method) && pickup.permits(x.getRequestURI());
+                if(api(method,path) || pickupPost){
                     byte[] body=x.getRequestBody().readNBytes(4097);if(body.length>4096){reply(x,413,new byte[0]);return;}
                     URI target=backend.resolve(x.getRequestURI().getRawPath()+(x.getRequestURI().getRawQuery()==null?"":"?"+x.getRequestURI().getRawQuery()));
                     if(!backend.getAuthority().equals(target.getAuthority()))throw new IllegalArgumentException("OWNED_API_TARGET_REQUIRED");
                     var request=HttpRequest.newBuilder(target).timeout(Duration.ofSeconds(10));
                     x.getRequestHeaders().forEach((name,values)->{if(!HOP.contains(name.toLowerCase(Locale.ROOT))&&!name.toLowerCase(Locale.ROOT).startsWith("x-forwarded-"))for(String value:values)request.header(name,value);});
+                    if (pickupPost && (!pickup.matches(x.getRequestURI(), x.getRequestHeaders().get("If-Match"), body)
+                            || closed || !alive.getAsBoolean()
+                            || !Instant.now().isBefore(deadline))) { reply(x, 404, new byte[0]); return; }
                     var response=relay(request.method(method,body.length==0?HttpRequest.BodyPublishers.noBody():HttpRequest.BodyPublishers.ofByteArray(body)).build());
                     response.headers().map().forEach((name,values)->{if(!HOP.contains(name.toLowerCase(Locale.ROOT)))x.getResponseHeaders().put(name,new ArrayList<>(values));});
                     reply(x,response.statusCode(),response.body());return;

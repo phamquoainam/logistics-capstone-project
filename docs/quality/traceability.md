@@ -8488,3 +8488,8 @@ Genuine affected Customer regression on application source8154800c, execution26f
 ### V5 Pickup V88/V89 producer schema coverage — 2026-12-22
 
 The combined candidate reused Main V88/V89 but lacked the owning producer's PostgreSQL storage regression selectors. Reuse four unchanged test helpers from OPS-10 d819bb7fedf8d91cdd416324075ae5e23c1b68e2 after verifying both migration blobs identical, and wire the two existing Identity PG selectors. Execution40c1e69b-1487-4d3e-8bc5-16f925c12e34:2JUnit PASS, fresh/upgrade/reapply, legacy ACL preservation, exact least privileges, missing policy/slot/request rejection and denied unbound scan/custody evidence; canonical cleanup preserved106volumes. No Main code, migration, permission or business fact changed. This is isolated SOURCE/TEST coverage, not a genuine Native Pickup/Station flow. Native integration and final release gates remain pending.
+
+
+### V5 qualified Pickup device and HTTPS adapters — 2026-12-22
+
+Reuse PickupNativeHttpsRuntime, the narrowly scoped Ops relay overload, AndroidUI and47driver tests from qualifiedA86bb870f. Preserve every E-specific helper-hash class and original deadline method when adding the five Pickup binding types. Existing NodeOpsJourney client remains the owning Web consumer.14NativeHttpsPreparation Java cases PASS, including three reused Pickup settings/relay/handover cases;47Python driver contracts PASS on the current consumer. Main code/API/migrations/authority unchanged. No emulator, cohort or grant opened. A concrete Journey implementation, current-slot genuine Browser/Native/Station acceptance, requiredCI and final release gates remain outstanding; these source tests do not attest Native business completion.
