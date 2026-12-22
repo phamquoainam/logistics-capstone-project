@@ -8451,3 +8451,8 @@ PostgreSQL compatibility and genuine Native/Station same-cohort acceptance,
 required CI, valid merge and final integrated verification. Source reuse is not
 authority to activate a target. The separately approved E candidate and its
 source/artifact bindings remain unchanged.
+
+
+### V5 Customer Pickup composition — 2026-12-22
+
+Reused qualified Pickup UI/client from `86bb870f` on the separate final candidate; preserved the newer Merchant statement reader, both Excel Facility response bindings and import navigation. Changed scope: explicit slot selection, immutable Quote/Booking method binding, current request change/recovery and scoped Pickup styles. Typecheck/lint PASS; 61 Browser fixture UI cases and 39 client/regression cases PASS; Customer and main Web builds PASS. Public Website source unchanged; eight CSS rules target Pickup classes only. These are scoped source/UI checks, not genuine Native/Station or final unified runtime acceptance. No target, migration, IAM or business activation.
