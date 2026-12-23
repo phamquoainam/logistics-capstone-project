@@ -1,0 +1,59 @@
+# Optional import of an already initialized LOCAL/TEST installation.
+# Paths are relative to the root compose.yaml. Never use for a fresh cluster.
+# Existing accounts, keys, migration history and named volumes are retained.
+services:
+  material:
+    profiles: [fresh-install-only]
+  migrate:
+    profiles: [fresh-install-only]
+  bind-local:
+    profiles: [fresh-install-only]
+  bind-admin:
+    profiles: [fresh-install-only]
+  postgres:
+    depends_on: !reset {}
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/pg-bootstrap
+    volumes: !override
+      - postgres_data:/var/lib/postgresql
+    secrets: [pg-bootstrap]
+    restart: unless-stopped
+  backend:
+    depends_on: !override
+      postgres: {condition: service_healthy}
+    command: ["--spring.config.additional-location=file:/run/runtime/application.properties"]
+    volumes: !override
+      - ${ARGOPOST_EXISTING_PRIVATE:?Existing private installation directory required}:/run/runtime:ro
+      - private_evidence:/app/private-evidence
+      - private_courier_pod:/app/private-courier-pod
+    ports: !override
+      - "127.0.0.1:${ARGOPOST_MAIL_PORT:-25080}:8025"
+    healthcheck:
+      test: [CMD-SHELL, 'curl --fail --silent --cacert /run/runtime/ca.crt https://localhost:8443/actuator/health >/dev/null']
+    restart: unless-stopped
+  mail:
+    restart: unless-stopped
+  scanner:
+    # Use previously verified signatures; do not write to another installation.
+    entrypoint: [/usr/sbin/clamd, --config-file=/etc/clamav/clamd.conf]
+    restart: unless-stopped
+    mem_limit: 2g
+  web:
+    volumes: !override
+      - ${ARGOPOST_EXISTING_WEB_TLS:?Existing private Web TLS directory required}:/run/web:ro
+      - ${ARGOPOST_EXISTING_NGINX:?Verified nginx configuration required}:/etc/nginx/nginx.conf:ro
+    restart: unless-stopped
+secrets:
+  pg-bootstrap:
+    file: ${ARGOPOST_EXISTING_PG_PASSWORD_FILE:?Existing bootstrap password file required}
+volumes:
+  postgres_data:
+    external: true
+    name: ${ARGOPOST_EXISTING_PG_VOLUME:?Existing PostgreSQL volume required}
+  mail_data:
+    external: true
+    name: ${ARGOPOST_EXISTING_MAIL_VOLUME:?Existing Mailpit volume required}
+  scanner_data:
+    external: true
+    name: ${ARGOPOST_EXISTING_SCANNER_VOLUME:?Existing scanner volume required}
+  private_courier_pod: {}

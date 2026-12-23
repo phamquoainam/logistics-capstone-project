@@ -409,8 +409,9 @@ class ReportGuardTests(unittest.TestCase):
         # Four notice checks and three post-delivery pool regressions run in both modes.
         # One independent-case COD policy regression is additive; no existing cases or skips change.
         # Pickup composition adds138reviewed unit cases and1PGcase, then3Native preparation/3PG cases. No inherited case or skip changes.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 2115, 17),
-                                      ('postgres', 2828, 5), ('foundation', 5, 0)]:
+        # Two reviewed persistent Cashier roster cases are additive in both DB modes.
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 2117, 17),
+                                      ('postgres', 2830, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
@@ -3232,6 +3233,40 @@ class PickupCompositionInventoryTests(unittest.TestCase):
                         ok = reports.verify(source, output, 'postgres', 0)
                     self.assertEqual(state == 'passed', ok, (name, state))
                 path.unlink()
+
+class PersistentCashierRosterInventoryTests(unittest.TestCase):
+    def test_roster_cases_match_source_and_are_mandatory(self):
+        name = reports.BASE + 'identity.internal.infrastructure.FileCashierRosterTests'
+        methods = [
+            'installedSourceIsBoundToTheExactDatabaseRuntimeAndDigest',
+            'unknownFieldsDuplicateKeysAndMissingCoverageAreNotAccepted',
+        ]
+        root = Path(__file__).resolve().parents[2] / 'app/backend/src/test/java'
+        source = (root / (name.replace('.', '/') + '.java')).read_text(encoding='utf-8')
+        self.assertEqual(methods, re.findall(r'@Test\s+void\s+(\w+)\s*\(', source))
+        for mode in ('h2', 'postgres'):
+            self.assertEqual(methods, reports.expected_suites(mode)[name])
+            with tempfile.TemporaryDirectory() as directory:
+                path = Path(directory) / ('TEST-' + name + '.xml')
+                for method in methods:
+                    for state in ('passed', 'missing', 'renamed', 'failure', 'error', 'skipped'):
+                        suite = ET.Element('testsuite', name=name, tests='2', failures='0', errors='0', skipped='0')
+                        for item in methods:
+                            case = ET.SubElement(suite, 'testcase', name=item, classname=name)
+                            if item == method:
+                                if state == 'missing':
+                                    suite.remove(case)
+                                    suite.set('tests', '1')
+                                elif state == 'renamed':
+                                    case.set('name', 'unreviewedRosterCase')
+                                elif state != 'passed':
+                                    ET.SubElement(case, state)
+                                    suite.set({'failure': 'failures', 'error': 'errors', 'skipped': 'skipped'}[state], '1')
+                        ET.ElementTree(suite).write(path, encoding='utf-8')
+                        with contextlib.redirect_stdout(io.StringIO()):
+                            ok = reports.verify(directory, Path(directory) / 'safe', mode, 0, inventory={name: methods})
+                        self.assertEqual(state == 'passed', ok, (mode, method, state))
+
 
 if __name__ == '__main__':
     unittest.main()

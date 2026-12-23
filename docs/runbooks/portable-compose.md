@@ -83,6 +83,27 @@ public signature update; no customer/cloud credential is used.
 
 ## Initialization and use
 
+### Retaining an existing LOCAL/TEST installation
+
+An initialized installation can use the same Backend/Web Dockerfiles with
+`infra/local/compose.existing.yaml`. The override requires Compose 2.24.4+,
+explicit existing PostgreSQL/Mailpit/scanner volume names, the original bootstrap
+password file and private container-ready runtime/TLS directories. It excludes
+fresh-install bootstrap and migration jobs from a normal `up`. Do not enable
+the `fresh-install-only` profile on imported data. Do not regenerate signing
+keys, substitute database credentials or seed completed business outcomes.
+
+The runtime properties must retain the original database, runtime principal,
+issuers and keys, use `postgres:5432` and port 8443 inside the network, and use
+loopback SMTP 1025/scanner 3310 in the Backend namespace. Nginx must verify the
+actual imported Backend certificate name and chain. Keep private material out
+of Git and Docker build contexts. Set `COMPOSE_FILE` in the ignored local `.env`
+to `compose.yaml;infra/local/compose.existing.yaml` on Windows (colon on Linux).
+Then normal `docker compose up -d`, `ps`, `logs` and `stop` manage the whole stack.
+Verify effective configuration before switching and compare business IDs after
+restart. Importing storage does not create missing accounts, Merchant memberships
+or grants; those still use their canonical provisioning and acceptance workflows.
+
 Create a synthetic personal account at `/register`, read its actual OTP in the
 local mail UI, verify and log in at `/login`. Do not use real customer data.
 No shared password exists in the repository. Contacts do not become accounts.

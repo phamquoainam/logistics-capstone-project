@@ -2853,6 +2853,12 @@ PICKUP_COMPOSITION_REQUIRED = {
 for _suite, _methods in PICKUP_COMPOSITION_REQUIRED.items():
     REQUIRED.setdefault(_suite, []).extend(_methods)
 
+# Reviewed persistent TEST roster cases; retain all existing required suites.
+REQUIRED[BASE + 'identity.internal.infrastructure.FileCashierRosterTests'] = [
+    'installedSourceIsBoundToTheExactDatabaseRuntimeAndDigest',
+    'unknownFieldsDuplicateKeysAndMissingCoverageAreNotAccepted',
+]
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source', required=True)
