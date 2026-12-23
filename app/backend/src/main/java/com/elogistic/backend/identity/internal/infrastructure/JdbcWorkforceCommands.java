@@ -79,6 +79,18 @@ public final class JdbcWorkforceCommands implements WorkforceCommands {
         return remittance(source, administration, protection, true);
     }
 
+    /** Explicit persistent TEST composition. Each command retains current admission and owning SQL guards. */
+    public static JdbcWorkforceCommands forCashierRuntime(DataSource source,
+            StaffAdministration administration, InvitationProtection protection,
+            java.util.function.BooleanSupplier financeEnabled, boolean pickupReceiving,
+            boolean pickupCollection, boolean codCollection) {
+        var permissions = new java.util.HashSet<>(CASHIER);
+        permissions.add("COD_CASHIER_ASSIGN");
+        permissions.addAll(REMITTANCE);
+        return new JdbcWorkforceCommands(source, administration, protection, financeEnabled,
+                pickupReceiving, pickupCollection, codCollection, permissions);
+    }
+
     private static JdbcWorkforceCommands remittance(DataSource source, StaffAdministration administration,
             InvitationProtection protection, boolean shift) {
         var permissions = new java.util.HashSet<>(CASHIER);
