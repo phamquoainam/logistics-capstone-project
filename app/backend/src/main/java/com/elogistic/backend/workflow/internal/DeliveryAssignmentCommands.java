@@ -11,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
 
@@ -21,9 +22,16 @@ public final class DeliveryAssignmentCommands {
     private final DestinationPhysicalChecks routing;
     private final DestinationRestrictionChecks restrictions;
     private final TerminalDeliveryFacts terminal;
+    private final Optional<DeliveryAssignmentGroups> groups;
     public DeliveryAssignmentCommands(DeliveryAssignments assignments,DestinationDeliveryFacts physical,
             StationParcelRoutingReads routing,DeliveryRestrictionReads restrictions,
             DeliveryRestrictionReads.Policy policy,TerminalDeliveryFacts terminal){
+        this(assignments,physical,routing,restrictions,policy,terminal,Optional.empty());
+    }
+    DeliveryAssignmentCommands(DeliveryAssignments assignments,DestinationDeliveryFacts physical,
+            StationParcelRoutingReads routing,DeliveryRestrictionReads restrictions,
+            DeliveryRestrictionReads.Policy policy,TerminalDeliveryFacts terminal,Optional<DeliveryAssignmentGroups> groups){
+        this.groups=Objects.requireNonNull(groups);
         this.assignments=Objects.requireNonNull(assignments);this.physical=Objects.requireNonNull(physical);
         this.routing=new DestinationPhysicalChecks(routing);this.restrictions=new DestinationRestrictionChecks(restrictions,policy);
         this.terminal=Objects.requireNonNull(terminal);
@@ -35,7 +43,7 @@ public final class DeliveryAssignmentCommands {
             var replay=pending.replay();if(replay.isPresent())return replay.get();
             pending.stabilize();
             var selected=List.copyOf(pending.items());
-            if(selected.isEmpty())throw unavailable();
+            if(selected.isEmpty()||!site.equals(pending.siteId()))throw unavailable();
             var held=new LinkedHashMap<StationParcelReads.Binding,DestinationDeliveryFacts.View>();
             var terminalViews=new ArrayList<TerminalDeliveryFacts.View>();
             var thread=Thread.currentThread();boolean[] live={true};Object[] resource={null};
@@ -51,7 +59,8 @@ public final class DeliveryAssignmentCommands {
             };
             try{
                 return withPhysical(nativeAccess,site,selected,0,held,()->
-                    withRouting(selected,0,held,()->withRestrictions(access,selected,0,()->
+                    withRouting(selected,0,held,()->withRestrictions(access,
+                        groups.map(checks->checks.check(access,selected)).orElse(selected),0,()->
                         withTerminal(access,selected,0,terminalViews,()->{
                             if(resource[0]==null)throw unavailable();
                             var eligibility=new DeliveryAssignments.Eligibility(){
@@ -76,6 +85,9 @@ public final class DeliveryAssignmentCommands {
         var item=items.get(index);var binding=item.binding();
         return physical.detail(access,site,binding.parcelId(),view->{
             if(view==null)throw unavailable();view.requireHeld(binding.parcelId(),binding.shipmentId());requirePhysical(item,view);
+            var station=view.page().site();
+            if(station==null||!site.equals(station.id())||held.containsKey(binding)
+                ||!held.isEmpty()&&!station.equals(held.values().iterator().next().page().site()))throw unavailable();
             held.put(binding,view);
             try{return withPhysical(access,site,items,index+1,held,work);}
             finally{held.remove(binding);}

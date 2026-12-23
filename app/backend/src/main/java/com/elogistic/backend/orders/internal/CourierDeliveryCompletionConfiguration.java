@@ -56,4 +56,27 @@ public class CourierDeliveryCompletionConfiguration {
         String environment=env.getProperty("shipping.pilot.environment","DISABLED");active(env,environment,false);
         return new JdbcCompletedDeliveryOccurrences(source,environment,live(env,environment,false));
     }
+
+    @Bean
+    @Profile("postgres & !prod & !production & !migration & !demo")
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
+            name = {"shipping.pilot.cod-dispatch-enabled", "shipping.pilot.cod-recovery-enabled"}, havingValue = "true")
+    JdbcOriginalCodDeliveryReads originalCodDeliveryReads(DataSource source, Environment env) {
+        String environment = env.getRequiredProperty("shipping.pilot.environment");
+        if (!active(env, environment, false)) throw new IllegalStateException("COD_RECEIPT_UNAVAILABLE");
+        return new JdbcOriginalCodDeliveryReads(source, environment, live(env, environment, false));
+    }
+
+    @Bean
+    @Profile("postgres & !prod & !production & !migration & !demo")
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
+            name = {"shipping.pilot.cod-dispatch-enabled", "shipping.pilot.cod-recovery-enabled",
+                    "shipping.pilot.cod-collection-enabled"}, havingValue = "true")
+    JdbcCodDeliveryAttempts codDeliveryAttempts(DataSource source, Environment env) {
+        String environment = env.getRequiredProperty("shipping.pilot.environment");
+        if (!active(env, environment, true) || !active(env, environment, false))
+            throw new IllegalStateException("COD_POLICY_UNAVAILABLE");
+        return new JdbcCodDeliveryAttempts(source, environment,
+                () -> active(env, environment, true) && active(env, environment, false));
+    }
 }

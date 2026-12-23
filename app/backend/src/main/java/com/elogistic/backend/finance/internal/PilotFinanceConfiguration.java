@@ -1,6 +1,10 @@
 package com.elogistic.backend.finance.internal;
 import com.elogistic.backend.finance.api.PilotObligations;
 import com.elogistic.backend.finance.internal.infrastructure.JdbcPilotObligations;
+import com.elogistic.backend.finance.api.BusinessObligations;
+import com.elogistic.backend.finance.internal.infrastructure.JdbcCourierCodPending;
+import com.elogistic.backend.finance.internal.infrastructure.JdbcBusinessCodBookings;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import java.time.Clock;
 import java.util.Set;
 import javax.sql.DataSource;
@@ -10,6 +14,59 @@ import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
 @Configuration @Profile("customer")
 public class PilotFinanceConfiguration {
+    @Bean
+    @Profile("identity")
+    @ConditionalOnProperty(name = "shipping.pilot.cod-dispatch-enabled", havingValue = "true")
+    JdbcCourierCodPending codDispatchObligations(DataSource source, Environment env) {
+        String environment = env.getRequiredProperty("shipping.pilot.environment");
+        if (!Set.of("LOCAL", "TEST").contains(environment) || !"SANDBOX".equals(env.getProperty("customer.rollout"))
+                || env.acceptsProfiles(Profiles.of("production", "prod"))) {
+            throw new IllegalStateException("COD_DISPATCH_UNAVAILABLE");
+        }
+        return new JdbcCourierCodPending(source, environment);
+    }
+
     @Bean com.elogistic.backend.finance.api.BusinessObligations businessObligations(DataSource source,Environment env,@Qualifier("identityHttpClock")Clock clock){boolean enabled=Set.of("LOCAL","TEST").contains(env.getProperty("shipping.pilot.environment","DISABLED"))&&"SANDBOX".equals(env.getProperty("customer.rollout"))&&!env.acceptsProfiles(Profiles.of("production","prod"));return new com.elogistic.backend.finance.internal.infrastructure.JdbcBusinessObligations(source,clock,enabled);}
     @Bean PilotObligations pilotObligations(DataSource source,Environment env,@Qualifier("identityHttpClock")Clock clock){boolean enabled=Set.of("LOCAL","TEST").contains(env.getProperty("shipping.pilot.environment","DISABLED"))&&"SANDBOX".equals(env.getProperty("customer.rollout"))&&!env.acceptsProfiles(Profiles.of("production","prod"));return new JdbcPilotObligations(source,clock,enabled);}
+
+    @Bean
+    @Profile("identity & postgres & !prod & !production & !migration & !demo")
+    @ConditionalOnProperty(name = {"shipping.pilot.cod-dispatch-enabled", "shipping.pilot.cod-recovery-enabled"},
+            havingValue = "true")
+    com.elogistic.backend.finance.api.CourierCodCollections.OriginalReceipts originalCodReceipts(
+            DataSource source, Environment env) {
+        String environment = env.getRequiredProperty("shipping.pilot.environment");
+        if (!Set.of("LOCAL", "TEST").contains(environment) || !"SANDBOX".equals(env.getProperty("customer.rollout")))
+            throw new IllegalStateException("COD_RECEIPT_UNAVAILABLE");
+        return new com.elogistic.backend.finance.internal.infrastructure.JdbcOriginalCodReceipts(source, environment);
+    }
+
+    @Bean
+    @Profile("identity & postgres & !prod & !production & !migration & !demo")
+    @ConditionalOnProperty(name = {"shipping.pilot.cod-dispatch-enabled", "shipping.pilot.cod-recovery-enabled",
+            "shipping.pilot.cod-collection-enabled"}, havingValue = "true")
+    com.elogistic.backend.finance.api.CourierCodCollections courierCodCollections(DataSource source, Environment env) {
+        String environment = env.getRequiredProperty("shipping.pilot.environment");
+        if (!Set.of("LOCAL", "TEST").contains(environment) || !"SANDBOX".equals(env.getProperty("customer.rollout")))
+            throw new IllegalStateException("COD_POLICY_UNAVAILABLE");
+        return new com.elogistic.backend.finance.internal.infrastructure.JdbcCourierCodCollections(source, environment);
+    }
+
+    /** Only the fresh Booking workflow can supply the one-use Orders proof. */
+    @Bean
+    @Profile("identity & postgres & !prod & !production & !migration & !demo")
+    @ConditionalOnProperty(name = {"shipping.pilot.cod-dispatch-enabled", "shipping.pilot.cod-booking-enabled"},
+            havingValue = "true")
+    BusinessObligations.CodBookings businessCodBookings(DataSource source, Environment settings,
+            org.springframework.beans.factory.ObjectProvider<JdbcBusinessCodBookings.FreshCoverage> providers) {
+        String mode = settings.getRequiredProperty("shipping.pilot.environment");
+        if (!Set.of("LOCAL", "TEST").contains(mode) || !"SANDBOX".equals(settings.getProperty("customer.rollout")))
+            throw new IllegalStateException("COD_POLICY_UNAVAILABLE");
+        String required=settings.getProperty("shipping.pilot.cod-review-coverage-enabled","false");
+        var issuers=providers.stream().limit(2).toList();
+        if ("false".equals(required) && issuers.isEmpty()) return new JdbcBusinessCodBookings(source,mode);
+        if (!"true".equals(required) || !"TEST".equals(mode) || issuers.size()!=1)
+            throw new IllegalStateException("COD_REVIEW_COVERAGE_REQUIRED");
+        return new JdbcBusinessCodBookings(source,mode,java.util.Optional.of(issuers.getFirst()));
+    }
 }
