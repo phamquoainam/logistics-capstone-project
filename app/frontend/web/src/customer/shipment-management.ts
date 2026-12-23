@@ -1,4 +1,4 @@
-import type { ManagementPage } from './client';
+import type { ManagementPage, PilotHandling } from './client';
 
 export const optionalManagementColumns = { contacts: 'Người gửi / người nhận', route: 'Tuyến / dịch vụ', parcels: 'Kiện hàng', fees: 'Cước / nghĩa vụ' };
 export type ManagementColumn = keyof typeof optionalManagementColumns;
@@ -55,4 +55,16 @@ export function labelZip(files: { name: string; bytes: Uint8Array<ArrayBuffer> }
   const length = central.reduce((n, p) => n + p.length, 0), end = new Uint8Array(22), e = new DataView(end.buffer);
   e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, length, true); e.setUint32(16, offset, true);
   return new Blob([...parts, ...central, end], { type: 'application/zip' });
+}
+
+// Both inputs have passed the authenticated Customer decoders. Pickup deliberately
+// has no booked Drop-off Station; its Station event is produced only by the owning
+// receiving workflow. Never infer one from the null Booking field.
+export function handlingMatchesShipment(value: PilotHandling, shipment: {
+  id: string; parcels: readonly { id: string }[]; quote: { route: { dropOffCode: string | null } };
+}) {
+  return value.shipmentId === shipment.id && value.parcels.length === shipment.parcels.length
+    && value.parcels.every(p => shipment.parcels[p.parcelNumber - 1]?.id === p.parcelId)
+    && (shipment.quote.route.dropOffCode === null
+      || value.events.every(event => event.stationCode === shipment.quote.route.dropOffCode));
 }

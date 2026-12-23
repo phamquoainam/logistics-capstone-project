@@ -8588,3 +8588,23 @@ photo bytes, explicit upload, current authorization and COD confirmation remain
 unchanged. This is camera/preview qualification, not successful POD upload or
 FIN-02/FIN-03 acceptance. Required current-source CI and the remaining genuine
 E workflow, protected merge and post-merge verification still apply.
+
+### V5 Pickup Customer handling binding correction (2026-12-23)
+
+The same-cohort Pickup run3225a8db reached genuine Native collection and Station
+Web receiving: two scans, one collection, one receipt, both custody versions2,
+and unchanged UNPAID freight in the read-only PostgreSQL result. Native pending
+and received observations matched the committed receipt. Customer Tracking did
+not finish: its existing Drop-off-only guard compared the authoritative Station
+event code with the Pickup Booking's intentionally null dropOffCode, rejected
+handling and never mounted the later timeline requested by the Browser helper.
+
+Keep exact Shipment and numbered Parcel bindings. For decoded Drop-off Bookings,
+retain exact booked Station matching. For decoded Pickup Bookings, display the
+Station from the authenticated owning handling source; do not invent a booked
+Station or modify the Quote. The server's existing pickup receiving proof,
+current request, actor and transaction checks remain unchanged. Regression tests
+cover Pickup acceptance, Drop-off Station mismatch, foreign Shipment, wrong,
+missing, extra or repeated Parcels, and absence of an acceptance event before
+receiving. This source correction does not claim final Browser/Native integrated
+PASS, protected merge, post-merge verification or Full DoD.

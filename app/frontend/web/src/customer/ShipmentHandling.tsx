@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { customerClient, CustomerApiError } from './client';
 import type { PilotHandling, PilotShipment } from './client';
-import { shipmentDate } from './shipment-management';
+import { handlingMatchesShipment, shipmentDate } from './shipment-management';
 import { PublicTrackingShare } from './PublicTrackingShare';
 import { PrivateShipmentTimeline, useShipmentReadDenial } from './PrivateShipmentTimeline';
 
@@ -44,9 +44,7 @@ export function useShipmentHandling(id: string, enabled = true, shipment?: Pilot
     if (!enabled) return;
     let active = true;
     customerClient.readPilotHandling(id).then(value => {
-      if (shipment && (value.parcels.length !== shipment.parcels.length
-        || value.parcels.some(p => shipment.parcels[p.parcelNumber - 1]?.id !== p.parcelId)
-        || value.events.some(event => event.stationCode !== shipment.quote.route.dropOffCode))) {
+      if (shipment && !handlingMatchesShipment(value, shipment)) {
         throw new CustomerApiError('RESPONSE_INVALID');
       }
       if (active) setResult({ key, value });
