@@ -5,6 +5,18 @@ RUN npm --prefix packages/api-client ci --ignore-scripts --no-audit --no-fund &&
 COPY app/frontend/web/package.json app/frontend/web/package-lock.json app/frontend/web/
 RUN npm --prefix app/frontend/web ci --ignore-scripts --no-audit --no-fund
 COPY app/frontend/web/ app/frontend/web/
+# Existing LOCAL/TEST UI switches only; none of these inputs grants authority.
+ARG VITE_PICKUP_DISPATCH=0
+ARG VITE_PICKUP_REQUEST_SEARCH=0
+ARG VITE_PICKUP_RECEIVING_ENABLED=false
+ARG VITE_CASHIER_ASSIGNMENT=DISABLED
+ARG VITE_CASHIER_JOURNAL=DISABLED
+ARG VITE_CASHIER_OPENING=DISABLED
+ARG VITE_CASHIER_COUNT=DISABLED
+ARG VITE_CASHIER_CLOSING=DISABLED
+ARG VITE_CASHIER_STATION_ID=
+ARG VITE_CASHIER_STATION_NAME=
+ARG VITE_CASHIER_TIME_ZONE=
 RUN npm --prefix app/frontend/web run build:customer
 
 FROM nginx:1.30.8-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3

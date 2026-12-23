@@ -19,6 +19,11 @@ services:
     secrets: [pg-bootstrap]
     restart: unless-stopped
   backend:
+    # Preserve imported feature/policy inputs. Fresh-install default-off environment
+    # variables must not override the installation's reviewed private properties.
+    environment: !override
+      JAVA_TOOL_OPTIONS: -Xmx768m
+    mem_limit: 1536m
     depends_on: !override
       postgres: {condition: service_healthy}
     command: ["--spring.config.additional-location=file:/run/runtime/application.properties"]
@@ -39,6 +44,19 @@ services:
     restart: unless-stopped
     mem_limit: 2g
   web:
+    build:
+      args:
+        VITE_PICKUP_DISPATCH: ${VITE_PICKUP_DISPATCH:-0}
+        VITE_PICKUP_REQUEST_SEARCH: ${VITE_PICKUP_REQUEST_SEARCH:-0}
+        VITE_PICKUP_RECEIVING_ENABLED: ${VITE_PICKUP_RECEIVING_ENABLED:-false}
+        VITE_CASHIER_ASSIGNMENT: ${VITE_CASHIER_ASSIGNMENT:-DISABLED}
+        VITE_CASHIER_JOURNAL: ${VITE_CASHIER_JOURNAL:-DISABLED}
+        VITE_CASHIER_OPENING: ${VITE_CASHIER_OPENING:-DISABLED}
+        VITE_CASHIER_COUNT: ${VITE_CASHIER_COUNT:-DISABLED}
+        VITE_CASHIER_CLOSING: ${VITE_CASHIER_CLOSING:-DISABLED}
+        VITE_CASHIER_STATION_ID: ${VITE_CASHIER_STATION_ID:-}
+        VITE_CASHIER_STATION_NAME: ${VITE_CASHIER_STATION_NAME:-}
+        VITE_CASHIER_TIME_ZONE: ${VITE_CASHIER_TIME_ZONE:-}
     volumes: !override
       - ${ARGOPOST_EXISTING_WEB_TLS:?Existing private Web TLS directory required}:/run/web:ro
       - ${ARGOPOST_EXISTING_NGINX:?Verified nginx configuration required}:/etc/nginx/nginx.conf:ro

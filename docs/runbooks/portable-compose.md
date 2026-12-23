@@ -104,6 +104,13 @@ Verify effective configuration before switching and compare business IDs after
 restart. Importing storage does not create missing accounts, Merchant memberships
 or grants; those still use their canonical provisioning and acceptance workflows.
 
+The existing-install override also forwards the existing Pickup and Cashier
+`VITE_` build inputs listed in its `web.build.args`. They default to disabled.
+Set only authorized features after Backend/schema/provider readiness is verified;
+Cashier requires the exact Station UUID, display name and business timezone.
+Rebuild Web after changing these inputs. UI switches never replace server-side
+permission, membership, policy, custody or financial checks.
+
 Create a synthetic personal account at `/register`, read its actual OTP in the
 local mail UI, verify and log in at `/login`. Do not use real customer data.
 No shared password exists in the repository. Contacts do not become accounts.
