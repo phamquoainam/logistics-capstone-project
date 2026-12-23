@@ -12,6 +12,9 @@ services:
     profiles: [fresh-install-only]
   postgres:
     depends_on: !reset {}
+    # Retain the initialized installation's loopback-only setup connection.
+    ports: !override
+      - "127.0.0.1:${ARGOPOST_EXISTING_PG_PORT:-25433}:5432"
     environment:
       POSTGRES_PASSWORD_FILE: /run/secrets/pg-bootstrap
     volumes: !override

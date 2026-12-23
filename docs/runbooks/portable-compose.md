@@ -93,6 +93,9 @@ fresh-install bootstrap and migration jobs from a normal `up`. Do not enable
 the `fresh-install-only` profile on imported data. Do not regenerate signing
 keys, substitute database credentials or seed completed business outcomes.
 
+The import retains a loopback-only PostgreSQL setup connection on 25433 by
+default (`ARGOPOST_EXISTING_PG_PORT`). The fresh-install stack remains unexposed.
+
 The runtime properties must retain the original database, runtime principal,
 issuers and keys, use `postgres:5432` and port 8443 inside the network, and use
 loopback SMTP 1025/scanner 3310 in the Backend namespace. Nginx must verify the
