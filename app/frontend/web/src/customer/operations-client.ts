@@ -1,3 +1,4 @@
+import { shiftHistory, shiftPage, shiftPeople, shiftReceipt, type Row, type Order } from './cashier-assignment-data';
 import { parseHandlingReport, parseCaseInbox, parseCaseDetail, parseCaseHistory, parseCaseResult, validCaseCommand } from './linehaul-incident-handling';
 import type { CaseCommand } from './linehaul-incident-handling';
 import { parseIncidentInbox, parseIncidentReport } from './linehaul-incidents';
@@ -74,6 +75,13 @@ const station: StationOperationsClient = {
 };
 session.subscribe(() => { if (session.getSnapshot().status !== 'authenticated') sites.clear(); });
 export const operationsClient = {
+  cashierStations: async () => (await siteDirectory()).filter(s => s.type === 'STATION' && s.capabilities.includes('SITE_READ')),
+  cashierCandidates: (site: string) => session.cashierShiftRequest(site,'candidates',{},shiftPeople),
+  cashierShifts: (site: string, after: string | null) => session.cashierShiftRequest(site,'list',{ after },v => shiftPage(v,after)),
+  cashierHistory: (site: string, row: Row) => session.cashierShiftRequest(site,'history',
+    { shiftId: row.shift.id, shiftVersion: row.shift.version },v => shiftHistory(v,row)),
+  cashierCommand: (site: string, order: Order, key: string, recover: boolean) =>
+    session.cashierShiftRequest(site,recover ? 'receipt' : 'confirm',order,v => shiftReceipt(v,order),key),
   siteCode: (id: string) => [...sites.entries()].find(([, siteId]) => siteId === id)?.[0],
   incidentSiteCode: (id: string) => operationsClient.siteCode(id),
   listIncidentCases: (code: string, after?: string, limit = 25) => {

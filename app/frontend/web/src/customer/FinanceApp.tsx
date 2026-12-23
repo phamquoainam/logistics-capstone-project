@@ -5,6 +5,8 @@ import { CustomerApiError } from './client';
 import { financeChargesClient } from './finance-charges-client';
 import FinanceChargeWorkbench from './FinanceChargeWorkbench';
 import { clearFinanceInvitation, hasFinanceInvitation, withFinanceInvitation } from './finance-invitation-proof';
+import CashierDeskPage from './CashierDeskPage';
+import { journalTarget } from './cashier-target';
 import './customer.css';
 import './staff.css';
 
@@ -16,9 +18,9 @@ function message(error: unknown) {
   }
   return 'Kiểm tra thông tin và cấu hình LOCAL/TEST rồi thử lại.';
 }
-function FinanceLogin() {
+function FinanceLogin({ journalLogin }: { journalLogin?: (email: string, password: string) => Promise<void> }) {
   const [email, setEmail] = useState(''), [password, setPassword] = useState(''), [confirmation, setConfirmation] = useState('');
-  const [activate, setActivate] = useState(hasFinanceInvitation), [proofId, setProofId] = useState(''), [token, setToken] = useState('');
+  const [activate, setActivate] = useState(() => !journalLogin && hasFinanceInvitation()), [proofId, setProofId] = useState(''), [token, setToken] = useState('');
   const [busy, setBusy] = useState(false), [uncertain, setUncertain] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState('');
   const pending = useRef<{ password: string; key: string; proof: { proofId: string; token: string } } | null>(null), running = useRef(false);
   async function submit() {
@@ -34,14 +36,16 @@ function FinanceLogin() {
         await financeChargesClient.accept(pending.current.password, pending.current.key, pending.current.proof);
         pending.current = null; clearFinanceInvitation(); setProofId(''); setToken(''); setActivate(false); setUncertain(false);
         setNotice('Đã kích hoạt. Đăng nhập bằng tài khoản được mời; quyền xem cước cần grant hiện hành.');
-      } else await financeChargesClient.login(email, password);
+      } else await (journalLogin ?? financeChargesClient.login)(email, password);
     } catch (e) {
       const unknown = e instanceof CustomerApiError && (e.code === 'OUTCOME_UNKNOWN' || e.status === 503);
-      setUncertain(activate && unknown); if (!unknown) pending.current = null; setError(message(e));
+      setUncertain(activate && unknown); if (!unknown) pending.current = null; setError(journalLogin && (!(e instanceof CustomerApiError) || e.status !== 401)
+        ? 'Không thể xác minh phiên thu ngân. Kiểm tra thông tin đăng nhập.' : message(e));
     } finally { setPassword(''); setConfirmation(''); running.current = false; setBusy(false); }
   }
   return <section className="staff-auth-card"><h1>{activate ? 'Kích hoạt nhân viên Finance' : 'Đăng nhập Finance'}</h1>
-    <p>Phiên Finance riêng cho nghĩa vụ cước được cấp quyền. Tài khoản Customer, CSKH, Operations, Pricing hoặc Admin không thay thế quyền Finance.</p>
+    {journalLogin ? <p>Dùng tài khoản Finance được phân công tại trạm để xem sổ nộp COD của ca đang mở.</p>
+      : <p>Phiên Finance riêng cho nghĩa vụ cước được cấp quyền. Tài khoản Customer, CSKH, Operations, Pricing hoặc Admin không thay thế quyền Finance.</p>}
     <form onSubmit={e => { e.preventDefault(); void submit(); }}><fieldset disabled={busy || uncertain}>
       {activate ? hasFinanceInvitation() ? <p>Đã nhận lời mời Finance trong bộ nhớ tạm. Nội dung proof đã được xóa khỏi địa chỉ trang.</p> : <><label>Mã proofId từ email<input required autoComplete="off" value={proofId} onChange={e => setProofId(e.target.value)} /></label><label>Token lời mời<input required type="password" autoComplete="off" value={token} onChange={e => setToken(e.target.value)} /></label></>
         : <label>Email nhân viên<input required type="email" autoComplete="username" value={email} onChange={e => setEmail(e.target.value)} /></label>}
@@ -50,10 +54,17 @@ function FinanceLogin() {
     </fieldset>{error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
       <button className="cp-primary" disabled={busy} type="submit">{busy ? 'Đang xử lý…' : uncertain ? 'Gửi lại đúng yêu cầu kích hoạt' : activate ? 'Kích hoạt' : 'Đăng nhập'}</button>
     </form>
-    {!uncertain && <button className="ap-secondary" disabled={busy} onClick={() => { setActivate(!activate); setPassword(''); setConfirmation(''); setError(''); setNotice(''); }}>{activate ? 'Quay lại đăng nhập' : 'Có lời mời Finance'}</button>}
+    {!journalLogin && !uncertain && <button className="ap-secondary" disabled={busy} onClick={() => { setActivate(!activate); setPassword(''); setConfirmation(''); setError(''); setNotice(''); }}>{activate ? 'Quay lại đăng nhập' : 'Có lời mời Finance'}</button>}
   </section>;
 }
 export default function FinanceApp() {
+  const location = useLocation();
+  if (location.pathname === '/finance/cashier' && journalTarget)
+    return <CashierDeskPage target={journalTarget} loginForm={login => <FinanceLogin journalLogin={login} />} />;
+  return <FinanceChargesPage />;
+}
+
+function FinanceChargesPage() {
   const session = useSyncExternalStore(financeChargesClient.subscribe, financeChargesClient.getSnapshot, financeChargesClient.getSnapshot), location = useLocation();
   const [error, setError] = useState('');
   useEffect(() => { void financeChargesClient.initialize(); }, []);

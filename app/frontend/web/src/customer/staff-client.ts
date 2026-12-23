@@ -19,18 +19,15 @@ const object = (v: unknown): v is Record<string, unknown> => v !== null && typeo
 const invalid = () => new CustomerApiError('RESPONSE_INVALID');
 const requireId = (v: string) => { if (!id(v)) throw new CustomerApiError('VALIDATION_FAILED'); return v; };
 const browserLock: Ports['lock'] = work => typeof navigator !== 'undefined' && navigator.locks ? navigator.locks.request('argopost.staff.session', work) : Promise.reject(new CustomerApiError('UNSUPPORTED_BROWSER'));
-/** Fixed Staff purpose. No Customer session, localStorage, public enrollment, or blind command retry. */
-export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING' | 'FINANCE' = 'SUPPORT'>(ports: Ports = { fetch: (...args) => fetch(...args), lock: browserLock, now: () => Date.now() }, purpose: P = 'SUPPORT' as P) {
-  const prefix = purpose === 'FINANCE' ? 'finance-auth' : purpose === 'PRICING' ? 'pricing-auth' : purpose === 'OPERATIONS' ? 'ops-auth' : 'staff-auth';
-  let access: { token: string; accountId: string; expires: number } | undefined;
-  let state: State<P> = Object.freeze({ status: 'loading', subject: null, error: null });
-  const listeners = new Set<() => void>(); let initialization: Promise<void> | undefined;
-  const publish = (next: State<P>) => { state = Object.freeze(next); listeners.forEach(f => f()); };
-  const forget = (error: string | null = null) => { access = undefined; publish({ status: 'guest', subject: null, error }); };
+function staffTransport(ports: Ports, purpose: string, prefix: string, forget: (reason: string) => void) {
   async function request(path: string, method = 'GET', body?: unknown, headers: Record<string, string> = {}) {
     let response: Response;
     try { response = await ports.fetch('/api/v1/' + path, { method, headers: body === undefined ? headers : { ...headers, 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body), credentials: 'same-origin', mode: 'same-origin', redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(30000) }); }
     catch { throw new CustomerApiError(method === 'GET' ? 'NETWORK_UNAVAILABLE' : 'OUTCOME_UNKNOWN'); }
+    if (((purpose === 'OPERATIONS' && path.includes('/cashier-shifts/'))
+        || (purpose === 'FINANCE' && path.includes('/remittances/'))) && response.ok
+        && !response.headers.get('Cache-Control')?.split(',').some(item => item.trim().toLowerCase() === 'no-store'))
+      throw invalid();
     let value: unknown;
     try { const text = await response.text(); if (text.length > 1048576) throw invalid(); if (response.status === 204) { if (text) throw invalid(); } else { const contentType = response.headers.get('Content-Type')?.split(';', 1)[0];if (contentType !== 'application/json' && !(purpose === 'OPERATIONS' && headers.Accept === 'application/vnd.argopost.station-cargo.v2+json' && contentType === headers.Accept)) throw invalid(); value = JSON.parse(text); } }
     catch {
@@ -48,8 +45,20 @@ export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING'
   function session(value: unknown) {
     if (!object(value) || Object.keys(value).length !== 3 || !id(value.accountId) || typeof value.accessToken !== 'string' || value.accessToken.length < 100 || value.accessToken.length > 8192 || typeof value.expiresAt !== 'string') throw invalid();
     const expires = Date.parse(value.expiresAt); if (!Number.isFinite(expires) || expires <= ports.now() || expires > ports.now() + 901000) throw invalid();
-    access = { token: value.accessToken, accountId: value.accountId, expires };
+    return { token: value.accessToken, accountId: value.accountId, expires };
   }
+  return { request, csrf, session };
+}
+
+/** Fixed Staff purpose. No Customer session, localStorage, public enrollment, or blind command retry. */
+export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING' | 'FINANCE' = 'SUPPORT'>(ports: Ports = { fetch: (...args) => fetch(...args), lock: browserLock, now: () => Date.now() }, purpose: P = 'SUPPORT' as P) {
+  const prefix = purpose === 'FINANCE' ? 'finance-auth' : purpose === 'PRICING' ? 'pricing-auth' : purpose === 'OPERATIONS' ? 'ops-auth' : 'staff-auth';
+  let access: { token: string; accountId: string; expires: number } | undefined;
+  let state: State<P> = Object.freeze({ status: 'loading', subject: null, error: null });
+  const listeners = new Set<() => void>(); let initialization: Promise<void> | undefined;
+  const publish = (next: State<P>) => { state = Object.freeze(next); listeners.forEach(f => f()); };
+  const forget = (error: string | null = null) => { access = undefined; publish({ status: 'guest', subject: null, error }); };
+  const { request, csrf, session } = staffTransport(ports, purpose, prefix, forget);
   async function me() {
     if (!access) throw new CustomerApiError('SESSION_INVALID');
     const v = await request(prefix + '/me', 'GET', undefined, { Authorization: 'Bearer ' + access.token });
@@ -81,7 +90,7 @@ export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING'
     publish({ status: 'authenticated', subject: v as PurposeSubject<P>, error: null });
   }
   async function verifySession(value: unknown) {
-    session(value);
+    access = session(value);
     try { await me(); }
     catch (failure) {
       // A transient /me failure must not leave an unverified token for a retry.
@@ -156,6 +165,19 @@ export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING'
       if (method === 'POST' && (match[4] ? !Number.isSafeInteger(version) || Number(version) < 1 : version !== undefined)) throw new CustomerApiError('VALIDATION_FAILED');
       return authorized(path, parse, method, body, key, version, false, true, operator);
     }),
+    cashierShiftRequest: <T>(site: string, action: 'candidates' | 'list' | 'history' | 'confirm' | 'receipt',
+        body: unknown, parse: (value: unknown) => T, key?: string) => operationsLock(async operator => {
+      if (purpose !== 'OPERATIONS' || operator?.environment !== 'TEST' || !id(site)
+          || !['candidates','list','history','confirm','receipt'].includes(action)
+          || (key !== undefined) !== (action === 'confirm' || action === 'receipt')) throw new CustomerApiError('AUTHORITY_REQUIRED');
+      const current = await currentAccess(operator);
+      const headers: Record<string,string> = { Authorization: 'Bearer ' + current.token, 'X-CSRF-Token': await csrf() };
+      if (key !== undefined) headers['Idempotency-Key'] = requireId(key);
+      requireOperator(operator);
+      const value = await request('ops/sites/' + site + '/cashier-shifts/' + action, 'POST', body, headers);
+      requireOperator(operator);
+      return parse(value);
+    }),
     deliveryReleaseRequest: <T>(path: string, parse: (value: unknown) => T, method = 'GET', body?: unknown, key?: string, version?: number) => operationsLock(operator => {
       const match = /^ops\/sites\/([a-f0-9-]{36})\/delivery-assignments\/([a-f0-9-]{36})\/release(?:\/(scans|confirm))?$/.exec(path);
       if (purpose !== 'OPERATIONS' || !match || !id(match[1]) || !id(match[2]) || !['GET', 'POST'].includes(method)
@@ -194,3 +216,50 @@ export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING'
   };
 }
 export const staffClient = createStaffClient();
+
+/** Separate FINANCE admission. The first journal read, never /me or a role label, verifies the desk. */
+export const financePorts: Ports = { fetch: (...args) => fetch(...args), now: () => Date.now(),
+  lock: work => navigator.locks ? navigator.locks.request('argopost.finance.session', work) : Promise.reject(new CustomerApiError('UNSUPPORTED_BROWSER')) };
+
+export function cashierSession(station: string, ports: Ports = financePorts) {
+  const prefix = 'finance-auth';
+  const { request, csrf, session } = staffTransport(ports, 'FINANCE', prefix, () => { access = undefined; });
+  let access: ReturnType<typeof session> | undefined;
+  const path = 'finance-operations/sites/' + requireId(station) + '/remittances/';
+  function post(action: 'journal' | 'count/preview' | 'count/confirm' | 'count/receipt'
+      | 'opening/current' | 'opening/confirm' | 'opening/receipt'
+      | 'holder' | 'holder/receipt' | 'closing/review' | 'closing/confirm' | 'closing/receipt', body: unknown, key?: string) {
+    const current = access;
+    return ports.lock(async () => {
+      if (!current || current !== access || current.expires <= ports.now()) throw new CustomerApiError('SESSION_INVALID', 401);
+      const result = await request(path + action, 'POST', body, { Authorization: 'Bearer ' + current.token,
+        'X-CSRF-Token': await csrf(), ...(key ? { 'Idempotency-Key': requireId(key) } : {}) });
+      if (access !== current || current.expires <= ports.now()) throw new CustomerApiError('SESSION_INVALID', 401);
+      return result;
+    });
+  }
+  return {
+    start: (credentials?: { email: string; password: string }) => ports.lock(async () => {
+      access = undefined;
+      access = session(await request(prefix + (credentials ? '/login' : '/refresh'), 'POST', credentials,
+        { 'X-CSRF-Token': await csrf() }));
+      return { accountId: access.accountId, expires: access.expires };
+    }),
+    assigned: () => post('opening/current', {}),
+    openShift: (key: string, body: unknown) => post('opening/confirm', body, key),
+    openingReceipt: (key: string, body: unknown) => post('opening/receipt', body, key),
+    stateHolder: (key: string, body: unknown) => post('holder', body, key),
+    holderReceipt: (key: string, body: unknown) => post('holder/receipt', body, key),
+    reviewClosing: (body: unknown) => post('closing/review', body),
+    confirmClosing: (key: string, body: unknown) => post('closing/confirm', body, key),
+    closingReceipt: (key: string, body: unknown) => post('closing/receipt', body, key),
+    read: (body: unknown) => post('journal', body),
+    preview: (body: unknown) => post('count/preview', body),
+    confirm: (key: string, body: unknown) => post('count/confirm', body, key),
+    receipt: (key: string, body: unknown) => post('count/receipt', body, key),
+    logout: () => ports.lock(async () => {
+      access = undefined;
+      await request(prefix + '/logout', 'POST', undefined, { 'X-CSRF-Token': await csrf() });
+    }),
+  };
+}
