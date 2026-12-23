@@ -606,6 +606,30 @@ REQUIRED[IDENTITY_GRANTS] += ORGANIZATION_SUPPORT_PG_REQUIRED
 ORGANIZATION_SUPPORT_MIGRATION_REQUIRED = ['organizationSupportV35PreservesV34DataChecksumsAndTeamCeilings']
 CUSTOMER_MIGRATION_PG_REQUIRED += ORGANIZATION_SUPPORT_MIGRATION_REQUIRED
 REQUIRED[IDENTITY_MIGRATION] += ORGANIZATION_SUPPORT_MIGRATION_REQUIRED
+REQUIRED[BASE + 'finance.internal.domain.SimulatedFreightEntriesTests'] = [
+    'cashAndOutstandingRefundBalanceAtOneStation',
+    'bindsBothSidesToTheSameObligationShipmentQuoteAndAmount',
+    'rejectsSelfExecutionForeignReceiptAndStaleOrMissingApproval',
+    'rejectsMissingWrongOrExhaustedFreightEvidence',
+]
+REQUIRED[BASE + 'workflow.internal.CounterStationInputTests'] = [
+    'normalizedContactAndRotatedKeyPreserveTheOriginalProof',
+    'bindsRevisionOperatorStationRouteAndService',
+    'bindsExplicitNullsContactsAndOrderedParcelDetails',
+    'onlyVerifiedStandardGoodsProjectToAnonymousPricingFacts',
+    'noCounterReadsOrQuotesOutsideTheirOriginalTestTransaction',
+    'rejectsPartnerCodMissingProofAndInvalidInputs',
+]
+REQUIRED[BASE + 'workflow.internal.CounterIntakeDocumentsTests'] = [
+    'readsStationAndPartnerDocumentsAfterQuoteExpiryWithoutRepricing',
+    'rejectsMissingDuplicateAndForeignBookingParcels',
+    'deniesAnotherPartnerAssignmentOperatorOrUnsupportedBookingBeforeQuoteLookup',
+    'failsBeforePaymentForUnconsumedExpiredOrRepricedQuote',
+    'refusesForeignOriginalKeyPointRevisionAmountOrImpossibleReceiptTime',
+    'missingReceiptOrUncheckedProviderNeverPermitsProjection',
+    'admissionIsBoundToOriginalThreadResourceAndOneOwnerRead',
+    'revokedBeforeReadDuringMissingPaymentOrDuringProjectionAborts',
+]
 REQUIRED[BASE + 'orders.internal.domain.SupportCasePolicyTests'] = [
     'normalizationPreservesVietnameseAndPersonalCompatibility', 'merchantNeverAcquiresCarrierLifecycleAuthority',
     'personalCategoriesDoNotExpandWithOrganizationContract', 'organizationSupportCannotBeEnabledByDefaultOrInProduction']
@@ -807,6 +831,7 @@ BASELINE_PG_INSERTIONS = [
     ('adminNotificationsCurrentEventReplayReassignmentAndReadPurity', [
         'biaOwnershipSchemaBindsCarrierEventsToCanonicalOwners',
         'nwsV44DedicatedOperationsSchemaAndAudience',
+        'stationCounterOrdersRequiresCurrentVerifiedRevision',
         'nwsOperationsInvitationAndAudienceIsolation',
         'nwsNetworkOperatorReceiptAndRuntimeAclAreBound',
         'nwsOperationsOutboxFailureRetryAndCancellationArePurposeBound',
@@ -1770,6 +1795,8 @@ REQUIRED[BASE + 'orders.internal.infrastructure.PublicShipmentTrackingTests'] = 
     'publicCredentialNeverDecodesInternalOrLegacyIdentifiers',
     'disabledUnjoinedAndWritableTransactionsCannotReadPublicProjection',
     'referenceDisclosureRequiresExistingOwnerOrBusinessScopeAndRechecks',
+    'unapprovedOwnersNeverDiscloseGeneratedReferencesOrReachPublicMilestones',
+    'ownerReferenceCannotCrossPersonalAndBusinessEvenWhenHandlingReturns',
     'repeatedReadCannotGenerateReferenceEventCustodyOrFinancialEffects',
     'deliveryVersionPublishesOnlyWholeSetCoarseFactAndPreservesLegacyVersions',
     'deliveryVersionRejectsDuplicateNonfinalAndUnavailableFactsWithoutChangingKnownReferenceBehavior',
