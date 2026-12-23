@@ -8608,3 +8608,17 @@ cover Pickup acceptance, Drop-off Station mismatch, foreign Shipment, wrong,
 missing, extra or repeated Parcels, and absence of an acceptance event before
 receiving. This source correction does not claim final Browser/Native integrated
 PASS, protected merge, post-merge verification or Full DoD.
+
+### V5 FIN-03 Counter Host site directory (2026-12-23)
+
+The isolated Counter Host served the cashier assignment APIs without the existing
+`OperationalStationHttp` owning `/api/v1/ops/sites`, which the actual Web page
+requires to select an authorized Station. Import the existing controller,
+Station Intake and Booking configurations, and construct the existing JDBC
+coverage reader on the same DataSource and current Operations admission.
+No application source, endpoint contract, migration, ACL, grant or policy changes.
+The existing `emptyRemittanceHandoffCannotCreateAuthority` PostgreSQL test now
+requires the controller mapping and HTTP401 for unauthenticated directory reads;
+it passed on both supported schema preparations with no financial records or
+authority manufactured. This proves isolated host readiness, not successful
+same-cohort Native remittance, independent Cashier counting or full runtime DoD.

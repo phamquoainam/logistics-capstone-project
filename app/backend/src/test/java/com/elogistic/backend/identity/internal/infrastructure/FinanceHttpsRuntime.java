@@ -74,6 +74,10 @@ final class FinanceHttpsRuntime {
 
     @TestConfiguration(proxyBeanMethods=false)
     @Import({RemittanceHost.class,
+        com.elogistic.backend.identity.internal.ProductionCustomerConfiguration.class,
+        com.elogistic.backend.orders.internal.PilotBookingConfiguration.class,
+        com.elogistic.backend.dispatch.internal.StationIntakeConfiguration.class,
+        com.elogistic.backend.workflow.internal.web.OperationalStationHttp.class,
         com.elogistic.backend.identity.internal.ProductionOperationsConfiguration.class,
         com.elogistic.backend.workflow.internal.CashierOpeningConfiguration.class,
         com.elogistic.backend.workflow.internal.CashierCountConfiguration.class,
@@ -83,6 +87,14 @@ final class FinanceHttpsRuntime {
         com.elogistic.backend.workflow.internal.web.CashierCountHttp.class,
         com.elogistic.backend.workflow.internal.web.CashierClosingHttp.class})
     static class Counter implements org.springframework.web.servlet.config.annotation.WebMvcConfigurer {
+        @org.springframework.context.annotation.Bean
+        com.elogistic.backend.merchant.api.customer.PilotCoverage counterCoverage(
+                DataSource source,com.elogistic.backend.identity.api.customer.CustomerAdmission customers,
+                com.elogistic.backend.identity.api.staff.OperationalStaffAdmission operations,
+                @org.springframework.beans.factory.annotation.Qualifier("identityHttpClock") java.time.Clock clock) {
+            return new com.elogistic.backend.merchant.internal.infrastructure.JdbcPilotCoverage(
+                    source,customers,clock,operations,"TEST");
+        }
         @Override public void addViewControllers(org.springframework.web.servlet.config.annotation.ViewControllerRegistry registry){
             for(var path:List.of("/ops/login","/ops/station","/ops/cashier-shifts","/finance/cashier"))
                 registry.addViewController(path).setViewName("forward:/index.html");
@@ -395,12 +407,16 @@ final class FinanceHttpsRuntime {
                         .getHandlerMethods();
                     var controllers=routes.values().stream().map(m->m.getBeanType().getSimpleName())
                             .collect(java.util.stream.Collectors.toSet());
+                    assertTrue(controllers.contains("OperationalStationHttp"),
+                            "COUNTER_OPERATIONS_SITE_DIRECTORY_REQUIRED");
                     for(String name:List.of("CashierAssignment","CashierOpening","CashierCount","CashierClosing",
                             "CashierJournal","CourierRemittanceReceipt","CourierRemittanceSelection","CourierRemittanceSubmission"))
                         assertTrue(controllers.contains(name+"Http"),name);
                     var response=browser.call("POST","/api/v1/ops/sites/"+UUID.randomUUID()+"/cashier-shifts/candidates",
                             Map.of(),null,true,Map.of());
                     assertTrue(Set.of(401,403).contains(response.statusCode()),"Missing authorization must deny "+response.statusCode());
+                    var sites=browser.call("GET","/api/v1/ops/sites",null,null,false,Map.of());
+                    assertEquals(401,sites.statusCode(),"COUNTER_SITE_DIRECTORY_REQUIRES_CURRENT_OPERATIONS_SESSION");
                     if(browserReady){
                         var limit=Instant.now().plusSeconds(55);
                         NativeCounterWeb.browser(Map.of("origin",origin,"site",sentinel.toString(),
