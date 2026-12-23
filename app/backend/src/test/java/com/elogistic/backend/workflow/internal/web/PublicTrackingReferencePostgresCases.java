@@ -20,8 +20,11 @@ public final class PublicTrackingReferencePostgresCases {
     private static String hash(String value)throws Exception{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));}
     private static String businessHash(AdminDashboardPostgresCases f)throws Exception{
         StringBuilder all=new StringBuilder();
-        for(String table:List.of("orders.pilot_shipment","orders.pilot_parcel","orders.pilot_booking_receipt","orders.shipping_draft","orders.shipping_draft_version","pricing.pilot_quote","finance.pilot_shipping_obligation"))
-            all.append(f.jdbc.queryForObject("SELECT coalesce(jsonb_agg(to_jsonb(t)-'public_tracking_reference' ORDER BY (to_jsonb(t)-'public_tracking_reference')::text)::text,'[]') FROM "+table+" t",String.class));
+        for(String table:List.of("orders.pilot_shipment","orders.pilot_parcel","orders.pilot_booking_receipt","orders.shipping_draft","orders.shipping_draft_version","pricing.pilot_quote","finance.pilot_shipping_obligation") ) {
+            String row = ReviewedMigrationBaseline.legacyBookingRow(table) + "-'public_tracking_reference'";
+            all.append(f.jdbc.queryForObject("SELECT coalesce(jsonb_agg(" + row
+                    + " ORDER BY (" + row + ")::text)::text,'[]') FROM " + table + " t",String.class));
+        }
         return hash(all.toString());
     }
     public void freshUpgradeBackfillImmutablePrivilegesCollisionAndReplay()throws Exception{

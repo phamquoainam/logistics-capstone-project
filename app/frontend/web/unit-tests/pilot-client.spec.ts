@@ -58,3 +58,47 @@ test('Personal requires distinct Parcel IDs even when the measurements and fees 
   shipment.parcels[1].id = shipment.parcels[0].id;
   await expect(f.client.readPilotShipment(shipmentId)).rejects.toMatchObject({ code: 'RESPONSE_INVALID' });
 });
+
+const pickupShipment = { ...booked.shipment, quote: { ...booked.shipment.quote,
+  route: { ...quote.route, dropOffCode: null } } } as import('../src/customer/client').PilotShipment;
+const pickupStatus = { version: 1, changeAllowed: true, cancelled: false, recordedAt: '2026-11-02T01:00:00Z',
+  startsAt: '2026-11-03T02:00:00Z', endsAt: '2026-11-03T03:00:00Z', zoneId: 'Asia/Ho_Chi_Minh' };
+const privateHeaders = { 'Cache-Control': 'no-store', ETag: '"v1"' };
+
+test('pickup status requires a private, consistent current revision and no extra disclosure', async () => {
+  for (const [value, headers] of [
+    [pickupStatus, { ...privateHeaders, ETag: '"v2"' }],
+    [pickupStatus, { ...privateHeaders, 'Cache-Control': 'public' }],
+    [{ ...pickupStatus, cancelled: true }, privateHeaders],
+    [{ ...pickupStatus, stationId: key }, privateHeaders],
+    [{ ...pickupStatus, endsAt: pickupStatus.startsAt }, privateHeaders],
+    [{ ...pickupStatus, zoneId: 'no/such/timezone' }, privateHeaders],
+  ] as const) {
+    const f = fixture(() => Response.json(value, { headers }));
+    await f.client.initialize();
+    await expect(f.client.readPickupStatus(pickupShipment)).rejects.toMatchObject({ code: 'RESPONSE_INVALID' });
+  }
+});
+
+test('pickup change rejects foreign ownership, drop-off or stale input before sending', async () => {
+  const f = fixture(() => Response.json({}));
+  await f.client.initialize();
+  const count = f.calls.length;
+  await expect(f.client.changePickup({ ...pickupShipment, accountId: key }, { key, expected: 1 }))
+    .rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+  await expect(f.client.changePickup({ ...pickupShipment, quote: { ...pickupShipment.quote, route: quote.route } },
+    { key, expected: 1 })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+  await expect(f.client.readPickupAlternatives(pickupShipment, 0, 0)).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+  expect(f.calls).toHaveLength(count);
+});
+
+test('pickup change never trusts a mismatched, cacheable or incomplete receipt', async () => {
+  const receipt = { version: 2, operation: 'CANCEL', recordedAt: pickupStatus.recordedAt };
+  for (const value of [{ ...receipt, version: 1 }, { ...receipt, operation: 'RESCHEDULE' },
+    { ...receipt, recordedAt: null }, { ...receipt, actor: key }, receipt]) {
+    const f = fixture(() => Response.json(value, { headers: value === receipt ? {} : privateHeaders }));
+    await f.client.initialize();
+    await expect(f.client.changePickup(pickupShipment, { key, expected: 1 })).rejects.toMatchObject({ code: 'OUTCOME_UNKNOWN' });
+    expect(f.calls.filter(call => call.path.endsWith('/cancel'))).toHaveLength(1);
+  }
+});
