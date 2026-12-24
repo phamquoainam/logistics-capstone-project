@@ -96,6 +96,18 @@ async function setup(context: BrowserContext, business = false, multi = false, p
   });
   return { state, calls, code: shipment.code, detail: base + '/shipments/' + shipment.id, path: (business ? '/merchant/' + toolsContext.organizationId : '/personal') + '/shipments/' + shipment.id + '?tab=tracking' };
 }
+for (const width of [1280, 390]) test('received Personal Pickup shows Station completion instead of schedule controls at ' + width, async ({ page, context }) => {
+  const api = await setup(context, false, true, true);
+  await page.setViewportSize({ width, height: 900 });
+  await page.goto(api.path);
+  await expect(page.getByText('Carrier tiếp nhận tại Station', { exact: true })).toBeVisible();
+  await page.getByRole('tab', { name: 'Lấy hàng & Giao hàng', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Đã bàn giao tại Station', exact: true })).toBeVisible();
+  await expect(page.getByText('Station đã nhận đủ 2 kiện. Không cần bàn giao lại.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Quản lý lịch lấy hàng', exact: true })).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByText('Station đã nhận đủ 2 kiện. Không cần bàn giao lại.', { exact: true })).toBeVisible();
+});
 for (const business of [false, true]) for (const width of [1280, 390]) test((business ? 'Business' : 'Personal') + ' genuine-source-shaped timeline preserves Station history and responsive Parcel mapping at ' + width, async ({ page, context }) => {
   await page.setViewportSize({ width, height: 900 }); const api = await setup(context, business); await page.goto(api.path);
   const timeline = page.getByRole('region', { name: 'Hành trình vận chuyển đã ghi nhận' });

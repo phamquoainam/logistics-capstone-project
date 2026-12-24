@@ -8738,3 +8738,17 @@ existing staff-browser private reports in the bounded diagnostic classifier usin
 one exact case allowlist; output only source/status/category/source line, never
 messages, headers or secrets.73classifier tests OK with2existing skips. No CI
 assertions, retries or required coverage changed. Mandatory new-head CI remains.
+
+Personal Pickup follow-up (24/12/2026): one genuine Personal Booking, Native
+camera scan and COLLECT, independent Ops Station receipt and read-only PostgreSQL
+custody SITE v2 PASS. Reopening its Pickup tab still showed schedule management;
+use the already validated AT_STATION handling source to show receipt completion,
+matching Business behavior. No new API, permission or financial mutation.
+Two viewport regressions plus affected Pilot/Tracking Browser suites:86 PASS;
+typecheck/lint and Docker Web build PASS. The existing unsaved-form test now waits
+for its asynchronous dialog observation, retaining both denial and navigation
+assertions. Classifier standalone execution includes its existing Staff case:
+73 tests OK,2 existing skips. Compose Stop/Start preserved12 accounts,58 grants,
+10 Shipments/14 Parcels,398000VND UNPAID, APD004 financial receipts and3 published
+source-bound notices without duplicates. Essential-release M5.2 runtime and final
+exact-head CI/merge remain unverified; FIN04–06 are outside the current goal.

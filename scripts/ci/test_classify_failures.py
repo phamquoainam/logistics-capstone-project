@@ -1033,10 +1033,6 @@ class MavenPreReportObservationTests(unittest.TestCase):
         self.assertLessEqual(len(json.dumps(result).encode()),module.MAVEN_MAX_OUTPUT_BYTES)
 
 
-if __name__ == '__main__':
-    unittest.main()
-
-
 class StaffBrowserFailureTests(unittest.TestCase):
     def test_staff_failure_exports_only_allowlisted_category_and_source_line(self):
         name = next(iter(module._STAFF_SOURCES))
@@ -1047,3 +1043,7 @@ class StaffBrowserFailureTests(unittest.TestCase):
             self.assertEqual({'cases': [{'source': 'STAFF', 'status': 'failed', 'kind': 'ACTION_TIMEOUT', 'line': 61}], 'unavailable': 0}, module.browser_failures(Path(temporary)))
             (child / 'safe-browser-results.json').write_text(json.dumps({'cases': [{'name': name+' private-secret', 'status': 'failed'}]}))
             self.assertEqual([], module.browser_failures(Path(temporary))['cases'])
+
+
+if __name__ == '__main__':
+    unittest.main()

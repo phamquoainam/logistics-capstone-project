@@ -261,7 +261,7 @@ test('Personal links retain unsaved contact fields when leaving is cancelled and
   const dialogs: string[] = [];
   page.on('dialog', async dialog => { dialogs.push(dialog.type()); await dialog.dismiss(); });
   await page.locator('.se-contact').first().getByRole('link', { name: 'Sổ địa chỉ', exact: false }).click();
-  expect(dialogs).toEqual(['confirm']);
+  await expect.poll(() => dialogs).toEqual(['confirm']);
   await expect(page).toHaveURL(/\/personal\/create$/);
   await expect(page.locator('#sender-name')).toHaveValue('Synthetic unsaved sender');
   // Keyboard navigation from the surrounding workspace must protect the same form.
