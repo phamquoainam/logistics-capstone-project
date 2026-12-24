@@ -135,7 +135,7 @@ public final class PostgresTestcontainersSupport {
                 resources=resourceFacts(this,false);
                 record("created",resources,false);
             } catch(Exception | AssertionError e) {
-                failed("CREATION_UNVERIFIED");throw new IllegalStateException("Created resource provenance unavailable");
+                failed("CREATION_UNVERIFIED");throw new IllegalStateException("Created resource provenance unavailable",e);
             }
         }
 
@@ -147,7 +147,11 @@ public final class PostgresTestcontainersSupport {
 
         @Override public void start() {
             try { super.start(); }
-            catch(RuntimeException | AssertionError e) { failed("START_FAILED");throw new IllegalStateException("Owned PostgreSQL startup failed; private evidence retained"); }
+            catch(RuntimeException | AssertionError e) {
+                try { failed("START_FAILED"); }
+                catch (RuntimeException evidenceFailure) { e.addSuppressed(evidenceFailure); }
+                throw new IllegalStateException("Owned PostgreSQL startup failed; private evidence retained",e);
+            }
         }
 
         @Override public void stop() {
@@ -302,8 +306,10 @@ public final class PostgresTestcontainersSupport {
                 volumeId=mount.getName();assertTrue(volumeId.matches("[a-f0-9]{64}"));
                 // Include stopped containers: a foreign consumer forbids SDK teardown.
                 for(var consumer:client.listContainersCmd().withShowAll(true).exec()) {
-                    var details=client.inspectContainerCmd(consumer.getId()).exec();
-                    for(var attached:details.getMounts()) if(volumeId.equals(attached.getName())) assertEquals(pgId,consumer.getId());
+                    // The list response includes every mount, including stopped consumers.
+                    // Inspecting unrelated HostConfig.binds makes docker-java reject valid Windows D:/ paths.
+                    assertNotNull(consumer.getMounts(),"Docker must supply consumer mount metadata");
+                    for(var attached:consumer.getMounts()) if(volumeId.equals(attached.getName())) assertEquals(pgId,consumer.getId());
                 }
             }
         }

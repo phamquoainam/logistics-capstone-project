@@ -32,9 +32,34 @@ public final class CourierNativeHttpsPreparation implements AutoCloseable {
                 RoutedLinehaulNativeHost.TransportKeyReader.class,
                 CourierNativeHttpsHost.LoadConsumer.class,CourierNativeHttpsHost.LoadReceipts.class,
                 ReleasedCompletionCohortConsumer.NativeLoad.class,ReleasedCompletionCohortConsumer.ReleaseStep.class,
-                DeliveryAssignmentNativePostgresCases.class,CourierNativeHttpsHost.RevocationConsumer.class,
+                DeliveryAssignmentNativePostgresCases.class,DeliveryAssignmentNativePostgresCases.AssignedCod.class,CourierNativeHttpsHost.RevocationConsumer.class,
+                CurrentLegCommandPostgresCases.class,CurrentLegCommandPostgresCases.AfterReceiving.class,
+                CurrentLegCommandPostgresCases.PriorOps.class,StationSortingCommandPostgresCases.class,
+                CurrentLegCommandPostgresCases.NextLegClock.class,S003CustomerBrowserRuntime.CodIntakeHost.class,
                 ReleasedCompletionCohortConsumer.RevocationLoad.class,
-                NativeDeliveryRevocation.class,NativeDeliveryRevocation.Once.class)){
+                NativeDeliveryRevocation.class,NativeDeliveryRevocation.Once.class,
+                NativeCodStation.class, NativeCodStation.LoadOnly.class, NativeCodStation.FinalObserver.class,
+                NativeCodStation.Row.class, NativeCodStation.Snapshot.class,
+                StationReleaseWorkflowPostgresCases.class, StationReleaseWorkflowPostgresCases.Recover.class,
+                StationReleaseWorkflowPostgresCases.Read.class,
+                LinehaulOnwardFinalPostgresCases.class, LinehaulOnwardFinalPostgresCases.BrowserReceipt.class,
+                S003CustomerBrowserRuntime.ExistingOpsPage.class, DestinationDeliveryPhysicalPostgresCases.class,
+                NativeCodCohortProof.class, NativeCodCohortProof.Device.class,
+                NativeCodCohortProof.CollectionDevice.class, NativeCodCohortProof.Original.class,
+                NativeCodCohortProof.Receipt.class, NativeCodCohortProof.Item.class,
+                NativeCodCohortProof.Pair.class, NativeCodCohortProof.CollectionReference.class,
+                NativeCodPreflight.class, NativeCodPreflight.Read.class,
+                CurrentLegCommandPostgresCases.Scope.class,LinehaulReceivingCommandPostgresCases.class,
+                NativeLoadOnly.class,NativeCollectionOnly.class,NativeCodFinalAcceptance.class,
+                NativeCodFinalLease.class,NativeCodFinalLease.Binding.class,NativeCodFinalLease.Authority.class,
+                NativeCodRemittance.class,NativeCodRemittance.Proof.class,
+                NativeCounterDesk.class,NativeCounterWeb.class,FinanceHttpsRuntime.class,FinanceHttpsRuntime.Counter.class,
+                IsolatedCashierShiftPeople.class,IsolatedCashierShiftPeople.Membership.class,
+                Class.forName(NativeCodFinalLease.class.getName()+"$1"),
+                com.elogistic.backend.workflow.internal.BusinessCodBrowserConfiguration.class,
+                CourierCompletionWriterPostgresCases.class, StationReleaseNativePostgresCases.class,
+                PickupNativeHttpsRuntime.class,PickupNativeHttpsRuntime.Assigned.class,PickupNativeHttpsRuntime.Journey.class,
+                PickupNativeHttpsRuntime.Plan.class,PickupNativeHttpsRuntime.WebSteps.class)){
             byte[] name=type.getName().getBytes(java.nio.charset.StandardCharsets.UTF_8);digest.update(java.nio.ByteBuffer.allocate(4).putInt(name.length).array());digest.update(name);
             try(var in=type.getResourceAsStream(type.getName().substring(type.getPackageName().length()+1)+".class")){assertNotNull(in);byte[] bytes=in.readAllBytes();digest.update(java.nio.ByteBuffer.allocate(4).putInt(bytes.length).array());digest.update(bytes);}
         }
@@ -67,6 +92,11 @@ public final class CourierNativeHttpsPreparation implements AutoCloseable {
         try(var out=Files.newOutputStream(directory.resolve("handle-private.properties"),StandardOpenOption.CREATE_NEW)){handle.store(out,null);}
         prepared.write("PREPARED",null);return prepared;
     }
+    Instant authorityEnd() {
+        requireCurrent();
+        if(deadline==null)throw new IllegalStateException("NATIVE_ORIGINAL_DEADLINE_REQUIRED");
+        return deadline;
+    }
     static CourierNativeHttpsPreparation forRun()throws Exception{
         return forRun(System.getProperty("test.pod.native-host-prepared",""));
     }
@@ -94,6 +124,19 @@ public final class CourierNativeHttpsPreparation implements AutoCloseable {
         for(var entry:metadata.entrySet())assertEquals(JSON.valueToTree(entry.getValue()),json.get(entry.getKey()),"Prepared public binding cannot change");
         return new CourierNativeHttpsPreparation(directory,origin,leaf,handle.getProperty("password"),jar,metadata);
     }
+    // Revalidate the original, consumed handle before the Dispatcher can create an assignment.
+    synchronized void requirePreparedJar(Path configured, Instant until) throws Exception {
+        assertEquals("PREPARED",phase);
+        assertNotNull(jar);
+        assertEquals(jar,configured.toRealPath());
+        assertTrue(Files.isRegularFile(directory.resolve("cohort-consumed.marker"),LinkOption.NOFOLLOW_LINKS));
+        var current=load(directory);
+        assertEquals(metadata,current.metadata);
+        assertEquals(jar,current.jar);
+        assertEquals(origin,current.origin);
+        assertTrue(Instant.now().isBefore(until),"ORIGINAL_COHORT_AUTHORITY_EXPIRED");
+    }
+
     synchronized void ready(Instant actualAuthorityUntil)throws Exception{
         assertEquals("PREPARED",phase);Objects.requireNonNull(actualAuthorityUntil);Instant until=actualAuthorityUntil.isBefore(certificate.getNotAfter().toInstant())?actualAuthorityUntil:certificate.getNotAfter().toInstant();
         assertTrue(Instant.now().isBefore(until),"Original cohort authority already expired; never issue a new lease");deadline=until;write("READY",until);phase="READY";

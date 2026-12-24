@@ -73,16 +73,22 @@ final class StationReleaseWorkflowPostgresCases {
         assertEquals(completed, StationReleaseNativePostgresCases.mutableDigest(fixture));
     }
 
-    static void completeDeviceLoad(AdminOnboardingPostgresFixture fixture, List<StationParcelReads.Label> labels,
+    /** Recover the phone's original operations only. Never issue a replacement scan or confirmation. */
+    static StationDeliveryRelease.Load recoverDeviceLoad(List<StationParcelReads.Label> labels,
             StationDeliveryRelease.Reference reference, CourierNativeHttpsHost.LoadReceipts receipts,
-            Recover courierReplay, Call ops, Read opsRead, Read courierRead, StationBrowser station) throws Exception {
+            Recover courierReplay) {
         assertEquals(2, labels.size());
         var expected = new HashSet<>(labels.stream().map(StationParcelReads.Label::parcelId).toList());
+        assertEquals(2, expected.size());
+        StationDeliveryRelease.Load load = null;
         var scanned = new HashSet<UUID>();
         for (int i = 0; i < labels.size(); i++) {
             var label = labels.get(i);
             scanned.add(label.parcelId());
             var recorded = courierReplay.run(receipts.scans().get(i), scan(reference, label));
+            assertEquals(StationDeliveryRelease.Side.COURIER, recorded.side());
+            if (i == 0) load = recorded.load();
+            else assertEquals(load, recorded.load());
             assertEquals(reference, recorded.load().reference());
             assertEquals(scanned, new HashSet<>(recorded.scans().parcelIds()));
             assertFalse(recorded.courierConfirmed());
@@ -90,20 +96,29 @@ final class StationReleaseWorkflowPostgresCases {
         }
         var confirm = new StationDeliveryRelease.Command(reference, StationDeliveryRelease.Operation.CONFIRM, null, true);
         var recorded = courierReplay.run(receipts.confirmation(), confirm);
+        assertEquals(StationDeliveryRelease.Side.COURIER, recorded.side());
+        assertEquals(load, recorded.load());
         assertEquals(reference, recorded.load().reference());
         assertEquals(expected, new HashSet<>(recorded.scans().parcelIds()));
         assertTrue(recorded.courierConfirmed());
         assertFalse(recorded.opsConfirmed());
         assertNull(recorded.completed());
+        return recorded.load();
+    }
 
+    static void completeDeviceLoad(AdminOnboardingPostgresFixture fixture, List<StationParcelReads.Label> labels,
+            StationDeliveryRelease.Reference reference, CourierNativeHttpsHost.LoadReceipts receipts,
+            Recover courierReplay, Call ops, Read opsRead, Read courierRead, StationBrowser station) throws Exception {
+        var load = recoverDeviceLoad(labels,reference,receipts,courierReplay);
+        var confirm = new StationDeliveryRelease.Command(reference, StationDeliveryRelease.Operation.CONFIRM, null, true);
         var before = opsRead.run(StationDeliveryRelease.View::workspace);
-        assertEquals(recorded.load(), before.load());
+        assertEquals(load, before.load());
         assertTrue(before.courierConfirmed());
         assertFalse(before.opsConfirmed());
         assertNull(before.completed());
         if (station != null) {
             var immutable = StationReleaseNativePostgresCases.immutable(fixture);
-            finishWithStationBrowser(fixture, labels, ops, opsRead, courierRead, station, recorded.load(), confirm);
+            finishWithStationBrowser(fixture, labels, ops, opsRead, courierRead, station, load, confirm);
             assertEquals(immutable, StationReleaseNativePostgresCases.immutable(fixture));
             return;
         }

@@ -1,0 +1,88 @@
+package com.elogistic.backend.identity.internal.infrastructure;
+
+import com.elogistic.backend.orders.api.StationParcelReads.Label;
+import java.time.Instant;
+import java.util.*;
+import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.Test;
+
+class NativeCodCohortProofTests {
+    private final UUID shipment=UUID.randomUUID(), one=UUID.randomUUID(), two=UUID.randomUUID();
+    private final Label first=new Label(one,shipment,"A");
+    private final List<Label> labels=List.of(first,new Label(two,shipment,"B"));
+    @Test void noLoadOrSyntheticPath() {
+        NativeCodCohortProof.Device legacy = h -> fail();
+        assertThrows(IllegalStateException.class,()->NativeCodCohortProof.requireDevice(legacy,null,true,"3310"));
+        NativeCodCohortProof.CollectionDevice device = (h,p,r) -> fail();
+        NativeCodCohortProof.requireDevice(device,null,true,"3310");
+        assertThrows(IllegalStateException.class,()->NativeCodCohortProof.requireDevice(null,null,true,"3310"));
+        assertThrows(IllegalStateException.class,()->NativeCodCohortProof.requireDevice(device,new Object(),true,"3310"));
+        assertThrows(IllegalStateException.class,()->NativeCodCohortProof.requireDevice(device,null,false,"3310"));
+        assertThrows(IllegalStateException.class,()->NativeCodCohortProof.requireDevice(device,null,true,""));
+    }
+    @Test void sourcePolicyOnly() {
+        var p=new HashMap<String,Object>();
+        var from=Instant.parse("2026-12-17T12:00:00.000001Z");
+        var until=from.plusSeconds(600);
+        assertThrows(IllegalStateException.class,()->NativeCodCohortProof.configurePolicy(p,from,until,from));
+        p.put("shipping.pilot.environment","TEST");
+        p.put("customer.rollout","SANDBOX");
+        assertThrows(IllegalStateException.class,()->NativeCodCohortProof.configurePolicy(p,from,until,until));
+        assertThrows(IllegalStateException.class,()->NativeCodCohortProof.configurePolicy(p,from,until,from.minusNanos(1)));
+        assertThrows(IllegalStateException.class,()->NativeCodCohortProof.configurePolicy(p,from,until.plusNanos(1),from));
+        assertEquals(2,p.size());
+        NativeCodCohortProof.configurePolicy(p,from,until,from);
+        assertEquals(from.toString(),p.get("shipping.pilot.cod-policy-from"));
+        assertEquals(until.toString(),p.get("shipping.pilot.cod-policy-until"));
+        assertEquals(true,p.get("shipping.pilot.cod-recovery-enabled"));
+        assertFalse(p.containsKey("shipping.pilot.cod-booking-enabled"));
+        assertThrows(IllegalStateException.class,()->NativeCodCohortProof.configurePolicy(p,from,until,from));
+    }
+    @Test void exactLabelsAndItems() {
+        NativeCodCohortProof.requirePair(labels,List.of(two,one));
+        for (var other:List.of(first,new Label(two,shipment,"A"),new Label(two,UUID.randomUUID(),"B")))
+            assertThrows(IllegalStateException.class,()->NativeCodCohortProof.shipment(List.of(first,other)));
+        for (var items:List.of(List.of(one),List.of(one,one),List.of(one,UUID.randomUUID()),List.of(two,one,one)))
+            assertThrows(IllegalStateException.class,()->NativeCodCohortProof.requirePair(labels,items));
+    }
+    @Test void baselineProtectsCodAndUnrelatedAttempts() {
+        var keys = new HashSet<>(List.of("commercial:orders.delivery_attempt",
+                "commercial:orders.delivery_pod_reservation", "commercial:orders.delivery_pod_evidence",
+                "orders.terminal_delivery_revision","commercial:orders.terminal_delivery_revision",
+                "commercial:orders.cod_delivery_attempt","commercial:orders.failed_delivery_attempt",
+                "commercial:finance.cod_collection","commercial:finance.cod_collection_item"));
+        keys.removeIf(CourierCompletionWriterPostgresCases::completionWrite);
+        assertEquals(Set.of("commercial:orders.cod_delivery_attempt","commercial:orders.failed_delivery_attempt",
+                "commercial:finance.cod_collection","commercial:finance.cod_collection_item"), keys);
+    }
+    @Test void exactCommercialDelta() {
+        var before=Map.of("commercial:finance.cod_collection","EMPTY","commercial:finance.cod_collection_item","EMPTY",
+                "commercial:orders.cod_delivery_attempt","EMPTY","actual-custody","unchanged",
+                "commercial:finance.cod_obligation","unchanged");
+        var after=new HashMap<>(before);
+        before.forEach((k,v)->{if (v.equals("EMPTY")) after.put(k,"a".repeat(32));});
+        NativeCodCohortProof.compare(before,after);
+        for (var key:before.keySet()) {
+            var changed=new HashMap<>(after);changed.put(key,before.get(key).equals("EMPTY")?"EMPTY":"another");
+            assertThrows(IllegalStateException.class,()->NativeCodCohortProof.compare(before,changed));
+        }
+        assertThrows(IllegalStateException.class,()->NativeCodCohortProof.compare(after,after));
+        after.put("extra","unexpected");
+        assertThrows(IllegalStateException.class,()->NativeCodCohortProof.compare(before,after));
+    }
+    @Test void exactlyOneReceiptForBothCommittedItems() {
+        var time=Instant.parse("2026-12-19T17:15:59.987654Z");
+        var r=new NativeCodCohortProof.Receipt(UUID.randomUUID(),time);
+        var left=new NativeCodCohortProof.Item(one,r);
+        var right=new NativeCodCohortProof.Item(two,r);
+        assertEquals(r,NativeCodCohortProof.receipt(labels,List.of(right,left)));
+        for(var wrong:List.of(new NativeCodCohortProof.Receipt(UUID.randomUUID(),time),
+                              new NativeCodCohortProof.Receipt(r.collectionId(),time.plusNanos(1000))))
+            assertThrows(IllegalStateException.class,()->NativeCodCohortProof.receipt(labels,
+                    List.of(left,new NativeCodCohortProof.Item(two,wrong))));
+        for(var bad:List.of(List.of(left),List.of(right,right),List.of(left,right,right)))
+            assertThrows(IllegalStateException.class,()->NativeCodCohortProof.receipt(labels,bad));
+        assertEquals("Receipt[redacted]",r.toString());
+        assertEquals("Item[redacted]",left.toString());
+    }
+}

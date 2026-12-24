@@ -107,3 +107,20 @@ Nam đã duyệt SOURCE/TEST cô lập cho [Pickup V88](https://github.com/phamq
 3. **Bàn giao** theo người đang giữ từng kiện, kiểm Trip, Seal và chặng mới. ARRIVE không thay Receiving, phân công không thay Release, chuẩn bị kho không thay Pickup. Thiếu điều kiện, ghi bước thực tế. Trình diễn bằng cùng chuỗi ID từ nhãn đến Tracking và Notice, đối chiếu dashboard và chi tiết với API và PostgreSQL.
 4. **Tiền** theo [FIN-02](../tasks/03-nam/FIN-02.md). Chỉ Business Drop-off mới, 1–10.000.000 VND nguyên được server chốt khi báo giá. Đổi tiền phải báo giá lại. Không tự cấp Operator quyền tài chính. Chỉ thu tiền mặt mô phỏng một lần cho đủ kiện cùng Courier và lần giao với POD từng kiện, xác nhận độc lập và biên nhận UTC. Thiếu kiện dừng xử lý ngoại lệ. Cashier khác Courier, đếm từng khoản, giữ thiếu, tách thừa và mở chênh lệch. Không tự bù trừ, ghi PAID hoặc sửa cước UNPAID.
 5. **Khôi phục** dùng journal hiện có của operator cho từng target, namespace, reference, bước, digest, ID thật, version, key gốc và receipt. Đọc lại trạng thái server trước khi ghi hoặc thử lại. Thiếu kết quả thì đối soát, không đổi key hay gửi mù. Thử chạy lại, ngắt giữa chừng và kiểm số lượng nghiệp vụ sau restart. Thu hồi đúng grant, phiên và cờ tạm ngay khi xong, lỗi hoặc hết hạn. Không sửa bảng trực tiếp hoặc xóa volume.
+
+### Runtime TEST lưu bền
+
+Với installation được Owner duyệt riêng, Stop/Start giữ named volumes, khóa cấu hình,
+tài khoản, ID nghiệp vụ và biên nhận. Seed Pack vẫn là đầu vào; chỉ owning workflows
+được tạo Booking, scan, custody và chứng từ. Quyền demo phải có scope, khả năng thu hồi
+và thời hạn phù hợp với guard hiện hành; restart không tự gia hạn quyền.
+
+Nguồn người phân ca/thu ngân TEST dùng `identity.cashier-roster.enabled=true`,
+`identity.cashier-roster.file` và `identity.cashier-roster.sha256`.
+File private phiên bản 1 gồm `schemaVersion`, `revision`, `database`, `runtimeRole`,
+`people`, `memberships`, `couriers`; mỗi membership giữ account/person binding,
+Station, R19/R23, revision, hiệu lực và lịch sử thu hồi. File không cấp IAM grant.
+Adapter kiểm digest, exact database/runtime, quyền hiện hành, thời gian máy chủ,
+SoD và khóa account đến commit. Thiếu hoặc sai nguồn phải chặn.
+Thay roster cần dừng Backend, giữ revision cũ, cài revision/digest mới rồi khởi động lại.
+Không có HTTP upload hoặc chỉnh roster từ portal; Production không dùng adapter TEST.

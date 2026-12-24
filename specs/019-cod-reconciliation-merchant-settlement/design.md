@@ -104,3 +104,81 @@ Các obligation ở spec phải có contract tests/DB assertions tương ứng; 
 ## DES-AB-FINANCIAL-PORTAL
 
 Trace REQ-AB-FINANCIAL-PORTAL. COD statements/payout schedules/discrepancy; BE/application: Expected/collected/held/remitted/reconciled/settled distinct; fees/receivables/payables/payout references, statement confirmation and dispute links; invoice source018. Data DML giữ domain owner theo từng BC và cross-module contract, không duplicate master/projection authority. Contract result/errors/paging/version/key/permission reviewed before implement; wire/DB names not invented. Tests assert Statement totals tie to immutable ledger/allocation/eligible closed snapshots; Merchant acknowledgment not carrier settlement; late data new adjustment; sandbox payout accurately labeled; current guard và failure/replay/recovery, no mock-only success.
+
+## FIN-E-REVIEW-INGRESS-TEST-1 và duyệt khấu trừ cước
+
+Owner chấp thuận SOURCE/TEST PostgreSQL cô lập ngày 22/12/2026 theo proposal
+SHA-256 `112312cc11bcaa5d00247b4ff26f6ad48e9136fddf78cd33e88d14839a2950d9`.
+[Contract và handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/230#issuecomment-7922108869).
+Đây là ngoại lệ HTTP giới hạn đối với nguồn V98.7 đã duyệt, không mở rộng
+schema, ACL, IAM, runtime window, shared target hoặc Production. Giữ DEC-19,
+hai kết quả CONTROL/BALANCE riêng và thời gian bảo mật thực.
+
+| POST JSON v1 | Đầu vào chính xác | Kết quả được công bố |
+|---|---|---|
+| `/api/v1/finance-operations/organizations/{organizationId}/reconciliation/review-evidence/record` | `caseId`, `caseRevision`, `evidenceId`, `evidenceVersion` | `id`, `revision` của metadata receipt |
+| Cùng prefix, `/receipt` | Cùng bốn reference và khóa gốc | Chỉ biên nhận gốc; không append |
+| `/api/v1/finance-operations/freight/{obligationId}/approve` | `reviewId`, `reviewRevision` | `id`, `revision`, `approvedVnd` dạng chuỗi VND nguyên |
+| Cùng prefix Freight, `/receipt` | Cùng hai reference và khóa gốc | Chỉ biên nhận phê duyệt gốc; không duyệt lại |
+
+Hai đường Freight thuộc nhóm D đã duyệt ngày 18/12, không phải authority mới
+của proposal metadata. Chỉ duyệt **toàn bộ cước còn lại hợp lệ**, không nhận
+số tiền hoặc tỷ lệ từ client, không thay bằng chứng số dư bằng UNPAID. Duyệt
+cước không thu tiền, không payout hoặc giảm dư nợ; FIN-06 vẫn dùng successful
+committed payout receipt, hoặc approved net-zero settlement theo quyết định đã duyệt.
+
+Các đường trên mặc định tắt: `finance.reconciliation.review-evidence.enabled`
+và `finance.freight.deduction-approval.enabled`. Chỉ TEST/SANDBOX, HTTPS,
+current FINANCE session, CSRF, `Cache-Control: no-store`, không query hoặc log
+request body/khóa. Cả ghi và tra biên nhận cần `Idempotency-Key` gốc. Request
+thừa field, UUID/phiên bản sai hoặc body chứa flags, số dư, actor đều bị từ chối.
+
+Metadata dùng `CodCaseAccess.COD_CONTROL_RECORD`, quyền đọc hiện hành và finite
+duty đúng Organization/case/revision/operation/key. CONFIRM và RECEIPT có issuer
+riêng đã được giao trước; HTTP không sinh duty. Finance source nội bộ cung cấp
+hai hồ sơ đã được cùng người đối chứng độc lập kiểm tra, provenance/history đầy đủ,
+gắn nguồn fresh Booking và genuine FIN-02/03 của chính lô E. Không tự suy CLEAR
+hoặc số dư bằng 0 từ kết quả rỗng. `/receipt` không được tạo metadata khi thiếu khóa.
+
+Freight dùng `FreightAdjustmentAccess` hiện hữu. Binding Organization, Shipment,
+obligation, action và key do finite server assignment cung cấp, không lấy Organization
+hoặc Shipment từ body. Người duyệt còn quyền READ/APPROVE và đúng tài liệu đến commit;
+Finance tái kiểm kỳ hợp lệ, hai hồ sơ đã commit, hold/dispute, toàn bộ cước chưa thu,
+chưa khấu trừ và chống dùng trùng. Sai nội dung với khóa gốc trả conflict, không ghi thêm.
+
+Các HTTP adapters gọi public Finance ports; nguồn và writer ở owning Finance,
+cùng connection/transaction/locks và kiểm quyền đến commit. Không tạo evidence,
+approval engine hoặc bảng sao chép. Missing source fail closed. Source/TEST và
+HTTP contract tests không thay genuine Browser/Android/HTTPS/PG E, required CI,
+protected merge hoặc post-merge verification.
+
+Web dùng phiên Finance hiện hành trong màn hình Đối soát COD, không tạo session
+hoặc duty khác. Ba thao tác metadata, kiểm soát V97.1 và duyệt cước tách riêng;
+chỉ hiển thị khi TEST flag tương ứng được chọn. Mã thao tác là original key đã
+được phân công trước, không sinh key mới rồi tự cấp duty từ request. Khi mất phản hồi,
+giữ đúng body/key trong bộ nhớ của đúng account và chỉ tra biên nhận; có thể nhập
+lại reference/key gốc để lookup sau reload, không lưu vào URL/localStorage hoặc log.
+`reviewRevision` của Freight là phiên bản hồ sơ nguồn BALANCE đã đối chứng,
+khác revision của chuỗi metadata COVERAGE/CONTROL/BALANCE. Finance phải đối chiếu
+đúng `source_version`, không tự thay bằng một phiên bản khác.
+
+Trong fixture E, FreshCodReviewCoverage.installReviewedWorkflow nhận các reference
+TEST có kiểu ReviewedSources và phân công hữu hạn đã được owner thiết lập;
+không tạo hồ sơ, quyền hoặc kết quả đối chứng từ HTTP. Giữ provenance riêng của
+restriction/dispute, payment/adjustment và deduction; CONTROL cấp Shipment và
+Organization cùng BALANCE là các kết quả được xác minh riêng. Thiếu nguồn hoặc
+FIN-02/03 chưa commit phải chặn ghi metadata.
+
+committedRemittance chỉ trả observation của đúng original cohort, gồm receipt,
+actor/site bindings, số đã thu và **cước gốc đã đặt**; không chứng minh số đã trả
+hoặc cước còn lại. Finance continuation chạy sau cleanup FIN-03, trước khi
+original Native handle và Workforce scope đóng, trong cùng deadline/DataSource.
+Bundle Web build trước clock được gắn đúng Station và Organization ở owning TEST
+host; binding hiển thị không cấp quyền, server vẫn kiểm từng request.
+
+Trong E TEST opt-in, clock basis được owner khởi tạo sau original Booking commit,
+gắn đúng Organization/Shipment/obligation và deadline thực đã chốt. Continuation
+giữ basis gốc; chỉ advance một lần sau khi đối chiếu committed FIN-03 và quan sát
+close-before-cutoff bị từ chối. Guard V98.9 kiểm hai POD, thu/nộp/đếm/đóng ca,
+thu hồi quyền và cùng real_end; helper không tự advance, renew hoặc sửa timestamp.
+Missing, foreign hoặc expired basis phải chặn; thời gian bảo mật luôn là giờ thực.

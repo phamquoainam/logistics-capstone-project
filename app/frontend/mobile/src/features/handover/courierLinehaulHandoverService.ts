@@ -288,7 +288,11 @@ export class CourierLinehaulHandoverService {
   }
 
   private async reconcileStored(accountId: string, retryRoutedUnknown: boolean): Promise<boolean> {
+    // A second login can have the same account ID. Bind the retry to the session
+    // that initiated it, before touching device storage or consulting the server.
+    const requireCurrent = this.sessionManager.captureCurrentSession(accountId);
     const pending = await this.operationStore.getPending();
+    requireCurrent();
     if (!pending) return false;
     if (pending.accountId !== accountId) {
       throw new Error('LINEHAUL_PENDING_OPERATION_OTHER_ACCOUNT');
@@ -298,20 +302,19 @@ export class CourierLinehaulHandoverService {
     if (routing && (!pending.origin || pending.origin !== this.api.origin)) {
       throw new Error('LINEHAUL_PENDING_OPERATION_OTHER_ORIGIN');
     }
-    const requireCurrent = routing ? this.sessionManager.captureCurrentSession(accountId) : undefined;
     if (pending.kind === 'DEPART' || pending.kind === 'ARRIVE') {
       const result = await this.sessionManager.runAuthenticated(async (accessToken) => {
-        requireCurrent?.();
+        requireCurrent();
         try {
           return await (routing
             ? this.api.getCourierTransportCommand(accessToken, pending.idempotencyKey, 'ROUTING_2')
             : this.api.getCourierTransportCommand(accessToken, pending.idempotencyKey));
         } catch (error) {
           if (!(error instanceof CourierApiError) || error.status !== 404) throw error;
+          requireCurrent();
           if (routing) {
-            requireCurrent?.();
             const current = await this.api.getCourierTransportWorkspace(accessToken, pending.tripId);
-            requireCurrent?.();
+            requireCurrent();
             const route = current.workspace.schemaVersion === 'LINEHAUL_TRANSPORT_ROUTING_2'
               ? current.workspace.effectiveRoute : null;
             const allowed = pending.kind === 'DEPART' ? current.workspace.canDepart : current.workspace.canArrive;
@@ -328,17 +331,17 @@ export class CourierLinehaulHandoverService {
     } else {
       const handoverOperation = pending;
       const result = await this.sessionManager.runAuthenticated(async (accessToken) => {
-        requireCurrent?.();
+        requireCurrent();
         try {
           return await (routing
             ? this.api.getCourierLinehaulCommand(accessToken, pending.idempotencyKey, 'ROUTING_2')
             : this.api.getCourierLinehaulCommand(accessToken, pending.idempotencyKey));
         } catch (error) {
           if (!(error instanceof CourierApiError) || error.status !== 404) throw error;
+          requireCurrent();
           if (routing) {
-            requireCurrent?.();
             const { workspace, etag } = await this.api.getCourierHandover(accessToken, pending.tripId);
-            requireCurrent?.();
+            requireCurrent();
             const route = workspace.effectiveRoute;
             if (workspace.schemaVersion !== 'LINEHAUL_HANDOVER_ROUTING_2' || !route || etag !== pending.etag
                 || workspace.trip.assignment.driverId !== accountId
@@ -353,7 +356,7 @@ export class CourierLinehaulHandoverService {
       });
       assertOperationResult(result, handoverOperation);
     }
-    requireCurrent?.();
+    requireCurrent();
     await this.operationStore.clearPending();
     return true;
   }
@@ -361,21 +364,21 @@ export class CourierLinehaulHandoverService {
   private async submit(
     operation: Extract<PendingCourierLinehaulOperation, { kind: 'SCAN' | 'CONFIRM' }>,
   ): Promise<CourierLinehaulResult> {
-    const requireCurrent = operation.origin === undefined ? undefined
-      : this.sessionManager.captureCurrentSession(operation.accountId);
+    const requireCurrent = this.sessionManager.captureCurrentSession(operation.accountId);
     const pending = await this.operationStore.getPending();
     if (pending) {
       throw new Error('LINEHAUL_PENDING_OPERATION_MUST_BE_RECOVERED');
     }
 
-    requireCurrent?.();
+    requireCurrent();
     await this.operationStore.setPending(operation);
+    requireCurrent();
     const result = await this.sessionManager.runAuthenticated((accessToken) => {
-      requireCurrent?.();
+      requireCurrent();
       return this.submitStored(accessToken, operation);
     });
     assertOperationResult(result, operation);
-    requireCurrent?.();
+    requireCurrent();
     await this.operationStore.clearPending();
     return result;
   }
@@ -383,19 +386,19 @@ export class CourierLinehaulHandoverService {
   private async submitTransport(
     operation: Extract<PendingCourierLinehaulOperation, { kind: 'DEPART' | 'ARRIVE' }>,
   ): Promise<CourierLinehaulTransportResult> {
-    const requireCurrent = operation.origin === undefined ? undefined
-      : this.sessionManager.captureCurrentSession(operation.accountId);
+    const requireCurrent = this.sessionManager.captureCurrentSession(operation.accountId);
     const pending = await this.operationStore.getPending();
     if (pending) throw new Error('LINEHAUL_PENDING_OPERATION_MUST_BE_RECOVERED');
 
-    requireCurrent?.();
+    requireCurrent();
     await this.operationStore.setPending(operation);
+    requireCurrent();
     const result = await this.sessionManager.runAuthenticated((accessToken) => {
-      requireCurrent?.();
+      requireCurrent();
       return this.submitTransportStored(accessToken, operation);
     });
     assertTransportOperationResult(result, operation);
-    requireCurrent?.();
+    requireCurrent();
     await this.operationStore.clearPending();
     return result;
   }

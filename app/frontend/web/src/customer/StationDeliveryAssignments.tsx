@@ -104,7 +104,9 @@ export default function StationDeliveryAssignments() {
       const prior = unresolved?.principal === principal ? unresolved : undefined;
       const originalSite = prior && result.find(row => row.code === prior.site && row.id === prior.siteId);
       if (prior && !originalSite) forget(prior);
-      const code = originalSite?.code ?? result[0]?.code ?? '';
+      // Directory access does not imply Assignment READ at every site.
+      // With several sites, let the dispatcher choose before any scoped read.
+      const code = originalSite?.code ?? (result.length === 1 ? result[0].code : '');
       setSite(code);
       if (code) void list(code); else setReading(false);
     }).catch(failure => { if (owner.active) { report(failure); setReading(false); } });

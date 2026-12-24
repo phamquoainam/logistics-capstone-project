@@ -50,9 +50,11 @@ final class StationInventoryScopePostgresCases {
                 try{new JdbcStaffInvitationActivation(source,f.protection(),Clock.systemUTC(),true).accept(jdbc.queryForObject("SELECT proof_id FROM identity.invitation_outbox WHERE account_id=?",UUID.class,invitation.targetId()),proof,password,UUID.randomUUID(),UUID.randomUUID());}finally{Arrays.fill(proof,(byte)0);}
                 var sessions=IdentitySessions.staff(new JdbcIdentitySessionStore(source,IdentitySessionStorage.OPS),new ProtectedSessionCredentials(),(o,r,s,p)->{},Clock.systemUTC());
                 var inventory=new JdbcStationInventory(source,Clock.systemUTC(),true,"TEST");long version=2;UUID inventoryGrant=null;
+                IdentitySessionCommands.AccessGrant prior=null;
                 for(String permission:List.of("SITE_READ","STATION_INTAKE","STATION_INVENTORY_READ","STATION_SORT_WRITE","STATION_MANIFEST_READ","STATION_MANIFEST_WRITE","STATION_MANIFEST_SEAL")){
                     if(permission.equals("STATION_INVENTORY_READ")){
                         try(var own=sessions.loginIdentity(new IdentitySessionCommands.Login("inventory-scope@example.invalid",password,UUID.randomUUID()))){
+                            prior=own.access();
                             var a=own.access();var admission=new JdbcOperationalStaffAdmission(source,t->new CustomerAccessVerifier.Claim(a.sessionId(),a.accountId(),a.authVersion(),a.issuedAt(),a.expiresAt()),(r,s)->{},Clock.systemUTC());
                             assertEquals(StationInventory.Code.AUTHORITY_REQUIRED,assertThrows(StationInventory.Failure.class,()->admission.execute("verified-test-ops",UUID.randomUUID(),c->inventory.read(access(admission,c),site,v->v.list(null,null,25)))).code());
                         }
@@ -63,7 +65,16 @@ final class StationInventoryScopePostgresCases {
                     if(permission.equals("STATION_INVENTORY_READ"))inventoryGrant=result.id();version++;
                 }
                 assertEquals(7,jdbc.queryForObject("SELECT count(*) FROM dispatch.operational_site_assignment WHERE account_id=?",Integer.class,invitation.targetId()));
-                try(var own=sessions.loginIdentity(new IdentitySessionCommands.Login("inventory-scope@example.invalid",password,UUID.randomUUID()))){
+                var clock=new CurrentLegCommandPostgresCases.NextLegClock(source,ZoneOffset.UTC);
+                var stale=StationSortingCommandPostgresCases.admission(source,Objects.requireNonNull(prior),clock);
+                assertEquals(IdentityCommandFailure.Code.SESSION_INVALID,assertThrows(IdentityCommandFailure.class,
+                        ()->stale.execute("scoped-issued-ops",UUID.randomUUID(),c->c.sessionId())).code());
+                try(var own=CurrentLegCommandPostgresCases.deliveryLogin(source,IdentitySessionStorage.OPS,
+                        new CourierNativeHttpsHost.Credentials("inventory-scope@example.invalid",password),clock)){
+                    assertNotEquals(prior.sessionId(),own.access().sessionId());
+                    assertEquals(version,own.access().authVersion());
+                    var fresh=StationSortingCommandPostgresCases.admission(source,own.access(),clock);
+                    assertEquals(invitation.targetId(),fresh.execute("scoped-issued-ops",UUID.randomUUID(),c->c.actor().accountId()));
                     var a=own.access();var admission=new JdbcOperationalStaffAdmission(source,t->new CustomerAccessVerifier.Claim(a.sessionId(),a.accountId(),a.authVersion(),a.issuedAt(),a.expiresAt()),(r,s)->{},Clock.systemUTC());
                     var escaped=new AtomicReference<StationInventory.View>();
                     var result=admission.execute("verified-test-ops",UUID.randomUUID(),c->inventory.read(access(admission,c),site,v->{

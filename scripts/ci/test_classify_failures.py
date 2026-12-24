@@ -947,6 +947,8 @@ class MavenProgressDiagnosticTests(unittest.TestCase):
     def test_cli_preserves_old_records_and_exit_while_adding_one_finite_record(self):
         spec = importlib.util.spec_from_file_location('actual_inventory', Path(module.__file__).with_name('verify-reports.py'))
         reports = importlib.util.module_from_spec(spec);spec.loader.exec_module(reports)
+        self.assertEqual(276, module.MAVEN_MAX_SUITES)
+        self.assertLessEqual(len(reports.REQUIRED), module.MAVEN_MAX_SUITES)
         suite = next(iter(reports.REQUIRED))
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary).resolve()
@@ -1033,3 +1035,15 @@ class MavenPreReportObservationTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class StaffBrowserFailureTests(unittest.TestCase):
+    def test_staff_failure_exports_only_allowlisted_category_and_source_line(self):
+        name = next(iter(module._STAFF_SOURCES))
+        with tempfile.TemporaryDirectory() as temporary:
+            child = Path(temporary) / 'staff-browser-owned'; child.mkdir()
+            (child / 'safe-browser-results.json').write_text(json.dumps({'cases': [{'name': name, 'status': 'failed'}]}))
+            (child / 'browser-private-diagnostics.json').write_text(json.dumps([{'name': name, 'errors': [{'message': 'TimeoutError Bearer private-secret account@example.invalid', 'stack': 'at staff-entry.spec.ts:61:3'}]}]))
+            self.assertEqual({'cases': [{'source': 'STAFF', 'status': 'failed', 'kind': 'ACTION_TIMEOUT', 'line': 61}], 'unavailable': 0}, module.browser_failures(Path(temporary)))
+            (child / 'safe-browser-results.json').write_text(json.dumps({'cases': [{'name': name+' private-secret', 'status': 'failed'}]}))
+            self.assertEqual([], module.browser_failures(Path(temporary))['cases'])

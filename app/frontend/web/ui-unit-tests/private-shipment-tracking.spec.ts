@@ -5,9 +5,13 @@ import { managementFixture } from './support/management-fixture';
 import type { PilotHandling } from '../src/customer/client';
 
 /** Explicit intercepted presentation fixtures, not genuine handover/runtime proof. */
-async function setup(context: BrowserContext, business = false, multi = false) {
+async function setup(context: BrowserContext, business = false, multi = false, pickup = false) {
   await businessToolsFixture(context);
   const personal = managementFixture(new URLSearchParams(), 1).items[0].record;
+  if (pickup) {
+    personal.pickup = { startsAt: '2026-11-01T02:00:00Z', endsAt: '2026-11-01T04:00:00Z', zoneId: 'Asia/Ho_Chi_Minh', surchargeVnd: 0 };
+    personal.shipment.quote.route.dropOffCode = null;
+  }
   const businessRecord = toolsItem().record;
   const record = business ? businessRecord : personal, shipment = record.shipment;
   if (multi) {
@@ -17,7 +21,7 @@ async function setup(context: BrowserContext, business = false, multi = false) {
     shipment.quote.feeLines.push({ ...shipment.quote.feeLines[0], parcelNumber: 2 });
     shipment.quote.totalVnd *= 2; shipment.totalVnd *= 2; record.obligation.amountVnd *= 2;
   }
-  const handling: PilotHandling = { shipmentId: shipment.id, state: 'AT_STATION', version: 1, parcels: shipment.parcels.map(p => ({ parcelId: p.id, parcelNumber: p.parcelNumber, barcode: 'AP-P-' + p.id.replaceAll('-', ''), state: 'AT_STATION' })), events: [{ id: toolsId(890), type: 'CARRIER_ACCEPTED_AT_STATION', stationCode: shipment.quote.route.dropOffCode, occurredAt: shipment.createdAt, provenance: 'SIMULATION' }], labelAvailable: true, simulation: true };
+  const handling: PilotHandling = { shipmentId: shipment.id, state: 'AT_STATION', version: 1, parcels: shipment.parcels.map(p => ({ parcelId: p.id, parcelNumber: p.parcelNumber, barcode: 'AP-P-' + p.id.replaceAll('-', ''), state: 'AT_STATION' })), events: [{ id: toolsId(890), type: 'CARRIER_ACCEPTED_AT_STATION', stationCode: pickup ? 'PICKUP-STATION' : shipment.quote.route.dropOffCode, occurredAt: shipment.createdAt, provenance: 'SIMULATION' }], labelAvailable: true, simulation: true };
   const base = business ? '/api/v1/merchant-organizations/' + toolsContext.organizationId : '/api/v1/customer';
   const state = {
     wrongIntakeStation: false,
@@ -704,4 +708,19 @@ test('Personal blocks a different shipment code before Tracking and recovers by 
   await page.getByRole('button', { name: 'Tải lại chi tiết vận đơn', exact: true }).click();
   await expect(journey).toContainText('CURRENT-ORIGIN');
   expect(api.calls).toHaveLength(1);
+});
+
+for (const width of [1280, 390]) test('Personal Pickup Station receipt renders with null booked Drop-off at ' + width, async ({ page, context }) => {
+  // Presentation fixture only. Genuine Pickup receipt/custody is verified separately in PG.
+  await page.setViewportSize({ width, height: 900 });
+  const api = await setup(context, false, true, true);
+  for (let read = 0; read < 2; read++) {
+    if (read === 0) await page.goto(api.path); else await page.reload();
+    await expect(page.getByRole('tabpanel').locator(':scope > ol.sl-timeline')).toContainText('Carrier tiếp nhận tại Station');
+    await expect(page.getByRole('tabpanel').locator(':scope > ol.sl-timeline')).toContainText('PICKUP-STATION');
+    await expect(page.locator('.pb-shipment-heading')).toContainText('UNPAID');
+    await expect(page.getByRole('region', { name: 'Hành trình vận chuyển đã ghi nhận' }).locator('ol>li')).toHaveCount(1);
+    await expect(page.getByRole('alert').filter({ hasText: 'Chưa tải được dữ liệu tiếp nhận' })).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
 });

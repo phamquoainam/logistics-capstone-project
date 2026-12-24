@@ -10,7 +10,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Canonical V74 fresh/upgrade/ACL/data preservation; no target or device/POD UAT claim. */
 final class CourierCompletionStoragePostgresCases {
     private static final List<String> TABLES = List.of("delivery_pod_reservation", "delivery_pod_evidence", "delivery_attempt");
-    private static Map<String,String> inventory(Connection c) throws Exception {
+    static Map<String,String> inventory(Connection c) throws Exception {
         var result = new TreeMap<String,String>();
         try (var s=c.createStatement(); var r=s.executeQuery("""
             SELECT 'r:'||c.oid,coalesce(c.relacl::text,'')||':'||c.relowner FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
@@ -58,10 +58,56 @@ final class CourierCompletionStoragePostgresCases {
         var afterHistory=history(db);assertEquals(beforeHistory,afterHistory.subList(0,beforeHistory.size()));assertEquals(beforeHistory.size()+1,afterHistory.size());assertTrue(afterHistory.getLast().startsWith("74:"));
         assertTrue(db.flyway("74").validateWithResult().validationSuccessful);assertEquals(0,db.flyway("74").migrate().migrationsExecuted);requireInstalled(db,"74");
     }
+    static void requireReviewedHistory(PostgresTestcontainersSupport.Database db) {
+        var flyway=db.flyway("latest");
+        boolean clock=flyway.info().current()!=null && "98.9".equals(flyway.info().current().getVersion().toString());
+        if (flyway.info().current()!=null && (clock || "98.7".equals(flyway.info().current().getVersion().toString()))) {
+            // This is the explicit isolated E source composition, never shared-target activation.
+            // Resolve every approved TEST script before validation; the default resolver only
+            // knows V91 and would reject the prepared Finance suffix as missing migrations.
+            var reviewed=com.elogistic.backend.finance.internal.infrastructure.CodReviewEvidencePostgresCases.schema(
+                db,UUID.fromString(flyway.getConfiguration().getPlaceholders().get("identitySystemRealmId")));
+            if(clock)reviewed=com.elogistic.backend.finance.internal.infrastructure.EFinanceBusinessClockPostgresCases.schema(
+                db,UUID.fromString(flyway.getConfiguration().getPlaceholders().get("identitySystemRealmId")));
+            reviewed.validate();
+            var applied=reviewed.info().applied();
+            assertEquals(clock?106:105,applied.length);
+            if(clock)assertEquals("V98_9__e_test_business_clock.sql",applied[105].getScript());
+            assertEquals("87",applied[84].getVersion().toString());
+            assertEquals(List.of("V88__pickup_slot_and_request_revisions.sql",
+                "V89__pickup_assignment_and_collection.sql","V90__pickup_receiving.sql","V91__cod_booking_and_collection.sql",
+                "V91_1__workforce.sql","V96__cod_cashier_remittance.sql","V96_1__cod_cashier_assignment.sql",
+                "V96_2__cod_pending_holder_statement.sql","V97__cod_reconciliation.sql","V97_1__cod_control_revision.sql",
+                "V97_2__cod_discrepancy_correction.sql","V97_3__cod_settlement.sql","V98__counter_transaction_revision.sql",
+                "V98_1__walk_in_quote_booking_obligation.sql","V98_2__counter_current_ops_session.sql",
+                "V98_3__station_freight_cash.sql","V98_4__settlement_freight_approval.sql",
+                "V98_5__cod_simulated_payout_receipt.sql","V98_6__merchant_statement_read_scope.sql",
+                "V98_7__cod_review_evidence.sql"),Arrays.stream(applied).skip(85).limit(20).map(m->m.getScript()).toList());
+            assertEquals(0,reviewed.info().pending().length);
+            return;
+        }
+        var info=flyway.info();
+        var current=info.current().getVersion().toString();
+        // Historical workflows stop at their reviewed version. Validate every
+        // applied checksum without requiring later Pickup/COD migrations here.
+        db.flyway(current).validate();
+        if ("91".equals(current)) {
+            // Isolated E composition only. Reject missing, partial, renamed and unreviewed additions.
+            var applied=info.applied();
+            assertEquals(89,applied.length);
+            assertEquals("87",applied[84].getVersion().toString());
+            assertEquals(List.of("V88__pickup_slot_and_request_revisions.sql",
+                    "V89__pickup_assignment_and_collection.sql","V90__pickup_receiving.sql",
+                    "V91__cod_booking_and_collection.sql"),Arrays.stream(applied).skip(85)
+                    .map(m->m.getScript()).toList());
+            return;
+        }
+        assertTrue(Set.of("74","74.1","75","76","77","78","79","80","81","82","83","84","85","86","87").contains(current),"Unreviewed delivery schema");
+    }
     static void requireInstalled(PostgresTestcontainersSupport.Database db)throws Exception {requireInstalled(db,"latest");}
     private static void requireInstalled(PostgresTestcontainersSupport.Database db,String version)throws Exception {
         String currentVersion=db.flyway(version).info().current().getVersion().toString();
-        if("latest".equals(version))assertTrue(Set.of("74","74.1","75","76","77","78","79","80","81","82","83","84","85","86","87").contains(currentVersion),"Reviewed V74/V74.1/V75/V76/V77/V78/V79/V80/V81/V82/V83/V84/V85/V86/V87 storage only");
+        if("latest".equals(version))requireReviewedHistory(db);
         else assertEquals(version,currentVersion);
         try(var c=db.runtimeConnection();var s=c.createStatement()) {
             try(var r=s.executeQuery("SELECT count(*) FROM pg_proc WHERE pronamespace='orders'::regnamespace AND proname='guard_courier_delivery_metadata' AND NOT prosecdef AND proconfig @> ARRAY['search_path=pg_catalog']::TEXT[]")){assertTrue(r.next());assertEquals(1,r.getInt(1));}
@@ -124,10 +170,11 @@ final class CourierCompletionStoragePostgresCases {
     }
     static void verify(PostgreSQLContainer container,PostgresTestcontainersSupport.Database canonical,UUID realm) throws Exception {
         var originalHistory=history(canonical);requireInstalled(canonical,"latest");assertEquals(originalHistory,history(canonical));
-        assertTrue(originalHistory.getLast().startsWith("87:"));
+        assertTrue(originalHistory.getLast().startsWith(
+                com.elogistic.backend.testsupport.ReviewedMigrationBaseline.VERSIONS.getLast()+":"));
         // Keep the V74 historical fresh/upgrade equality and the exact additive migration sequence.
         var v74History=originalHistory.stream().takeWhile(x->!x.startsWith("74.1:")&&!x.startsWith("75:")).toList();
-        assertEquals(List.of("74.1","75","76","77","78","79","80","81","82","83","84","85","86","87"),originalHistory.subList(v74History.size(),originalHistory.size()).stream().map(x->x.split(":",2)[0]).toList());
+        assertEquals(com.elogistic.backend.testsupport.ReviewedMigrationBaseline.pendingVersionsAfter("74"),originalHistory.subList(v74History.size(),originalHistory.size()).stream().map(x->x.split(":",2)[0]).toList());
         assertTrue(v74History.getLast().startsWith("74:"));
         var upgraded=PostgresTestcontainersSupport.database(container);
         org.flywaydb.core.Flyway.configure().configuration(upgraded.flyway("73",realm).getConfiguration()).group(true).load().migrate();

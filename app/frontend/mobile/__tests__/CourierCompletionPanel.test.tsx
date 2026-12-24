@@ -9,7 +9,12 @@ import type { CourierDeliveryLoad } from '../src/features/delivery/courierDelive
 import { CapturedPodPhoto, CourierPodPhotoCapture } from '../src/features/delivery/courierPodPhoto';
 import { CourierApiError } from '../src/platform/api/courierNativeApi';
 
-jest.mock('expo-camera',()=>{const native=jest.requireActual('react-native') as typeof import('react-native');return{CameraView:native.View,useCameraPermissions:()=>[{granted:true},async()=>({granted:true})]};});
+const mockPermission = jest.fn(async () => ({ granted: true }));
+let mockGranted = true;
+const initialState = AppState.currentState;
+beforeEach(() => { AppState.currentState = 'active'; });
+afterEach(() => { AppState.currentState = initialState; });
+jest.mock('expo-camera',()=>{const native=jest.requireActual('react-native') as typeof import('react-native');return{CameraView:native.View,useCameraPermissions:()=>[{granted:mockGranted},mockPermission]};});
 const ACCOUNT='11111111-1111-4111-8111-111111111111',SITE='22222222-2222-4222-8222-222222222222',ASSIGNMENT='33333333-3333-4333-8333-333333333333',SHIPMENT='55555555-5555-4555-8555-555555555555',POD='66666666-6666-4666-8666-666666666666';
 function fixture(count=1){
  const items=Array.from({length:count},(_,n)=>({binding:{parcelId:`00000000-0000-4000-8000-${String(n+1).padStart(12,'0')}`,shipmentId:SHIPMENT},custodyVersion:5}));
@@ -21,6 +26,339 @@ function fixture(count=1){
  const typed=service as unknown as CourierDeliveryCompletionService;
  return{load,binding,service,typed,capture,captureFactory:()=>capture as unknown as CourierPodPhotoCapture};
 }
+
+describe('POD camera entry', () => {
+  const listeners = jest.mocked(AppState.addEventListener);
+  beforeEach(() => {
+    mockGranted = false;
+    mockPermission.mockReset().mockResolvedValue({ granted: true });
+    listeners.mockClear();
+  });
+  afterEach(() => { mockGranted = true; });
+
+  async function openParcel() {
+    const f = fixture(2);
+    const ui = await render(<CourierDeliveryCompletionPanel service={f.typed} load={f.load} binding={f.binding}
+      onClose={jest.fn()} captureFactory={f.captureFactory}
+      codEvidence={{ due: '125.000 VND', total: 2, otherMissing: 1, refresh: jest.fn() }} />);
+    const start = await ui.findByText('Mở camera chụp ảnh POD');
+    const event = (name: 'blur' | 'focus' | 'change') => listeners.mock.calls.find(([type]) => type === name)![1];
+    return { ...f, ui, start, event };
+  }
+
+  it.each(['blur', 'background'])('rejects stale POD shutter and send taps after %s', async cause => {
+    mockGranted = true;
+    const { ui, service, capture, event } = await openParcel();
+    async function interrupt(press: () => void) {
+      await act(async () => {
+        if (cause === 'blur') { event('blur')('active'); event('focus')('active'); }
+        else { event('change')('background'); event('change')('active'); }
+        press();
+      });
+      await act(async () => { press(); });
+    }
+    const start = () => ui.getByRole('button', { name: /Mở camera chụp ảnh POD/ });
+    await interrupt(start().props.onClick);
+    expect(service.detail).toHaveBeenCalledTimes(1);
+    expect(ui.queryByTestId('delivery-pod-camera')).toBeNull();
+    await fireEvent.press(start());
+    await fireEvent(await ui.findByTestId('delivery-pod-camera'), 'cameraReady');
+    const shutter = () => ui.getByRole('button', { name: 'Chụp ảnh POD' });
+    await interrupt(shutter().props.onClick);
+    expect(capture.capture).not.toHaveBeenCalled();
+    await fireEvent.press(shutter());
+    await ui.findByTestId('delivery-pod-preview');
+    await interrupt(ui.getByRole('button', { name: 'Chụp lại ảnh POD' }).props.onClick);
+    expect(ui.getByTestId('delivery-pod-preview')).toBeOnTheScreen();
+    const send = () => ui.getByRole('button', { name: 'Gửi ảnh POD này' });
+    await interrupt(send().props.onClick);
+    expect(service.sendPhoto).not.toHaveBeenCalled();
+    expect(ui.getByTestId('delivery-pod-preview')).toBeOnTheScreen();
+    await fireEvent.press(send());
+    expect(service.sendPhoto).toHaveBeenCalledTimes(1);
+    expect(service.complete).not.toHaveBeenCalled();
+  });
+
+  it.each(['blur', 'background'])('requires fresh delivered attestation after %s despite a queued tap', async cause => {
+    const f = fixture();
+    const original = await f.service.detail();
+    f.service.detail.mockResolvedValue({ ...original, acceptedPodId: POD });
+    const ui = await render(<CourierDeliveryCompletionPanel service={f.typed} load={f.load} binding={f.binding}
+      onClose={jest.fn()} captureFactory={f.captureFactory} />);
+    const event = (name: 'blur' | 'focus' | 'change') => listeners.mock.calls.find(([type]) => type === name)![1];
+    const confirm = () => ui.getByRole('button', { name: 'Xác nhận đã giao kiện' });
+    await fireEvent.press(await ui.findByRole('checkbox'));
+    expect(confirm()).toBeEnabled();
+    const oldConfirm = confirm().props.onClick;
+    await act(async () => {
+      if (cause === 'blur') { event('blur')('active'); event('focus')('active'); }
+      else { event('change')('background'); event('change')('active'); }
+      oldConfirm();
+    });
+    expect(f.service.complete).not.toHaveBeenCalled();
+    expect(ui.getByRole('checkbox')).not.toBeChecked();
+    expect(confirm()).toBeDisabled();
+    await fireEvent.press(ui.getByRole('checkbox'));
+    await act(async () => { oldConfirm(); });
+    expect(f.service.complete).not.toHaveBeenCalled();
+    await fireEvent.press(confirm());
+    expect(f.service.complete).toHaveBeenCalledTimes(1);
+    expect(f.service.complete).toHaveBeenCalledWith(f.load, f.binding, expect.objectContaining({ acceptedPodId: POD }), true);
+  });
+
+  it.each([true, false])('requests permission once while Android is deciding (granted=%s)', async granted => {
+    const { ui, start, service, event } = await openParcel();
+    let finish!: () => void;
+    mockPermission.mockImplementation(() => new Promise(resolve => { finish = () => resolve({ granted }); }));
+    const press = ui.getByRole('button', { name: /Mở camera chụp ảnh POD/ }).props.onClick;
+    await fireEvent.press(start);
+    await act(async () => { press(); });
+    expect(mockPermission).toHaveBeenCalledTimes(1);
+    expect(service.detail).toHaveBeenCalledTimes(2);
+    expect(ui.getByTestId('delivery-pod-permission')).toBeOnTheScreen();
+    expect(ui.queryByTestId('delivery-pod-camera')).toBeNull();
+    await act(async () => { event('blur')('active'); event('focus')('active'); finish(); });
+    expect(ui.queryByTestId('delivery-pod-permission')).toBeNull();
+    if (granted) expect(ui.getByTestId('delivery-pod-camera')).toBeOnTheScreen();
+    else expect(ui.getByText('Cần quyền camera để chụp ảnh giao hàng.')).toBeOnTheScreen();
+    expect(service.sendPhoto).not.toHaveBeenCalled();
+  });
+
+  it('requires a new tap after going into the background while waiting for permission', async () => {
+    const { ui, start, event, service } = await openParcel();
+    let finish!: () => void;
+    mockPermission.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve({ granted: true }); }));
+    await fireEvent.press(start);
+    await act(async () => { event('change')('background'); event('change')('active'); finish(); });
+    expect(ui.queryByTestId('delivery-pod-camera')).toBeNull();
+    expect(ui.queryByTestId('delivery-pod-permission')).toBeNull();
+    expect(mockPermission).toHaveBeenCalledTimes(1);
+    mockGranted = true;
+    await fireEvent.press(ui.getByText('Bắt đầu giao'));
+    expect(ui.getByTestId('delivery-pod-camera')).toBeOnTheScreen();
+    expect(service.detail).toHaveBeenCalledTimes(3);
+    expect(service.sendPhoto).not.toHaveBeenCalled();
+  });
+
+  it.each(['blur', 'background'])('retires an unfinished parcel check across %s before asking for camera access', async cause => {
+    const { ui, start, service, event } = await openParcel();
+    const original = await service.detail.mock.results[0].value;
+    let finish!: () => void;
+    service.detail.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve(original); }));
+    await fireEvent.press(start);
+    await act(async () => {
+      if (cause === 'blur') { event('blur')('active'); event('focus')('active'); }
+      else { event('change')('background'); event('change')('active'); }
+      finish();
+    });
+    expect(mockPermission).not.toHaveBeenCalled();
+    expect(ui.queryByTestId('delivery-pod-camera')).toBeNull();
+    expect(ui.getByText('Bắt đầu giao')).toBeOnTheScreen();
+    expect(service.sendPhoto).not.toHaveBeenCalled();
+  });
+});
+
+describe('CUR-07 local failure review', () => {
+
+  function reviewFixture() {
+    const f = fixture(2);
+    const review = {
+      reference: { assignmentId: ASSIGNMENT, assignmentVersion: 3, ...f.binding },
+      reasons: ['RECIPIENT_ABSENT', 'RECIPIENT_RESCHEDULED', 'REFUSED'] as const,
+      onReview: jest.fn(),
+    };
+    const props = { service: f.typed, load: f.load, binding: f.binding, onClose: jest.fn(),
+      captureFactory: f.captureFactory, failureReview: review };
+    return { ...f, review, props };
+  }
+
+  it('requires a new confirmation after changing reason and only reviews this parcel', async () => {
+    const f = reviewFixture();
+    const ui = await render(<CourierDeliveryCompletionPanel {...f.props} />);
+    await fireEvent.press(await ui.findByText('Không giao được kiện'));
+    expect(ui.getByText(f.load.labels[0].barcode)).toBeOnTheScreen();
+    expect(ui.queryByText(f.load.labels[1].barcode)).toBeNull();
+    expect(ui.queryByText('Bắt đầu giao')).toBeNull();
+    expect(ui.getAllByRole('radio')).toHaveLength(3);
+    const next = () => ui.getByRole('button', { name: 'Kiểm tra trước khi gửi' });
+    expect(next()).toBeDisabled();
+    await fireEvent.press(ui.getByRole('radio', { name: 'Người nhận vắng mặt' }));
+    expect(ui.queryByRole('checkbox')).toBeNull();
+    await fireEvent.press(ui.getByRole('radio', { name: 'Người nhận xác nhận đang vắng mặt' }));
+    await fireEvent.press(ui.getByRole('radio', { name: 'Chưa kiểm tra tại chỗ' }));
+    await fireEvent.press(ui.getByRole('checkbox'));
+    expect(next()).toBeEnabled();
+    await fireEvent.press(ui.getByRole('button', { name: /Sửa lý do/ }));
+    expect(next()).toBeDisabled();
+    expect(ui.queryByRole('checkbox')).toBeNull();
+    await fireEvent.press(ui.getByRole('radio', { name: 'Người nhận hẹn giao lại' }));
+    expect(next()).toBeDisabled();
+    expect(ui.queryByRole('checkbox')).toBeNull();
+    expect(f.review.onReview).not.toHaveBeenCalled();
+    await fireEvent.press(ui.getByRole('button', { name: /Sửa kết quả liên hệ/ }));
+    await fireEvent.press(ui.getByRole('radio', { name: 'Người nhận đề nghị giao vào lúc khác' }));
+    expect(next()).toBeDisabled();
+    await fireEvent.press(ui.getByRole('checkbox'));
+    await fireEvent.press(next());
+    expect(f.review.onReview).toHaveBeenCalledWith(f.review.reference, {
+      reason: 'RECIPIENT_RESCHEDULED', outcome: 'RECIPIENT_REQUESTED_RESCHEDULE', site: 'NOT_VERIFIED',
+    });
+    expect(f.capture.capture).not.toHaveBeenCalled();
+    expect(f.service.sendPhoto).not.toHaveBeenCalled();
+    expect(f.service.complete).not.toHaveBeenCalled();
+  });
+
+  it('keeps NO_ANSWER unchanged and requires explicit on-site evidence for absence', async () => {
+    const f = reviewFixture();
+    const ui = await render(<CourierDeliveryCompletionPanel {...f.props} />);
+    await fireEvent.press(await ui.findByText('Không giao được kiện'));
+    await fireEvent.press(ui.getByRole('radio', { name: 'Người nhận vắng mặt' }));
+    await fireEvent.press(ui.getByRole('radio', { name: 'Không có người trả lời' }));
+    expect(ui.queryByRole('checkbox')).toBeNull();
+    const next = () => ui.getByRole('button', { name: 'Kiểm tra trước khi gửi' });
+    for (const name of ['Chưa kiểm tra tại chỗ', 'Chỉ thấy cửa đóng', 'Chưa xác định được địa chỉ',
+      'Đã xác minh địa chỉ sai', 'Không vào được điểm giao']) {
+      await fireEvent.press(ui.getByRole('radio', { name }));
+      expect(ui.getByRole('alert')).toBeOnTheScreen();
+      expect(next()).toBeDisabled();
+      expect(ui.queryByRole('checkbox')).toBeNull();
+      await fireEvent.press(ui.getByRole('button', { name: /Sửa kiểm tra tại điểm giao/ }));
+    }
+    await fireEvent.press(ui.getByRole('radio', { name: /Tôi đã đến đúng nơi/ }));
+    expect(next()).toBeDisabled();
+    await fireEvent.press(ui.getByRole('checkbox'));
+    await fireEvent.press(next());
+    expect(f.review.onReview).toHaveBeenCalledTimes(1);
+    expect(f.review.onReview).toHaveBeenCalledWith(f.review.reference, {
+      outcome: 'NO_ANSWER', reason: 'RECIPIENT_ABSENT', site: 'VERIFIED_ON_SITE_NO_ELIGIBLE_RECIPIENT',
+    });
+  });
+
+  it('forgets confirmation on cancel or when the owner replaces the available options', async () => {
+    const f = reviewFixture();
+    const ui = await render(<CourierDeliveryCompletionPanel {...f.props} />);
+    await fireEvent.press(await ui.findByText('Không giao được kiện'));
+    await fireEvent.press(ui.getByRole('radio', { name: 'Người nhận từ chối nhận hàng' }));
+    await fireEvent.press(ui.getByRole('radio', { name: 'Người nhận xác nhận từ chối' }));
+    await fireEvent.press(ui.getByRole('radio', { name: 'Chưa kiểm tra tại chỗ' }));
+    await fireEvent.press(ui.getByRole('checkbox'));
+    await fireEvent.press(ui.getByText('Quay lại chi tiết kiện'));
+    await fireEvent.press(await ui.findByText('Không giao được kiện'));
+    expect(ui.queryByRole('checkbox')).toBeNull();
+    await fireEvent.press(ui.getByRole('radio', { name: 'Người nhận vắng mặt' }));
+    await ui.rerender(<CourierDeliveryCompletionPanel {...f.props}
+      failureReview={{...f.review, reasons: ['REFUSED']}} />);
+    expect(ui.queryByRole('radio')).toBeNull();
+    expect(f.review.onReview).not.toHaveBeenCalled();
+  });
+
+  it('retires a checked failure on Android blur and blocks a late press until a new review', async () => {
+    const f = reviewFixture();
+    const listeners = jest.mocked(AppState.addEventListener);
+    listeners.mockClear();
+    const ui = await render(<CourierDeliveryCompletionPanel {...f.props} />);
+    const blur = listeners.mock.calls.find(([type]) => type === 'blur')![1];
+    const focus = listeners.mock.calls.find(([type]) => type === 'focus')![1];
+    await fireEvent.press(await ui.findByText('Không giao được kiện'));
+    await fireEvent.press(ui.getByRole('radio', { name: 'Người nhận từ chối nhận hàng' }));
+    await fireEvent.press(ui.getByRole('radio', { name: 'Người nhận xác nhận từ chối' }));
+    await fireEvent.press(ui.getByRole('radio', { name: 'Chưa kiểm tra tại chỗ' }));
+    await fireEvent.press(ui.getByRole('checkbox'));
+    const next = ui.getByRole('button', { name: 'Kiểm tra trước khi gửi' });
+    expect(next).toBeEnabled();
+    await act(async () => { blur('active'); await fireEvent.press(next); });
+    expect(f.review.onReview).not.toHaveBeenCalled();
+    expect(ui.queryByRole('checkbox')).toBeNull();
+    const change = listeners.mock.calls.find(([type]) => type === 'change')![1];
+    await act(async () => { change('active'); });
+    await fireEvent.press(ui.getByText('Không giao được kiện'));
+    expect(f.service.detail).toHaveBeenCalledTimes(2);
+    await act(async () => { change('background'); focus('active'); });
+    await fireEvent.press(ui.getByText('Không giao được kiện'));
+    expect(f.service.detail).toHaveBeenCalledTimes(2);
+    await act(async () => { change('active'); });
+    await fireEvent.press(ui.getByText('Không giao được kiện'));
+    expect(f.service.detail).toHaveBeenCalledTimes(3);
+    expect(ui.getAllByRole('radio')).toHaveLength(3);
+    expect(f.review.onReview).not.toHaveBeenCalled();
+    expect(f.service.complete).not.toHaveBeenCalled();
+  });
+
+  it('does not reopen the failure draft from a detail response interrupted by blur', async () => {
+    const f = reviewFixture();
+    const listeners = jest.mocked(AppState.addEventListener);
+    listeners.mockClear();
+    const ui = await render(<CourierDeliveryCompletionPanel {...f.props} />);
+    const open = await ui.findByText('Không giao được kiện');
+    const original = await f.service.detail.mock.results[0].value;
+    let finish!: () => void;
+    f.service.detail.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve(original); }));
+    await fireEvent.press(open);
+    const blur = listeners.mock.calls.find(([type]) => type === 'blur')![1];
+    const focus = listeners.mock.calls.find(([type]) => type === 'focus')![1];
+    await act(async () => { blur('active'); focus('active'); finish(); });
+    expect(ui.queryAllByRole('radio')).toHaveLength(0);
+    expect(ui.getByText('Bắt đầu giao')).toBeOnTheScreen();
+    expect(f.review.onReview).not.toHaveBeenCalled();
+  });
+
+  it('requires an exact current offer even for an undelivered parcel', async () => {
+    const f = reviewFixture();
+    const ui = await render(<CourierDeliveryCompletionPanel {...f.props} failureReview={undefined} />);
+    await ui.findByText('Bắt đầu giao');
+    expect(ui.queryByText('Không giao được kiện')).toBeNull();
+    for (const offer of [
+      { ...f.review, reasons: [] as const },
+      { ...f.review, reasons: ['REFUSED', 'REFUSED'] as const },
+      { ...f.review, reference: { ...f.review.reference, parcelId: f.load.labels[1].parcelId } },
+      { ...f.review, reference: { ...f.review.reference, assignmentVersion: 4 } },
+      { ...f.review, reference: { ...f.review.reference, shipmentId: POD } },
+    ]) {
+      await ui.rerender(<CourierDeliveryCompletionPanel {...f.props} failureReview={offer} />);
+      expect(ui.queryByText('Không giao được kiện')).toBeNull();
+    }
+  });
+
+  it('checks for a newly accepted POD on entry even when the detail originally had none', async () => {
+    const f = reviewFixture();
+    const ui = await render(<CourierDeliveryCompletionPanel {...f.props} />);
+    const open = await ui.findByText('Không giao được kiện');
+    await f.service.sendPhoto();
+    await fireEvent.press(open);
+    await ui.findByText('Xác nhận đã giao kiện');
+    expect(ui.queryByRole('radio')).toBeNull();
+    expect(f.review.onReview).not.toHaveBeenCalled();
+  });
+
+  it('keeps the pending confirmation recoverable instead of opening another outcome', async () => {
+    const f = reviewFixture();
+    const ui = await render(<CourierDeliveryCompletionPanel {...f.props} />);
+    const open = await ui.findByText('Không giao được kiện');
+    jest.mocked(f.typed.pending).mockResolvedValue({
+      kind: 'COMPLETE', reference: f.review.reference, input: { podId: POD, delivered: true },
+      accountId: ACCOUNT, origin: 'https://localhost:5743', idempotencyKey: '77777777-7777-4777-8777-777777777777',
+    });
+    await fireEvent.press(open);
+    await ui.findByText('Kiểm tra kết quả giao hàng trên máy chủ');
+    expect(ui.queryByRole('radio')).toBeNull();
+    expect(ui.queryByText('Không giao được kiện')).toBeNull();
+    expect(f.review.onReview).not.toHaveBeenCalled();
+  });
+
+  it('keeps failure unavailable during capture and after the server accepts POD while state is NONE', async () => {
+    const f = reviewFixture();
+    const ui = await render(<CourierDeliveryCompletionPanel {...f.props} />);
+    await ui.findByText('Không giao được kiện');
+    await fireEvent.press(ui.getByText('Bắt đầu giao'));
+    await ui.findByTestId('delivery-pod-camera');
+    expect(ui.queryByText('Không giao được kiện')).toBeNull();
+    await ui.unmount();
+    await f.service.sendPhoto();
+    const accepted = await render(<CourierDeliveryCompletionPanel {...f.props} />);
+    await accepted.findByText('Xác nhận đã giao kiện');
+    expect(accepted.queryByText('Không giao được kiện')).toBeNull();
+  });
+});
 
 it.each(['parcelId', 'shipmentId', 'assignmentId', 'assignmentVersion'] as const)(
   'hides recovery actions for a saved delivery with a different %s',
@@ -98,6 +436,37 @@ it('reveals the parcel and POD actions when the camera or preview opens, without
   expect(revealPod).toHaveBeenCalledTimes(3);
   expect(f.service.sendPhoto).not.toHaveBeenCalled();
   expect(f.service.complete).not.toHaveBeenCalled();
+});
+
+it.each([0, 1])('updates COD progress from the accepted photo without completing the parcel (%i others missing)', async otherMissing => {
+  const f = fixture(2);
+  const next = jest.fn(), refresh = jest.fn();
+  const ui = await render(<CourierDeliveryCompletionPanel service={f.typed} load={f.load} binding={f.binding}
+    captureFactory={f.captureFactory} onClose={() => undefined}
+    codEvidence={{ due: '125.000 VND', total: 2, otherMissing, next, refresh }} />);
+  await ui.findByText(`Đã nhận ảnh của ${1 - otherMissing}/2 kiện`);
+  expect(ui.queryByText('Mở kiện tiếp theo cần ảnh')).toBeNull();
+  await fireEvent.press(ui.getByText('Mở camera chụp ảnh POD'));
+  await fireEvent(await ui.findByTestId('delivery-pod-camera'), 'cameraReady');
+  await fireEvent.press(ui.getByText('Chụp ảnh POD'));
+  await ui.findByTestId('delivery-pod-preview');
+  expect(ui.queryByText('Mở kiện tiếp theo cần ảnh')).toBeNull();
+  await fireEvent.press(ui.getByText('Gửi ảnh POD này'));
+  await ui.findByText(`Đã nhận ảnh của ${2 - otherMissing}/2 kiện`);
+  expect(ui.queryByText('Xác nhận đã giao kiện')).toBeNull();
+  expect(ui.queryByText('Xác nhận giao hàng và thu hộ')).toBeNull();
+  expect(f.service.complete).not.toHaveBeenCalled();
+  expect(f.service.sendPhoto).toHaveBeenCalledTimes(1);
+  if (otherMissing) {
+    await fireEvent.press(ui.getByText('Mở kiện tiếp theo cần ảnh'));
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(refresh).not.toHaveBeenCalled();
+  } else {
+    expect(ui.queryByText('Mở kiện tiếp theo cần ảnh')).toBeNull();
+    await fireEvent.press(ui.getByText('Kiểm tra ảnh của cả đơn'));
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(next).not.toHaveBeenCalled();
+  }
 });
 
 async function interruptedUpload() {
@@ -426,6 +795,7 @@ it('opens a read-only parcel check and offers no delivery action when Station re
   const f = fixture(2);
   const { id, siteId, courierId, version, state, updatedAt, items } = f.load.assignment;
   const assignments = {
+    onDeliveryScopeChange: () => () => {},
     list: async () => ({
       items: [{ id, siteId, courierId, version, state, updatedAt, parcelCount: items.length }],
       nextAfter: null,
@@ -460,7 +830,7 @@ it('opens a read-only parcel check and offers no delivery action when Station re
 });
 
 it('selects one exact Parcel from the genuine full201 load without truncating the completion service binding',async()=>{
- const f=fixture(201),assignments={list:async()=>({items:[{id:ASSIGNMENT,siteId:SITE,courierId:ACCOUNT,version:3,parcelCount:201,updatedAt:f.load.assignment.updatedAt}],nextAfter:null}),detail:async()=>f.load};
+ const f=fixture(201),assignments={onDeliveryScopeChange:()=>()=>{},list:async()=>({items:[{id:ASSIGNMENT,siteId:SITE,courierId:ACCOUNT,version:3,parcelCount:201,updatedAt:f.load.assignment.updatedAt}],nextAfter:null}),detail:async()=>f.load};
  const ui=await render(<CourierDeliveryAssignmentsPanel service={assignments as unknown as CourierDeliveryAssignmentService} completionService={f.typed} accountId={ACCOUNT} securityVersion={1} sites={[{id:SITE,name:'Destination',code:'DEST',type:'STATION',version:1}]} refreshSequence={0}/>);
  await fireEvent.press(await ui.findByTestId('delivery-assignment-'+ASSIGNMENT));await fireEvent.press(await ui.findByText('Xem chi tiết kiện 1'));await ui.findByTestId('courier-delivery-completion');expect(f.service.detail).toHaveBeenCalledWith(expect.objectContaining({assignment:expect.objectContaining({items:expect.arrayContaining([f.load.assignment.items[200]])})}),f.binding);expect(ui.queryByText('Hiển thị thêm kiện (25/201)')).toBeNull();
 });
@@ -469,6 +839,7 @@ it('shows recorded delivery without a contradictory pickup status in the assignm
   const f = fixture();
   const { id, siteId, courierId, version, state, updatedAt, items } = f.load.assignment;
   const assignments = {
+    onDeliveryScopeChange: () => () => {},
     list: async () => ({
       items: [{ id, siteId, courierId, version, state, updatedAt, parcelCount: items.length }],
       nextAfter: null,

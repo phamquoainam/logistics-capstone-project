@@ -135,11 +135,177 @@ final class DeliveryAssignmentNativePostgresCases {
         };
     }
     private static JdbcCourierAdmission admission(DataSource source,IdentitySessionCommands.AccessGrant grant){
+        return admission(source,grant,Clock.systemUTC());
+    }
+    private static JdbcCourierAdmission admission(DataSource source,IdentitySessionCommands.AccessGrant grant,Clock clock){
         return new JdbcCourierAdmission(source,token->{
             assertEquals("assignment-courier",token);
             return new CustomerAccessVerifier.Claim(grant.sessionId(),grant.accountId(),grant.authVersion(),grant.issuedAt(),grant.expiresAt());
-        },(id,session)->assertEquals(grant.sessionId(),session),Clock.systemUTC());
+        },(id,session)->assertEquals(grant.sessionId(),session),clock);
     }
+
+    // Recheck the same issued session on its PostgreSQL clock. The transport verifier accepts
+    // only its own token, so do not widen it to accept the assignment token too.
+    static JdbcCourierAdmission onwardCourier(DataSource source, UUID courier, IdentitySessionCommands.AccessGrant grant) {
+        assertTrue(courier.equals(grant.accountId()),"E_COURIER_CHANGED");
+        var admission=admission(source,grant,new CurrentLegCommandPostgresCases.NextLegClock(source,java.time.ZoneOffset.UTC));
+        admission.execute("assignment-courier",UUID.randomUUID(),c->{
+            assertTrue(grant.sessionId().equals(c.sessionId()) && courier.equals(c.actor().accountId()),
+                    "E_COURIER_SESSION_CHANGED");
+            return courier(admission,c).accountId();
+        });
+        return admission;
+    }
+
+    /** Single entry from a freshly received Hub pair. No grant issuance or fallback to a second CREATE. */
+    static NativeCodCohortProof.Receipt deliverCodFromHub(AdminOnboardingPostgresFixture fixture, DataSource source,
+            UUID hub, UUID site, List<StationParcelReads.Label> pair, NativeCodCohortProof.Original original,
+            UUID staff, CourierNativeHttpsHost.Credentials dispatcher, UUID courier, CourierNativeHttpsHost.Credentials mobile,
+            java.time.Instant deadline, CourierNativeHttpsPreparation prepared,
+            CourierNativeHttpsHost.LoadConsumer observer, NativeCodCohortProof.CollectionDevice collection) throws Exception {
+        try (prepared) {
+            var labels=List.copyOf(pair);
+            var until=NativeCodCohortProof.deadline(deadline,original);
+            requireCodInputs(fixture,source,labels,original,staff,dispatcher,courier,mobile,until,prepared,observer,collection);
+            return CurrentLegCommandPostgresCases.receiveCodLeg(fixture,source,hub,site,staff,dispatcher,courier,mobile,
+                    labels,(trip,key,ops,grant)->deliverCodAfterReceiving(fixture,source,site,trip,key,labels,original,
+                            staff,ops,dispatcher,courier,onwardCourier(source,courier,grant),mobile,until,prepared,observer,collection));
+        }
+    }
+
+    /** Isolated E from the final receiving receipt. No new grant, second Courier or command fallback. */
+    static NativeCodCohortProof.Receipt deliverCodAfterReceiving(AdminOnboardingPostgresFixture fixture,
+            DataSource source, UUID site, UUID trip, UUID receivingConfirmationKey,
+            List<StationParcelReads.Label> pair, NativeCodCohortProof.Original original,
+            UUID staff, JdbcOperationalStaffAdmission ops, CourierNativeHttpsHost.Credentials dispatcher,
+            UUID courier, JdbcCourierAdmission driver, CourierNativeHttpsHost.Credentials mobile,
+            java.time.Instant deadline, CourierNativeHttpsPreparation prepared,
+            CourierNativeHttpsHost.LoadConsumer observer, NativeCodCohortProof.CollectionDevice collection) throws Exception {
+        // The caller owns the two existing sessions. Consume one prepared device handle, even on failure.
+        try (prepared) {
+            var labels=List.copyOf(pair);
+            var until=NativeCodCohortProof.deadline(deadline,original);
+            var jar=requireCodInputs(fixture,source,labels,original,staff,dispatcher,courier,mobile,
+                    until,prepared,observer,collection);
+            var proof=assignCodAfterReceiving(fixture,source,site,trip,receivingConfirmationKey,labels,
+                    original,staff,ops,dispatcher,courier,driver,until);
+            var station=proof.station();
+            var assignment=proof.assignment();
+            prepared.requirePreparedJar(jar,until);
+            return completeCodDelivery(fixture,source,site,courier,ops,driver,
+                    new JdbcStationDeliveryRelease(source,"TEST",()->true),station,assignment,labels,
+                    dispatcher.login(),dispatcher.password(),mobile.login(),mobile.password(),until,prepared,
+                    observer,collection);
+        }
+    }
+
+    record AssignedCod(NativeCodStation station,LinehaulOnwardFinalPostgresCases.BrowserReceipt assignment) {}
+    static AssignedCod assignCodAfterReceiving(AdminOnboardingPostgresFixture fixture,DataSource source,
+            UUID site,UUID trip,UUID receivingConfirmationKey,List<StationParcelReads.Label> labels,
+            NativeCodCohortProof.Original original,UUID staff,JdbcOperationalStaffAdmission ops,
+            CourierNativeHttpsHost.Credentials dispatcher,UUID courier,JdbcCourierAdmission driver,
+            java.time.Instant until)throws Exception {
+        NativeCodCohortProof.requireUnassigned(source,labels,original,CourierCompletionWriterPostgresCases.unrelated(fixture));
+        var workflow=new LinehaulReceivingWorkflow(ops,driver,new JdbcLinehaulTransport(source,true,"TEST"),
+                new JdbcLinehaulReceiving(source,true,"TEST"),new JdbcStationParcelReads(source,true));
+        var receiving=NativeCodStation.recoverFinal(workflow,ops,staff,site,trip,receivingConfirmationKey,labels);
+        var station=new NativeCodStation(source,ops,new JdbcDestinationDeliveryFacts(source,true,"TEST"),
+                staff,site,trip,receiving,labels,original);
+        var create=NativeCodStation.originalCreate(receiving,labels,courier);
+        driver.execute("assignment-courier",UUID.randomUUID(),c->{
+            assertEquals(courier,c.actor().accountId());
+            return courier(driver,c).accountId();
+        });
+        String before=custody(fixture);
+        assertTrue(java.time.Instant.now().isBefore(until));
+        var assignment=LinehaulOnwardFinalPostgresCases.createCodAssignmentInBrowser(fixture,site,
+                dispatcher.login(),dispatcher.password(),until,courier,station);
+        assertTrue(java.time.Instant.now().isBefore(until));
+        var assignments=new JdbcDeliveryAssignments(source,"TEST",()->true);
+        var current=ops.execute("scoped-issued-ops",UUID.randomUUID(),c->{
+            assertEquals(staff,c.actor().accountId());
+            return assignments.command(ops(ops,c),site,assignment.operationKey(),create,
+                    pending->NativeCodStation.recoverAssignment(pending,assignment,site,create));
+        });
+        var assigned=driver.execute("assignment-courier",UUID.randomUUID(),c->{
+            assertEquals(courier,c.actor().accountId());
+            return assignments.courierDetail(courier(driver,c),current.id(),DeliveryAssignments.View::assignment);
+        });
+        assertTrue(current.equals(assigned),"E_CURRENT_COURIER_ASSIGNMENT_REQUIRED");
+        assertEquals(before,custody(fixture),"E_ASSIGNMENT_MUST_NOT_MOVE_PARCELS");
+        return new AssignedCod(station,assignment);
+    }
+
+    static java.nio.file.Path requireCodInputs(AdminOnboardingPostgresFixture fixture, DataSource source,
+            List<StationParcelReads.Label> labels, NativeCodCohortProof.Original original,
+            UUID staff, CourierNativeHttpsHost.Credentials dispatcher, UUID courier, CourierNativeHttpsHost.Credentials mobile,
+            java.time.Instant until, CourierNativeHttpsPreparation prepared, CourierNativeHttpsHost.LoadConsumer observer,
+            NativeCodCohortProof.CollectionDevice collection) throws Exception {
+        assertTrue(java.time.Instant.now().isBefore(until),"E_ORIGINAL_DEADLINE_REQUIRED");
+        assertEquals(original.shipment(),NativeCodCohortProof.shipment(labels));
+        assertTrue(labels.stream().allMatch(label->PilotLabelRenderer.barcode(label.parcelId()).equals(label.barcode())),
+                "E_ORIGINAL_LABELS_REQUIRED");
+        var scanner=System.getProperty("test.pod.real-av-port","");
+        NativeCodCohortProof.requireDevice(collection,null,Boolean.getBoolean("test.pod.full-application"),scanner);
+        assertTrue(scanner.matches("[1-9][0-9]{0,4}") && Integer.parseInt(scanner)<=65535);
+        assertInstanceOf(NativeCodStation.FinalObserver.class,observer);
+        assertFalse(observer instanceof NativeCodCohortProof.Device
+                || observer instanceof CourierNativeHttpsHost.RevocationConsumer
+                || observer instanceof NativeCodStation.LoadOnly);
+        assertNotEquals(staff,courier);
+        for (var credentials:List.of(dispatcher,mobile))
+            assertTrue(!credentials.login().isBlank() && !credentials.password().isBlank());
+        assertFalse(dispatcher.login().equalsIgnoreCase(mobile.login()));
+        var jar=java.nio.file.Path.of(Objects.requireNonNull(System.getProperty("test.pod.full-application-jar")));
+        prepared.requirePreparedJar(jar,until);
+        NativeCodCohortProof.requireUnassigned(source,labels,original,
+                CourierCompletionWriterPostgresCases.unrelated(fixture));
+        return jar;
+    }
+
+    private static NativeCodCohortProof.Receipt completeCodDelivery(AdminOnboardingPostgresFixture fixture, DataSource source, UUID site,
+            UUID courier, JdbcOperationalStaffAdmission ops, JdbcCourierAdmission driver, JdbcStationDeliveryRelease port,
+            NativeCodStation station, LinehaulOnwardFinalPostgresCases.BrowserReceipt assignment,
+            List<StationParcelReads.Label> labels, String opsLogin, String opsPassword,
+            String courierLogin, String courierPassword, java.time.Instant deadline,
+            CourierNativeHttpsPreparation preparation, CourierNativeHttpsHost.LoadConsumer observer,
+            NativeCodCohortProof.CollectionDevice collection) throws Exception {
+        assertNotNull(assignment.operationKey());
+        assertNull(assignment.movementId());
+        var id=assignment.assignmentId();
+        var ref=new StationDeliveryRelease.Reference(id,1);
+        var load=new NativeCodStation.LoadOnly(station,courier,ref,observer,collection);
+        StationReleaseWorkflowPostgresCases.Read opsRead=fn->ops.execute("scoped-issued-ops",UUID.randomUUID(),
+                c->port.opsDetail(releaseOps(ops,c),site,id,fn));
+        StationReleaseWorkflowPostgresCases.Read driverRead=fn->driver.execute("assignment-courier",UUID.randomUUID(),
+                c->port.courierDetail(releaseCourier(driver,c),id,fn));
+        StationReleaseWorkflowPostgresCases.Recover driverRecover=(key,command)->driver.execute(
+                "assignment-courier",UUID.randomUUID(),
+                c->port.courierRecover(releaseCourier(driver,c),key,command,StationDeliveryRelease.View::workspace));
+        StationReleaseWorkflowPostgresCases.Recover opsRecover=(key,command)->ops.execute(
+                "scoped-issued-ops",UUID.randomUUID(),
+                c->port.opsRecover(releaseOps(ops,c),site,key,command,StationDeliveryRelease.View::workspace));
+
+        var before=driverRead.run(StationDeliveryRelease.View::workspace);
+        load.checkBeforeDevice(before,opsRead.run(StationDeliveryRelease.View::workspace));
+        assertEquals(site,before.load().siteId());
+        var until=station.bound(deadline);
+        var result=new java.util.concurrent.atomic.AtomicReference<UUID>();
+        var collected=CourierCompletionCustomerNativeHttpsRuntime.withHost(fixture,source,driver,port,ref,List.copyOf(labels),
+                courierLogin,courierPassword,until,preparation,load,receipts->{
+                    preparation.requireCurrent();
+                    var receipt=LinehaulOnwardFinalPostgresCases.confirmCodReleaseInBrowser(fixture,site,opsLogin,
+                            opsPassword,until,courier,station,assignment,receipts,driverRecover,opsRead,driverRead,opsRecover);
+                    var committed=driverRead.run(StationDeliveryRelease.View::workspace);
+                    assertEquals(before.load(),committed.load());
+                    load.released(committed,receipt.codCompletion());
+                    assertTrue(result.compareAndSet(null,receipt.movementId()));
+                });
+        load.requireReleased();
+        Objects.requireNonNull(result.get());
+        return Objects.requireNonNull(collected);
+    }
+
     private static String custody(AdminOnboardingPostgresFixture fixture)throws Exception{
         try(var c=fixture.database().migrationConnection();var s=c.createStatement()){
             s.execute("SET ROLE "+fixture.database().owner());
@@ -226,10 +392,8 @@ final class DeliveryAssignmentNativePostgresCases {
                 q.setObject(1,driver);try(var r=q.executeQuery()){assertTrue(r.next());other=r.getObject(1,UUID.class);otherName=r.getString(2);}
             }
         }
-        // V74 actions/storage remain installed through the reviewed V85 Final guard and V86 routed physical read.
-        // Never reapply historical component fragments on an integrated schema.
-        assertTrue(fixture.database().flyway("latest").validateWithResult().validationSuccessful);
-        assertTrue(Set.of("74","74.1","75","76","77","78","79","80","81","82","83","84","85","86","87").contains(fixture.database().flyway("latest").info().current().getVersion().toString()),"Reviewed V74/V74.1/V75/V76/V77/V78/V79/V80/V81/V82/V83/V84/V85/V86/V87 actions/storage only");
+        // Validate the installed schema without reapplying historical component fragments.
+        CourierCompletionStoragePostgresCases.requireReviewedHistory(fixture.database());
         for(String permission:List.of("DELIVERY_ELIGIBILITY_READ","DELIVERY_ASSIGNMENT_READ","DELIVERY_ASSIGNMENT_WRITE","DELIVERY_RELEASE"))
             LinehaulPlanningCommandPostgresCases.grant(source,scope.request(),staff,site,permission,scope.until(),scope.administration(),scope.workforce(),scope.assignments());
         for(UUID account:List.of(driver,other)){

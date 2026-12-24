@@ -2,7 +2,7 @@ import { courierOrigin } from './src/platform/api/courierOrigin';
 import { courierTheme } from './src/components/courierTheme';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import {
@@ -15,6 +15,10 @@ import { CourierShell } from './src/features/navigation/CourierShell';
 import { CourierIncidentService } from './src/features/incidents/courierIncidentService';
 import { ExpoCourierIncidentStore, type CourierIncidentStore } from './src/platform/secure-storage/courierIncidentStorage';
 import { CourierDeliveryAssignmentService } from './src/features/delivery/courierDeliveryAssignmentService';
+import { CourierPickupService } from './src/features/pickup/courierPickupService';
+import { PickupScanQueue } from './src/features/pickup/pickupScanQueue';
+import { pickupScanJournal } from './src/platform/secure-storage/pickupScanJournal';
+import { courierCodJournal } from './src/platform/secure-storage/courierCodJournal';
 import { CourierDeliveryCompletionService } from './src/features/delivery/courierDeliveryCompletionService';
 import { ExpoCourierCompletionStore, type CourierCompletionStore } from './src/platform/secure-storage/courierCompletionStorage';
 import { ExpoCourierPodUploadFiles, type CourierPodUploadFiles } from './src/platform/evidence/courierPodUploadFiles';
@@ -41,6 +45,7 @@ export interface AppProps {
   deliveryCompletionStore?: CourierCompletionStore;
   incidentStore?: CourierIncidentStore;
   incidentHandlingV2?: boolean;
+  pickupEnabled?: boolean;
   podUploadFiles?: CourierPodUploadFiles;
   baseUrl?: string;
 }
@@ -62,12 +67,19 @@ function CourierApplication({
   deliveryCompletionStore,
   incidentStore,
   incidentHandlingV2,
+  pickupEnabled,
   podUploadFiles,
   baseUrl,
 }: AppProps) {
   const resolvedApi = useMemo(
     () => api ?? createCourierNativeApiClient({
       baseUrl: baseUrl ?? DEFAULT_BASE_URL,
+      collectionRouting: __DEV__ && Platform.OS === 'android' && process.env.EXPO_PUBLIC_COURIER_COLLECTION_MODE === '1',
+      remittanceSelection: __DEV__ && Platform.OS === 'android' && process.env.EXPO_PUBLIC_COURIER_REMITTANCE_SELECTION === '1',
+      remittanceHistory: __DEV__ && Platform.OS === 'android' && process.env.EXPO_PUBLIC_COURIER_REMITTANCE_SUBMISSION === '1',
+      remittanceSubmission: __DEV__ && Platform.OS === 'android' && process.env.EXPO_PUBLIC_COURIER_REMITTANCE_SUBMISSION === '1',
+      handbackRouting: __DEV__ && Platform.OS === 'android' && process.env.EXPO_PUBLIC_COURIER_HANDBACK === '1',
+      failureRouting: __DEV__ && Platform.OS === 'android' && process.env.EXPO_PUBLIC_COURIER_FAILURE === '1',
       handoverRoutingV2: process.env.EXPO_PUBLIC_COURIER_HANDOVER_ROUTING_V2 === '1',
       transportRoutingV2: process.env.EXPO_PUBLIC_COURIER_TRANSPORT_ROUTING_V2 === '1',
     }),
@@ -100,9 +112,20 @@ function CourierApplication({
   );
 
   const deliveryAssignments = useMemo(
-    () => new CourierDeliveryAssignmentService(resolvedApi, sessionManager), [resolvedApi, sessionManager],
+    () => new CourierDeliveryAssignmentService(resolvedApi, sessionManager,
+      __DEV__ && Platform.OS === 'android' && process.env.EXPO_PUBLIC_COURIER_COD_RECEIPTS === '1'
+        ? courierCodJournal : undefined), [resolvedApi, sessionManager],
   );
   useEffect(() => () => deliveryAssignments.dispose(), [deliveryAssignments]);
+  const showPickup = pickupEnabled ?? process.env.EXPO_PUBLIC_COURIER_PICKUP_READ === '1';
+  const showTeam = __DEV__ && Platform.OS === 'android' && process.env.EXPO_PUBLIC_PICKUP_TEAM_READ === '1';
+  const pickup = useMemo(() => showPickup || showTeam ? new CourierPickupService(resolvedApi, sessionManager,
+    showPickup && process.env.EXPO_PUBLIC_COURIER_PICKUP_COMMAND === '1',
+    showPickup && __DEV__ && Platform.OS === 'android' && process.env.EXPO_PUBLIC_COURIER_PICKUP_OFFLINE === '1'
+      ? new PickupScanQueue(pickupScanJournal) : undefined,
+    showPickup && process.env.EXPO_PUBLIC_COURIER_PICKUP_HANDOVER === '1', showTeam, showPickup) : undefined,
+    [showPickup, showTeam, resolvedApi, sessionManager]);
+  useEffect(() => () => pickup?.dispose(), [pickup]);
   const resolvedReleaseStore = useMemo(() => deliveryReleaseStore ?? new ExpoCourierDeliveryReleaseStore(), [deliveryReleaseStore]);
   const deliveryRelease = useMemo(() => new CourierDeliveryReleaseService(resolvedApi, sessionManager, resolvedReleaseStore, baseUrl ?? DEFAULT_BASE_URL), [resolvedApi, sessionManager, resolvedReleaseStore, baseUrl]);
   useEffect(() => () => deliveryRelease.dispose(), [deliveryRelease]);
@@ -144,6 +167,7 @@ function CourierApplication({
           snapshot={snapshot}
           linehaulHandoverService={linehaulHandoverService}
           deliveryAssignments={deliveryAssignments}
+          pickup={pickup}
           deliveryRelease={deliveryRelease}
           deliveryCompletion={deliveryCompletion}
           incidents={incidents}

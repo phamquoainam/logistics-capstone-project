@@ -13,6 +13,8 @@ test('verified Operations Staff accepts both real Customer parcels at its assign
   const origin = new URL(process.env.S003_BROWSER_ORIGIN ?? '').origin;
   const directory = process.env.S003_BROWSER_PRIVATE_DIRECTORY!;
   const organization = process.env.S003_OPERATIONS_BUSINESS_ORGANIZATION;
+  const cancellationTest = process.env.S003_PRE_INTAKE_TEST === 'true';
+  if (cancellationTest && process.env.S003_COD_INTAKE === '1') throw new Error('MIXED_TEST_SCOPE');
   if (organization && !/^[a-f0-9-]{36}$/.test(organization)) throw new Error('OWNED_BUSINESS_CONTEXT_REQUIRED');
   const protocol: { method: string; path: string; status: number; etag: string | null; key: string | null }[] = [];
   const trace = { phase: 'STARTED', actorId: '', siteId: '', shipmentId: '', otherShipmentId: '', otherParcelIds: [] as string[], parcelIds: [] as string[], scanIds: [] as string[], acceptanceId: '', eventIds: [] as string[], labelSha256: '', protocol };
@@ -123,9 +125,64 @@ test('verified Operations Staff accepts both real Customer parcels at its assign
         }
       }
     }
+    async function reviewPreparation(creator: Page, source: 'PRIMARY' | 'SHADOW') {
+      const started = performance.now();
+      const events: { method: 'POST' | 'GET'; event: string; elapsedMs: number; status?: number }[] = [];
+      const elapsedMs = () => Math.round(performance.now() - started);
+      const record = (request: Request, event: string, status?: number) => {
+        if (!organization || events.length >= 24) return;
+        const url = new URL(request.url());
+        if (url.origin !== origin) return;
+        const method = request.method();
+        const path = '/api/v1/merchant-organizations/' + organization + '/shipment-preparations';
+        if (method !== 'POST' && method !== 'GET') return;
+        if (method === 'POST' ? url.pathname !== path :
+          method !== 'GET' || !url.pathname.startsWith(path + '/') ||
+          !/^[\da-f-]{36}$/i.test(url.pathname.slice(path.length + 1))) return;
+        events.push({ method, event, elapsedMs: elapsedMs(), status });
+      };
+      const requested = (request: Request) => record(request, 'REQUEST');
+      const responded = (response: Response) => record(response.request(), 'RESPONSE', response.status());
+      const finished = (request: Request) => record(request, 'FINISHED');
+      const failed = (request: Request) => record(request,
+        /ABORTED|CANCELLED|CANCELED/i.test(request.failure()?.errorText ?? '') ? 'CANCELLED' : 'FAILED');
+      let stage = 'SUBMIT';
+      if (organization) {
+        creator.on('request', requested);
+        creator.on('response', responded);
+        creator.on('requestfinished', finished);
+        creator.on('requestfailed', failed);
+      }
+      try {
+        await creator.getByRole('button', { name: organization ? 'Xem lại thông tin' : 'Tiếp tục báo giá →', exact: true }).click();
+        stage = 'WAITING_FOR_REVIEW';
+        await expect(creator.getByRole('heading', { name: organization ? 'Xác nhận thông tin doanh nghiệp' : 'Xác nhận thông tin & báo giá', exact: true })).toBeVisible();
+        stage = 'REVIEW_READY';
+      } finally {
+        if (organization) {
+          creator.off('request', requested);
+          creator.off('response', responded);
+          creator.off('requestfinished', finished);
+          creator.off('requestfailed', failed);
+          try {
+            writeFileSync(directory + '/business-review-' + source.toLowerCase() + '-safe.json',
+              JSON.stringify({ source, stage, elapsedMs: elapsedMs(), events }), { flag: 'wx', mode: 0o600 });
+          } catch { console.warn('BUSINESS_REVIEW_TRACE_UNAVAILABLE'); }
+        }
+      }
+    }
     async function createBooking(creator: Page, source: 'PRIMARY' | 'SHADOW') {
     await openBookingForm(creator, source);
     if (organization) {
+      if (cancellationTest) {
+        await creator.getByRole('button', { name: 'Chọn kho / địa điểm', exact: true }).click();
+        creator.once('dialog', async dialog => {
+          if (!dialog.message().startsWith('Đổi địa điểm')) { await dialog.dismiss(); return; }
+          await dialog.accept();
+        });
+        await creator.getByRole('button', { name: /Synthetic site/ }).click();
+        await expect(creator.getByRole('button', { name: 'Gỡ liên kết địa điểm' })).toBeVisible();
+      }
       await creator.getByRole('button', { name: '+ Thêm kiện (tối đa 5)', exact: true }).click();
       for (let i = 0; i < 2; i++) {
         await creator.locator('#weightGrams' + i).fill(i === 0 ? '501' : '500');
@@ -138,8 +195,16 @@ test('verified Operations Staff accepts both real Customer parcels at its assign
     }
     for (const prefix of ['sender', 'recipient']) for (const [field, value] of [['name', 'Synthetic ' + prefix], ['phone', '0901234567'], ['administrativeArea', 'Synthetic area'], ['locality', 'Synthetic locality'], ['addressLine', 'Synthetic test location']]) await creator.locator('#' + prefix + '-' + field).fill(value);
     for (let i = 0; i < 2; i++) await creator.locator('#parcel-description-' + i).fill('Synthetic ordinary parcel ' + (i + 1));
-    await creator.getByRole('button', { name: organization ? 'Xem lại thông tin' : 'Tiếp tục báo giá →', exact: true }).click(); await expect(creator.getByRole('heading', { name: organization ? 'Xác nhận thông tin doanh nghiệp' : 'Xác nhận thông tin & báo giá', exact: true })).toBeVisible();
-    await creator.locator('#pilot-origin').selectOption('SIM-A1'); await creator.locator('#pilot-destination').selectOption('SIM-A2'); await creator.getByLabel('Tôi xác nhận chỉ khai hàng thông thường', { exact: false }).check(); await creator.getByRole('button', { name: 'Lấy báo giá mô phỏng', exact: true }).click(); await expect(creator.locator('.pb-total')).toContainText('53.000');
+    await reviewPreparation(creator, source);
+    await creator.locator('#pilot-origin').selectOption('SIM-A1'); await creator.locator('#pilot-destination').selectOption('SIM-A2');
+    const cod = process.env.S003_COD_INTAKE === '1' && source === 'PRIMARY';
+    if (cod) {
+      expect(organization).toBeTruthy();
+      await creator.getByRole('checkbox', { name: 'Thu hộ người gửi (COD)', exact: true }).check();
+      await creator.locator('#business-cod-amount').fill('345678');
+    }
+    await creator.getByLabel('Tôi xác nhận chỉ khai hàng thông thường', { exact: false }).check(); await creator.getByRole('button', { name: 'Lấy báo giá mô phỏng', exact: true }).click(); await expect(creator.locator('.pb-total')).toContainText('53.000');
+    if (cod) await expect(creator.locator('.pb-quote .pb-fee-line').filter({ hasText: 'COD' })).toContainText('345.678');
     // Preserve the original UI assertion/timeout; retain only existing private
     // protocol metadata if fresh Booking fails before the Operations/native flow.
     const bookingResponse = creator.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).origin === origin && new URL(response.url()).pathname.endsWith('/bookings'));
@@ -205,8 +270,107 @@ test('verified Operations Staff accepts both real Customer parcels at its assign
     await page.screenshot({ path: process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/operations-real-desktop.png', fullPage: true, animations: 'disabled' });
     await page.setViewportSize({ width: 390, height: 844 }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/operations-real-mobile.png', fullPage: true, animations: 'disabled' });
-    await sender.reload();
-    await expect(sender.locator('.pb-shipment-heading')).toContainText('UNPAID');
+    if (cancellationTest) {
+      // Keep the accepted order's genuine pre-intake view open until the server has committed Intake.
+      const late = sender.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/' + trace.shipmentId + '/cancellation'));
+      await sender.getByRole('button', { name: 'Hủy vận đơn', exact: true }).click();
+      await sender.getByRole('button', { name: 'Xác nhận hủy vận đơn', exact: true }).click();
+      expect((await late).status()).toBe(409);
+      await expect(sender.getByRole('alert')).toContainText('không đủ điều kiện hủy');
+      saveTrace('LATE_CANCELLATION_DENIED');
+      const pending = await customer.newPage();
+      await pending.setViewportSize({ width: 390, height: 844 });
+      await pending.goto((organization ? '/merchant/' + organization : '/personal') + '/shipments/' + other.id);
+      await pending.getByRole('button', { name: 'Hủy vận đơn', exact: true }).click();
+      await pending.getByRole('button', { name: 'Giữ vận đơn', exact: true }).click();
+      await pending.getByRole('button', { name: 'Hủy vận đơn', exact: true }).click();
+      // Both views are genuine pre-intake reads. Only the first command can own the receipt.
+      const stale = await customer.newPage();
+      await stale.goto(pending.url());
+      await stale.getByRole('button', { name: 'Hủy vận đơn', exact: true }).click();
+      const confirmStale = stale.getByRole('button', { name: 'Xác nhận hủy vận đơn', exact: true });
+      await expect(confirmStale).toBeVisible();
+      const cancelled = pending.waitForResponse(r => new URL(r.url()).pathname.endsWith('/' + other.id + '/cancellation'));
+      await pending.getByRole('button', { name: 'Xác nhận hủy vận đơn', exact: true }).click();
+      const cancellation = await cancelled;
+      expect(cancellation.status()).toBe(200);
+      expect(cancellation.headers()['cache-control']).toBe('no-store');
+      const saved = await cancellation.json();
+      expect(Object.keys(saved).sort()).toEqual(['id', 'recordedAt']);
+      await expect(pending.getByRole('heading', { name: /Đã hủy vận đơn/ })).toBeVisible();
+      await expect(pending.locator('.sd-detail')).toContainText(saved.id);
+      expect(await pending.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      const cancellationUrl = cancellation.url();
+      let attempts = 0;
+      stale.on('request', request => {
+        if (request.url() === cancellationUrl || request.url() === cancellationUrl + '/receipt') attempts++;
+      });
+      const otherCommand = stale.waitForResponse(r => r.request().method() === 'POST' && r.url() === cancellationUrl);
+      await confirmStale.click();
+      const conflict = await otherCommand;
+      expect(conflict.status()).toBe(409);
+      expect((await conflict.json()).code).toBe('SHIPMENT_CANCELLED');
+      await expect(stale.getByRole('alert')).toContainText('không tạo biên nhận mới');
+      await expect(stale.getByRole('button', { name: /hủy vận đơn|tra cứu biên nhận hủy/i })).toHaveCount(0);
+      await expect(stale.getByRole('heading', { name: /Đã hủy vận đơn/ })).toHaveCount(0);
+      await expect(stale.getByText(saved.id, { exact: true })).toHaveCount(0);
+      expect(attempts).toBe(1);
+      await stale.close();
+      let reloadCommands = 0;
+      pending.on('request', r => { if (r.method() === 'POST' && r.url().startsWith(cancellationUrl)) reloadCommands++; });
+      const reloadStatus = pending.waitForResponse(r => r.request().method() === 'GET' && r.url() === cancellationUrl);
+      await pending.reload();
+      const status = await reloadStatus;
+      expect(status.status()).toBe(200);
+      expect(status.headers()['cache-control']).toBe('no-store');
+      expect(await status.json()).toEqual({ status: 'CANCELLED', ...saved });
+      await expect(pending.getByRole('heading', { name: /Đã hủy vận đơn/ })).toBeVisible();
+      await expect(pending.getByText(saved.id, { exact: true })).toBeVisible();
+      await expect(pending.getByRole('button', { name: /hủy vận đơn|Tải \/ In nhãn/i })).toHaveCount(0);
+      expect(reloadCommands).toBe(0);
+      await pending.screenshot({ path: process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/cancelled-after-reload.png', fullPage: true });
+      await pending.close();
+      // Keep the original Ops session and both labels. The first order's receipt must disappear.
+      const previousScans = scanPosts, previousAcceptances = acceptancePosts;
+      const blockedScan = page.waitForResponse(r => r.request().method() === 'POST' &&
+        r.url() === origin + '/api/v1/ops/sites/' + trace.siteId + '/scans');
+      const field = page.locator('#intake-barcode');
+      await field.fill(other.codes[0]);
+      await field.press('Enter');
+      const denial = await blockedScan;
+      expect(denial.status()).toBe(409);
+      expect((await denial.json()).code).toBe('INTAKE_POLICY_BLOCKED');
+      await expect(page.getByRole('alert')).toContainText('Đọc lại dữ liệu đã lưu');
+      await expect(page.getByRole('region', { name: 'Receipt tiếp nhận', exact: true })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Xác nhận tiếp nhận đủ kiện', exact: true })).toBeDisabled();
+      await expect(field).toBeDisabled();
+      const reopened = page.waitForResponse(r => r.request().method() === 'GET' &&
+        r.url() === origin + '/api/v1/ops/sites/' + trace.siteId + '/shipments/' + other.id);
+      await page.getByRole('button', { name: 'Đọc lại dữ liệu đã lưu', exact: true }).click();
+      expect((await reopened).status()).toBe(200);
+      await expect(page.getByRole('status')).toContainText('Đã đọc lại');
+      await expect(page.locator('.so-intake')).toContainText('0/2 kiện đã scan');
+      await expect(page.getByRole('region', { name: 'Receipt tiếp nhận', exact: true })).toHaveCount(0);
+      expect([scanPosts, acceptancePosts]).toEqual([previousScans + 1, previousAcceptances]);
+      saveTrace('CANCELLATION_CONFIRMED');
+    }
+    const readbackProtocol: { endpoint: string; method: string; status: number }[] = [];
+    const recordReadback = (response: Response) => {
+      const path = new URL(response.url()).pathname;
+      const endpoint = /^\/api\/v1\/customer-auth\/(csrf|refresh|me)$/.exec(path)?.[1]
+        ?? (path === '/api/v1/customer/shipments/' + trace.shipmentId ? 'SHIPMENT' : undefined);
+      if (endpoint && readbackProtocol.length < 12)
+        readbackProtocol.push({ endpoint, method: response.request().method(), status: response.status() });
+    };
+    sender.on('response', recordReadback);
+    try {
+      await sender.reload();
+      await expect(sender.locator('.pb-shipment-heading')).toContainText('UNPAID');
+    } catch (failure) {
+      writeFileSync(directory + '/accepted-readback-protocol-safe.json', JSON.stringify(readbackProtocol));
+      await sender.screenshot({ path: directory + '/accepted-readback-failure-private.png', fullPage: true });
+      throw failure;
+    } finally { sender.off('response', recordReadback); }
     const panel = await openStationTracking(sender, trace.shipmentId, organization);
     await expect(panel).toContainText(organization ? 'Carrier đã tiếp nhận tại SIM-DROP-A1' : 'Carrier tiếp nhận tại Station');
     saveTrace('CUSTOMER_READBACK_PASS');

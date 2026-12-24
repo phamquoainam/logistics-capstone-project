@@ -3,6 +3,7 @@ package com.elogistic.backend.identity.internal;
 import com.elogistic.backend.identity.api.IdentityCommandFailure;
 import com.elogistic.backend.identity.api.staff.*;
 import com.elogistic.backend.identity.api.finance.FinanceChargesAdmission;
+import com.elogistic.backend.identity.api.finance.CashierAdmission;
 import com.elogistic.backend.identity.internal.infrastructure.*;
 import com.elogistic.backend.identity.internal.web.*;
 import java.time.Clock;
@@ -61,10 +62,97 @@ public class ProductionFinanceChargesConfiguration {
             for(byte[] key:verifiers.values())if(Arrays.equals(limiter,key))throw new IllegalArgumentException();
             for(byte[] key:encryptors.values())if(Arrays.equals(limiter,key))throw new IllegalArgumentException();
             var protection=new InvitationProtection(verifiers,environment.getRequiredProperty("customer.security.current-proof-key"),encryptors,environment.getRequiredProperty("customer.security.current-encryption-key"));
-            return ProductionFinanceChargesComposition.create(source,tokens,protection,new JdbcIdentityRateLimiter(source,limiter),ProductionCustomerConfiguration.customerTransport(environment,clock),environment.getRequiredProperty("customer.security.origin"),current,clock,available);
+            return ProductionFinanceChargesComposition.create(source,tokens,protection,new JdbcIdentityRateLimiter(source,limiter),ProductionCustomerConfiguration.customerTransport(environment,clock),environment.getRequiredProperty("customer.security.origin"),current,clock,available,()->journalEnabled(environment),()->countEnabled(environment),()->openingEnabled(environment),()->closingEnabled(environment),()->holderEnabled(environment),
+                    testRoute(environment, "finance.reconciliation.read.enabled"),
+                    testRoute(environment, "finance.reconciliation.preview.enabled"),
+                    testRoute(environment, "finance.reconciliation.close.enabled"),
+                    testRoute(environment, "finance.settlement.preview.enabled"),
+                    testRoute(environment, "finance.settlement.history.enabled"),
+                    testRoute(environment, "finance.settlement.receipt.enabled"),
+                    testRoute(environment, "finance.settlement.prepare.enabled"),
+                    testRoute(environment, "finance.settlement.approve.enabled"),
+                    testRoute(environment, "finance.settlement.payout.enabled"),
+                    testRoute(environment, "finance.reconciliation.controls.enabled"),
+                    testRoute(environment, "finance.reconciliation.review-evidence.enabled"),
+                    testRoute(environment, "finance.freight.deduction-approval.enabled"));
         }catch(Exception unavailable){throw new IllegalStateException("FINANCE_RUNTIME_CONFIGURATION_INVALID");}
         finally{verifiers.values().forEach(k->Arrays.fill(k,(byte)0));encryptors.values().forEach(k->Arrays.fill(k,(byte)0));if(limiter!=null)Arrays.fill(limiter,(byte)0);}
     }
+    // Keep the supplier live for the guard's transaction recheck, including after startup.
+    static java.util.function.BooleanSupplier testRoute(Environment env, String property) {
+        return () -> "true".equals(env.getProperty(property)) && cashierTest(env);
+    }
+    static boolean openingEnabled(Environment env) {
+        return "true".equals(env.getProperty("shipping.pilot.cashier-opening-enabled")) && cashierTest(env);
+    }
+    static boolean closingEnabled(Environment env) {
+        return "true".equals(env.getProperty("shipping.pilot.cashier-closing-enabled")) && cashierTest(env);
+    }
+    static boolean holderEnabled(Environment env) {
+        return "true".equals(env.getProperty("shipping.pilot.remittance-holder-enabled")) && cashierTest(env);
+    }
+    static boolean countEnabled(Environment env) {
+        return "true".equals(env.getProperty("shipping.pilot.cashier-count-enabled")) && cashierTest(env);
+    }
+    static boolean journalEnabled(Environment env) {
+        return "true".equals(env.getProperty("shipping.pilot.cashier-journal-enabled"))
+                && cashierTest(env);
+    }
+    private static boolean cashierTest(Environment env) {
+        return Set.of(env.getActiveProfiles()).contains("test")
+                && "TEST".equals(env.getProperty("shipping.pilot.environment"))
+                && "TEST".equals(env.getProperty("identity.finance-charges.environment")) && enabled(env);
+    }
+    @Bean
+    @Profile("identity & postgres & test & !production & !prod & !demo & !migration")
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
+            name = "shipping.pilot.cashier-journal-enabled", havingValue = "true")
+    CashierAdmission.Journal cashierJournalAdmission(ProductionFinanceChargesComposition.Services services, Environment env) {
+        if (!journalEnabled(env) || services.journal() == null)
+            throw new IllegalStateException("CASHIER_JOURNAL_TEST_CONFIGURATION_REQUIRED");
+        return services.journal();
+    }
+
+    @Bean
+    @Profile("identity & postgres & test & !production & !prod & !demo & !migration")
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
+            name = "shipping.pilot.cashier-count-enabled", havingValue = "true")
+    CashierAdmission.Count cashierCountAdmission(ProductionFinanceChargesComposition.Services services, Environment env) {
+        if (!countEnabled(env) || services.count() == null)
+            throw new IllegalStateException("CASHIER_COUNT_TEST_CONFIGURATION_REQUIRED");
+        return services.count();
+    }
+
+    @Bean
+    @Profile("identity & postgres & test & !production & !prod & !demo & !migration")
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
+            name = "shipping.pilot.cashier-opening-enabled", havingValue = "true")
+    CashierAdmission.Opening cashierOpeningAdmission(ProductionFinanceChargesComposition.Services services, Environment env) {
+        if (!openingEnabled(env) || services.opening() == null)
+            throw new IllegalStateException("CASHIER_OPENING_TEST_CONFIGURATION_REQUIRED");
+        return services.opening();
+    }
+
+    @Bean
+    @Profile("identity & postgres & test & !production & !prod & !demo & !migration")
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
+            name = "shipping.pilot.cashier-closing-enabled", havingValue = "true")
+    CashierAdmission.Closing cashierClosingAdmission(ProductionFinanceChargesComposition.Services services, Environment env) {
+        if (!closingEnabled(env) || services.closing() == null)
+            throw new IllegalStateException("CASHIER_CLOSING_TEST_CONFIGURATION_REQUIRED");
+        return services.closing();
+    }
+
+    @Bean
+    @Profile("identity & postgres & test & !production & !prod & !demo & !migration")
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
+            name = "shipping.pilot.remittance-holder-enabled", havingValue = "true")
+    CashierAdmission.Holder cashierHolderAdmission(ProductionFinanceChargesComposition.Services services, Environment env) {
+        if (!holderEnabled(env) || services.holder() == null)
+            throw new IllegalStateException("CASHIER_HOLDER_TEST_CONFIGURATION_REQUIRED");
+        return services.holder();
+    }
+
     @Bean FinanceChargesAdmission financeChargesAdmission(ProductionFinanceChargesComposition.Services services){return services.admission();}
     @Bean @org.springframework.beans.factory.annotation.Qualifier("financeRequests") StaffRequestContext financeRequestContext(ProductionFinanceChargesComposition.Services services){return services.requests();}
     @Bean StaffDeliverySchedule financeDeliverySchedule(ProductionFinanceChargesComposition.Services services){return new StaffDeliverySchedule(services);}

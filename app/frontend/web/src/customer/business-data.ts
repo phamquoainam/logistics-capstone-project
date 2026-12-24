@@ -1,6 +1,6 @@
 export const businessPermissions = ['dashboard.read', 'dashboard.finance.read', 'dashboard.staff.read', 'shipment.draft.read', 'shipment.draft.write', 'shipment.import', 'shipment.template.manage', 'shipment.prepare', 'shipment.quote', 'shipment.book', 'shipment.label.read', 'shipment.handover.read', 'shipment.handover.manage', 'facility.read', 'facility.manage', 'defaults.manage', 'shipment.export', 'shipment.export.pii', 'shipment.assign', 'shipment.reports.read', 'shipment.finance.read', 'contacts.read', 'contacts.write', 'contacts.import', 'contacts.export', 'shipment.actions.manage', 'shipment.actions.respond', 'team.read', 'team.invite', 'team.access.manage', 'team.membership.manage', 'team.audit.read', 'support.read', 'support.write', 'support.assign', 'support.reports.read', 'support.notifications.manage'] as const;
 export type BusinessPermission = typeof businessPermissions[number];
-export type BusinessContext = { organizationId: string; displayName: string; membershipId: string; role: 'OWNER' | 'MANAGER' | 'OPERATOR'; permissions: BusinessPermission[]; authorityVersion: number };
+export type BusinessContext = { organizationId: string; displayName: string; membershipId: string; role: 'OWNER' | 'MANAGER' | 'OPERATOR'; permissions: BusinessPermission[]; authorityVersion: number; statementRead?: true };
 export const businessMetrics = {
   BOOKED_SHIPMENTS: ['Vận đơn', 'SHIPMENT'], AWAITING_HANDOVER: ['Chờ bàn giao', 'SHIPMENT'], ACCEPTED_SHIPMENTS: ['Đã tiếp nhận', 'SHIPMENT'],
   IN_TRANSIT: ['Đang vận chuyển', 'SHIPMENT'], DELIVERED: ['Giao thành công', 'SHIPMENT'], DELIVERY_FAILED: ['Giao thất bại', 'SHIPMENT'], RETURNED: ['Hoàn hàng', 'SHIPMENT'], ACTION_REQUIRED: ['Cần xử lý', 'SHIPMENT'],
@@ -30,9 +30,14 @@ export function parseBusinessContexts(value: unknown): BusinessContext[] {
   for (const row of value.items) {
     object(row, ['organizationId', 'displayName', 'membershipId', 'role', 'permissions', 'authorityVersion']); id(row.organizationId); id(row.membershipId); name(row.displayName); positive(row.authorityVersion);
     check(!organizations.has(row.organizationId) && !memberships.has(row.membershipId)); organizations.add(row.organizationId); memberships.add(row.membershipId);
-    check(['OWNER', 'MANAGER', 'OPERATOR'].includes(String(row.role))); array(row.permissions); check(row.permissions.includes('dashboard.read') && new Set(row.permissions).size === row.permissions.length && row.permissions.every(p => businessPermissions.includes(p as BusinessPermission)));
+    check(['OWNER', 'MANAGER', 'OPERATOR'].includes(String(row.role))); array(row.permissions); check(row.permissions.includes('dashboard.read') && new Set(row.permissions).size === row.permissions.length && row.permissions.every(p => p === 'cod.statement.read' || businessPermissions.includes(p as BusinessPermission)));
   }
-  return value.items as BusinessContext[];
+  // Navigation hint only. Never expose this dedicated right to the delegated Team editor.
+  return (value.items as BusinessContext[]).map(row => {
+    const permissions: readonly string[] = row.permissions;
+    if (!permissions.includes('cod.statement.read')) return row;
+    return { ...row, statementRead: true, permissions: row.permissions.filter(p => String(p) !== 'cod.statement.read') };
+  });
 }
 export function parseBusinessReport(value: unknown, expected: BusinessContext, query: URLSearchParams): BusinessReport {
   object(value, ['schemaVersion', 'context', 'generatedAt', 'timeZone', 'period', 'capabilities', 'metrics', 'charts', 'recentShipments', 'attention', 'quickActions']);

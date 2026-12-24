@@ -1,5 +1,7 @@
+import { CourierCollectionFlow } from './CourierCollectionFlow';
+import { CourierCodRecovery } from './CourierCodRecovery';
 import type { CourierDeliveryCompletionService } from './courierDeliveryCompletionService';
-import { CourierDeliveryCompletionPanel, CourierDeliveryCompletionRecovery } from './CourierDeliveryCompletionPanel';
+import { CourierDeliveryCompletionPanel, CourierDeliveryCompletionRecovery, CourierDeliveryResult } from './CourierDeliveryCompletionPanel';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { courierTheme } from '../../components/courierTheme';
@@ -33,12 +35,30 @@ interface Props {
 
 /** Expand current assignment details in Home; this is not a release/scan action. */
 export function CourierDeliveryAssignmentsPanel({ service, releaseService, completionService, accountId, securityVersion, sites, refreshSequence, revealPod }: Props) {
-  const scopeKey = JSON.stringify([accountId, securityVersion, sites.map(site => [site.id, site.version]).sort()]);
-  return <AssignmentPanel key={JSON.stringify([scopeKey, refreshSequence])} service={service} releaseService={releaseService} completionService={completionService} sites={sites} revealPod={revealPod} />;
+  const scopeKey = JSON.stringify([accountId, securityVersion, sites.map(site => [site.id, site.type, site.version]).sort()]);
+  return <DeliveryScope key={JSON.stringify([scopeKey, refreshSequence])} accountId={accountId} service={service}
+    releaseService={releaseService} completionService={completionService} sites={sites} revealPod={revealPod} />;
 }
 
-/** A changed account/security/Site context remounts before old records can render. */
-function AssignmentPanel({ service, releaseService, completionService, sites, revealPod }: Pick<Props, 'service' | 'releaseService' | 'completionService' | 'sites' | 'revealPod'>) {
+type ScopeProps = Omit<Props, 'securityVersion' | 'refreshSequence'>;
+
+function DeliveryScope(props: ScopeProps) {
+  const { service } = props;
+  const [interrupted, setInterrupted] = useState(false);
+  useEffect(() => service?.onDeliveryScopeChange(() => setInterrupted(true)), [service]);
+  // Retire the entire selection, including cached labels, camera and receipt
+  // controls. Reload starts with a new list and never resumes a command.
+  if (interrupted) return <View style={styles.section}>
+    <Text style={styles.title} accessibilityRole="header">Nhiệm vụ giao hàng</Text>
+    <Text style={styles.error} accessibilityRole="alert">Quyền truy cập đã thay đổi. Hãy tải lại để kiểm tra nhiệm vụ và biên nhận.</Text>
+    <Pressable accessibilityRole="button" style={styles.button} onPress={() => setInterrupted(false)}>
+      <Text style={styles.buttonText}>Tải lại nhiệm vụ giao hàng</Text>
+    </Pressable>
+  </View>;
+  return <AssignmentPanel {...props} />;
+}
+
+function AssignmentPanel({ accountId, service, releaseService, completionService, sites, revealPod }: ScopeProps) {
   const [rows, setRows] = useState<CourierDeliverySummary[]>([]);
   const rowsRef = useRef<CourierDeliverySummary[]>([]);
   const [nextAfter, setNextAfter] = useState<string | null>(null);
@@ -49,7 +69,8 @@ function AssignmentPanel({ service, releaseService, completionService, sites, re
   const [detailError, setDetailError] = useState<string | null>(null);
   const [detailBusy, setDetailBusy] = useState(false);
   const [visible, setVisible] = useState(25);
-  const [selectedParcel, setSelectedParcel] = useState<string | null>(null);
+  const [selection, setSelectedParcel] = useState<string | { result: string } | null>(null);
+  const selectedParcel = typeof selection === 'string' ? selection : selection?.result;
   const listRequest = useRef(0), detailRequest = useRef(0);
 
   const readPage = useCallback(async (after?: string) => {
@@ -116,6 +137,8 @@ function AssignmentPanel({ service, releaseService, completionService, sites, re
 
   return <View style={styles.section}>
     <Text style={styles.title} accessibilityRole="header">Nhiệm vụ giao hàng</Text>
+    {accountId && service?.canInspectCodReceipts && !selectedParcel && sites.filter(site => site.type === 'STATION')
+      .map(station => <CourierCodRecovery key={station.id} service={service} courierId={accountId} station={station} />)}
     {releaseService && !detail && <CourierDeliveryReleaseRecovery service={releaseService} />}
     {/* The selected Parcel owns recovery and its pending state until it closes. */}
     {completionService && !selectedParcel && <CourierDeliveryCompletionRecovery service={completionService} />}
@@ -124,7 +147,8 @@ function AssignmentPanel({ service, releaseService, completionService, sites, re
       <Pressable accessibilityRole="button" style={styles.button} disabled={busy} onPress={() => startRead()}><Text style={styles.buttonText}>Thử lại</Text></Pressable>
     </View> : null}
     {!busy && !error && rows.length === 0 ? <Text testID="home-tasks-empty" style={styles.caption}>Chưa có nhiệm vụ được giao.</Text> : null}
-    {!error ? rows.map(row => <View key={row.id} style={styles.row}>
+    {!error ? rows.map(row => <View key={row.id} style={styles.row}
+      testID={expanded === row.id && detail ? `delivery-expanded-${detail.assignment.id}` : undefined}>
       <Pressable accessibilityRole="button" accessibilityState={{ expanded: expanded === row.id }}
         accessibilityLabel={`${expanded === row.id ? 'Thu gọn' : 'Xem'} ${row.parcelCount} kiện tại ${sites.find(site => site.id === row.siteId)?.name ?? 'điểm giao nhận'} · Mã phân công ${row.id.slice(-8)}`}
         disabled={busy} onPress={() => void toggle(row)} testID={`delivery-assignment-${row.id}`} style={styles.assignment}>
@@ -138,12 +162,23 @@ function AssignmentPanel({ service, releaseService, completionService, sites, re
         <Text style={styles.rowTitle}>{detail.labels.length} kiện trong phân công</Text>
         {releaseService && !selectedParcel && <CourierDeliveryReleasePanel key={detail.assignment.id + ':' + detail.assignment.version} selected={detail} service={releaseService} onAssignmentFailure={invalidateAssignment} />}
         <Text style={styles.caption}>Cập nhật {new Date(detail.assignment.updatedAt).toLocaleString('vi-VN')}</Text>
-        {completionService && selectedParcel && detail.assignment.items.find(item => item.binding.parcelId === selectedParcel) && <CourierDeliveryCompletionPanel key={selectedParcel} service={completionService} load={detail} binding={detail.assignment.items.find(item => item.binding.parcelId === selectedParcel)!.binding} onClose={() => setSelectedParcel(null)} revealPod={revealPod} />}
+        {completionService && selectedParcel && detail.assignment.items.filter(item => item.binding.parcelId === selectedParcel).map(({ binding }) => {
+          const props = { service: completionService, load: detail, binding, onClose: () => setSelectedParcel(null), revealPod };
+          if (typeof selection !== 'string') return <CourierDeliveryResult key={selectedParcel} {...props} />;
+          return service?.routesCollections
+            ? <CourierCollectionFlow key={selectedParcel} {...props} assignments={service} releases={releaseService}
+                onOpenParcel={setSelectedParcel} />
+            : <CourierDeliveryCompletionPanel key={selectedParcel} {...props} />;
+        })}
         {!selectedParcel && detail.labels.slice(0, visible).map((label, index) => <View key={label.parcelId} style={styles.parcel}>
           <Text style={styles.caption}>Kiện {index + 1}</Text><Text selectable style={styles.barcode}>{label.barcode}</Text>
           {completionService && <Pressable accessibilityRole="button" style={styles.button}
             onPress={() => setSelectedParcel(label.parcelId)}>
             <Text style={styles.buttonText}>Xem chi tiết kiện {index + 1}</Text>
+          </Pressable>}
+          {completionService && service?.routesCollections && <Pressable accessibilityRole="button" style={styles.button}
+            onPress={() => setSelectedParcel({ result: label.parcelId })}>
+            <Text style={styles.buttonText}>Xem kết quả giao kiện {index + 1}</Text>
           </Pressable>}
         </View>)}
         {!selectedParcel && visible < detail.labels.length ? <Pressable accessibilityRole="button" style={styles.button}

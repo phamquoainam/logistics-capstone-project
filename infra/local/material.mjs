@@ -44,7 +44,7 @@ export function generate(root = '/run', origin = 'https://localhost:5443') {
   execFileSync('python3', [join(here,'bootstrap.py'), db], { stdio: 'ignore',env:{...process.env,ARGOPOST_NEW_ADMIN_OPERATOR_PASSWORD:adminPassword} });
   if (process.getuid?.() === 0) chownSync(join(db,'bootstrap.sql'),999,999);
   // Private CA stays in the bootstrap volume; runtime/frontend get only their own keys.
-  openssl('req','-x509','-newkey','rsa:3072','-nodes','-sha256','-days','365','-subj','/CN=ArgoPost Isolated Local CA','-keyout',join(db,'ca.key'),'-out',join(db,'ca.crt'));
+  openssl('req','-x509','-newkey','rsa:3072','-nodes','-sha256','-days','365','-subj','/CN=ArgoPost Isolated Local CA','-addext','basicConstraints=critical,CA:TRUE','-addext','keyUsage=critical,keyCertSign,cRLSign','-keyout',join(db,'ca.key'),'-out',join(db,'ca.crt'));
   for (const [name, directory, uid] of [['backend',runtime,10001],['web',web,0]]) {
     const pkey=join(directory,name+'.key'), cert=join(directory,name+'.crt'), csr=join(db,name+'.csr'), ext=join(db,name+'.ext');
     write(ext, 'subjectAltName=DNS:localhost,DNS:backend,IP:127.0.0.1\nextendedKeyUsage=serverAuth\n');

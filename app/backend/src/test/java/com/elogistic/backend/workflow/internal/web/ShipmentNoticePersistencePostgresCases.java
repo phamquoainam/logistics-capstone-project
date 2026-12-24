@@ -32,8 +32,16 @@ public final class ShipmentNoticePersistencePostgresCases {
     }
     private static String facts(AdminDashboardPostgresCases f){
         StringBuilder result=new StringBuilder();
-        for(String table:List.of("orders.pilot_shipment","orders.pilot_parcel","orders.pilot_tracking_event","pricing.pilot_quote","finance.pilot_shipping_obligation"))
-            result.append(f.jdbc.queryForObject("SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text)::text,'[]') FROM "+table+" t",String.class));
+        for(String table:List.of("orders.pilot_shipment","orders.pilot_parcel","orders.pilot_tracking_event","pricing.pilot_quote","finance.pilot_shipping_obligation")) {
+            String row="to_jsonb(t)";
+            if(table.equals("pricing.pilot_quote")) {
+                assertTrue(f.jdbc.queryForObject("SELECT NOT EXISTS(SELECT FROM pricing.pilot_quote t WHERE "
+                    +"coalesce(to_jsonb(t)->'pickup_selection','null'::jsonb)<>'null'::jsonb OR "
+                    +"coalesce(to_jsonb(t)->'cod_selection','null'::jsonb)<>'null'::jsonb)",Boolean.class));
+                row="(to_jsonb(t)-'pickup_selection'-'cod_selection')";
+            }
+            result.append(f.jdbc.queryForObject("SELECT coalesce(jsonb_agg("+row+" ORDER BY "+row+"::text)::text,'[]') FROM "+table+" t",String.class));
+        }
         return result.toString();
     }
     private static void sqlState(String state,org.junit.jupiter.api.function.Executable work){
@@ -68,8 +76,47 @@ public final class ShipmentNoticePersistencePostgresCases {
             String memberships=f.jdbc.queryForObject("SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY r.roleid,r.member)::text,'[]') FROM pg_auth_members r",String.class);
             assertEquals(ReviewedMigrationBaseline.pendingAfter("62"),f.db.flyway("latest",f.REALM).migrate().migrationsExecuted);
             assertEquals(before,facts(f));
-            // Every pre-existing object keeps its exact owner/ACL/security config.
-            assertTrue(f.jdbc.queryForObject("SELECT (?::jsonb->'tables') <@ (?::jsonb->'tables') AND (?::jsonb->'functions') <@ (?::jsonb->'functions')",Boolean.class,old,snapshot(f),old,snapshot(f)));
+            // Preserve every old owner/function and table ACL, except V90's
+            // explicitly approved custody-column narrowing and Tracking's
+            // pg_catalog search_path lock. No owner/ACL/INVOKER drift is allowed.
+            String current=snapshot(f),custody=f.jdbc.queryForObject(
+                    "SELECT 'dispatch.pilot_custody'::regclass::oid::text",String.class);
+            String tracking=f.jdbc.queryForObject(
+                    "SELECT 'orders.require_complete_pilot_tracking()'::regprocedure::oid::text",String.class);
+            assertTrue(f.jdbc.queryForObject("""
+                    SELECT ((?::jsonb->'tables')-?::text) <@ ((?::jsonb->'tables')-?::text)
+                      AND (jsonb_set(?::jsonb,ARRAY['functions',?::text,'3'],
+                        '["search_path=pg_catalog"]'::jsonb)->'functions') <@ (?::jsonb->'functions')
+                      AND (?::jsonb->'functions'->?::text->3)='null'::jsonb
+                      AND (?::jsonb->'functions'->?::text->3)='["search_path=pg_catalog"]'::jsonb
+                      AND (?::jsonb->'tables'->?::text->0)=(?::jsonb->'tables'->?::text->0)
+                    """,Boolean.class,old,custody,current,custody,old,tracking,current,
+                    old,tracking,current,tracking,old,custody,current,custody),()->
+                    f.jdbc.queryForObject("""
+                        SELECT jsonb_build_object(
+                          'tables',(SELECT jsonb_agg(coalesce(c.oid::regclass::text,e.key))
+                            FROM jsonb_each(?::jsonb->'tables') e LEFT JOIN pg_class c ON c.oid=e.key::oid
+                            WHERE (?::jsonb->'tables'->e.key) IS DISTINCT FROM e.value),
+                          'functions',(SELECT jsonb_agg(coalesce(p.oid::regprocedure::text,e.key))
+                            FROM jsonb_each(?::jsonb->'functions') e LEFT JOIN pg_proc p ON p.oid=e.key::oid
+                            WHERE (?::jsonb->'functions'->e.key) IS DISTINCT FROM e.value))::text
+                        """,String.class,old,current,old,current));
+            assertTrue(f.jdbc.queryForObject("""
+                SELECT NOT has_table_privilege(current_user,'dispatch.pilot_custody','SELECT')
+                  AND NOT has_table_privilege(current_user,'dispatch.pilot_custody','INSERT')
+                  AND (SELECT bool_and(has_column_privilege(current_user,'dispatch.pilot_custody',c,'SELECT'))
+                    FROM unnest(ARRAY['acceptance_id','parcel_id','scan_id','shipment_id','station_code','actor_id',
+                      'occurred_at','current_holder_kind','current_site_code','current_courier_id','custody_version',
+                      'current_movement_id']) c)
+                  AND (SELECT bool_and(has_column_privilege(current_user,'dispatch.pilot_custody',c,'INSERT')=
+                    (c=ANY(ARRAY['acceptance_id','parcel_id','scan_id','shipment_id','station_code','actor_id','occurred_at'])))
+                    FROM unnest(ARRAY['acceptance_id','parcel_id','scan_id','shipment_id','station_code','actor_id',
+                      'occurred_at','current_holder_kind','current_site_code','current_courier_id','custody_version',
+                      'current_movement_id']) c)
+                  AND (SELECT bool_and(NOT has_column_privilege(current_user,'dispatch.pilot_custody',c,'SELECT')
+                    AND NOT has_column_privilege(current_user,'dispatch.pilot_custody',c,'INSERT'))
+                    FROM unnest(ARRAY['pickup_proof_id','pickup_scan_id']) c)
+                """,Boolean.class));
             assertEquals(roles,f.jdbc.queryForObject("SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY r.oid)::text,'[]') FROM pg_roles r",String.class));
             assertEquals(memberships,f.jdbc.queryForObject("SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY r.roleid,r.member)::text,'[]') FROM pg_auth_members r",String.class));
             for(String permission:List.of("SELECT","INSERT"))assertTrue(f.jdbc.queryForObject("SELECT has_table_privilege(current_user,'notification.shipment_notice',?)",Boolean.class,permission));

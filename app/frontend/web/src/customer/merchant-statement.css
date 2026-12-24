@@ -1,0 +1,24 @@
+.merchant-statement {display:grid;gap:16px;grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere}
+.merchant-statement h1,.merchant-statement p {margin:0}
+.merchant-statement header p {margin-top:6px;color:#495d76}
+.merchant-statement form,.merchant-statement .pw-panel-heading,.merchant-statement dl {display:flex;gap:16px;flex-wrap:wrap}
+.merchant-statement form {padding:18px 22px;align-items:end}
+.merchant-statement label {display:grid;gap:6px;min-width:0;font-size:14px;font-weight:600}
+.merchant-statement input {box-sizing:border-box;min-width:0;width:100%;padding:9px 12px;border:1px solid var(--pw-muted);border-radius:6px;color:inherit;font:inherit}
+.merchant-statement input:focus-visible,.merchant-statement button:focus-visible {outline:3px solid var(--pw-navy);outline-offset:3px}
+.merchant-statement button,.merchant-statement input {min-height:44px}
+.merchant-statement [role=status]:empty {display:none}
+.merchant-statement dl {margin:0;padding:18px 22px}
+.merchant-statement dl div {flex:1 1 185px;min-width:0}
+.merchant-statement dt {font-size:14px;color:#495d76}
+.merchant-statement dd {margin:5px 0 0;font-size:20px;font-weight:650;font-variant-numeric:tabular-nums}
+.merchant-statement .pw-panel>p {padding:12px 22px;font-size:14px;color:#495d76}
+.merchant-statement table {width:100%;table-layout:fixed;border-collapse:collapse;font-size:14px}
+.merchant-statement :is(td,th) {padding:12px 22px;text-align:left;border-bottom:1px solid var(--pw-border)}
+.merchant-statement th[scope=row] {font-weight:400}
+.merchant-statement tr>:last-child {text-align:right;font-variant-numeric:tabular-nums;width:38%}
+@media(max-width:540px) {
+  .merchant-statement form,.merchant-statement .pw-panel-heading,.merchant-statement dl {padding:14px}
+  .merchant-statement :is(td,th) {padding:12px 10px}
+  .merchant-statement form>* {width:100%}
+}

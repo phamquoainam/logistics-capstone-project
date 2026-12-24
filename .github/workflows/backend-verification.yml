@@ -24,7 +24,9 @@ jobs:
   report_guards:
     name: CI evidence guard tests
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    # The complete334-case guard suite measured298.5s before checkout/teardown.
+    # Keep a finite job budget with room for runner startup; never skip the guard.
+    timeout-minutes: 10
     steps:
       - name: Checkout source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

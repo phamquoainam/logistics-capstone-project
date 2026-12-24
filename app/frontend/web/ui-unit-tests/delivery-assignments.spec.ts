@@ -5,10 +5,10 @@ import { assignmentFixture, assignmentId as id, assignmentSite as site, assignme
 import type { DeliveryAssignment } from '../src/customer/delivery-assignments';
 
 // Intercepted presentation fixtures, never genuine producer/runtime acceptance.
-async function fixture(page: Page) {
+async function fixture(page: Page, multipleSites = false) {
   const initial = assignmentFixture();
   const state = { actor: shipment, directoryId: String(site), denialBody: undefined as string | undefined, waitForWrite: undefined as Promise<void> | undefined, expiry: new Date(Date.now()+900000).toISOString(), assignment: undefined as DeliveryAssignment | undefined, count: 2, candidateStatus: 200, writeStatus: 200, listStatus: 200, partialResponse: false,
-    writes: [] as { path: string; body: Record<string, unknown>; headers: Record<string,string> }[], poolRequests: 0 };
+    assignmentLists: [] as string[], writes: [] as { path: string; body: Record<string, unknown>; headers: Record<string,string> }[], poolRequests: 0 };
   let stored: { assignment: DeliveryAssignment; receipt: { operationKey: string } } | undefined;
   await page.route('**/api/v1/**', async route => {
     const request = route.request(), path = new URL(request.url()).pathname;
@@ -18,7 +18,7 @@ async function fixture(page: Page) {
     if (path.endsWith('/me')) return reply({ accountId: state.actor, displayName: 'Synthetic Ops', principalType: 'STAFF', purpose: 'OPERATIONS', environment: 'TEST' });
     if (path.endsWith('/logout')) return route.fulfill({ status: 204 });
     if (path === '/api/v1/ops/sites' && !state.directoryId) return reply({ sites: [] });
-    if (path === '/api/v1/ops/sites') return reply({ sites: [{ id: state.directoryId, code: 'TEST-DEST', name: 'Synthetic Destination', type: 'STATION', state: 'ACTIVE', version: 1, capabilities: ['SITE_READ','LINEHAUL_RECEIVING'], effectiveFrom: '2026-01-01T00:00:00Z', effectiveTo: null }] });
+    if (path === '/api/v1/ops/sites') return reply({ sites: [...(multipleSites ? [{ id: '10000000-0000-4000-8000-000000000001', code: 'TEST-ORIGIN', name: 'Synthetic Origin', type: 'STATION', state: 'ACTIVE', version: 1, capabilities: ['SITE_READ','LINEHAUL_RECEIVING'], effectiveFrom: '2026-01-01T00:00:00Z', effectiveTo: null }] : []), { id: state.directoryId, code: 'TEST-DEST', name: 'Synthetic Destination', type: 'STATION', state: 'ACTIVE', version: 1, capabilities: ['SITE_READ','LINEHAUL_RECEIVING'], effectiveFrom: '2026-01-01T00:00:00Z', effectiveTo: null }] });
     if (path.endsWith('/delivery-assignment-candidates')) return state.candidateStatus === 200 ? reply({ items: [{ id: courier, displayName: 'Synthetic Courier A' }, { id: shipment, displayName: 'Synthetic Courier B' }], nextAfter: null }) : reply({ code: 'ASSIGNMENT_UNAVAILABLE' }, state.candidateStatus);
     if (path.endsWith('/delivery-eligibility')) {
       state.poolRequests++;
@@ -45,6 +45,8 @@ async function fixture(page: Page) {
       return reply({ assignment: state.assignment, receipt }, operation === 'CREATE' ? 201 : 200);
     }
     if (path.endsWith('/delivery-assignments')) {
+      state.assignmentLists.push(path);
+      if (multipleSites && !path.includes('/'+site+'/')) return reply({ code: 'AUTHORITY_REQUIRED' }, 403);
       if (state.listStatus !== 200) return reply({ code: 'ASSIGNMENT_UNAVAILABLE' }, state.listStatus);
       const row = state.assignment;
       return reply({ items: row ? [{ id, siteId: site, courierId: row.courierId, version: row.version, state: row.state, parcelCount: row.items.length, updatedAt: time }] : [], nextAfter: null });
@@ -54,8 +56,9 @@ async function fixture(page: Page) {
   });
   await page.goto('/ops/delivery-assignments');
   await expect(page.getByRole('heading', { name: 'Phân công giao hàng', exact: true })).toBeVisible();
-  await expect(page.getByLabel('Station', { exact: true })).toHaveValue('TEST-DEST');
-  await expect(page.getByRole('button', { name: 'Phân công mới', exact: true })).toBeEnabled();
+  await expect(page.getByLabel('Station', { exact: true })).toHaveValue(multipleSites ? '' : 'TEST-DEST');
+  if (multipleSites) await expect(page.getByRole('button', { name: 'Phân công mới', exact: true })).toBeDisabled();
+  else await expect(page.getByRole('button', { name: 'Phân công mới', exact: true })).toBeEnabled();
   return state;
 }
 async function selectTwo(page: Page) {
@@ -389,4 +392,28 @@ test('an unavailable pool cannot mask a later denial of Courier candidates', asy
   await expect(page.getByRole('button', { name: 'Thử lại danh sách Station' })).toBeVisible();
   await expect(page.getByLabel('Courier đủ quyền')).toHaveCount(0);
   expect(s.writes).toEqual([]);
+});
+
+// Regression from the persistent runtime: directory scope is wider than assignment scope.
+test('multiple directory sites await explicit selection without probing an unauthorized first site', async ({ page }) => {
+  const state = await fixture(page, true);
+  expect(state.assignmentLists).toEqual([]);
+  await page.getByLabel('Station', { exact: true }).selectOption('TEST-DEST');
+  await expect(page.getByRole('button', { name: 'Phân công mới', exact: true })).toBeEnabled();
+  expect(state.assignmentLists).toEqual(['/api/v1/ops/sites/'+site+'/delivery-assignments']);
+  expect(state.writes).toEqual([]);
+});
+
+test('fresh directory after a site denial allows choosing another site without retaining denied data', async ({ page }) => {
+  const state = await fixture(page, true);
+  await page.getByLabel('Station', { exact: true }).selectOption('TEST-ORIGIN');
+  await expect(page.getByRole('alert')).toContainText('chưa có đủ quyền phân công');
+  await expect(page.getByRole('button', { name: 'Phân công mới', exact: true })).toBeDisabled();
+  await page.getByRole('button', { name: 'Thử lại danh sách Station' }).click();
+  await expect(page.getByLabel('Station', { exact: true })).toHaveValue('');
+  await page.getByLabel('Station', { exact: true }).selectOption('TEST-DEST');
+  await expect(page.getByRole('button', { name: 'Phân công mới', exact: true })).toBeEnabled();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  expect(state.assignmentLists).toHaveLength(2);
+  expect(state.writes).toEqual([]);
 });

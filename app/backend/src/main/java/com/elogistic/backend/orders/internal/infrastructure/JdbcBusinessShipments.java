@@ -30,8 +30,21 @@ public final class JdbcBusinessShipments implements BusinessShipments {
     @Override public Optional<Shipment> replay(BusinessPreparations.Access a,UUID draft,long version,UUID quote,UUID key){var old=prior(a,key);if(old.isEmpty())return Optional.empty();var r=old.get();permit(a,"shipment.book",r.site());byte[] h=hash(a,r.kid(),r.site(),draft,version,quote);try{if(!r.preparation().equals(draft)||r.expected()!=version||!r.quote().equals(quote)||!MessageDigest.isEqual(h,r.hash()))throw fail("IDEMPOTENCY_CONFLICT");}finally{Arrays.fill(h,(byte)0);Arrays.fill(r.hash(),(byte)0);}return Optional.of(get(a,r.target()));}
     @Override public BusinessPreparations.Draft requireBookable(BusinessPreparations.Access a,UUID id,long expected){var d=drafts.get(a,id);permit(a,"shipment.book",d.facilityId());permit(a,"shipment.quote",d.facilityId());a.scope().requireActiveFacility(d.facilityId());if(!d.state().equals("DRAFT")||d.version()!=expected)throw fail("PRECONDITION_STALE");return d;}
     private void one(int n){if(n!=1)throw new IllegalStateException("BUSINESS_BOOKING_ATOMIC_WRITE_REQUIRED");}
+    private String snapshot(BusinessQuotes.Quote quote) {
+        if (quote.codSelection()==null) return BookingQuoteSnapshot.encode(quote);
+        // General Quote serialization omits financial terms. Only the private Booking snapshot retains them.
+        tools.jackson.databind.node.ObjectNode result=JSON.valueToTree(quote);
+        result.set("codSelection",JSON.valueToTree(quote.codSelection()));
+        return JSON.writeValueAsString(result);
+    }
     @Override public Shipment confirm(BusinessPreparations.Access a,BusinessPreparations.Draft d,BusinessQuotes.Quote q,UUID key,UUID target){
         requireBookable(a,d.id(),d.version());if(!q.organizationId().equals(org(a))||!Objects.equals(q.facilityId(),d.facilityId())||!q.creatorAccountId().equals(a.actorAccountId())||!q.preparationId().equals(d.id())||q.preparationVersion()!=d.version()||!target.equals(q.consumedBy()))throw fail("PRECONDITION_STALE");
+        if (q.codSelection()!=null) {
+            if (restrictions==null) throw fail("BUSINESS_DISABLED");
+            permit(a,"shipment.finance.read",d.facilityId());
+            permit(a,"shipment.draft.write",d.facilityId());
+            permit(a,"shipment.quote",d.facilityId());
+        }
         Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
         Instant bookedAt = JdbcBookingTimestamp.resolve(jdbc, now);
         long next = d.version() + 1;
@@ -39,10 +52,10 @@ public final class JdbcBusinessShipments implements BusinessShipments {
         one(jdbc.update("UPDATE orders.organization_preparation SET state='BOOKED',version=?,updated_at=? WHERE id=? AND organization_id=? AND version=? AND state='DRAFT'",next,Timestamp.from(now),d.id(),org(a),d.version()));
         one(jdbc.update("INSERT INTO orders.organization_preparation_version VALUES(?,?,?,?::jsonb,?)",d.id(),org(a),next,JSON.writeValueAsString(after),Timestamp.from(now)));
         one(jdbc.update("INSERT INTO orders.organization_preparation_audit(id,organization_id,actor_account_id,target_id,operation,prior_version,new_version,prior_state,new_state,request_id,occurred_at) VALUES(?,?,?,?,'BOOK',?,?,'DRAFT','BOOKED',?,?)",UUID.randomUUID(),org(a),a.actorAccountId(),d.id(),d.version(),next,a.requestId(),Timestamp.from(now)));
-        one(jdbc.update("INSERT INTO orders.pilot_shipment(id,owner_type,organization_id,facility_id,creator_account_id,code,organization_preparation_id,organization_preparation_version,draft_version,booking_state,carrier_state,draft_snapshot,quote_snapshot,quote_id,total_vnd,created_at) VALUES (?,'BUSINESS',?,?,?,?,?,?,?,'CONFIRMED','NOT_ACCEPTED',?::jsonb,?::jsonb,?,?,?)",target,org(a),d.facilityId(),a.actorAccountId(),"AP-SIM-"+target.toString().replace("-",""),d.id(),d.version(),d.version(),JSON.writeValueAsString(d.input()),JSON.writeValueAsString(q),q.id(),q.totalVnd(),Timestamp.from(bookedAt)));
+        one(jdbc.update("INSERT INTO orders.pilot_shipment(id,owner_type,organization_id,facility_id,creator_account_id,code,organization_preparation_id,organization_preparation_version,draft_version,booking_state,carrier_state,draft_snapshot,quote_snapshot,quote_id,total_vnd,created_at) VALUES (?,'BUSINESS',?,?,?,?,?,?,?,'CONFIRMED','NOT_ACCEPTED',?::jsonb,?::jsonb,?,?,?)",target,org(a),d.facilityId(),a.actorAccountId(),"AP-SIM-"+target.toString().replace("-",""),d.id(),d.version(),d.version(),JSON.writeValueAsString(d.input()),snapshot(q),q.id(),q.totalVnd(),Timestamp.from(bookedAt)));
         for(int i=0;i<d.input().parcels().size();i++){var p=d.input().parcels().get(i);one(jdbc.update("INSERT INTO orders.pilot_parcel VALUES(?,?,?,?,?,?,?,?,?,?)",UUID.randomUUID(),target,i+1,p.description(),p.quantity(),p.weightGrams(),p.lengthMm(),p.widthMm(),p.heightMm(),p.declaredValueVnd()));}
         byte[] hash=hash(a,protection.active(),d.facilityId(),d.id(),d.version(),q.id());try{one(jdbc.update("INSERT INTO orders.organization_booking_receipt VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",org(a),a.actorAccountId(),key,d.facilityId(),d.id(),d.version(),next,q.id(),target,protection.active(),hash,Timestamp.from(bookedAt)));}finally{Arrays.fill(hash,(byte)0);}
-        if(restrictions!=null)restrictions.initializeFresh(target,key);
+        if(restrictions!=null)restrictions.initializeFresh(target,key,q.codSelection());
         a.meaningfulAction();return get(a,target);
     }
     @Override public UUID receipt(BusinessPreparations.Access a,UUID key){var r=prior(a,key).orElseThrow(()->fail("RESOURCE_NOT_FOUND"));permit(a,"shipment.book",r.site());return get(a,r.target()).id();}
@@ -50,5 +63,5 @@ public final class JdbcBusinessShipments implements BusinessShipments {
         String sql="SELECT * FROM orders.pilot_shipment WHERE owner_type='BUSINESS' AND organization_id=?";List<Object> args=new ArrayList<>();args.add(org(a));boolean all=a.scope().permits("shipment.draft.read",null);var sites=a.scope().facilities("shipment.draft.read");if(!all){if(sites.isEmpty())throw fail("RESOURCE_NOT_FOUND");sql+=" AND facility_id IN ("+String.join(",",Collections.nCopies(sites.size(),"?"))+")";args.addAll(sites);}
         if(search!=null&&!search.isBlank()){sql+=" AND lower(concat_ws(' ',code,draft_snapshot->>'reference',draft_snapshot#>>'{recipient,name}',draft_snapshot#>>'{recipient,phone}',CASE WHEN draft_snapshot#>>'{recipient,phone}' LIKE '+84%' THEN '0'||substring(draft_snapshot#>>'{recipient,phone}' FROM 4) END,(SELECT v.snapshot->>'sourceOrderReference' FROM orders.organization_preparation_version v WHERE v.id=organization_preparation_id AND v.organization_id=orders.pilot_shipment.organization_id AND v.version=organization_preparation_version))) LIKE ? ESCAPE '!'";args.add("%"+search.toLowerCase(Locale.ROOT).replace("!","!!").replace("%","!%").replace("_","!_")+"%");}sql+=" ORDER BY created_at DESC,id LIMIT 21 OFFSET ?";args.add(Math.multiplyExact((long)page,20));var rows=jdbc.query(sql,this::row,args.toArray());a.requireCurrent();return new Page(rows.stream().limit(20).toList(),page,20,rows.size()>20);
     }
-    @Override public byte[] labels(BusinessPreparations.Access a,UUID id){var s=get(a,id);permit(a,"shipment.label.read",s.facilityId());byte[] result=new PilotLabelRenderer().render(s.code(),s.input(),s.quote().route(),s.parcels());a.requireCurrent();return result;}
+    @Override public byte[] labels(BusinessPreparations.Access a,UUID id){var s=get(a,id);permit(a,"shipment.label.read",s.facilityId());byte[] result=new PilotLabelRenderer().render(s.code(),s.input(),s.quote().route(),s.parcels(),s.quote().pickupSelection(),s.quote().codSelection()!=null);a.requireCurrent();return result;}
 }

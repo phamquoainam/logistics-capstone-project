@@ -14,6 +14,9 @@ import org.apache.pdfbox.Loader;
 import java.sql.*;
 import java.time.*;
 import java.util.*;
+import com.elogistic.backend.dispatch.api.StationDeliveryRelease;
+import com.elogistic.backend.dispatch.api.DeliveryAssignments;
+import com.elogistic.backend.orders.api.StationParcelReads;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.*;
@@ -31,6 +34,20 @@ import static org.junit.jupiter.api.Assertions.*;
 @Tag("task-c") @Testcontainers @Execution(ExecutionMode.SAME_THREAD)
 class IdentityGrantApplicationTests {
     @Container static final PostgreSQLContainer POSTGRES = PostgresTestcontainersSupport.container();
+    static void withFinalCodHost(CourierNativeHttpsPreparation prepared)throws Exception{
+        withFinalCodHost(prepared,null);
+    }
+    static void withFinalCodHost(CourierNativeHttpsPreparation prepared,
+            NetworkRegistryPostgresCases.FinanceContinuation finance)throws Exception{
+        Objects.requireNonNull(prepared);
+        assertFalse(POSTGRES.isRunning(),"Final COD requires its own isolated test container");
+        try(POSTGRES){
+            POSTGRES.start();
+            new NetworkRegistryPostgresCases(POSTGRES,ReleasedCompletionCohortConsumer.DEFAULT,prepared,finance)
+                    .businessCodThroughAssignment();
+            verifyPolicy();
+        }
+    }
     /** Standalone owned Source/Test entry; required JUnit cases retain their original paths. */
     static void withLinehaulIncidentNativeHost(LinehaulIncidentReportPostgresCases.NativeConsumer consumer)throws Exception{
         assertFalse(POSTGRES.isRunning(),"Do not attach the Native runner to an existing test container");
@@ -53,6 +70,7 @@ class IdentityGrantApplicationTests {
     private GrantAuthority authority;
 
     @BeforeEach void fixture() throws Exception {
+        com.elogistic.backend.workflow.internal.BusinessCodBrowserConfiguration.startIndependentTestCase();
         db = PostgresTestcontainersSupport.database(POSTGRES);
         // Build each fresh application fixture atomically; migration/upgrade suites still
         // exercise normal per-version transactions. Preserve all frozen migrations;
@@ -131,6 +149,18 @@ class IdentityGrantApplicationTests {
     @Test void linehaulRoutedReceivingV83UpgradePreservesAllOldFactsAndNoRuntimeAuthority()throws Exception{LinehaulRoutedReceivingSchemaPostgresCases.preflight(POSTGRES);}
     @Test void linehaulUnfinishedFinalV84UpgradeChangesOnlyExistingNetworkGuard()throws Exception{LinehaulUnfinishedFinalSchemaPostgresCases.preflight(POSTGRES);}
     @Test void linehaulRoutedPhysicalFactsV85UpgradePreservesCurrentAuthorityAndHistory()throws Exception{LinehaulRoutedPhysicalSchemaPostgresCases.preflight(POSTGRES);}
+    @Test void pickupRevisionV88PreservesLegacyAclAndRejectsUnboundWrites() throws Exception {
+        PickupRevisionSchemaPostgresCases.verify(POSTGRES);
+    }
+    @Test void pickupStorageV89PreservesIntakeAndRejectsUnboundEvidence() throws Exception {
+        PickupStoragePostgresCases.verify(POSTGRES);
+    }
+    @Test void pickupBookingUsesGenuineHttpsBrowserAndPostgres() throws Exception {
+        new NetworkRegistryPostgresCases(POSTGRES).pickupBookingBrowser();
+    }
+    @Test void pickupBookingV88BindsBothOwnersAndRollsBackIncompleteHistory() throws Exception {
+        new NetworkRegistryPostgresCases(POSTGRES).pickupBookings();
+    }
     @Test void linehaulIncidentHandlingUsesGenuineIamImmutablePolicyQueueAndAtomicReceipts()throws Exception{LinehaulIncidentHandlingPostgresCases.verify(POSTGRES);}
     @Test void linehaulIncidentHandlingV75UpgradeAddsOnlyTwoRuntimeExecutesAndPrivatePolicy()throws Exception{new LinehaulIncidentHandlingSchemaPostgresCases(POSTGRES).upgradeAndFresh();}
     @Test void linehaulIncidentV74UpgradePreservesHistoryAndExactlyThreeRuntimeExecutes()throws Exception{new LinehaulIncidentSchemaPostgresCases(POSTGRES).upgradeAndFresh();}
@@ -304,6 +334,7 @@ class IdentityGrantApplicationTests {
     @Test void stationReleasePrivateEvidenceFragmentPreservesExistingAuthorityAndHistory()throws Exception{StationReleaseStoragePostgresCases.verify(POSTGRES);}
     @Test void workforceStationReleasePermissionsRemainNativeScopedAndPreserveAcl()throws Exception{StationReleasePermissionPostgresCases.verify(POSTGRES);}
     @Test void workforceAssignmentCatalogPurposeAndExistingIdentityTruth()throws Exception{new AssignmentPermissionCompatibilityPostgresCases(POSTGRES).forwardCatalogPurposeAndExistingIdentityTruth();}
+    @Test void networkSevenPermissionsForwardTestAmendmentPreservesAcl()throws Exception{new NetworkAdministrationPostgresCases(POSTGRES).sevenApprovedPermissionsUseForwardTestAmendmentAndPreserveEveryBoundary();}
     @Test void networkExplicitCurrentAuthorityIsPhysicalAndCommitBound()throws Exception{new NetworkAdministrationPostgresCases(POSTGRES).explicitCurrentNetworkAuthorityIsPhysicalAndCommitBound();}
     @Test void networkRegistryMutationsAreVersionedAtomicAndReplaySafe()throws Exception{var cases=new NetworkRegistryPostgresCases(POSTGRES);cases.mutationsAreVersionedAtomicAndReplaySafe();cases.genuineOpenBookingAndCustodyRejectNetworkChanges();}
     @Test void networkGenuineHttpsRegistryLifecycle()throws Exception{new NetworkAdministrationPostgresCases(POSTGRES).genuineHttpsRegistryLifecycle();}
@@ -544,7 +575,24 @@ class IdentityGrantApplicationTests {
     }
     @Test void nwsRealHttpsBrowserAndPostgres()throws Exception {
         customerFixture(true);ensureStaffOperator();var operator=nwsOperator();UUID site=nwsSite(operator,"SIM-DROP-A1","STATION","SIM-A1",UUID.randomUUID()),hub=nwsSite(operator,"SIM-HUB-A","HUB","SIM-A1",UUID.randomUUID());nwsLink(operator,site,hub);
-        S003CustomerBrowserRuntime.runOperations(outboxDataSource(),operator,site);
+        var variant=System.getProperty("test.customer.cancellation","");
+        if(variant.isEmpty()){
+            S003CustomerBrowserRuntime.runOperations(outboxDataSource(),operator,site);
+            return;
+        }
+        assertTrue(Set.of("PERSONAL","BUSINESS").contains(variant));
+        CancellationSchemaPostgresCases.verifyStorage(db);
+        UUID organization=null;
+        if("BUSINESS".equals(variant)){
+            organization=UUID.randomUUID();
+            businessShippingOwner(organization);
+            businessTestContract(organization);
+            businessCommand(UUID.randomUUID(),"GRANT",organization,A,"OWNER","'dashboard.read','shipment.draft.read','shipment.actions.manage'");
+            String contact=new tools.jackson.databind.ObjectMapper().writeValueAsString(
+                    shippingDraftInput("Site").get("sender")).replace("0901234567","+84901234567");
+            seedFacility(id(9781),organization,contact);
+        }
+        S003CustomerBrowserRuntime.runCancellationOperations(outboxDataSource(),operator,site,true,organization,true);
     }
     // ADM-02–08 uses this existing owned lifecycle. No new suite alias or ownership/cleanup protocol change.
     private com.elogistic.backend.workflow.internal.web.AdminDashboardPostgresCases adminDashboardCases() throws Exception {
@@ -3500,7 +3548,15 @@ class IdentityGrantApplicationTests {
         customerFixture(false);for(String mode:List.of("DISABLED","PRODUCTION"))try(var inbox=new CustomerSmtpTestInbox(0,false,false,250,null);var c=customerHttpContext(PILOT_NOW,smtp(inbox,PILOT_NOW),true,mode)){
             var mvc=httpMvc(c);var b=profileBrowser(mvc);String draft=responseId(onboardingWrite(mvc,b,"POST",DRAFT_PATH,UUID.randomUUID(),null,pilotDraftInput("Mode")),"id");assertEquals(409,pilotQuote(mvc,b,draft,UUID.randomUUID(),"SIM-A1","SIM-A2").getStatus());assertEquals(409,pilotBook(mvc,b,draft,UUID.randomUUID().toString(),UUID.randomUUID()).getStatus());assertFalse(new tools.jackson.databind.ObjectMapper().readTree(httpRead(mvc,"/api/v1/customer/shipping-availability",b.access()).getContentAsString()).get("bookingEnabled").asBoolean());
         }try(var inbox=new CustomerSmtpTestInbox(0,false,false,250,null);var c=customerHttpContext(PILOT_NOW,smtp(inbox,PILOT_NOW),true)){
-            var mvc=httpMvc(c);var b=profileBrowser(mvc);String draft=responseId(onboardingWrite(mvc,b,"POST",DRAFT_PATH,KEY,null,pilotDraftInput("No authority")),"id");String quote=pilotQuoteId(pilotQuote(mvc,b,draft,id(1322),"SIM-A1","SIM-A2"));var injected=Map.of("quoteId",quote,"paid",true);assertEquals(400,onboardingWrite(mvc,b,"POST",DRAFT_PATH+"/"+draft+"/bookings",UUID.randomUUID(),"\"v1\"",injected).getStatus());String shipment=pilotShipmentId(pilotBook(mvc,b,draft,quote,id(1323)));for(String action:List.of("paid","collect","accept","delivered","pickup"))assertEquals(404,onboardingWrite(mvc,b,"POST","/api/v1/customer/shipments/"+shipment+"/"+action,UUID.randomUUID(),null,"").getStatus());assertThrows(SQLException.class,()->execute("UPDATE finance.pilot_shipping_obligation SET state='PAID'"));assertThrows(SQLException.class,()->execute("UPDATE orders.pilot_shipment SET carrier_state='DELIVERED'"));assertThrows(SQLException.class,()->execute("UPDATE pricing.pilot_tariff_version SET intra_first_vnd=1"));assertEquals(1,scalar("SELECT count(*) FROM finance.pilot_shipping_obligation WHERE state='UNPAID'"));
+            var mvc=httpMvc(c);var b=profileBrowser(mvc);String draft=responseId(onboardingWrite(mvc,b,"POST",DRAFT_PATH,KEY,null,pilotDraftInput("No authority")),"id");String quote=pilotQuoteId(pilotQuote(mvc,b,draft,id(1322),"SIM-A1","SIM-A2"));var injected=Map.of("quoteId",quote,"paid",true);assertEquals(400,onboardingWrite(mvc,b,"POST",DRAFT_PATH+"/"+draft+"/bookings",UUID.randomUUID(),"\"v1\"",injected).getStatus());String shipment=pilotShipmentId(pilotBook(mvc,b,draft,quote,id(1323)));for(String action:List.of("paid","collect","accept","delivered"))assertEquals(404,onboardingWrite(mvc,b,"POST","/api/v1/customer/shipments/"+shipment+"/"+action,UUID.randomUUID(),null,"").getStatus());
+            // Pickup status now has an approved GET mapping; a direct POST remains disallowed.
+            var pickupWrite=onboardingWrite(mvc,b,"POST","/api/v1/customer/shipments/"+shipment+"/pickup",UUID.randomUUID(),null,"");
+            assertEquals(405,pickupWrite.getStatus());
+            assertTrue(pickupWrite.getHeader("Allow").contains("GET"));
+            assertFalse(pickupWrite.getHeader("Allow").contains("POST"));
+            assertEquals(0,scalar("SELECT count(*) FROM dispatch.pilot_intake_acceptance"));
+            assertEquals(0,scalar("SELECT count(*) FROM orders.pilot_tracking_event"));
+            assertThrows(SQLException.class,()->execute("UPDATE finance.pilot_shipping_obligation SET state='PAID'"));assertThrows(SQLException.class,()->execute("UPDATE orders.pilot_shipment SET carrier_state='DELIVERED'"));assertThrows(SQLException.class,()->execute("UPDATE pricing.pilot_tariff_version SET intra_first_vnd=1"));assertEquals(1,scalar("SELECT count(*) FROM finance.pilot_shipping_obligation WHERE state='UNPAID'"));
         }
     }
     private static final String STATION_PATH="/api/v1/station-operations/stations/";
@@ -4045,6 +4101,27 @@ class IdentityGrantApplicationTests {
                 statement.execute("SET ROLE "+db.owner());connection.setAutoCommit(false);statement.execute("SET LOCAL argopost.operator_environment='TEST'");statement.execute(businessSql(UUID.randomUUID(),"REVOKE",org,B,"OPERATOR",""));
                 var entered=new CountDownLatch(1);var read=pool.submit(()->{entered.countDown();return httpRead(mvc,businessPath(org),member.access()).getStatus();});assertTrue(entered.await(5,TimeUnit.SECONDS));assertThrows(TimeoutException.class,()->read.get(200,TimeUnit.MILLISECONDS));connection.commit();assertEquals(404,read.get(10,TimeUnit.SECONDS));
             }finally{pool.shutdownNow();}
+        }
+    }
+    @Test void businessWorkspaceStatementGrantRemainsOrganizationOnlyOnTest() throws Exception {
+        customerFixture(true);
+        try (var inbox=new CustomerSmtpTestInbox(0,false,false,250,null);
+             var c=customerHttpContext(PILOT_NOW,smtp(inbox,PILOT_NOW),true)) {
+            var mvc=httpMvc(c);
+            var owner=profileBrowser(mvc);
+            UUID org=id(846);
+            businessCommand(UUID.randomUUID(),"PROVISION",org,A,"OWNER","'dashboard.read'");
+            assertFalse(httpRead(mvc,BUSINESS_CONTEXTS,owner.access()).getContentAsString().contains("cod.statement.read"));
+            MerchantStatementScopePostgresCases.verifyWorkspace(db,c.getBean(javax.sql.DataSource.class),SCOPE,org,A,()->{
+                var response=httpRead(mvc,BUSINESS_CONTEXTS,owner.access());
+                assertEquals(200,response.getStatus());
+                assertEquals("no-store",response.getHeader("Cache-Control"));
+                assertTrue(response.getContentAsString().contains("cod.statement.read"));
+            });
+            var revoked=httpRead(mvc,BUSINESS_CONTEXTS,owner.access());
+            assertEquals(200,revoked.getStatus());
+            assertTrue(revoked.getContentAsString().contains("dashboard.read"));
+            assertFalse(revoked.getContentAsString().contains("cod.statement.read"));
         }
     }
     @Test void businessWorkspaceDisabledAndProductionProfilesFailClosed()throws Exception{
@@ -4942,6 +5019,10 @@ class IdentityGrantApplicationTests {
         S003CustomerBrowserRuntime.verifyDeliveryTracking(new org.springframework.jdbc.datasource.DriverManagerDataSource(db.url(),db.runtime(),db.runtimePassword()),null,null,Set.of());
     }
 
+    @Test void cashierRemittanceRejectsDuplicateClaimsAndLateCounts() throws Exception {
+        CodRemittancePostgresCases.verify(POSTGRES);
+    }
+
     @Test void courierCompletionPersistsFreshPersonalAfterGenuineRelease() throws Exception {
         var callbacks=new java.util.concurrent.atomic.AtomicInteger();
         new NetworkRegistryPostgresCases(POSTGRES,(fixture,source,issuer,release,reference,labels,login,password)->{
@@ -4967,4 +5048,153 @@ class IdentityGrantApplicationTests {
             new NetworkRegistryPostgresCases(POSTGRES,CourierCompletionCustomerNativeHttpsRuntime.consumer(prepared,null)).genuineCourierCompletionFromFreshCleanReceiving(true);
         }
     }
+
+    @Test void isolatedReconciliationStorage() throws Exception { CodReconciliationPostgresCases.verify(POSTGRES); }
+    @Test void courierRemittanceAndCashierJournalUseDistinctCurrentSessions() throws Exception {
+        new FinanceChargesPostgresCases(POSTGRES).genuineHttpsSessionAndSystemScopes(true);
+    }
+    @Test void businessCodThroughFinalAssignmentWithOriginalReceipt() throws Exception {
+        new NetworkRegistryPostgresCases(POSTGRES).businessCodThroughAssignment();
+    }
+    @Test void businessCodBrowserBindsQuoteBookingAndIntake() throws Exception {
+        new NetworkRegistryPostgresCases(POSTGRES).businessCodThroughIntake();
+        new NetworkRegistryPostgresCases(POSTGRES).businessCodThroughIntakeWithReviewCoverage();
+    }
+    @Test void checkUpgradeOnOriginalCodBooking() throws Exception {
+        try(var hostFixture=new AdminOnboardingPostgresFixture(POSTGRES,SCOPE)){
+            FinanceHttpsRuntime.checkSettlementWiring(hostFixture);
+        }
+        try(var clockFixture=new AdminOnboardingPostgresFixture(POSTGRES,SCOPE,false)){
+            clockFixture.database().flyway("87",SCOPE).migrate();
+            clockFixture.staffOperator();
+            com.elogistic.backend.finance.internal.infrastructure.EFinanceBusinessClockPostgresCases.verifyAdvanceContract(
+                clockFixture.database());
+        }
+        try(var cases=adminDashboardCases()) {
+            cases.verifyCodFreshCoverage();
+        }
+        try(var cases=adminDashboardCases()) {
+            var review=new com.elogistic.backend.finance.internal.infrastructure.CodReviewEvidencePostgresCases(cases.codSource());
+            review.verify(cases.verifyCodOriginalBooking(review));
+        }
+        try(var cases=adminDashboardCases()) {
+            var historical=cases.verifyCodOriginalBooking();
+            com.elogistic.backend.finance.internal.infrastructure.CodReviewEvidencePostgresCases.migrate(cases.codUpgradeFixture(),SCOPE,true);
+            new com.elogistic.backend.finance.internal.infrastructure.CodReviewEvidencePostgresCases(cases.codSource()).rejectHistorical(historical);
+        }
+        try(var cases=adminDashboardCases()){
+            var shipment=cases.verifyCodOriginalBooking();
+            var source=cases.codSource();
+            var jdbc=new org.springframework.jdbc.core.JdbcTemplate(source);
+            var original=NativeCodCohortProof.readOriginal(source,shipment);
+            NativeCodPreflight.requireQuote(original.from(),original.until());
+            assertEquals(shipment,original.shipment());
+            assertEquals(345678L,original.amountVnd());
+            assertThrows(org.springframework.dao.EmptyResultDataAccessException.class,
+                    ()->NativeCodCohortProof.readCollected(source,shipment));
+            assertEquals(jdbc.queryForObject("SELECT id FROM finance.cod_obligation WHERE shipment_id=?",java.util.UUID.class,shipment),original.obligation());
+            assertEquals(original,NativeCodCohortProof.readOriginal(source,shipment));
+            assertThrows(org.springframework.dao.EmptyResultDataAccessException.class,()->NativeCodCohortProof.readOriginal(source,java.util.UUID.randomUUID()));
+            assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM finance.cod_collection WHERE obligation_id=?",Integer.class,original.obligation()));
+            var upgraded=cases.codUpgradeFixture();
+            SettlementFreightPostgresCases.verifyBookingUpgrade(upgraded,SCOPE);
+            SettlementFreightPostgresCases.validateFinalPreview(upgraded,SCOPE);
+            assertEquals(original,NativeCodCohortProof.readOriginal(source,shipment));
+            PendingBookingCheck.verify(source,shipment,original.obligation());
+            // Negative observer test only. Unissued references never enter any writer.
+            var ids=jdbc.queryForList("SELECT id FROM orders.pilot_parcel WHERE shipment_id=?",UUID.class,shipment);
+            assertEquals(2,ids.size());
+            var labels=ids.stream().map(id->new StationParcelReads.Label(id,shipment,
+                    com.elogistic.backend.orders.internal.infrastructure.PilotLabelRenderer.barcode(id))).toList();
+            // Only inspect the upgraded fixture. No device, new grant, money or release.
+            var before = CourierCompletionWriterPostgresCases.unrelated(cases.onboarding());
+            var settings = new java.util.HashMap<String,Object>();
+            settings.put("shipping.pilot.environment","TEST");
+            settings.put("customer.rollout","SANDBOX");
+            NativeCodCohortProof.requireUnassigned(source,labels,original,before);
+            var foreignId=java.util.UUID.randomUUID();
+            var mismatched=List.of(labels.getFirst(),new StationParcelReads.Label(foreignId,shipment,
+                    com.elogistic.backend.orders.internal.infrastructure.PilotLabelRenderer.barcode(foreignId)));
+            assertEquals("COD_RECEIPT_PAIR_REQUIRED",assertThrows(IllegalStateException.class,()->
+                    NativeCodCohortProof.requireUnassigned(source,mismatched,original,before)).getMessage());
+            assertEquals(original, NativeCodCohortProof.configure(source,labels,settings,before));
+            assertEquals(original.until().toString(), settings.get("shipping.pilot.cod-policy-until"));
+            var station = new java.util.HashMap<String,Object>();
+            station.put("shipping.pilot.environment","TEST");
+            station.put("customer.rollout","SANDBOX");
+            var changed = new NativeCodCohortProof.Original(shipment,java.util.UUID.randomUUID(),
+                    original.amountVnd(),original.from(),original.until());
+            assertThrows(IllegalStateException.class, () -> NativeCodCohortProof.configureStation(
+                    source,labels,changed,station));
+            assertEquals(2,station.size());
+            NativeCodCohortProof.configureStation(source,labels,original,station);
+            assertFalse(station.containsKey("shipping.pilot.cod-recovery-enabled"));
+            assertFalse(station.containsKey("shipping.pilot.cod-collection-enabled"));
+            assertFalse(station.containsKey("shipping.pilot.cod-booking-enabled"));
+            com.elogistic.backend.workflow.internal.BusinessCodBrowserConfiguration.verifyStation(source,station);
+            assertThrows(IllegalStateException.class, () -> NativeCodCohortProof.configureStation(
+                    source,labels,original,station));
+            for (String key : java.util.List.of("commercial:orders.cod_delivery_attempt",
+                    "commercial:finance.cod_collection", "commercial:finance.cod_collection_item")) {
+                assertEquals("EMPTY",before.get(key));
+                var partial = new java.util.HashMap<>(before);
+                partial.remove(key);
+                assertEquals("COD_FRESH_GROUP_REQUIRED",assertThrows(IllegalStateException.class,()->
+                    NativeCodCohortProof.configure(source,labels,new java.util.HashMap<>(),partial)).getMessage());
+            }
+            assertEquals(before,CourierCompletionWriterPostgresCases.unrelated(cases.onboarding()));
+            var ref=new StationDeliveryRelease.Reference(UUID.randomUUID(),1);
+            var load=new StationDeliveryRelease.Load(ref,UUID.randomUUID(),UUID.randomUUID(),
+                    ids.stream().map(id->new DeliveryAssignments.Item(new StationParcelReads.Binding(id,shipment),1)).toList());
+            var foreign=new StationDeliveryRelease.Workspace(load,StationDeliveryRelease.Side.OPS,
+                    new StationDeliveryRelease.Progress(ids),true,true,
+                    new StationDeliveryRelease.Completed(UUID.randomUUID(),java.time.Instant.now()),false);
+            assertEquals("COD_RECEIPT_PAIR_REQUIRED",assertThrows(IllegalStateException.class,
+                    ()->NativeCodCohortProof.verify(source,ref,labels,original,foreign)).getMessage());
+            assertEquals("COD_ORIGINAL_RELEASE_REQUIRED",assertThrows(IllegalStateException.class,
+                    ()->NativeCodCohortProof.verify(source,new StationDeliveryRelease.Reference(ref.assignmentId(),2),
+                    labels,original,foreign)).getMessage());
+            assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM finance.cod_collection",Integer.class));
+            assertEquals(original,NativeCodCohortProof.readOriginal(source,shipment));
+            SettlementFreightPostgresCases.verifyStatementScope(upgraded,SCOPE,source,shipment);
+        }
+    }
+
+    @Test void emptyRemittanceHandoffCannotCreateAuthority() throws Exception {
+        for(boolean prepared:List.of(false,true)) {
+        var realm=UUID.randomUUID();
+        try(var isolated=new AdminOnboardingPostgresFixture(POSTGRES,realm)){
+            var db=isolated.database();
+            db.flyway("91",realm).migrate();
+            isolated.staffOperator();
+            NativeCodRemittance.schema(db,realm);
+            if(prepared) {
+                com.elogistic.backend.finance.internal.infrastructure.CodReviewEvidencePostgresCases.migrate(db,realm,false);
+                var schema=com.elogistic.backend.finance.internal.infrastructure.CodReviewEvidencePostgresCases.schema(db,realm);
+                var history=Arrays.stream(schema.info().applied()).map(m->m.getVersion()+":"+m.getChecksum()).toList();
+                NativeCodRemittance.schema(db,realm);
+                assertEquals(history,Arrays.stream(schema.info().applied()).map(m->m.getVersion()+":"+m.getChecksum()).toList());
+            }
+            var jdbc=new org.springframework.jdbc.core.JdbcTemplate(
+                    new org.springframework.jdbc.datasource.DriverManagerDataSource(db.url(),db.runtime(),db.runtimePassword()));
+            var now=java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+            var cod=new NativeCodCohortProof.Original(UUID.randomUUID(),UUID.randomUUID(),345678,now,now.plusSeconds(30));
+            var candidate=new NativeCodCohortProof.Receipt(UUID.randomUUID(),now);
+            assertFalse(NativeCodRemittance.receiptMatches(jdbc,candidate,UUID.randomUUID(),UUID.randomUUID(),cod,cod.until()));
+            assertFalse(NativeCodRemittance.clean(jdbc,UUID.randomUUID(),UUID.randomUUID(),UUID.randomUUID(),cod.until()));
+            assertFalse(NativeCodRemittance.settledAtCounter(jdbc,UUID.randomUUID(),UUID.randomUUID(),
+                    UUID.randomUUID(),UUID.randomUUID(),candidate.collectionId(),cod.amountVnd(),cod.until()));
+            FinanceHttpsRuntime.checkEmptyCounter(jdbc.getDataSource(),isolated);
+            assertTrue(NativeCounterDesk.observed(jdbc,UUID.randomUUID()).values().stream()
+                    .allMatch(value->Long.valueOf(0).equals(value)));
+            assertThrows(org.springframework.dao.EmptyResultDataAccessException.class,
+                    ()->NativeCounterDesk.references(jdbc,candidate.collectionId()));
+            assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM finance.cod_cashier_shift_revision",Integer.class));
+            assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM dispatch.operational_site_assignment",Integer.class));
+        }
+        }
+    }
+
+    @Test void settlementFreightFresh() throws Exception { SettlementFreightPostgresCases.verify(POSTGRES,false); }
+    @Test void settlementFreightUpgrade() throws Exception { SettlementFreightPostgresCases.verify(POSTGRES,true); }
 }

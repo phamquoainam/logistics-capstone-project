@@ -7,7 +7,7 @@ export function remainingBusinessQuoteSeconds(view: BusinessQuoteView, deadline:
   return Math.max(0, Math.min(Math.ceil((Date.parse(view.quote.expiresAt) - Date.parse(view.serverTime)) / 1000), Math.ceil((deadline - now) / 1000)));
 }
 
-export function quoteMatchesDraft(view: BusinessQuoteView, draft: BusinessPreparation) {
+export function quoteMatchesDraft(view: Pick<BusinessQuoteView, 'quote'>, draft: BusinessPreparation) {
   const q = view.quote;
   return q.organizationId === draft.organizationId && q.preparationId === draft.id && q.preparationVersion === draft.version && q.facilityId === draft.facilityId && quoteMatchesParcels(q, draft.input.parcels);
 }

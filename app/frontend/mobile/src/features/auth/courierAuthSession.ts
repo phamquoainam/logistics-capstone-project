@@ -82,6 +82,7 @@ export class CourierAuthSessionManager {
 
   // Access token is kept strictly in memory and never persisted.
   private accessToken: string | null = null;
+  private credentialRevision = Symbol();
   private accountId: string | null = null;
   private subject: CourierSubject | null = null;
   private sites: CourierSite[] = [];
@@ -125,6 +126,11 @@ export class CourierAuthSessionManager {
 
   getAccessToken(): string | null {
     return this.accessToken;
+  }
+
+  // Readers can reject a stale page without retaining or exposing the credential.
+  getCredentialRevision(): symbol {
+    return this.credentialRevision;
   }
 
   captureCurrentSession(accountId: string): () => void {
@@ -203,6 +209,7 @@ export class CourierAuthSessionManager {
       throw new SecureStorageWriteFailure();
     }
     this.accessToken = session.accessToken;
+    this.credentialRevision = Symbol();
     this.accountId = session.accountId;
     this.notice = null;
   }
@@ -291,6 +298,8 @@ export class CourierAuthSessionManager {
         throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' });
       }
       await this.applySession(nextSession, epoch);
+      this.assertCurrent(epoch);
+      if (this.status === 'AUTHENTICATED') this.emit();
       return nextSession;
     });
 

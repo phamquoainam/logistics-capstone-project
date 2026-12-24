@@ -91,6 +91,14 @@ bash ./mvnw -B -ntp -Dstyle.color=never \
 # H2/default: omit -Dtest. PostgreSQL: omit -Dtest, add -Ddemo.test.database=postgres.
 ```
 
+PostgreSQL lanes first package the Main JAR from that same checkout into the
+runner-private directory, outside target so the subsequent clean cannot remove
+it. The preparation skips test execution only for packaging; the mandatory
+clean verify then executes the complete lane with that artifact bound to the
+automatic COD assignment test. Packaging failure fails the gate. Both private
+Maven logs undergo the same credential audits; neither JAR nor raw logs are
+uploaded. No Android operator or business acceptance window runs in CI.
+
 Surefire inherited from Boot runs existing Jupiter `*Tests`; no Failsafe or new
 engine is required. The report guard requires every named production architecture
 test and every negative-fixture test, verifies counters, rejects duplicates,
@@ -172,3 +180,14 @@ D1-05 requires actual clean hosted execution and required-check enforcement;
 both are evidenced and the accepted PR is merged. Task scope is DONE. Hosted
 backend PASS does not complete AC-001-01/05 for
 web/mobile/full infrastructure or independent developer onboarding.
+
+### Evidence guard job budget (2026-12-24)
+
+PR237 run51532148321 on649d9b1d reported all334guard tests OK in298.488s,
+then exceeded its five-minute job budget including checkout/startup. Its cancelled
+prerequisite correctly blocked Architecture/H2 and the PostgreSQL lanes before
+application tests. Give only the report_guards job ten minutes. Preserve its exact
+full discovery command, zero retries, fail-closed dependencies, checkout pin,
+permissions, Backend/partition timeouts and all report/inventory assertions.
+This fixes the measured scheduling budget; it does not qualify an unexecuted
+Backend test or substitute old-head CI evidence.

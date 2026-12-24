@@ -541,7 +541,7 @@ CUSTOMER_ADMISSION_PG_REQUIRED += ['organizationContactsLifecycleDefaultsReplayA
 CUSTOMER_ADMISSION_PG_REQUIRED += ['businessReportsCaptureWholeOrganizationWithoutParcelOrPersonalDoubleCounting', 'businessReportsSeparateFinancialPermissionAndEmptyCohortAuthority', 'businessReportsExportHistoryIsOwnScopedAppendOnlyAndAuditFailureDeniesOutput', 'businessReportsFacilityGrantsAndPreparationComparabilityRemainExact', 'businessReportsProductionAndSuspensionNeverEnableFinanceOrCarrier']
 CUSTOMER_ADMISSION_PG_REQUIRED += ['businessManagementCapturedCohortSearchAndLegacyContractRemainIsolated', 'businessManagementAssignmentIsVersionedAuditedAndNeverCarrierTracking', 'businessManagementExportIsBoundedAuditedAndPiiPermissionIsIndependent', 'businessManagementAssignmentConcurrencyAndEvidenceFailuresRollback', 'businessManagementFacilityScopeAndTargetRevocationNeverWidenAccess', 'businessManagementImportSourcesLiteralSearchAndSortUseBookedSnapshot', 'businessManagementDisabledAndProductionCannotReadExportOrAssign', 'businessManagementExportLimitNeverSilentlyTruncatesCohort']
 CUSTOMER_ADMISSION_PG_REQUIRED += '''businessQuoteUsesSeparateContractExactTariffAndScopedReceipts businessBookingPersistsSharedParcelsUnpaidSnapshotAndPrivateLabels businessBookingConcurrencyAndMandatoryEvidenceRollbackAreAtomic businessQuoteRevocationExpiryStaleAndProductionFailClosed businessQuoteExpirationAndChangedPreparationCannotBeBooked businessConfirmedShippingHonorsFacilityScopeAndActorBoundReceipts businessBookingSerializesWithContractSuspension'''.split()
-CUSTOMER_ADMISSION_PG_REQUIRED += '''businessWorkspaceContextsIsolateOrganizationAndNeverReusePersonalFacts businessWorkspaceOperatorReceiptsPrivilegesAndAuditRollback businessWorkspaceCurrentRevocationSuspensionAndOwnerEligibility businessWorkspaceReadSerializesWithCommittedRevocation businessWorkspaceDisabledAndProductionProfilesFailClosed'''.split()
+CUSTOMER_ADMISSION_PG_REQUIRED += '''businessWorkspaceContextsIsolateOrganizationAndNeverReusePersonalFacts businessWorkspaceOperatorReceiptsPrivilegesAndAuditRollback businessWorkspaceCurrentRevocationSuspensionAndOwnerEligibility businessWorkspaceReadSerializesWithCommittedRevocation businessWorkspaceStatementGrantRemainsOrganizationOnlyOnTest businessWorkspaceDisabledAndProductionProfilesFailClosed'''.split()
 CUSTOMER_ADMISSION_PG_REQUIRED += ['merchantFacilityCrudDefaultArchiveAndReplayAreScopedAndAtomic', 'merchantFacilityValidationConcurrencyAndEvidenceFailureDoNotLeakPartialWrites', 'merchantFacilityResponsibilitiesDoNotGrantAccessAndRevocationDeniesReplay', 'merchantParcelPreparationAndHandoverRequireEveryRealParcelWithoutCarrierOrPaymentEffects', 'merchantHandoverConcurrencyFaultRollbackAndReadScopePreserveSourceSnapshots', 'merchantFacilityCurrentMemberCandidatesCrossSiteAndArchiveDependenciesAreExplicit', 'merchantHandoverItemChangesAndReopenInvalidateChecksWhileProductionAndForeignParcelsAreDenied']
 CUSTOMER_ADMISSION_PG_REQUIRED += '''businessPreparationCrudReplayAndSourceBindingDoNotCreateShipment businessPreparationOrganizationFacilityAndRevokedAuthorityStayIsolated businessPreparationConcurrencyValidationAndEvidenceRollback'''.split()
 CUSTOMER_ADMISSION_PG_REQUIRED += '''businessImportPreviewChunksReplayAndSourceConflictsPersistRealOutcomes businessImportParserIsolationRevocationAndFaultsCannotCreateUnconfirmedData'''.split()
@@ -885,7 +885,7 @@ REQUIRED[BASE + 'identity.internal.ProductionWorkforceConfigurationTests'] = ['w
 WORKFORCE_PG_REQUIRED = ['workforceSystemIamContextIsCurrentAndCommitBound', 'workforceRuntimeInvitationAtomicReplayAndDelivery', 'workforceGenuineHttpsInvitationAndNativeConsumer', 'workforceSiteGrantRevokeAndNativeReadAreAtomic', 'workforceGenuineBrowserLifecycle', 'workforceV52UpgradePreservesCourierEvidenceAndNarrowAcl', 'workforceDeliveryAssignmentCandidatesAreScopedAndCommitBound', 'stationReleasePrivateEvidenceFragmentPreservesExistingAuthorityAndHistory', 'workforceStationReleasePermissionsRemainNativeScopedAndPreserveAcl', 'workforceAssignmentCatalogPurposeAndExistingIdentityTruth']
 REQUIRED[IDENTITY_GRANTS][len(TARIFF_PUBLISHER_PG_REQUIRED):len(TARIFF_PUBLISHER_PG_REQUIRED)] = WORKFORCE_PG_REQUIRED
 REQUIRED[BASE + 'identity.internal.ProductionNetworkRequirementsTests'] = ['networkWritesAreDefaultOffAndRequireTheAcceptedLocalTestBindings']
-NETWORK_PG_REQUIRED = ['networkExplicitCurrentAuthorityIsPhysicalAndCommitBound', 'networkRegistryMutationsAreVersionedAtomicAndReplaySafe', 'networkGenuineHttpsRegistryLifecycle']
+NETWORK_PG_REQUIRED = ['networkSevenPermissionsForwardTestAmendmentPreservesAcl', 'networkExplicitCurrentAuthorityIsPhysicalAndCommitBound', 'networkRegistryMutationsAreVersionedAtomicAndReplaySafe', 'networkGenuineHttpsRegistryLifecycle']
 REQUIRED[IDENTITY_GRANTS][len(TARIFF_PUBLISHER_PG_REQUIRED) + len(WORKFORCE_PG_REQUIRED):len(TARIFF_PUBLISHER_PG_REQUIRED) + len(WORKFORCE_PG_REQUIRED)] = NETWORK_PG_REQUIRED
 REQUIRED[BASE + 'identity.internal.ProductionFinanceChargesConfigurationTests'] = ['financeRequiresExplicitIsolatedWorkforceAndSandboxHttps']
 FINANCE_CHARGES_PG_REQUIRED = [
@@ -979,6 +979,10 @@ REQUIRED[BASE + 'identity.internal.infrastructure.NativeHttpsPreparationTests'] 
     'authOnlyHostKeepsOriginalDeadlineOwnerProcessAndClosureWithoutTripContext',
     'owningOpsFrontendKeepsBoundAssetsActualTlsRelayAndClosedWriteBoundary',
     'owningOpsFrontendRejectsStaleEntryBeforeStartupAndLaterBundleChanges',
+    'dispatchRequiresOriginalConsumedPreparedArtifactAndLiveDeadline',
+    'pickupStartupRequiresExplicitTestRosterRateAndOriginalPolicyWindow',
+    'pickupWebOnlyRelaysTheAssignedRequestThenTheVerifiedStationProof',
+    'pickupDeviceHandoffStopsBeforeStationOnChangedCohortOrExpiryAndChecksReceipt',
 ]
 SHIPMENT_NOTICE_CONSUMER_UNIT_REQUIRED = {
     BASE + 'workflow.internal.RetainedShipmentNoticesTests': [
@@ -1386,6 +1390,9 @@ REQUIRED[DESTINATION_CURRENT_DELIVERY] = [
 
 
 REQUIRED[BASE + 'workflow.internal.DestinationDeliveryEligibilityWorkflowTests'] = [
+    'codAcrossCursorChecksSameSiteProofWithoutExposingSibling',
+    'missingOrConflictingOffPageSiblingNeverEntersPool',
+    'financeLossCannotFallBackToNonCodRestrictions',
     'onlyCompleteClearPredicatesProduceEligibleWithoutAnotherPhysicalRead',
     'assignmentAndTerminalBlockersAreBothRetained',
     'initialHubDiscrepancyAndEveryOrdersBlockerCannotEnterThePool',
@@ -1923,6 +1930,9 @@ STATION_RELEASE_CONTRACT_REQUIRED = { BASE + 'dispatch.api.StationDeliveryReleas
     'invalidOrOverflowingReferenceAndForeignLocatorsAreRejected',
 ] }
 STATION_RELEASE_WORKFLOW_REQUIRED = { BASE + 'workflow.internal.StationDeliveryReleaseCommandsTests': [
+    'releaseRequiresEveryParcelOfCodShipment',
+    'fullCodReleaseRechecksObligationAndTerminalBeforeWrite',
+    'codFinanceAndTerminalFailuresPreventCustodyChange',
     'fullTwoHundredAndOneLoadUsesOriginalPortsAndClosesHeldViewsBeforeMutation',
     'nativeCourierUsesOwnAssignmentReaderWithoutImpersonatingOps',
     'originalInputRecoveryReturnsReceiptWithoutRepeatingSourceWork',
@@ -2024,6 +2034,7 @@ REQUIRED[BASE + 'orders.internal.infrastructure.CourierDeliveryCompletionAdmissi
 ]
 
 REQUIRED[IDENTITY_GRANTS] += [
+    'cashierRemittanceRejectsDuplicateClaimsAndLateCounts',
     "courierCompletionPersistsFreshPersonalAfterGenuineRelease",
     "courierCompletionPersistsFreshBusinessAfterGenuineRelease",
     "courierCompletionNativeHttpsPersonalConsumerUsesOriginalReleasedRecords",
@@ -2077,6 +2088,784 @@ REQUIRED[IDENTITY_GRANTS][REQUIRED[IDENTITY_GRANTS].index('linehaulIncidentHandl
 REQUIRED[BASE + 'workflow.internal.LinehaulRerouteSourcesTests'] = ['completeTwoHundredParcelLoadUsesBoundedBatchesAndUnsignedPgLockOrder', 'incompleteForeignOrReorderedBookedProjectionCannotStandForWholeSeal', 'unavailableForeignAndBlockingRestrictionDeniesCompletePreparation', 'wholeLoadNetworkPlanChecksEveryParcelAndFreezesOriginalFinal', 'networkSelectionMustMatchEveryShipmentExactlyOnce', 'inconsistentBookedFactsWithinOneShipmentDenyBeforeAnyNetworkRead', 'missingSecondParcelNetworkOrChangedOriginalFinalCannotProducePartialPlan', 'laterRerouteKeepsOriginalFinalAndHistoricalWitnessWithoutRecapturing', 'returnedNetworkMustMatchSelectedLinksContinuityAndFrozenFinal', 'allShipmentsMustUseOneNewEffectiveDirectLeg', 'networkAccessDelegatesOriginalProofAndLateTripChangeDeniesPreparation']
 
 REQUIRED[BASE + 'dispatch.internal.infrastructure.LinehaulRoutedReadsTests'] = ['originalAndReroutedProjectionNeverReplaceOriginalTripRoute', 'malformedForeignCoercedAndIncompleteRouteProofsStayUnavailable', 'wholePageProofAndCursorValidationNeverDropMalformedMembers', 'disabledForeignAndUnsupportedPhysicalReadsNeverQuery', 'nativeDetailUsesClosedModeExactSetAndExpiresPublicCallback', 'lateSourceChangeAndRevokeRemainPrivateCommitDenials', 'changedPrincipalThreadAndPhysicalResourceCannotRetainExpectedProof', 'missingOwnerFunctionAndForeignDriverNeverBecomeCheckedEmpty']
+
+# TEST E local. Add all Finance and Station checks to the unchanged develop inventory.
+REQUIRED[BASE + 'dispatch.internal.CodStationConfigurationTests'] = [
+    'changedPolicyOrAdmissionCannotKeepTheOriginalBindingAlive',
+    'originalPolicyWindowCannotBeExtendedOrUsedAtExpiry',
+    'pickupAndPreReleaseFlagsCannotActivateRecovery',
+]
+REQUIRED[BASE + 'finance.internal.domain.CashierCountReviewTests'] = [
+    'alreadyCreditedOrInvalidBalanceRejectsWholeBatch',
+    'closeKeepsShortageAndExcessAcrossTwoCouriers',
+    'closeRejectsUnexplainedAmountsAndConflictingReceipts',
+    'closeRequiresExactLockedSetAndOriginalShiftVersion',
+    'closingSeparatesUnconfirmedPossessionFromAcceptedMoney',
+    'courierSelectionUsesCashDeskAndOriginalDeliveryVersionSeparately',
+    'denominationBreakdownIsCanonicalAndMatchesExplicitConfirmation',
+    'denominationErrorsCannotBeHiddenByTheSubmittedTotal',
+    'dualStatementsResolveEachPendingCollectionWithoutAcceptingMoney',
+    'duplicateObligationOrShipmentUnderAnotherReceiptIsRejected',
+    'identicalBatchTotalsCannotHideAShortageAndAnExcess',
+    'missingOrSubstitutedStatementsCannotBecomeAnUnknownFinding',
+    'missingUnknownOrReusedCollectionsCannotBecomeRemittanceItems',
+    'originalSubmissionCanBeMatchedAfterCloseWithoutReopeningTheShift',
+    'recoveryDoesNotGuessWhenOriginalRequestOrAllocationHistoryDiffers',
+    'rejectsMissingExtraRepeatedOrSubstitutedCountsBeforeAllocation',
+    'rejectsSelfCountingAndForeignCourierStationShiftOrRequestVersion',
+    'reversedCountsStillMatchTheExactOutstandingReceipts',
+    'simulatedNotesPreserveResidualAndCanonicalStorageOrder',
+    'staleCourierReviewStopsBeforeSubmissionEvenAtTheSameStation',
+    'unapprovedNotesOrPolicyCannotAuthorizeAValidTotal',
+    'zeroCountPreservesDebtAndOverflowsCannotProduceAReview',
+]
+REQUIRED[BASE + 'finance.internal.domain.CashierShiftTests'] = [
+    'assignmentReservesResponsibilityButOnlyTheAssignedCashierCanOpen',
+    'closureOrNewAssignmentBeforeCommitInvalidatesEarlierReview',
+    'concurrentCashierResponsibilitiesCannotOverlapAcrossStations',
+    'inclusiveStartExclusiveEndAcrossBusinessMidnight',
+    'missingOrInvalidSourceCannotSupplyAuthority',
+    'reassignmentRequiresNoMoneyActivityAndANewOpening',
+    'shiftAcceptsMultipleIndependentCouriersButNoSelfCounting',
+]
+REQUIRED[BASE + 'finance.internal.domain.CodCollectionCheckTests'] = [
+    'amountAndCurrencyAreExactAndPartialNeverClosesTheObligation',
+    'anotherKeyDoesNotReopenAnAlreadyCollectedObligation',
+    'changedProofAttemptOrAmountWithOriginalKeyConflicts',
+    'changedVersionPolicyOrClientReplacingBothAmountsCannotMatch',
+    'deliveryProofAloneCannotStandInForPaymentEvidence',
+    'everyBookedParcelNeedsOneDistinctAcceptedPod',
+    'foreignShipmentAndDuplicateParcelCannotFormACollection',
+    'fullCollectionRequiresMatchingServerTerms',
+    'missingEvidenceAndMissingSourceNeverYieldPayment',
+    'mixedAttemptCourierOrAssignmentCannotCompleteShipment',
+    'partialReleasedLoadCannotAuthorizeCollectionEvenIfItsPodsMatch',
+    'rejectsSelfCountingWrongReceiptAndAlreadyCreditedCollection',
+    'releaseCannotUseTheStationInitialCustodyVersion',
+    'sameKeyAndBindingReplayThePersistedCollectionEvenWithReorderedItems',
+    'shortageRetainsTheOutstandingAmountOnlyForThisCollection',
+    'singleParcelStillRequiresIndependentCashAcknowledgement',
+    'surplusStaysUnallocatedEvenIfAnotherLineIsShortByTheSameAmount',
+    'twoPhysicalReleaseMovementsCannotFormOneAssignmentLoad',
+    'wrongCourierStationAssignmentReleaseAndCustodyAreRejected',
+]
+REQUIRED[BASE + 'finance.internal.domain.CodReconciliationDayTests'] = [
+    'everyRequiredMilestoneCanDelayTheMatchIndependently',
+    'includesLocalStartAndExcludesExactMidnightAtYearEnd',
+    'lateEvidenceDoesNotBackdateOrRewriteOriginalTimes',
+    'missingEvidenceOrPolicyCannotYieldABusinessDay',
+    'rejectsMissingExtraForeignOrDuplicateParcelBindings',
+    'usesConfiguredZoneAndNextLocalMidnightInsteadOfFixedDuration',
+]
+REQUIRED[BASE + 'finance.internal.domain.CodRemittanceComparisonTests'] = [
+    'correctionDeniesMissingAmbiguousOrMisdeclaredCash',
+    'declarationConflictAndPartialCreditRequireAnIdentifiedDiscrepancy',
+    'excessRequiresVerifiedOriginalOwnerAndBoundPredecessor',
+    'noInventedZeroOrDisclosureBeforeRecordingAtLocalMidnight',
+    'rejectsForeignMerchantCourierRequestAndUnboundCount',
+    'rejectsOverCreditWrongDueAndOutOfOrderEvents',
+    'retainsOnlyOriginalBoundReceiptsAndRedactsFinancialReferences',
+    'sameBatchShortageAndExcessNeverCancelAcrossShipments',
+    'shortageRequiresFullDifferenceAndTwoDistinctParticipants',
+]
+REQUIRED[BASE + 'finance.internal.domain.CodRemittanceReportTests'] = [
+    'closeChecksEveryParticipantOnceIncludingDiscrepancies',
+    'closeRejectsMissingSubstitutedOrSelfCountedReceipt',
+    'cutoffCannotHideForeignEvidenceAndDoesNotCountFutureObligations',
+    'matchNeedsExactParcelDeliveryAndNoCurrentBlocksEvenWithCountedCash',
+    'midnightEvidenceAndLateClearanceCannotRetroactivelyMatch',
+    'oneReceiptCannotCoverTwoRequestsOrPartOfOneBatch',
+    'oppositeDifferencesStayVisibleAlongsideAnIndependentMatchedLine',
+    'pendingAndDiscrepantRowsSurviveAlongsideAnIndependentMatch',
+    'readOnlyStaleRevokedForeignOrAliasedCloserCannotClose',
+    'rejectsChangedObligationAndStopsOnArithmeticOverflow',
+    'rejectsMissingDuplicatedOrForeignObservationsAndWrongOrganization',
+    'rejectsReuseOfShipmentCollectionAndDiscrepancyReferences',
+    'separatesConfirmedAbsenceUnsubmittedCashAndLateCountWithoutInventingShortage',
+    'snapshotBindsReceiptAndAssignmentEvenWhenMoneyIsUnchanged',
+]
+REQUIRED[BASE + 'finance.internal.domain.SettlementCalculationTests'] = [
+    'bindsClosedSnapshotEligibleSetAndDeductionRevisionRegardlessOfReadOrder',
+    'netsOnlyOutstandingApprovedAmountsAndKeepsTheInputsImmutable',
+    'preventsZeroOrNegativePayoutWithoutInventingDebt',
+    'refusesOverflowInsteadOfWrappingThroughZero',
+    'rejectsForeignOrDuplicateChargeAndApprovalReferences',
+    'rejectsPrepaidExhaustedHeldAndPreviouslyAllocatedDeductions',
+    'requiresExplicitEvidenceAndCompletePeriodMembership',
+    'separatesOrganizationHoldFromIndividualHolds',
+]
+REQUIRED[BASE + 'finance.internal.domain.SettlementPayoutTests'] = [
+    'blocksTheApproverAcrossSessionsAndRejectsForeignOrStaleApproval',
+    'deniesAccountAliasesAndLateRevocationEvenOnSuccessfulReceiptReplay',
+    'distinguishesMissingHistoryFromAuthorizedFirstAttemptAndRejectsNonPositiveAmounts',
+    'recoversUncertainResultsOnlyThroughTheOriginalCommand',
+    'requiresAnExactIssuedPayoutOperationBeforeAndAfterCheckingPeople',
+    'requiresExactPaymentEvidenceAndNeverPaysAgainOnReplay',
+]
+REQUIRED[BASE + 'finance.internal.domain.SettlementStatementTests'] = [
+    'distinguishesZeroFromNegativeAndRejectsCorruptOrRepeatedLines',
+    'publishesOnlyShipmentAndChargeReferencesWithMatchingVndTotals',
+    'refusesAnotherDeductionProofDespiteIdenticalSettlementAndNet',
+    'rejectsStaleOrForeignApprovalAndWrongNet',
+    'requiresDefinitiveSuccessBeforeShowingPaid',
+]
+REQUIRED[BASE + 'finance.internal.infrastructure.CourierCodViewTests'] = [
+    'afterDeliveryRequiresExactReceiptAuthorityEvenForOriginalCourier',
+    'exactStationReadAndConfirmAreIndependentAndCumulative',
+    'failedProjectionCannotLeakALiveView',
+    'foreignConnectionAndThreadCannotUseTheView',
+    'missingFactsStayUnavailableAndStillRequireDeliveryScope',
+    'readsOnlyTheCurrentReleasedAmountAndExpiresAfterProjection',
+    'rechecksAccessOnReadAndSourceBeforeReturning',
+    'rejectsChangedCustodyVersionForPendingAndRecordedBeforeDisclosure',
+    'revocationDuringSourceCheckBlocksAmountAndReceipt',
+]
+REQUIRED[BASE + 'finance.internal.infrastructure.JdbcCourierCodCollectionsTests'] = [
+    'caughtFailureAfterFirstItemStillMarksOuterTransactionRollbackOnly',
+    'existingBrokenReceiptCannotAuthorizeNewDelivery',
+    'mutationAfterReceiptReadFailsBeforeCommit',
+    'readbackDuringWriterCallbackDoesNotAuthorizeNestedRecovery',
+    'recordsServerAmountAndTwoItemsOnceAcrossLostResponse',
+    'recoveryCannotDiscloseProvisionalCashEvenThroughAnotherReader',
+    'refusesDisabledReadOnlyAndMissingAuthority',
+    'remittanceRequiresCommittedCollectionBeforeCallingDeliveryEvidence',
+    'revocationAfterDeliveryOrReceiptInvalidatesEntireTransaction',
+    'sameKeyDifferentPayloadAndSecondKeyCannotCollectAgain',
+    'staleObligationIncorrectCashOrForeignPodPreventsCompletion',
+]
+REQUIRED[BASE + 'finance.internal.infrastructure.JdbcCourierCodPendingTests'] = [
+    'deniesMissingPermissionWrongSiteOrRevocationDuringRead',
+    'deniesUnjoinedReadOnlyWrongIsolationAndEnvironmentWrites',
+    'dispatchRequiresAnUncollectedObligationThroughCommitWithoutEscapingTheProof',
+    'freshObligationRoundTripsTheOriginalQuoteAndExactLoad',
+    'lateReceiptRollsBackWithoutReusingExpiredAccess',
+    'missingOrCollectedObligationIsNeverPending',
+    'partialOrForeignParcelSetNeverDisclosesAmount',
+    'quotePolicyMerchantAndOperationMustMatch',
+    'refusesUnboundTransactionOrOtherEnvironment',
+    'returnsOnlyServerTermsForCompleteAuthorizedLoad',
+    'revocationAfterInsertRollsBackBothObligationAndCallingTransaction',
+]
+REQUIRED[BASE + 'finance.internal.infrastructure.JdbcOriginalCodReceiptsTests'] = [
+    'foreignActorOriginalKeyOrEnvironmentNeverReturnsPendingOrSuccess',
+    'lostPermissionOrWrongSiteBlocksOriginalRecovery',
+    'recoversOneImmutableOriginalReceiptWithPerParcelEvidence',
+    'refusesUnboundOrDisabledReceiptRecovery',
+    'rejectsForeignPodAndReceiptChangedBeforeCommit',
+    'rejectsMissingSwappedOrDuplicatedDeliveryAttemptProof',
+    'remittanceBindsOriginalCollectionWithoutBorrowingCourierConfirm',
+    'unconfirmedCashOrMismatchedAmountNeverProvesPayment',
+]
+REQUIRED[BASE + 'finance.internal.infrastructure.ReconciliationJournalTests'] = [
+    'bindsExactCashParticipantsAndRetainsIndependentPendingLinesWithoutClosing',
+    'caseAccessBindsPermissionScopeRevisionAndOriginalCommand',
+    'closesOnePeriodAndRecoversOnlyTheOriginalReceipt',
+    'collectionPreviewSelectsOnlyAnOpenCaseForTheOriginalCourierAndStation',
+    'comparesEveryReceiptMemberAndExpiresTheDeliveryCallback',
+    'controlRecordingRequiresCurrentIndependentEvidenceThroughCommit',
+    'controlRecoveryReturnsOnlyTheOriginalVerifiedDecision',
+    'controlReviewersAreIndependentOfCashAndClosingActors',
+    'controlVersionsBindDigestIncludingWhenTimeAndAmountAreUnchanged',
+    'excessNeedsOwnershipAndCommittedCashierEvidenceBeforeAcknowledgement',
+    'excessRequiresCommittedResolutionBeforeCutoffAndCurrentControls',
+    'excludesTheWholeReceiptWhenOnePodOrDeliveryIsRecordedAtCutoff',
+    'followsOnlyOneRequestAtCutoffAcrossShifts',
+    'forbidsReadAdmissionMissingSourcesEmptyActorsAndRevocationDuringCloseReview',
+    'honorsSimultaneousBlocksAndTheLastClearanceAtMidnight',
+    'keepsOutstandingAmountsSeparateAndSkipsAllocatedOrForeignItems',
+    'matchesOnlyTheCorrectedShortageInTheNextPeriodAndReplaysTheSameRoster',
+    'midnightHandoverDoesNotReplaceTheOriginalPendingClaim',
+    'opensOneLinkedCaseAndNeverAllocatesAShortPayment',
+    'previewAndCloseSeeSameInputsButOnlyCloseChecksIndependence',
+    'previewRejectsMissingControlsLateRevocationAndConcurrentReceipts',
+    'rechecksOutstandingItemsAfterWriteAndRejectsLateRevocation',
+    'recoversBothShortageReceiptsAfterClosureWithoutReopeningCount',
+    'refusesFutureOrStalePreviewAndRollsBackAnInterruptedClose',
+    'rejectsContradictoryCashierBalancesInsteadOfReconstructingThem',
+    'rejectsSameAmountReceiptSubstitutionAndRollsBackEvenWhenCaught',
+    'rejectsSelfCountAndIncompleteCountEvidence',
+    'rejectsUnscopedStaleAndClosedPeriodReads',
+    'newBookingPreviewRequiresOneExplicitEvidenceStore',
+    'previewUsesCommittedSourceAndSeesRevocationThroughCompletion',
+    'requiresBothControlLevelsAndNeverFallsBackToAnOlderDecision',
+    'requiresOrdersProofBeforeReportingAnUncollectedShipment',
+    'resolverNeedsBothCommittedStepsAndAnIndependentCurrentReviewer',
+    'resolvingExcessRequiresExactOriginalPartiesAmountAndOrganization',
+    'staleCorrectionProofShiftExpiryAndRevocationRollBackTheCommand',
+    'stopsOnIncompleteOrSubstitutedReceiptsAndUnverifiedSources',
+]
+REQUIRED[BASE + 'finance.internal.infrastructure.SettlementPeriodTests'] = [
+    'approvalRejectsUnverifiedReplacedOrStaleInputsEvenAtSameNet',
+    'approvalRequiresExactRevisionActorAndOrganizationEvenForZeroNet',
+    'approvalRollsBackOnRevocationAfterAppendOrControlChangeAtCommit',
+    'approveCommittedBatchOnceAndRecoverOnlyTheSameCommandUnderLiveAuthority',
+    'approvedZeroNetStatementMustNeverHaveAPaymentAttempt',
+    'checksExactOrganizationResourceAndCurrentAdmissionAroundTheRead',
+    'deductionRequiresCommittedOriginalAndExactReservationThroughApproval',
+    'disabledOrRevokedPostingRollsBackAndDeclineCannotBecomePaid',
+    'earlierPartialApprovalCannotFundANewAllocation',
+    'failedPayoutPreservesOutstandingAndRejectsMismatchedOrMissingEvidence',
+    'financeHistoryIncludesPreparationAndRequiresIndependentProofForFinalState',
+    'financeHistoryRejectsWrongDutyLateRevocationAndBrokenChain',
+    'freightApprovalRecoversOnlyCommittedOriginalForAuthorizedActorAndContent',
+    'freightApprovalRejectsMissingOrStaleBalanceAndRollsBackOnLateChange',
+    'freightPreviewDoesNotAdmitApprovalOrReceiptKeys',
+    'freightReviewDeniesForeignOrUncommittedChargesAndIncompatiblePolicies',
+    'freightReviewRequiresCurrentExactAssignmentAcrossLockAndRead',
+    'freightReviewRequiresSeparateCurrentEvidenceFromOneIndependentReviewer',
+    'freightReviewReturnsOnlyTheCommittedOriginalAndNeverAuthorizesADeduction',
+    'heldShipmentCannotChargeItsFreightAgainstAnIndependentShipment',
+    'isolatedHostRequiresUniqueFreightCoverageAndExplicitTestActivation',
+    'isolatedHostUsesStoredDigestOneFreightDeductionAndOneCommittedPayoutAcrossSessions',
+    'journalBalancesCatchEitherReservedIdentifierAndIgnoreHeldReviewRows',
+    'journalBalancesReadTheVerifiedPeriodAndRefuseDuplicatePreparationEvenBeforePayout',
+    'journalBalancesRejectMissingOrChangedSourceAndNeverAssumeZeroDeductions',
+    'merchantStatementOnlyReportsPaymentWithMatchingIndependentReceipt',
+    'merchantStatementRequiresCurrentOrganizationCommittedHistoryAndSameTransaction',
+    'merchantStatementUsesFrozenDecisionsAndHidesDraftsAndHeldItems',
+    'negativeNetStopsPreparationAndZeroNetHasNoPayout',
+    'nextFreightRevisionRequiresExactCommittedSettlementAllocation',
+    'payoutIntentIsUniqueAndUnknownResultNeverRetriesAPayment',
+    'payoutRecoveryConfirmsOnlyTheOriginalReceiptAndRetainsOneAllocation',
+    'payoutRejectsSelfApprovalRevocationStaleDigestOrChangedControlsAndRollsBack',
+    'preparationRechecksPeriodHoldAllocationAndSameNetEvidenceSubstitution',
+    'preparationRequiresOwnKeyLiveWriterAndAnActiveWritableTransaction',
+    'preparationRollsBackWhenTheReceiptFailsOrAuthorityIsLost',
+    'prepareStoresOnlyEligibleItemsAndReturnsTheOriginalAfterResponseLoss',
+    'readsOnlyMatchedLinesAndAppliesCurrentItemAndMerchantControls',
+    'recoverPreparationWithCurrentReadAuthorityNeverReallocatesOrRevealsAnotherReceipt',
+    'rejectsExpiredUncommittedOrChangedControlEvenWithTheSameAmount',
+    'rejectsOutdatedMerchantAndObligationControlRevisionsEvenWhenNetIsUnchanged',
+    'requiresCommittedCompleteClosedPeriodAndOriginalObligations',
+    'requiresExplicitAllocationAndDeductionEvidenceBeforeNetCalculation',
+    'reviewedFreightRequiresExactCurrentCoverageEvenAfterApproval',
+    'sameOrganizationFreightOutsideClosedPeriodCannotReducePayable',
+    'settlementReceiptKeepsOriginalIntentPendingUntilIndependentResultIsVerified',
+    'settlementReceiptRequiresOriginalActorDigestAndCurrentReadAfterResponseLoss',
+    'simulatedPostingRequiresTheOriginalIntentAndRecoversOnceAfterResponseLoss',
+    'singleShipmentHostUsesCommittedFreightApprovalAndRechecksTheSameBalanceThroughPosting',
+    'zeroNetAndReadOnlyAccessCannotCreatePayouts',
+    'zeroNetEarlierDeductionRequiresApprovalButNoPayout',
+]
+REQUIRED[BASE + 'identity.internal.ProductionFinanceChargesConfigurationTests'] += [
+    'cashierCountIsIndependentAndConfinedToTest',
+    'cashierJournalRequiresIsolatedTestAndIndependentOptIn',
+    'cashierOpeningNeedsSeparateExplicitTestOptIn',
+]
+REQUIRED[BASE + 'identity.internal.infrastructure.IdentityGrantApplicationTests'] += [
+    'isolatedReconciliationStorage',
+    'courierRemittanceAndCashierJournalUseDistinctCurrentSessions',
+    'businessCodThroughFinalAssignmentWithOriginalReceipt',
+    'businessCodBrowserBindsQuoteBookingAndIntake',
+    'checkUpgradeOnOriginalCodBooking',
+    'emptyRemittanceHandoffCannotCreateAuthority',
+    'settlementFreightFresh',
+    'settlementFreightUpgrade',
+]
+REQUIRED[BASE + 'identity.internal.infrastructure.IsolatedHolderIssuerTests'] = [
+    'freshPairPerLockedLineAndNoCountOrCrossStationFallback',
+]
+REQUIRED[BASE + 'identity.internal.infrastructure.NativeCodCohortProofTests'] = [
+    'baselineProtectsCodAndUnrelatedAttempts',
+    'exactCommercialDelta',
+    'exactLabelsAndItems',
+    'exactlyOneReceiptForBothCommittedItems',
+    'noLoadOrSyntheticPath',
+    'sourcePolicyOnly',
+]
+REQUIRED[BASE + 'identity.internal.infrastructure.NativeCodPreflightTests'] = [
+    'independentCaseCannotRenewAnIssuedPolicy',
+    'deadlineCannotOutliveEitherGrantOrQuote',
+    'differentValidAmountOrObligationCannotSatisfyTheOriginal',
+    'expiryAndCohortMismatchFailBeforeRead',
+    'noCrossedOrUnverifiedAnchor',
+    'noIncompleteOrPreviouslyStartedGroup',
+    'pinnedHelpersAndReleasedCourierResponseOnly',
+    'readsBothAnchorsThenOriginalNullableGroup',
+    'rejectAnotherShipmentOrAnExtendedQuoteBeforeReading',
+]
+REQUIRED[BASE + 'identity.internal.infrastructure.NativeCodStationTests'] = [
+    'beforeAndAfterReleaseMustBelongToSameExactLoad',
+    'incompleteOrDuplicateParcelAndWrongScan',
+    'observerFailureCannotAdvanceOrRetryAndAClosedLegCannotCollect',
+    'originalLoadKeysAreIndependentAndRedacted',
+    'recoverBothScansAndConfirmationBeforeStationWrite',
+    'rejectMixedOrUnconfirmedDeviceReceiptsAndStopOnFailedLookup',
+    'releaseRequiresCurrentCourierAndOriginalReceivingVersions',
+    'serializesOnlyWebBindingsInLabelOrderUsingActualVersions',
+    'staleOrConflictingPhysicalProof',
+    'wrongSiteVersionTripOrCode',
+    'readOnlyRecoveryNeverCommitsEvenWhenTheReceiptIsMissing',
+    'recoveryRequiresOriginalCreateAndBothReceivedVersionsBeforeDeviceAccess',
+    'onwardLegRejectsSameSiteBeforeOpeningSessions',
+    'onwardRejectsExpiredWrongShipmentOrSwappedLabelsAndClosesBeforeLogin',
+    'beforeDeviceRejectStaleCustodyAndPartialScansEvenWhenBothSidesAgree',
+]
+REQUIRED[BASE + 'workflow.internal.web.FinanceReviewIngressHttpTests'] = [
+    'metadataPublishesAndLooksUpThroughDifferentOwnerMethodsWithReferenceOnlyDisclosure',
+    'freightUsesOnlyTheAdmittedBindingAndOriginalReviewForApprovalAndRecovery',
+]
+REQUIRED[BASE + 'identity.internal.web.FinanceBrowserIssuerTests'] = [
+    'reviewAndFreightKeepDifferentResourceKindsKeysAndOriginalRequest',
+    'controlsRequireSeparateFiniteRecordAndOriginalReceiptIssuers',
+    'routesKeepOrganizationActionOriginalKeyAndCurrentBrowserRequest',
+]
+REQUIRED[BASE + 'identity.internal.infrastructure.NativeCodFinalLeaseTests'] = [
+    'counterDisplayBindsTheOriginalStationAndOrganizationWithoutChangingOtherAssets',
+    'counterDisplayRejectsMissingForeignOrUnresolvedScopeBeforeServing',
+    'reviewCoverageDoesNotSubstituteOrConflictWithTheOriginalCodPolicy',
+    'reviewStoreUsesTheSameDataSourceAcrossExplicitHostLifetimes',
+    'noSecondFinanceAccountOrIncompleteSearch',
+    'onlyExpectedSixCounterWritesAndNoNewFinancialTables',
+    'remittanceUsesOnlySixAtFinalAndCannotSubstituteCashierOrCourier',
+    'grantHandoffOnceAndOnlyAfterAllRevocations',
+    'receivingSessionsCannotBeReusedAfterDeliveryGrants',
+    'onlyFiveAtOriginalFinalAndExpiryEvenOnObserverFailure',
+    'partialProvisionClosesEveryConfirmedGrant',
+    'unknownRevokeStillClosesOthersWithoutResubmitting',
+    'wrongDeadlineNeverEntersConsumer',
+    'invalidActorSiteAndClockDeniedBeforeProvisioning',
+    'finalEntryRejectsUnqualifiedOrSharedTargets',
+    'delegatedAndroidStillRequiresTheSeparateManualWebOperator',
+]
+REQUIRED[BASE + 'identity.internal.web.CashierJournalGuardTests'] = [
+    'bothHolderPostsRequireAnExactStationAndOriginalKey',
+    'closingOnlyBindsTheOriginalPostStationAndSingleKey',
+    'countRequiresCanonicalPostStationOperationAndExactKey',
+    'financeRequiresSecureOriginBearerAndSessionBoundCsrf',
+    'onlyCanonicalStationJournalPostIsRecognized',
+    'openingOnlyBindsTheOriginalPostStationAndSingleKey',
+    'rejectsMetadataOutsideReadContractAndNonFinanceContexts',
+]
+REQUIRED[BASE + 'orders.internal.infrastructure.CodReconciliationDeliveryReadsTests'] = [
+    'explicitPreviewHostBindsOneBridgeToBothOrdersReadersAndRechecksReadiness',
+    'isolatedCompositionRejectsDuplicateProofAndDisabledOrForeignPolicy',
+    'refusesEscapedAccessAndRechecksThePrivateSourceAtCommit',
+    'refusesWrongScopeStaleAssignmentOrMissingProof',
+    'rejectsALaterDeliveryOrAConflictingGroupBeforeCommit',
+    'rejectsIncompleteDuplicateSwappedAndForeignReceiptMembers',
+    'requiresExplicitNoneForEveryParcelOfTheOriginalBooking',
+    'retainsSeparatePodAndTerminalRecordingTimesOnTheOriginalResource',
+]
+REQUIRED[BASE + 'orders.internal.infrastructure.CompletedDeliveryOccurrencesTests'] += [
+    'originalCodRejectsLostAccessAndChangedProofBeforeCommit',
+    'originalCodRequiresEveryParcelAndOriginalGroup',
+]
+REQUIRED[BASE + 'orders.internal.infrastructure.DeliveryRestrictionReadsTests'] += [
+    'modeValidatesBookingAndRestrictionsThroughCommitWithoutInferringFromMissingRows',
+]
+REQUIRED[BASE + 'orders.internal.infrastructure.PilotLabelTests'] += [
+    'businessCodLabelIndicatesCollectionWithoutContactMoneyOrPaymentClaim',
+]
+REQUIRED[BASE + 'workflow.internal.BusinessCodQuotePolicyTests'] = [
+    'bookingRequiresConsumedSnapshotAndSamePolicyThroughCommit',
+    'changingAmountRequiresANewQuoteAndCannotReplaceTheFrozenSelection',
+    'deniesOtherMerchantFacilityAndPreparationRevision',
+    'disabledTerminalCannotSilentlySkipTheNewCodObligation',
+    'expiredBookingProofAndLateFinanceRevocationBlockCodTerms',
+    'freshCodMatchesEveryBookedParcelAndTheFrozenAmountOnly',
+    'oneDongAndTenMillionAreValidIndependentlyOfShippingFee',
+    'policyReplacementOrLateRevocationInvalidatesFreshInsertProof',
+    'pricingFreezesIssuedAmountAndRefusesStaleOrForeignPolicy',
+    'quoteSnapshotsKeepCodInternalAndLegacyFingerprintInputStable',
+    'rechecksEveryCurrentPermissionOnQuoteAndBooking',
+    'recordsOnlyFrozenTermsWithBothInitialSourcesInTheLiveCallback',
+    'rejectsDifferentBookingOperationConsumptionAndPostBookingVersion',
+    'rejectsDuplicateForeignMissingAndChangedBookingItems',
+    'requiresAValidUnconsumedDropOffQuoteAndCurrentPolicy',
+    'sameMerchantPermissionsCannotSubstituteAnotherQuoteCreator',
+    'zeroNegativeExcessAndOverflowSizedAmountsAreRejected',
+]
+REQUIRED[BASE + 'workflow.internal.CashierJournalWorkflowConfigurationTests'] = [
+    'countAndJournalShareOnlyTheStationIssuer',
+    'createsExactlyOneWorkflowOnlyOnExplicitSandboxTestProfile',
+    'openingCannotEnableJournalOrCountAndAllThreeCanCoexist',
+]
+REQUIRED[BASE + 'workflow.internal.CodDispatchChecksTests'] = [
+    'neverFallsBackOnDisabledEnvironmentOrIncompatiblePolicy',
+    'pageAnchorDiscoversInternalSetButNeverAuthorizesOtherParcel',
+    'rejectsForeignConnectionAndLossOfSiteAuthorityInsideFinance',
+    'wrongOrDuplicateBookingCannotReachFinance',
+]
+REQUIRED[BASE + 'workflow.internal.CodDispatchConfigurationTests'] = [
+    'bindsOneProducerToThreeConsumersWithoutOpeningDatabase',
+    'collectionRequiresIndependentOptInCurrentPolicyAndAllIssuers',
+    'defaultOffKeepsLegacyConsumers',
+    'exactStationRecoveryAndCollectionUseTheSameStationProof',
+    'managerAndClosingRequireIndependentTestIssuers',
+    'ordersRechecksExactPolicyAndRejectsLateDeactivation',
+    'receiptLookupRequiresPostgresIndependentFlagAndStationAuthority',
+    'rejectsUnpersistablePolicyTimesBeforePublishingCodAvailability',
+    'rejectsWrongEnvironmentDisabledSourceAndInvalidPolicy',
+    'remittanceRequiresTestHostAndVerifiedOrdersSource',
+]
+REQUIRED[BASE + 'workflow.internal.CourierCodConfirmationTests'] = [
+    'financeReadsBackBothOrdersOutcomesAndRecoversWithoutNewDelivery',
+    'financeUnderpaymentStopsBeforeFirstParcelAndRevocationRollsBackBothDomains',
+    'lateFinanceFailureRollsBackCompletedGroupAndParcels',
+    'lostAuthorityDuringSecondItemRollsBackEarlierDelivery',
+    'missingOrExpiredOrRejectedOrMismatchedProofCannotShrinkLoad',
+    'originalReceiptLookupBindsStationLoadAndPolicyThroughCommit',
+    'rejectedSecondFinanceAssociationUndoesAllOrdersCompletions',
+    'replayedIndividualOperationCannotCreateFreshGroup',
+    'stablePreviewHasNoEffectsAndGroupsTwoDistinctV74Completions',
+    'unboundReadOnlyDisabledOrStaleAttemptIsRejectedBeforeMutation',
+    'verifiesEveryParcelBeforeFirstWrite',
+]
+REQUIRED[BASE + 'workflow.internal.CourierCodDeliveryTests'] = [
+    'acceptedPodMustMatchExactParcelShipmentAndAssignmentVersion',
+    'amountPrecedesLastPodAndOnlyTheVerifiedSetProvidesAnAttempt',
+    'completedLoadCanOnlyRecoverOriginalAndRechecksPolicyBeforeCommit',
+    'groupedLoadOpensOnlyExactReleasedBookingAndRechecksAdmissionBeforeReturn',
+    'missingExtraOrForeignBindingCannotProveTheBookedSet',
+    'mixedAssignmentChecksEachShipmentAndNeverDowngradesDeniedCod',
+    'oneReleaseWithDistinctCustodyVersionsAndReorderedPodsMatches',
+    'originalCodMapsSeparateAttemptsAndRefusesForeignResources',
+    'originalReceiptDeniesRevocationAndForeignEnvironmentBeforeReturn',
+    'originalReceiptRequiresConfirmAndExactCompletedLoadWithoutCurrentCustody',
+    'pendingBeforePodUsesOnlyTheSelectedShipmentAndExactReleasedVersions',
+    'pendingRequiresAllIssuedBindingsAndOneRelease',
+    'previewRejectsSwappedPodsChangedProofAndLateRevocation',
+    'receiptProofRejectsForeignScopeWriteAndEscapedThread',
+    'rejectsForeignTransactionAndRevocationDuringLastPodRead',
+    'releaseProofIsRequiredForEachExactParcel',
+    'remittanceChecksTheEntireShipmentAtItsOriginalDeliverySite',
+    'revokedOrChangedAssignmentCannotRevealPendingCollection',
+    'sameCourierAndPodIdsCannotSubstituteForVerifiedAttempt',
+    'staleOrDeliveredParcelCannotAuthorizeNewCollection',
+]
+REQUIRED[BASE + 'workflow.internal.DeliveryAssignmentGroupsTests'] = [
+    'blocksSplitExpandedDuplicateAndForeignGroups',
+    'commitsOnlyAfterRoutingFullSelectionAndV71',
+    'disabledChecksKeepRestrictionsAndReplayDoesNotRepeatEffects',
+    'keepsOrdinaryParcelsInWriterOrderAndChecksEachCodShipmentOnce',
+    'rejectsLostAuthorityAndExpiredOrForeignResource',
+    'requiresFreshEvidenceForLookupAndEverySelectedParcel',
+    'stationMismatchOrTerminalDeliveryPreventsCommand',
+]
+REQUIRED[BASE + 'workflow.internal.IsolatedHolderAdmissionTests'] = [
+    'bothRoutesAreBoundToTheCurrentStationAndOriginalKey',
+]
+REQUIRED[BASE + 'workflow.internal.ReconciliationDeliveryBridgeTests'] = [
+    'forwardsOnlyExactReceiptMembersAndUsesTheLaterTerminalPosting',
+]
+REQUIRED[BASE + 'workflow.internal.web.CashierAssignmentHttpTests'] = [
+    'assignmentRecoversOnlyWithOriginalCommand',
+    'assignmentShowsOnlyCandidateAndShiftFields',
+    'managerDeniesForgedAndRevokedRequests',
+    'managerRequiresIsolatedOperations',
+    'reassignmentBindsBothVersions',
+]
+REQUIRED[BASE + 'workflow.internal.web.CashierCountHttpTests'] = [
+    'countConflictAndRevocationNeverDiscloseReceipts',
+    'countPreviewAndConfirmationUseIssuedProofs',
+    'countRejectsAmbiguousProofTransportAndAmounts',
+    'countRequiresIsolatedFinanceConfiguration',
+    'recoverOriginalWithoutRepeatingConfirmation',
+]
+REQUIRED[BASE + 'workflow.internal.web.CashierJournalHttpTests'] = [
+    'cashierHolderUsesCloseAuthorityForBothStatementAndReceipt',
+    'denyAmbiguousClosePendingFundsAndLateRevocation',
+    'journalRequiresSeparateTestOptIn',
+    'readsOwnOpenDeskAndPreservesTotalsAcrossPages',
+    'rejectsChangedAssignmentForeignRowsAndUnsafeTotals',
+    'rejectsUntrustedParametersAndTransportBeforeFinance',
+    'reviewAndCloseMatchDeskAndLookupCannotWrite',
+    'stationPermissionAndLateRevocationPreventDisclosure',
+]
+REQUIRED[BASE + 'workflow.internal.web.CashierOpeningHttpTests'] = [
+    'openingConfirmationAndLookupAreSeparate',
+    'openingOnlyDisclosesCurrentDesk',
+    'openingRejectsCallerAuthorityAndAmbiguousRequests',
+    'openingRejectsRevocationAndMismatchedResult',
+    'openingRequiresIsolatedConfiguration',
+]
+REQUIRED[BASE + 'workflow.internal.web.CourierCodSubmissionTests'] = [
+    'bindsServerLoadAndAcceptedPodsWithIndependentAttestations',
+    'lostResponseMatchesOriginalReceiptAndNeverRebindsAChangedRequest',
+    'merchantCanProposeOnlyAnIntegralAmountAtQuotation',
+    'modeIsScopedNoStoreAndDeniedOnAmbiguousInputOrLateRevocation',
+    'nativeAmountAndCollectionRejectExtraFieldsAndNeverReturnBeforeCommit',
+    'nativeLookupRequiresExactOriginalSubmissionAndSuccessfulAdmissionCommit',
+    'noStoreAmountOnlyOffersAttemptAfterAllPodsAndNeverDisclosesTheInternalLoad',
+    'receiptUsesOnlyVerifiedServerFieldsAndCannotExposeKeyOrPrivateEvidence',
+    'refusesDuplicateFieldsExtraAuthorityAndAmbiguousHeaders',
+    'rejectsChangedVersionForeignOrRepeatedParcelAndPod',
+    'rejectsUnderpaymentOverpaymentAndInexactVnd',
+]
+REQUIRED[BASE + 'workflow.internal.web.CourierRemittanceReceiptHttpTests'] = [
+    'endpointRequiresIsolatedExplicitOptIn',
+    'foreignOrMismatchedOriginalNeverDisclosesExistence',
+    'holderReceiptRequiresSubmitAndReturnsOnlyOwnStatement',
+    'holderRoutesStayOffWithoutDedicatedTestFlag',
+    'incompleteForeignOrUnsafePreviewIsNeverDisclosed',
+    'originalRequestRecoversOnlyOwnedPendingAndCountedFields',
+    'rejectsAmbiguousCommandsAndUntrustedApprovalBeforeFinance',
+    'rejectsQueryDuplicateKeysAndUntrustedFieldsBeforeLookup',
+    'reviewsExactSelectionAndSubmitsOriginalOnlyAfterCommit',
+    'selectionRejectsForgedFieldsInvalidCursorAndForeignPage',
+    'selectionRequiresSeparateExplicitOptInInTestOnly',
+    'selectionSeparatesShiftDiscoveryFromOwnedItemsAndPreservesCursor',
+    'stationGrantsSessionAndLateRevocationProtectEveryResponse',
+    'submissionRequiresBothFlagsAndIsolatedNativeProfile',
+    'submitAdmissionProtectsPreviewAndReplayEvenWithOriginalKey',
+]
+REQUIRED[BASE + 'workflow.internal.web.MerchantStatementHttpTests'] = [
+    'distinguishesAbsenceFromUnavailableAndExpiresScopedReader',
+    'hidesSubstitutedDocumentAndDoesNotLeakFailureDetails',
+    'limitsRegistrationToExplicitTestAndSandbox',
+    'omitsFinancialLinesOnListAndReturnsOnlyExactReferencesOnDetail',
+    'rejectsQueryWrongOriginDuplicateAndTrailingInputBeforeAdmission',
+]
+REQUIRED[BASE + 'workflow.internal.web.MerchantStatementReadTests'] = [
+    'admitsOnlyExplicitOrganizationWideStatementRead',
+    'rejectsWrongOrganizationAndSubstitutionWithUniformDenial',
+    'withholdsResultOnRevocationOrMembershipChangeDuringRead',
+]
+REQUIRED[BASE + 'workflow.internal.web.NonCodCollectionModeTestHostTests'] = [
+    'defaultOffAndNoMixedCodConfiguration',
+    'onlyExactReleasedNonCodReturnsFiveFieldsAfterCommit',
+    'rejectsCodMissingReleaseWrongBindingAndLateRevocation',
+]
+REQUIRED[BASE + 'workflow.internal.web.ReconciliationReceiptHttpTests'] = [
+    'blocksAmbiguousSelectorsAndCallerSuppliedAuthorityBeforeLookup',
+    'blocksInvalidPageAndDisallowsSupplyingReceiptKeysToHistory',
+    'closeNeverAcceptsCallerTotalsDuplicateKeysQueryOrInvalidAuthorization',
+    'closeNeverReportsSuccessAfterRevocationFailureOrReceiptMismatch',
+    'closeRequiresItsOwnGateAndReturnsOnlyTheBoundReceipt',
+    'controlRecordAndRecoveryUseDifferentProofsAndNeverPublishCaseEvidence',
+    'controlTransportRejectsDecisionsScopeAndAmbiguousInputsBeforeIssuance',
+    'correctionBindsEachChannelToTheExactCaseStepAndRecovery',
+    'correctionRejectsUntrustedChannelsAndAmbiguousInputsBeforeIssuer',
+    'courierCanLocateByCollectionWithoutInventingOrDisclosingACase',
+    'discardsLateRevokedResultAndDistinguishesConflictFromUncertainty',
+    'historyReturnsOnlyScopedRowsAndPreservesMissingAmounts',
+    'previewHasAnIndependentOptInAndOnlyDisclosesTheSelectedDaysSummary',
+    'previewRejectsCallerEvidenceWrongScopeAndRevocationWithoutReturningData',
+    'readsOriginalReceiptWithoutExposingAuthorityOrRoundingMoney',
+    'refusesForeignOrMatchedExceptionsStaleCursorAndRevocation',
+    'rejectsContradictoryCashEvidenceAndPreservesActualZeroAndOverage',
+    'rejectsUnbalancedTotalsAndEmptyContinuationWithoutLeakingRows',
+    'requiresExplicitOptInAndSandbox',
+    'resolvingACaseUsesDedicatedAdmissionAndOnlyRecoversByOriginalKey',
+]
+REQUIRED[BASE + 'workflow.internal.web.SettlementPreviewHttpTests'] = [
+    'approvalBindsPreparationAndReturnsNoPayoutOrActorDetails',
+    'approvalRejectsInjectedAuthorityMoneyAndInvalidPredecessors',
+    'disabledUnlessExplicitlyConfiguredInSandboxTest',
+    'financeHistoryRequiresSeparateFlagStrictInputAndCurrentReadScope',
+    'financeHistoryReturnsFrozenAllocationsAndReceiptReferencesOnly',
+    'isolatedSettlementReadCannotDowngradeAKeyedCommand',
+    'originalSettlementReceiptUsesReadAndNeverExposesCommandMaterial',
+    'payoutRequiresApprovedPredecessorAndDoesNotConvertIntentToSuccess',
+    'preparationRefusesClientTotalsAndInvalidKeysBeforeAdmission',
+    'preparationUsesKeyedDutyAndReturnsOnlyBoundPreparedReceipt',
+    'rejectsClientMoneyKeysInvalidDaysAndDuplicateInputBeforeLookup',
+    'requiresOriginalSessionAndWithholdsAllTotalsOnLateDenial',
+    'returnsOnlyServerTotalsAndExactStringsEvenForNegativeNet',
+    'settlementReceiptRejectsUnboundCommandsAndForeignResults',
+    'stopsOnWrongScopeWrongDayOrMissingSourceWithoutDisclosure',
+]
+
+# V5 Pickup composition: finite reviewed source cases, never discovered from runtime reports.
+PICKUP_BOOKING_PG_REQUIRED = [
+    'pickupRevisionV88PreservesLegacyAclAndRejectsUnboundWrites',
+    'pickupStorageV89PreservesIntakeAndRejectsUnboundEvidence',
+    'pickupBookingUsesGenuineHttpsBrowserAndPostgres',
+    'pickupBookingV88BindsBothOwnersAndRollsBackIncompleteHistory',
+]
+_at = REQUIRED[IDENTITY_GRANTS].index('linehaulIncidentHandlingUsesGenuineIamImmutablePolicyQueueAndAtomicReceipts')
+REQUIRED[IDENTITY_GRANTS][_at:_at] = PICKUP_BOOKING_PG_REQUIRED
+PICKUP_COMPOSITION_REQUIRED = {
+    BASE + 'dispatch.internal.PickupAssignmentHistoryConfigurationTests': [
+        'missingSwitchOrRequiredProfileDoesNotRegisterHistory',
+        'exactlyOneHistoryFactoryWithoutStationOrCourierCommands',
+        'invalidOrAmbiguousDeploymentFailsBeforeDatabaseAccess',
+        'missingOwningOrdersSourceDoesNotPublishPickupPorts',
+        'changedPolicyOrEnvironmentRevokesExistingHistory',
+    ],
+    BASE + 'dispatch.internal.PickupReceivingConfigurationTests': [
+        'stationBeanDefaultsOffAndNeedsTheOrdersSource',
+        'policyOrEnvironmentDriftDisablesTheOriginalScope',
+    ],
+    BASE + 'orders.internal.infrastructure.PickupBookingSnapshotTests': [
+        'privatePersonalAndBusinessSnapshotsRoundTripWithoutPublicDisclosure',
+        'dropOffJsonStaysClosedAndOnlyExplicitPickupChangesFingerprintInput',
+        'ambiguousMethodSubstitutedOriginAndMissingFeeAreDenied',
+    ],
+    BASE + 'orders.internal.infrastructure.PickupRequestViewTests': [
+        'courierSummaryRequiresTheSameLiveAssignmentWithoutLoadingAnAddress',
+        'courierDetailBindsOpenAssignmentAndRechecksBeforeReturning',
+        'courierDetailRejectsMissingProofWrongPurposeAndClosedAssignment',
+        'courierDetailDeniesLateClosureAndIncompleteSources',
+        'pickupAddressIsMinimalStrictAndRedacted',
+        'assignedSlotsPreserveOrderAndSharedSlotMultiplicity',
+        'loadRejectsIncompleteOrReorderedSourceAndDuplicateRevision',
+        'loadChecksCompleteScopeEvenWhenEmptyAndRechecksRevocation',
+        'loadCannotMixCourierOrStationOrEscapeChangedPolicy',
+        'stationConfirmationBindsOriginalOccurrenceAndExactCurrentLoad',
+        'stationConfirmationRejectsInvalidIdsTimesAndCrossShipmentSubstitution',
+        'rescheduleKeepsOriginalHistoryAnchorSeparateFromAssignableSlot',
+        'bookedRouteRequiresLiveScopedViewAndNeverRunsForReceiptRecovery',
+        'bookedRouteRejectsSubstitutedOrMissingSourceAndRechecksRevocation',
+        'onlyLiveAssignmentAndCollectionViewsCanResolveOriginalBooking',
+        'staleOrCancelledRequestsNeverAuthorizeScansOrBypassRevocation',
+        'rejectsMismatchedRequestOrStationBeforeDisclosure',
+        'recordedScansMatchOnlyExactLabelsAndNeverReplaceRawScans',
+        'recordedChecksEnforcePurposePhysicalResourceThreadAndLifetime',
+        'recordedChecksRejectChangedAuthorityOrSourceBeforeReturning',
+        'verifiedCollectionMatchesBothOriginalLabelsBeforeCustody',
+        'rejectsForeignShipmentSubstitutionAndNonCanonicalBarcodesUniformly',
+        'assignmentReceivingAndOlderViewsDoNotGrantScanAuthority',
+        'receivingMatchesExactBookingLabelsWithoutUsingCollectionAuthority',
+        'receivingRejectsMismatchedScansWithoutRevealingOtherBookings',
+        'receivingRequiresLiveAuthorityUnchangedSourceAndSameTransaction',
+        'onlyOriginalResourceThreadAndCallbackCanCheckALabel',
+        'lateRevocationAndChangedSourceAbortAndCloseTheView',
+    ],
+    BASE + 'orders.internal.infrastructure.PilotLabelTests': [
+        'stationLabelsIdentifyTheCounterWithoutClaimingPaymentOrPickup',
+        'pickupLabelsKeepBarcodesAndNeverInferDropOffOrExposeSlot',
+    ],
+    BASE + 'pricing.internal.PickupPolicyConfigurationTests': [
+        'noImplicitFreeRateOrUnboundedValidity',
+        'missingPrerequisiteOrMixedEnvironmentCannotEnablePickup',
+    ],
+    BASE + 'pricing.internal.domain.PickupQuoteSnapshotTests': [
+        'currentCoverageAndHistoricalFeeMustBothMatchForConsumption',
+        'missingAmbiguousAndMismatchedPickupNeverFallBackToDropOff',
+        'explicitZeroUsesTheOriginalTransportTariff',
+        'missingPolicyOrAmountNeverMeansFree',
+        'cannotReplaceTheIssuedVersionEvenAtTheSamePrice',
+        'issuanceBindsServiceTariffAndHalfOpenInterval',
+        'hypotheticalRateIsAddedOnceAndCannotOverflow',
+    ],
+    BASE + 'workflow.internal.CourierPickupConfigurationTests': [
+        'pickupEndpointsAndProvidersDefaultOff',
+        'readerDoesNotPublishCommandsAndCommandDoesNotPublishReader',
+        'combinedCourierHasOneOfEachPortAndNoDispatcher',
+        'invalidNativeScopePreventsStartup',
+        'liveFlagAndPolicyLossDenyBeforeReadingTasksOrResolvingKeys',
+    ],
+    BASE + 'workflow.internal.FreshPickupBookingTests': [
+        'linksOrdersRequestToBothDeliveryBaselinesAndExpiresItsProof',
+        'rejectsLostExclusiveRequestLockBeforeDispatch',
+        'requiresExactFreshOperationBeforeAnyBaseline',
+        'rejectsMissingOrSubstitutedRequestCallback',
+        'lateRevocationAbortsTheEntirePickupCallback',
+        'requiresBothBaselinesForTheSameFreshReceiptAndCompleteLoad',
+        'disabledOrDuplicateTerminalCallbackCannotSilentlyCompletePickup',
+        'rejectsAnotherReceiptResourceOrIncompleteBindingBeforeDispatch',
+        'rejectsAChangedStationCoverageSlotOrRescheduledRequest',
+        'propagatesPickupInitializationFailure',
+        'rejectsLateResourceReplacement',
+        'rejectsLateLossOfFreshBookingAuthority',
+        'dispatchCannotKeepTheBookingProofOrUseItForAnotherSnapshot',
+        'dispatchChecksStayOnTheIssuingThreadAndPhysicalResource',
+    ],
+    BASE + 'workflow.internal.PickupDispatchContextTests': [
+        'targetIdentityUsesOnlyTheOriginalOpsContextAndResource',
+        'coverageRequiresCurrentBookingAndTheExactOwnerDecision',
+        'changedRouteDuringProjectionCannotAuthorizeNewWork',
+        'missingRouteChangedQuoteAndWrongRequestNeverEnterMerchantScope',
+        'merchantCannotSwitchResourceSlotRevisionOrServiceOrOutliveRevocation',
+    ],
+    BASE + 'workflow.internal.PickupReceivingWorkflowTests': [
+        'confirmationPinsOpsAndResolvesStationFromTheNetworkOnlyUnderChange',
+        'scanRejectsForeignResourcesWrongPurposeRevisionSiteAndLostLocks',
+        'staleStationOrLateSessionRevocationCannotAuthorizeTracking',
+        'recoveryOnlyUsesTheClerksOriginalKeyWithoutNewWriteAuthority',
+        'readOperationsDoNotIssueConfirmationOrSurviveTheCallback',
+    ],
+    BASE + 'workflow.internal.PickupSlotSelectionTests': [
+        'pricingUsesTheLockedServerSlotAndRequiresVacancy',
+        'lockedOfferBindsFullStationSetAndSlotRevision',
+        'lockedOfferDeniesTruncatedChangedOrAmbiguousPages',
+        'lockedOfferRechecksPublicationTimeAndAccessAfterPagination',
+        'rejectsSlotZoneDifferentFromTheStationZone',
+        'choosesOnlyStationCoveringTheWholeSlot',
+        'refusesAmbiguousDuplicateOrIncompleteStationSets',
+        'requiresExactAreaServiceDatasetAndPublishedRoute',
+        'deniesMissingFutureOrExpiringCoverageAndInactiveOffer',
+        'staleSlotOrChangedTimezoneCannotReuseTheDecision',
+        'recheckRequiresExactCoverageAndStationVersionsFromOrders',
+        'senderChangesRequireVerifiedAbsenceForThisRequestRevision',
+        'secondRescheduleRequiresFreshHistoryForLatestSnapshotOfSameRequest',
+        'senderChangesAdvanceTheLockedVersionAndRetainTheExactMultiParcelBooking',
+        'senderChangesNeverWrapOrReuseAnExhaustedRequestRevision',
+        'deniedSenderAccessStopsBothActionsInsideDispatchRead',
+        'assignmentOrLostSourceBlocksBothSenderActionsOnRecheck',
+        'rescheduleRechecksStationServiceCoverageAndTimeWithoutEditingTheBooking',
+        'reschedulingCannotRewriteOrDowngradeTheOriginalSlotRevision',
+    ],
+    BASE + 'workflow.internal.web.CourierPickupHttpTests': [
+        'handoversUseOriginalCourierAndOnlyExposeVerifiedStationReceipt',
+        'handoverRejectsPartialReceiptMixedStationAndNonProgressingPage',
+        'listUsesCurrentCourierWithoutAddressOrShipmentAndRechecksLateRollback',
+        'listRejectsForgedScopeDuplicateParametersAndInvalidCursors',
+        'missingSourceCannotMasqueradeAsEmptyOrIssueAnInvalidPage',
+        'detailUsesLiveNativeIdentityAndOnlyReturnsApprovedFieldsAfterCommit',
+        'detailRejectsBodyQueryAndInvalidLocatorAfterSessionAdmission',
+        'foreignMissingAndRevokedTasksCannotDiscloseAnAddress',
+        'rollbackAfterProjectionCannotReturnPrivateDetail',
+        'nativeScanRecoveryReturnsOnlyCommittedBindingAndNeverSubmits',
+        'collectionAndFailureReturnOnlyTheirOwnOutcome',
+        'commandInputsRejectForgedFieldsDuplicatesAndMissingPreconditions',
+        'unreadableRequestDoesNotEnterDispatchOrReportADeliveryOutage',
+        'unknownDeniedStaleAndUnavailableAreNeverAutomaticRetries',
+        'wrongReceiptAndLateRollbackNeverReportSuccess',
+    ],
+    BASE + 'workflow.internal.web.PickupAssignmentHttpTests': [
+        'assignAndRecoverUseIdenticalSelectionAndOnlySubmitRecordsAction',
+        'reassignmentLookupChecksTheSameBodyWithoutWritingOrReturningTheReason',
+        'rejectsMissingAmbiguousOrUnadmittedReassignmentsBeforeDispatch',
+        'admissionPrecedesInputAndLateRollbackSuppressesReceipt',
+        'rejectsExtraFieldsAndMalformedVersionsBeforeDispatch',
+        'lookupCannotSupplyBodyExtraFlagsOrAmbiguousIdentifiers',
+        'conflictScopeAndUnverifiedSourceRemainDistinct',
+        'bothPickupAudiencesCanStartWithoutSharingEligibilityOrPublishingStationCommands',
+    ],
+    BASE + 'workflow.internal.web.PickupPoolHttpTests': [
+        'candidatesBindTheExactRequestAndOnlyExposeIdAndDisplayName',
+        'replacementDirectoryRequiresBothPartsOfThePredecessor',
+        'directoryRejectsUnknownOrAmbiguousSelectionAndAdmissionChanges',
+        'directoryRejectsWrongRequestDuplicateOrSelfAndInvalidContinuation',
+        'scopedReadUsesExactCursorAndLocalDateWithoutDisclosingBooking',
+        'closedQueryRejectsAmbiguityBeforeReadingAnyCandidate',
+        'invalidSessionAndLostScopeDenyEvenAnEmptyPage',
+        'rollbackOrWrongStationCannotPublishResults',
+    ],
+    BASE + 'workflow.internal.web.PickupReceivingHttpTests': [
+        'scanAndConfirmUseExactVersionsAndOriginalKeyWhileRecoveryOnlyReads',
+        'malformedOrForgedScansNeverReachWorkflow',
+        'confirmationRequiresOneKeyAndANonemptyDistinctSet',
+        'listingIsBoundedAndReadsRejectBodiesAndQueryAuthority',
+        'admissionPrecedesParsingAndUnknownSourcesAreNeverEmptyOrSuccessful',
+        'mvcRoutesReturnNoStoreAndUseTheSharedProblemEnvelope',
+        'selectionConflictsReturnSafeReasonsWithoutRecordingActivity',
+    ],
+    BASE + 'workflow.internal.web.PickupShippingTests': [
+        'exactSlotChoiceDistinguishesPickupFromLegacyDropOff',
+        'invalidOrCallerPricedSelectionsCannotFallBackToDropOff',
+        'quoteResponsesHideRoutingProofAndFailuresDoNotExposeInternalData',
+    ],
+}
+for _suite, _methods in PICKUP_COMPOSITION_REQUIRED.items():
+    REQUIRED.setdefault(_suite, []).extend(_methods)
+
+# Reviewed persistent TEST roster cases; retain all existing required suites.
+REQUIRED[BASE + 'identity.internal.infrastructure.FileCashierRosterTests'] = [
+    'installedSourceIsBoundToTheExactDatabaseRuntimeAndDigest',
+    'unknownFieldsDuplicateKeysAndMissingCoverageAreNotAccepted',
+]
+
+
+# Persistent TEST Cashier grants must use the actual Dispatch runtime composition.
+REQUIRED[BASE + 'dispatch.internal.infrastructure.WorkforceCashierRuntimeTests'] = [
+    'defaultAndUnrelatedFlagsDoNotEnableFinanceGrants',
+    'acceptedTestCompositionEnablesOnlyApprovedRemittanceAndCashierPermissions',
+    'missingOrUnsafeIsolationIsRejected',
+]
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)

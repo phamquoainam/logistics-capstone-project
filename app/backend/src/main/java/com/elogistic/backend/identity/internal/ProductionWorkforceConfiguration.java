@@ -29,9 +29,17 @@ public class ProductionWorkforceConfiguration {
             ||!current.equals(environment.getProperty("identity.staff.environment"))||!current.equals(environment.getProperty("identity.operations.environment"))||!current.equals(environment.getProperty("identity.courier-native.environment")))throw new IllegalStateException("WORKFORCE_LOCAL_TEST_ISOLATION_REQUIRED");
         return true;
     }
+    static boolean receivingGrants(Environment environment) {
+        String raw = environment.getProperty("identity.workforce-management.pickup-receiving-enabled", "false");
+        if ("false".equals(raw)) return false;
+        if (!"true".equals(raw) || !enabled(environment) || !ProductionOperationsConfiguration.pickupReceiving(environment))
+            throw new IllegalStateException("WORKFORCE_PICKUP_CONFIGURATION_INVALID");
+        return true;
+    }
     record Services(StaffAdministration authority,WorkforceCommands commands,WorkforceQueries queries,ProductionWorkforceHttp http){}
     @Bean @DependsOnDatabaseInitialization
     Services workforceServices(DataSource source,Environment environment,ProductionAccessAdmission requests,@Qualifier("identityHttpClock")Clock clock,IdentityRateLimiter limiter){
+        boolean receiving = receivingGrants(environment);
         if(!enabled(environment))return new Services(null,null,null,ProductionWorkforceHttp.disabled());
         Map<String,byte[]> verifiers=Map.of(),encryptors=Map.of();
         try{
@@ -41,7 +49,14 @@ public class ProductionWorkforceConfiguration {
             var protection=new InvitationProtection(verifiers,environment.getRequiredProperty("customer.security.current-proof-key"),encryptors,environment.getRequiredProperty("customer.security.current-encryption-key"));
             var authority=new JdbcStaffAdministration(source,requests,clock,current,requests::currentRequestId);
             java.util.function.BooleanSupplier financeEnabled=()->ProductionFinanceChargesConfiguration.enabled(environment);
-            var commands=new JdbcWorkforceCommands(source,authority,protection,financeEnabled);var queries=new JdbcWorkforceQueries(source,authority);
+            boolean cashier=environment.getProperty("identity.cashier-roster.enabled",Boolean.class,false);
+            if(cashier&&(!Set.of(environment.getActiveProfiles()).contains("test")||!"TEST".equals(current)
+                    ||!financeEnabled.getAsBoolean()))throw new IllegalStateException("CASHIER_ROSTER_TEST_ONLY");
+            boolean pickup=environment.getProperty("shipping.pilot.pickup-assignment-enabled",Boolean.class,false);
+            boolean cod=environment.getProperty("shipping.pilot.business-cod-enabled",Boolean.class,false);
+            var commands=cashier?JdbcWorkforceCommands.forCashierRuntime(source,authority,protection,financeEnabled,receiving,pickup,cod)
+                    :new JdbcWorkforceCommands(source,authority,protection,financeEnabled,receiving,pickup,cod);
+            var queries=new JdbcWorkforceQueries(source,authority);
             var finance=new ProductionFinanceCapabilitiesHttp(authority,new JdbcFinanceChargeCapabilities(source,authority),financeEnabled);
             return new Services(authority,commands,queries,new ProductionWorkforceHttp(authority,commands,queries,limiter,finance));
         }catch(RuntimeException invalid){throw new IllegalStateException("WORKFORCE_RUNTIME_CONFIGURATION_INVALID");}

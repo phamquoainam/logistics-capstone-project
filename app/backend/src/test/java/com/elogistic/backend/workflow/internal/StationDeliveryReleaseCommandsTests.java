@@ -85,6 +85,43 @@ class StationDeliveryReleaseCommandsTests {
             finally{live[0]=false;openSourceCallbacks--;}
         }
     };}
+    private StationCodFixture cod;
+    private void codLoad(boolean partial) {
+        var shipment = UUID.randomUUID();
+        var group = items.stream().map(i -> new StationParcelReads.Binding(i.binding().parcelId(), shipment)).toList();
+        cod = new StationCodFixture(resource, group);
+        items = group.stream().limit(partial ? 1 : 2).map(b -> new DeliveryAssignments.Item(b, 5)).toList();
+        load = load();
+        full = full();
+    }
+
+    @Test void releaseRequiresEveryParcelOfCodShipment() {
+        codLoad(true);
+        denied(StationDeliveryRelease.Code.STATE_CONFLICT);
+        assertEquals(0, cod.financeReads);
+        verifyNoInteractions(assignments, parcels);
+    }
+
+    @Test void fullCodReleaseRechecksObligationAndTerminalBeforeWrite() {
+        codLoad(false);
+        assertNotNull(run().workspace().completed());
+        assertEquals(1, cod.financeReads);
+        assertEquals(List.of(2), terminalBatches);
+        assertEquals(1, commits);
+        assertThrows(IllegalStateException.class, () -> cod.escaped.requireCurrent(resource));
+    }
+
+    @Test void codFinanceAndTerminalFailuresPreventCustodyChange() {
+        codLoad(false);
+        cod.unavailable = true;
+        assertThrows(IllegalStateException.class, this::run);
+        assertEquals(0, commits);
+        cod.unavailable = false;
+        delivered = true;
+        denied(StationDeliveryRelease.Code.STATE_CONFLICT);
+        verifyNoInteractions(assignments, parcels);
+    }
+
     private StationDeliveryReleaseCommands service;
     private StationDeliveryReleaseCommands workflow(){
         if(service!=null)return service;
@@ -99,7 +136,7 @@ class StationDeliveryReleaseCommandsTests {
             var rows=batch.stream().map(b->new StationParcelReads.Label(b.parcelId(),b.shipmentId(),"AP-P-"+b.parcelId().toString().replace("-",""))).toList();
             return badLabels?rows.subList(0,rows.size()-1):rows;
         });
-        service=new StationDeliveryReleaseCommands(release,assignments,parcels,routing(),restrictions(),policy,terminal());
+        service=new StationDeliveryReleaseCommands(release,assignments,parcels,routing(),restrictions(),policy,terminal(),cod == null ? null : cod.checks());
         return service;
     }
     private StationDeliveryRelease.Result assigned(Function<DeliveryAssignments.View,StationDeliveryRelease.Result> work){

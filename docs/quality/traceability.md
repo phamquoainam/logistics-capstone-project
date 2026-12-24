@@ -8420,3 +8420,321 @@ phải giữ nguyên phạm vi khi đọc lại.
   cùng kho loại trừ kiện của Operator. Sau thu hồi, kiểm tra mất quyền truy cập
   và không còn grant của thành viên. Giữ kiểm tra hồi quy và giới hạn phiên.
   Còn CI trên HEAD cuối, merge hợp lệ và hậu kiểm. MER-04 vẫn TESTING.
+
+### CUS-06 — Pickup composition on the V5 candidate (2026-12-22)
+
+The preparation branch starts at `bb6823f4` and reuses existing source from
+`86bb870f`: owning Dispatch providers, Orders request/Booking sources, Pricing,
+scoped Quote/Booking and management workflows, Pool/context, Personal/Business
+HTTP adapters and private Booking/PDF handling. Existing COD policy calls,
+Drop-off behavior, UNPAID obligations and source checks are retained. Pickup
+is default-off; no schema, ACL, permission, target or activation flag changes.
+
+Java21 compilation and twelve affected unit suites PASS with113 distinct tests;
+repeat runs are not counted twice. They cover provider configuration, request
+views, policy and snapshots, legacy Personal Quote, Business COD policy, fresh
+Booking callbacks, slot selection, HTTP helpers, PDF/barcodes and Dispatch
+context. The canonical read-only POD observer repair is also present, with
+36 Python tests PASS. These are scoped checks, not whole-feature acceptance.
+
+At source `582fda6382a5c69658dd7caff7c561f0582df0b1`, isolated PostgreSQL execution
+`9ef5d2b3-6ef7-4017-ba3f-5bc7c456dd4e` PASS1/1 for the original
+`IdentityGrantApplicationTests#pickupBookingV88BindsBothOwnersAndRollsBackIncompleteHistory`.
+The original case exercises Personal/Business Booking, history/source binding,
+rollback and current route/Station policy. Sender and history callbacks are
+explicit test boundaries; this does not prove real Browser/Native/IAM acceptance.
+Canonical bootstrap cleanup exit0,106 existing volumes verified and source
+unchanged. No 19443/5743 target or E attempt was activated by this test.
+
+Remaining: complete Dispatch/Receiving composition and UI, verify broader
+PostgreSQL compatibility and genuine Native/Station same-cohort acceptance,
+required CI, valid merge and final integrated verification. Source reuse is not
+authority to activate a target. The separately approved E candidate and its
+source/artifact bindings remain unchanged.
+
+
+### V5 Customer Pickup composition — 2026-12-22
+
+Reused qualified Pickup UI/client from `86bb870f` on the separate final candidate; preserved the newer Merchant statement reader, both Excel Facility response bindings and import navigation. Changed scope: explicit slot selection, immutable Quote/Booking method binding, current request change/recovery and scoped Pickup styles. Typecheck/lint PASS; 61 Browser fixture UI cases and 39 client/regression cases PASS; Customer and main Web builds PASS. Public Website source unchanged; eight CSS rules target Pickup classes only. These are scoped source/UI checks, not genuine Native/Station or final unified runtime acceptance. No target, migration, IAM or business activation.
+
+
+### V5 physical Pickup composition — 2026-12-22
+
+Reused existing qualified Pickup Assignment/Courier/Station Receiving workflow and default-off HTTP from `86bb870f`. Reused same-package parser overloads and admission adapter after preserving both current helper files. Current Finance shift/remittance Station scope and inventory implementation are byte-identical to the candidate base. Verification: 66 tests across 10 HTTP/config/workflow classes PASS, including Station Release regression and shared parser/admission use by Courier Pickup; all Main/test sources compile. No migration, grant, target flag or business runtime activated. Genuine Native/Station and combined-source CI remain required.
+
+
+### V5 Pickup Operations UI composition — 2026-12-22
+
+Reused qualified Pickup Dispatch/Receiving screens, typed clients and existing Browser helper from `86bb870f`; integrated additively with current Cashier, Finance admission, reconciliation and settlement. Shared transport and Finance tail preserved byte-for-byte; explicit Pickup request-version header and existing default-off route/menu gates. Localized Operations loading message. Verification:608Web unit tests PASS;88/89enabled Browser fixture cases initially PASS, affected loading case PASS after translation;2default-off cases PASS after restoring exact route guards. Customer/main builds,typecheck and scoped lint PASS. These are synthetic Browser fixtures, not genuine Native/Station acceptance. No target flags, grant, migration or runtime activated.
+
+
+### V5 candidate observer synchronization — 2026-12-22
+
+The final candidate includes byte-identical read-only observer/test files from `90fcf4f3`:38Python tests and3canonical readiness cases PASS in the owning observer branch. No application code changed in that observer increment; exact observer CI51064104609 is still in progress. This does not claim full candidate CI or genuine POD acceptance. E279 remains CLOSED with cleanup verified.
+
+
+### V5 Pickup CI inventory reconciliation - 2026-12-22
+
+Combined-source CI51069006610 stopped before application tests: the finite evidence inventory lacked the genuine Pickup Booking PG entry and 138 added unit cases across17 suites. Three source/inventory assertions correctly failed. Added exactly these reviewed methods to the mandatory inventory, preserving original order and all old cases. Added source-binding and missing/renamed/failed/errored/skipped-report denial checks. Updated exact totals by138unit+1PG: H2=2112PASS/17catalog skips; PG=2822PASS/5catalog skips; Identity PG=593cases. Targeted12distinct inventory/count/denial tests PASS. The first local full run was stopped after known stale total assertions failed; it is not recorded as full PASS. No workflow timeout, assertion bypass, application, DB, IAM or runtime change. Required full guard and CI remain pending on the corrected revision.
+
+
+### V5 Pickup diagnostic capacity and genuine Customer regression - 2026-12-22
+
+CI51072585843 ran331guard tests;330passed and one rejected the unchanged258-suite diagnostic ceiling after the finite catalog grew to274real classes. Raised only that finite ceiling to274; pending16/output8192/read limits and privacy remain unchanged. MavenProgressDiagnosticTests:16PASS,1host symlink-creation skip; mocked link/reparse refusal still executes. Full CI must pass on the new revision.
+
+Genuine affected Customer regression on application source8154800c, execution26f3f398-5d14-44f4-bc5b-217ec53b1b1b:22Browser and1JUnit PASS, HTTPS/SMTP/PostgreSQL; source unchanged and106existing volumes preserved after owned PG cleanup. Covers existing profile/address/Staff/Excel-to-Booking/labels paths touched by Pickup composition. This is not Pickup Native/Station or E/FIN03 acceptance, not final rehearsal or FullDoD.
+
+
+### V5 Pickup V88/V89 producer schema coverage — 2026-12-22
+
+The combined candidate reused Main V88/V89 but lacked the owning producer's PostgreSQL storage regression selectors. Reuse four unchanged test helpers from OPS-10 d819bb7fedf8d91cdd416324075ae5e23c1b68e2 after verifying both migration blobs identical, and wire the two existing Identity PG selectors. Execution40c1e69b-1487-4d3e-8bc5-16f925c12e34:2JUnit PASS, fresh/upgrade/reapply, legacy ACL preservation, exact least privileges, missing policy/slot/request rejection and denied unbound scan/custody evidence; canonical cleanup preserved106volumes. No Main code, migration, permission or business fact changed. This is isolated SOURCE/TEST coverage, not a genuine Native Pickup/Station flow. Native integration and final release gates remain pending.
+
+
+### V5 qualified Pickup device and HTTPS adapters — 2026-12-22
+
+Reuse PickupNativeHttpsRuntime, the narrowly scoped Ops relay overload, AndroidUI and47driver tests from qualifiedA86bb870f. Preserve every E-specific helper-hash class and original deadline method when adding the five Pickup binding types. Existing NodeOpsJourney client remains the owning Web consumer.14NativeHttpsPreparation Java cases PASS, including three reused Pickup settings/relay/handover cases;47Python driver contracts PASS on the current consumer. Main code/API/migrations/authority unchanged. No emulator, cohort or grant opened. A concrete Journey implementation, current-slot genuine Browser/Native/Station acceptance, requiredCI and final release gates remain outstanding; these source tests do not attest Native business completion.
+
+
+### Solo V5 Pickup genuine Booking browser increment — 22 December 2026
+
+`pickupBookingUsesGenuineHttpsBrowserAndPostgres` reuses the existing protected
+Network fixture and SMTP-verified customer. The actual Personal UI chooses a
+published Pickup slot, quotes, books exactly two Parcels, downloads their PDF,
+and reloads the same Shipment without a second Booking POST. PostgreSQL read-back
+checks the exact slot/request, V89 BOOK observation (no ASSIGN), V69 initial
+restrictions and both versioned V71 sources, UNPAID obligation and zero custody.
+No Main source, schema, IAM grant, fake Assignment or collection is introduced.
+The final execution `22648687-b80c-4f1a-b791-33dfc215919d` passed one Browser and
+one PostgreSQL JUnit case; canonical cleanup preserved 106 existing volumes.
+This is a genuine Booking checkpoint, not complete M5.1 Native/Station acceptance.
+The branch remains pending exact-final-source CI, legal merge and post-merge
+verification; no parent Task or Milestone is marked DONE.
+
+### V5 D composition with Pickup and Finance - 2026-12-22
+
+Selective reuse of65d2edc7:3plain Orders ports,6test-only D files and5TEST SQL resources match canonical Git blobs. CustomerCancellationHttp and persistence remain test-only/default-off; no shared-target migration, IAM or Main HTTP activation. Optional Intake cancellation callback is the exact qualified D implementation; legacy constructors and original receipt replay remain unchanged. Frontend preserves Pickup/statement/Excel content, gates D on explicit localhost HTTPS test configuration and bypasses Drop-off cancellation for Pickup snapshots.15client/Pickup regressions,typecheck,scoped lint,separate Web build and all Main/test compilation PASS.
+
+The D sixth boolean and the newer COD sixth boolean had different meanings. Added a named runCancellationOperations entry, retained all COD overloads/FreshCoverage callbacks and reject mixed D/COD browser configuration. D uses a separate built Web root; default Customer/E bundles are untouched. Genuine D acceptance on this composed revision and required CI remain pending. No new test database or grants yet.
+
+
+<a id="d-noncod-combined-test"></a>
+### D non-COD cancellation with the combined COD schema — isolated TEST only
+
+Owner decision `D-NONCOD-FREIGHT-COVERAGE-COMPAT-TEST-1` (22/12/2026), proposal SHA256 `70fce2000dc77d63585f42f4fea6943e153752f774beb6cacf4fc5a47e903b73`, admits `pilot_shipping_obligation` as the complete freight source for the NEW isolated D non-COD Drop-off cohort. V95.21 remains unchanged. Forward TEST migration V95.22 amends only its existing INVOKER guard: four exact V91 function bodies, thirteen enabled trigger bindings, five validated FK bindings, the finite Finance relation set and absence of any target COD facts must all hold. Unknown or missing financial coverage still denies cancellation. No Main migration/HTTP, tables, ACL/IAM, shared-target activation or money mutation authority is added.
+
+The combined pre-fix genuine Personal D run at e4fb6e12 failed the positive cancellation with409 because the original blanket Finance-relation guard rejected V91 COD relations; canonical cleanup preserved106volumes. Existing NWS cancellation acceptance now checks fresh/upgrade/reapply and unchanged historical checksums, runtime ACLs, and actual runtime gate evaluation after an unknown Finance table, disabled booking guard, changed writer body, missing obligation/Parcel FK, or changed quote-trigger condition. Reuse the original genuine Web late-denial/positive/replay/reload and Intake-block scenarios. Compilation PASS; post-amendment PG/Browser and required CI remain pending until verified. This is SOURCE/TEST composition, not full D or V5 acceptance.
+
+Verified on application/test source `82ac5e1d2d74246a16bfdf41dbd80e1ab1b48b60`: Personal execution `28bc9591-db22-4653-ba74-38ba4b5e8ddd` and Business execution `eabbe4d7-89ad-489f-bc95-0446974c5b5d`, each1JUnit/1genuineBrowser PASS (44.56s/48.68s). Each exercises migration95.21→95.22/reapply/checksum/ACL and six actual catalog tamper-denials, separate accepted-late-denial and cancellation orders with two Parcels each, exact receipt/reload without POST, stale-tab denial, Ops scan409 and disabled scan/acceptance until fresh read, original accepted order Tracking/UNPAID and canonical cleanup106volumes. The Ops refresh behavior reuses the exact reviewed65d2edc7 component after the combined Browser exposed the missing disabled-input state. Scoped lint, fullWebtypecheck/build and1syntheticOpsUI regression PASS. Required CI/merge/postmerge/final rehearsal remain pending; no broader M5.2 or V5 DONE claim.
+
+
+### V5 POD nonvisual accessibility geometry — 2026-12-22
+
+E279 completed genuine Native load of both Parcels and Station Release, then failed BEFORE1: a retained POD descendant parsed numeric bounds but failed positive area. Exact node identity was not retained; no POD/COD/FIN03 claim. The read-only projection now tolerates only anonymous zero-area layout nodes with no text, content description or resource ID; every semantic descendant must still have positive bounds inside the proven panel. Missing/reversed geometry, zero-area semantic evidence, denial markers, foreign IDs and escaping children remain rejected. Regression RED:8topology errors; GREEN:38Python methods plus3canonical readiness cases PASS. Product/API/DB/IAM/deadlines unchanged. Genuine runtime and required CI remain outstanding for this delta.
+
+
+### V5 POD off-panel clipped siblings — 2026-12-22
+
+E90041397 provided the missing latest-frame evidence: after the complete POD panel was scrolled into view, its subtree had zero invalid nodes, but `flattened_content` still rejected a clipped sibling outside that panel at the pre-projection bounds check. No POD or COD was submitted. Original five FIN-02 grants, sessions and owned runtime were cleaned;106 existing volumes were preserved. The read-only photo projection now excludes an entire off-panel sibling whose numeric rectangle is reversed; excluded nodes supply no facts. Assignment/load/panel markers and every retained panel descendant still require their original bounds and identity checks. Missing photo facts cannot be supplied by excluded siblings. Exact-stack regression RED, then41reader methods GREEN; product, API, DB, IAM, ACK order and90-second timeouts unchanged. Required CI and genuine Native rerun remain pending; no Runtime Acceptance or Full DoD claim.
+
+
+### V5 coherent candidate affected acceptance and finite CI inventory — 23 December 2026
+
+Normal local integration preserves current develop d9d6f406, Pickup844f2189,
+qualified cancellation041cfeb9 and the exact POD reader/tests1fc0098b.
+At integration base5f4b6a21, Customer22Browser/oneJUnit passed in execution
+c5e86533-ac7e-4224-b5dc-2c5011e2598d. That batch also retained two failures:
+a just-issued fixture invitation observed before its createdAt, and D's final
+accepted-Shipment reload lacking its heading after cancellation had completed.
+No customer assertion or product security/business guard was removed.
+The fixture now waits at most100ms using real time before opening a slightly
+future invitation; materially future/expired proofs still fail. The D change
+only records bounded auth/shipment HTTP metadata and a private screenshot on
+that unchanged assertion failure. Its original cause is not claimed resolved.
+Followup1547ba29-9856-4aad-8a21-a6ce62649b36 passed both genuine Pickup Booking
+and D Personal Browser/HTTPS/PG cases, with cleanup preserving106volumes.
+
+Add the three new Pickup PostgreSQL cases and three Native preparation cases
+to the explicit required CI inventory. A guard test verifies every added case
+cannot be missing/skipped in its applicable lane; nine existing partition
+tests also pass. These guard tests use synthetic report fixtures and are not
+product PostgreSQL acceptance results. Required full CI, genuine Native
+Pickup/Station and E POD/COD/FIN03, protected merge/postmerge and the measured
+final rehearsal remain outstanding. No task, milestone or V5 completion claim.
+
+
+### PR237 finite CI self-test count correction
+
+Backend run51119447340 at562fa1e0 stopped at the report guard, before application
+tests: six Identity total assertions, one exact Pickup PG list and two mode-total
+subcases still described the catalog before the six additive Pickup tests.
+Pin the reviewed totals to596Identity PG methods,2115H2 and2828PostgreSQL required
+passed invocations (catalog sizes, not claimed product execution results), with
+the existing skip catalog unchanged. The exact four Pickup PG names are checked
+against source. All18 missing/skipped negative checks remain; their fixture setup
+is reused to avoid redundant file writes. The nine affected guard methods PASS;
+the full332guard suite and required exact-HEAD CI remain separate evidence.
+No Main/Web/Mobile code, business rule, security clock, timeout or permission changes.
+
+### V5 POD camera preview: shutter overlay regression (2026-12-23)
+
+`CourierDeliveryCompletionPanel` disables only the optional CameraView shutter animation.
+Expo Camera57 sets a delayed white foreground on `rootView`; the captured-photo
+transition unmounts that camera before its cleanup can clear the original root.
+A guest-only actual Native capture reproduced a white screen with both default
+and swangle renderers. Keeping the default renderer and setting
+`animateShutter={false}` produced two visible captured-image previews, with both
+local guest images removed through the UI. The existing capture implementation,
+photo bytes, explicit upload, current authorization and COD confirmation remain
+unchanged. This is camera/preview qualification, not successful POD upload or
+FIN-02/FIN-03 acceptance. Required current-source CI and the remaining genuine
+E workflow, protected merge and post-merge verification still apply.
+
+### V5 Pickup Customer handling binding correction (2026-12-23)
+
+The same-cohort Pickup run3225a8db reached genuine Native collection and Station
+Web receiving: two scans, one collection, one receipt, both custody versions2,
+and unchanged UNPAID freight in the read-only PostgreSQL result. Native pending
+and received observations matched the committed receipt. Customer Tracking did
+not finish: its existing Drop-off-only guard compared the authoritative Station
+event code with the Pickup Booking's intentionally null dropOffCode, rejected
+handling and never mounted the later timeline requested by the Browser helper.
+
+Keep exact Shipment and numbered Parcel bindings. For decoded Drop-off Bookings,
+retain exact booked Station matching. For decoded Pickup Bookings, display the
+Station from the authenticated owning handling source; do not invent a booked
+Station or modify the Quote. The server's existing pickup receiving proof,
+current request, actor and transaction checks remain unchanged. Regression tests
+cover Pickup acceptance, Drop-off Station mismatch, foreign Shipment, wrong,
+missing, extra or repeated Parcels, and absence of an acceptance event before
+receiving. This source correction does not claim final Browser/Native integrated
+PASS, protected merge, post-merge verification or Full DoD.
+
+### V5 FIN-03 Counter Host site directory (2026-12-23)
+
+The isolated Counter Host served the cashier assignment APIs without the existing
+`OperationalStationHttp` owning `/api/v1/ops/sites`, which the actual Web page
+requires to select an authorized Station. Import the existing controller,
+Station Intake and Booking configurations, and construct the existing JDBC
+coverage reader on the same DataSource and current Operations admission.
+No application source, endpoint contract, migration, ACL, grant or policy changes.
+The existing `emptyRemittanceHandoffCannotCreateAuthority` PostgreSQL test now
+requires the controller mapping and HTTP401 for unauthenticated directory reads;
+it passed on both supported schema preparations with no financial records or
+authority manufactured. This proves isolated host readiness, not successful
+same-cohort Native remittance, independent Cashier counting or full runtime DoD.
+
+### Persistent TEST Admin Network provisioning compatibility (2026-12-24)
+
+Owner approved existing `ADMIN_NETWORK_WRITE` for the current six-read Admin in
+LOCAL/TEST. The V56 catalog and Web accept seven codes, but the closed
+`configure_local_admin_permissions` command still rejects more than six inputs.
+The opt-in TEST-only `persistent-admin-compatibility/V96_3` forward migration
+changes that single input capacity to seven. Historical V56, the function
+signature/owner/ACL/search_path, existing code allowlist, version checks,
+transaction locks, original-key replay, audit and session revocation remain intact.
+
+`networkSevenPermissionsForwardTestAmendmentPreservesAcl` verifies fresh Main91,
+the actual96.2 optional composition, then96.3; six-code rejection before upgrade,
+seven-code canonical configuration and replay afterwards, stale versions,
+eighth/unsupported codes, missing Network read, and denied runtime EXECUTE.
+The required PG catalog includes the new case; no accepted case or skip is removed.
+The shared PG fixture retains original startup errors and checks foreign volume
+consumers from Docker's complete list mount metadata, including stopped containers,
+avoiding docker-java parsing unrelated valid Windows drive-letter bind paths.
+This is isolated SOURCE/TEST evidence, not Coverage publication, Native acceptance,
+a target migration activation, protected merge or Full DoD.
+
+### Persistent Pickup management and finite workforce wiring (2026-12-24)
+
+The genuine APD003 Business Pickup booked once, but its detail page then rejected
+management data: the detail endpoint included the approved four-field Pickup
+summary while OrganizationShipmentManagementHttp omitted it from the same
+Shipment record. Reuse PickupShipping.shipmentView for both owning HTTP views;
+keep the existing admission, obligation validation, exact fields and immutable
+Booking. The existing projection privacy regression now covers the same Shipment
+and obligation references, the exact Pickup summary and unchanged Drop-off shape.
+No source proof, policy metadata or additional personal data is disclosed.
+
+Identity already admitted the approved optional Pickup/COD permission catalog,
+while the Spring Dispatch adapter hard-disabled both participants. Match the
+existing Identity feature opt-ins only in the explicit TEST/SANDBOX composition,
+requiring current Operations/Courier environments and customer/identity/postgres/
+test profiles. Default-off, unsupported input, missing/mismatched environments,
+unsafe profiles and independent Pickup/COD flags remain tested. This wiring
+creates no grant and does not activate a physical command or financial outcome.
+Six focused Java cases and24architecture cases passed. Genuine management reload,
+finite grant readback and current source integration remain required before DoD.
+
+### Business Pickup receiving projection (2026-12-24)
+
+Genuine persistent APD003 reached Native two-label scans, one Collection, and
+Station Receiving for the same two Parcels. PostgreSQL confirmed one receiving
+receipt/movement and custody v2 at Origin, but Merchant list/detail rejected the
+valid event because the Web management parser compared its Station to the null
+Pickup Drop-off code. The parser now uses the already source-verified handling
+event for a Pickup record with null Drop-off, retaining exact Shipment/Parcel/
+state binding and the existing Drop-off Station comparison. Missing Pickup
+provenance and mixed Pickup/Drop-off records still fail closed. No API disclosure,
+schema, authority, custody or financial behavior changes. The reproducing parser
+regression failed before remediation; focused tests and same-record runtime
+verification qualify the correction, not a new Booking or repeated Collection.
+
+Verification:28affected Web unit cases, TypeScript and lint passed. The corrected
+Docker Web build succeeded, and genuine same-APD003 Merchant Tracking/received
+page/reload passed without repeating the Booking or Collection. Native reads the
+same Station receipt. Read-only PostgreSQL confirms two Courier scans, one
+Collection, two receiving scans, one receipt/movement, both exact Parcels at
+Origin with custody v2 and one source-bound Tracking event. Nine Shipments,
+thirteen Parcels,58site grants and370000VND UNPAID remain intact. This is a scoped
+Business Pickup happy path; Personal/mandatory negatives, other M5–M6 workflows,
+new-head CI and legal merge/postmerge remain distinct requirements.
+
+### Persistent Compose assignment station selection — 24/12/2026
+
+The real Ops account has directory access at Origin and Final, but Assignment
+READ/WRITE only at Final. Automatic selection of the first directory Station
+caused a correct403 at Origin and cleared the choices, preventing access to
+Final. With multiple directory Stations the screen now waits for explicit
+selection; a verified pending command still restores its exact original Station,
+and a single Station retains its existing behavior. Server authorization and
+all denial/private-data clearing remain unchanged.
+
+Thirty affected Browser UI cases PASS, including the two-site regression and
+fresh-directory recovery after a denial; typecheck, focused lint and Docker Web
+build PASS. Genuine persistent Web confirms Origin403, fresh directory and Final
+COD pool with the exact two APD004 Parcels. Same Booking progressed through
+Intake, Sorting, Seal, Trip, actual Native camera scans, two-party Handover, Native
+DEPART/ARRIVE and Final Receiving. Read-only PostgreSQL confirms two current
+Final custodyv3 records, one Handover movement and one Receiving movement, keeping
+9Shipments/13Parcels/58grants/370000VND UNPAID. A single full-Shipment COD Delivery
+Assignment was then created through Ops Web. This does not prove Release, POD,
+COD collection/remittance or full M0–M6 DoD. Required exact-head CI, legal merge
+and postmerge verification remain mandatory. Private receipts and original keys
+are preserved in the existing persistent-runtime checkpoint, never committed.
+
+### Essential release persistent COD and scanner — 24/12/2026
+
+The current APD004 Booking continued without recreation: Native camera produced
+two accepted PODs, then one simulated425000VND collection. Courier Mobile submitted
+one remittance to the existing Final shift; the independent Cashier counted
+2x200000+1x20000+1x5000 through Web. Read-only PG confirms2POD,2Delivery,1Collection,
+1Remittance and1Count receipt; declared/count/accepted425000, outstanding/excess0,
+no discrepancy,58grants unchanged. Receipt/reload PASS. FIN04-06 remains excluded.
+
+A Backend restart left the scanner and Mail sidecars attached to an obsolete
+network namespace. Unix-socket scanner ping was green while Backend loopback
+3310 refused connections. Recreating only both sidecars preserved their named
+volumes and restored the current namespace. Scanner health now requires protocol
+PONG over3310 and Backend listener8443. Real healthy namespace PASS; either wrong
+port fails. No scanner, TLS or privacy guard was bypassed. The first unaccepted
+POD reservation expired during diagnosis; canonical replacement retained its
+history, with no repeated Booking/Release/collection.
+
+CI75c9 primary discovered2541, executed2536, passed2535, failed1, skipped5.
+Identity lane PASS; only staffAuthorityBrowserUsesActualHttpsPostgresAndSmtp
+failed in primary. A focused local PostgreSQL18/realHTTPS/SMTP/Browser reproduction
+PASS (one test) does not establish the hosted root cause or full CI PASS. Include
+existing staff-browser private reports in the bounded diagnostic classifier using
+one exact case allowlist; output only source/status/category/source line, never
+messages, headers or secrets.73classifier tests OK with2existing skips. No CI
+assertions, retries or required coverage changed. Mandatory new-head CI remains.
