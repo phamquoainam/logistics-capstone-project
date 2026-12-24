@@ -11,7 +11,7 @@ RUN --mount=type=bind,source=scripts/ci,target=/ci,readonly \
     chmod +x mvnw && if [ -d /ci/.maven-public ]; then \
       bash /ci/maven-public.sh /ci/.maven-public /root/.m2/repository; \
     else \
-      ./mvnw -B -ntp --settings settings.xml dependency:go-offline -DskipTests; \
+      ./mvnw -B -ntp --settings settings.xml org.apache.maven.plugins:maven-dependency-plugin:3.10.0:go-offline -DskipTests; \
     fi
 COPY app/backend/src src
 RUN ./mvnw -B -ntp --settings settings.xml -DskipTests package

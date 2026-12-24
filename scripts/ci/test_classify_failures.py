@@ -947,7 +947,7 @@ class MavenProgressDiagnosticTests(unittest.TestCase):
     def test_cli_preserves_old_records_and_exit_while_adding_one_finite_record(self):
         spec = importlib.util.spec_from_file_location('actual_inventory', Path(module.__file__).with_name('verify-reports.py'))
         reports = importlib.util.module_from_spec(spec);spec.loader.exec_module(reports)
-        self.assertEqual(275, module.MAVEN_MAX_SUITES)
+        self.assertEqual(276, module.MAVEN_MAX_SUITES)
         self.assertLessEqual(len(reports.REQUIRED), module.MAVEN_MAX_SUITES)
         suite = next(iter(reports.REQUIRED))
         with tempfile.TemporaryDirectory() as temporary:

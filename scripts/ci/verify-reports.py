@@ -2859,6 +2859,14 @@ REQUIRED[BASE + 'identity.internal.infrastructure.FileCashierRosterTests'] = [
     'unknownFieldsDuplicateKeysAndMissingCoverageAreNotAccepted',
 ]
 
+
+# Persistent TEST Cashier grants must use the actual Dispatch runtime composition.
+REQUIRED[BASE + 'dispatch.internal.infrastructure.WorkforceCashierRuntimeTests'] = [
+    'defaultAndUnrelatedFlagsDoNotEnableFinanceGrants',
+    'acceptedTestCompositionEnablesOnlyApprovedRemittanceAndCashierPermissions',
+    'missingOrUnsafeIsolationIsRejected',
+]
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source', required=True)

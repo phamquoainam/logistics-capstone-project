@@ -29,7 +29,25 @@ public final class JdbcWorkforceSiteAssignments implements WorkforceSiteAssignme
                                          ObjectProvider<PickupStationReceiving> receiving) {
         this(source, "true".equals(environment.getProperty("identity.workforce-management.enabled"))
                 && "true".equals(environment.getProperty("identity.workforce-management.pickup-receiving-enabled"))
-                && receiving.getIfUnique() != null);
+                && receiving.getIfUnique() != null, false, false, cashierRuntimePermissions(environment));
+    }
+
+    /** Reuse the accepted persistent TEST roster; never activate Finance from unrelated feature flags. */
+    static Set<String> cashierRuntimePermissions(Environment environment) {
+        String enabled = environment.getProperty("identity.cashier-roster.enabled", "false");
+        if ("false".equals(enabled)) return Set.of();
+        var profiles = Set.of(environment.getActiveProfiles());
+        if (!"true".equals(enabled) || !profiles.containsAll(Set.of("customer", "identity", "postgres", "test"))
+                || profiles.stream().anyMatch(p -> Set.of("production", "prod", "demo", "migration")
+                    .contains(p.toLowerCase(Locale.ROOT)))
+                || !"TEST".equals(environment.getProperty("shipping.pilot.environment"))
+                || !"SANDBOX".equals(environment.getProperty("customer.rollout"))
+                || !"TEST".equals(environment.getProperty("identity.finance-charges.environment"))
+                || !"true".equals(environment.getProperty("identity.finance-charges.enabled"))
+                || !"true".equals(environment.getProperty("identity.workforce-management.enabled")))
+            throw new IllegalStateException("CASHIER_ROSTER_TEST_ONLY");
+        return Set.of("COD_REMITTANCE_READ", "COD_REMITTANCE_SUBMIT", "COD_CASHIER_READ",
+                "COD_CASHIER_COUNT", "COD_CASHIER_CLOSE", "COD_CASHIER_ASSIGN");
     }
     public JdbcWorkforceSiteAssignments(DataSource source) { this(source, false); }
     public JdbcWorkforceSiteAssignments(DataSource source, boolean pickupReceiving) {

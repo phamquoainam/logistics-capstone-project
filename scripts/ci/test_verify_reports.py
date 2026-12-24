@@ -410,8 +410,8 @@ class ReportGuardTests(unittest.TestCase):
         # One independent-case COD policy regression is additive; no existing cases or skips change.
         # Pickup composition adds138reviewed unit cases and1PGcase, then3Native preparation/3PG cases. No inherited case or skip changes.
         # Two reviewed persistent Cashier roster cases are additive in both DB modes.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 2117, 17),
-                                      ('postgres', 2830, 5), ('foundation', 5, 0)]:
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 2120, 17),
+                                      ('postgres', 2833, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
@@ -3266,6 +3266,20 @@ class PersistentCashierRosterInventoryTests(unittest.TestCase):
                         with contextlib.redirect_stdout(io.StringIO()):
                             ok = reports.verify(directory, Path(directory) / 'safe', mode, 0, inventory={name: methods})
                         self.assertEqual(state == 'passed', ok, (mode, method, state))
+
+
+    def test_dispatch_cashier_runtime_cases_match_source_and_are_mandatory(self):
+        name = reports.BASE + 'dispatch.internal.infrastructure.WorkforceCashierRuntimeTests'
+        methods = [
+            'defaultAndUnrelatedFlagsDoNotEnableFinanceGrants',
+            'acceptedTestCompositionEnablesOnlyApprovedRemittanceAndCashierPermissions',
+            'missingOrUnsafeIsolationIsRejected',
+        ]
+        root = Path(__file__).resolve().parents[2] / 'app/backend/src/test/java'
+        source = (root / (name.replace('.', '/') + '.java')).read_text(encoding='utf-8')
+        self.assertEqual(methods, re.findall(r'@Test\s+void\s+(\w+)\s*\(', source))
+        for mode in ('h2', 'postgres'):
+            self.assertEqual(methods, reports.expected_suites(mode)[name])
 
 
 if __name__ == '__main__':
