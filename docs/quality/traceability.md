@@ -8985,3 +8985,24 @@ refusal/Handback request and recovery assertions remain. PG lifecycle stopped
 records confirm owned cleanup. Actual persistent Native/Web acceptance and the
 required final-source CI/merge/postmerge remain pending. Physical Return is excluded
 from this amendment. Accepted APD004/COD and Pickup records were not replayed.
+
+
+Persistent Compose M5.2 acceptance25/12: the existing Personal/Business non-COD
+cohorts completed Intake, Sorting, one three-Parcel Seal/Trip, Native camera
+Handover and DEPART/ARRIVE, Final Receiving, one Delivery Assignment and two-party
+Release. The Personal first failed attempt committed; PostgreSQL confirms one
+attempt, zero POD and unchanged Courier custody v4. A fresh Personal cancellation
+has a genuine Customer UI receipt and reload evidence. These do not prove Return
+or completed reattempt/POD.
+
+The first Ops reattempt returned403 before its controller: the fixed Operations
+browser allowlist omitted the already-approved reattempt and Station Handback
+routes. Existing workflow/PG component tests did not exercise that filter.
+A regression reproduced the rejection, then32 affected guard/configuration and
+workflow/HTTP tests passed after wiring only those exact routes behind their
+independent existing TEST/default-off switches. Current browser admission,
+Origin/CSRF, session, site/action authorization and downstream transaction checks
+remain; the switch and original path/method/query/key/version are retained during
+request admission. No DB/IAM delta, new endpoint or Production activation.
+Required CI on the new revision and genuine resumed reattempt/Handback remain
+pending; do not replay the committed Release, failed attempt or transport.

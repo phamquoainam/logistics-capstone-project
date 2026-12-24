@@ -20,6 +20,8 @@ public final class ProductionOperationalGuard extends OncePerRequestFilter {
     private static final String PATH_UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
     private static final String SITE_PATH = "/api/v1/ops/sites/" + PATH_UUID;
     private static final String ASSIGNMENTS = SITE_PATH + "/delivery-assignments";
+    private static final String REATTEMPT = ASSIGNMENTS + "/" + PATH_UUID + "/reattempt(?:/receipt)?";
+    private static final String HANDBACKS = SITE_PATH + "/handbacks";
     private static final JsonMapper JSON=JsonMapper.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).build();
     private final ProductionAccessTokens tokens;
     private final ProductionStaffRequestAdmission requests;
@@ -31,6 +33,7 @@ public final class ProductionOperationalGuard extends OncePerRequestFilter {
     private final String origin,environment;
     private final BooleanSupplier available;
     private final BooleanSupplier cashierAssignment;
+    private final BooleanSupplier reattempt, handback;
     private static final String CASHIER_SHIFTS = SITE_PATH + "/cashier-shifts/(?:candidates|list|history|confirm|receipt)";
     private final boolean pickupReceiving;
     private final BooleanSupplier pickupAssignment;
@@ -38,7 +41,7 @@ public final class ProductionOperationalGuard extends OncePerRequestFilter {
     private static final String PICKUP_REQUESTS = SITE_PATH + "/pickup-requests";
     private static final String PICKUP_ASSIGNMENT = PICKUP_REQUESTS + "/" + PATH_UUID + "/assignments";
     private static final String PICKUP = SITE_PATH + "/pickup-receiving";
-    private ProductionOperationalGuard(){tokens=null;requests=null;staff=null;authentication=null;activation=null;browser=null;limiter=null;origin=null;environment=null;cashierAssignment=()->false;pickupReceiving=false;pickupAssignment=()->false;pickupReassignment=()->false;available=()->false;}
+    private ProductionOperationalGuard(){tokens=null;requests=null;staff=null;authentication=null;activation=null;browser=null;limiter=null;origin=null;environment=null;cashierAssignment=()->false;reattempt=()->false;handback=()->false;pickupReceiving=false;pickupAssignment=()->false;pickupReassignment=()->false;available=()->false;}
     public static ProductionOperationalGuard disabled(){return new ProductionOperationalGuard();}
     public ProductionOperationalGuard(ProductionAccessTokens tokens,ProductionStaffRequestAdmission requests,OperationalStaffAdmission staff,
         ProductionAuthenticationHttp authentication,StaffInvitationActivation activation,IdentityBrowserState browser,
@@ -67,6 +70,15 @@ public final class ProductionOperationalGuard extends OncePerRequestFilter {
         ProductionAuthenticationHttp authentication,StaffInvitationActivation activation,IdentityBrowserState browser,
         IdentityRateLimiter limiter,String origin,String environment,BooleanSupplier available,boolean pickupReceiving,
         BooleanSupplier pickupAssignment,BooleanSupplier pickupReassignment,BooleanSupplier cashierAssignment){
+        this(tokens,requests,staff,authentication,activation,browser,limiter,origin,environment,available,
+                pickupReceiving,pickupAssignment,pickupReassignment,cashierAssignment,()->false,()->false);
+    }
+    public ProductionOperationalGuard(ProductionAccessTokens tokens,ProductionStaffRequestAdmission requests,OperationalStaffAdmission staff,
+        ProductionAuthenticationHttp authentication,StaffInvitationActivation activation,IdentityBrowserState browser,
+        IdentityRateLimiter limiter,String origin,String environment,BooleanSupplier available,boolean pickupReceiving,
+        BooleanSupplier pickupAssignment,BooleanSupplier pickupReassignment,BooleanSupplier cashierAssignment,
+        BooleanSupplier reattempt,BooleanSupplier handback){
+        this.reattempt=Objects.requireNonNull(reattempt);this.handback=Objects.requireNonNull(handback);
         this.cashierAssignment=Objects.requireNonNull(cashierAssignment);
         this.pickupReassignment=Objects.requireNonNull(pickupReassignment);
         this.pickupAssignment=Objects.requireNonNull(pickupAssignment);
@@ -98,7 +110,15 @@ public final class ProductionOperationalGuard extends OncePerRequestFilter {
                     var result=staff.execute(encoded,requestId,c->Map.of("accountId",c.actor().accountId(),"displayName",c.actor().displayName(),"principalType","STAFF","purpose","OPERATIONS","environment",environment));
                     response.setStatus(200);response.setContentType("application/json;charset=UTF-8");response.getWriter().write(JSON.writeValueAsString(result));return;
                 }
-                if (path.matches(CASHIER_SHIFTS) && "POST".equals(request.getMethod())
+                if ("TEST".equals(environment) && "POST".equals(request.getMethod())
+                        && request.getQueryString()==null && path.matches(REATTEMPT) && reattempt.getAsBoolean()) {
+                    requests.bindDeliveryException(path, reattempt);
+                } else if ("TEST".equals(environment) && handback.getAsBoolean()
+                        && (("GET".equals(request.getMethod()) && path.matches(HANDBACKS + "(?:/" + PATH_UUID + ")?"))
+                            || ("POST".equals(request.getMethod()) && request.getQueryString()==null
+                                && path.matches(HANDBACKS + "/(?:scans|confirm|recovery)")))) {
+                    requests.bindDeliveryException(path, handback);
+                } else if (path.matches(CASHIER_SHIFTS) && "POST".equals(request.getMethod())
                         && "TEST".equals(environment) && cashierAssignment.getAsBoolean()) {
                     requests.bindCashierAssignment(path, cashierAssignment);
                 } else if(!operationsOperation(request.getMethod(),path,request.getQueryString())){deny(response,403,"AUTHORITY_REQUIRED");return;}

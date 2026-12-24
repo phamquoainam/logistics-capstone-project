@@ -139,7 +139,10 @@ Use only approved actors, sites, cap and original expiry. Site capabilities and
 versions need no change. The pre-Intake profile requires
 `shipping.pilot.cancellation-database` for this exact persistent installation.
 Failure, reattempt, Courier Handback and Station Handback keep their independent
-existing opt-ins. Customer/physical Return remains disabled until its own
+existing opt-ins. The Operations browser guard also requires the existing
+reattempt or Station Handback opt-in, respectively, with the `test` profile,
+TEST environment and enabled failed-delivery parent. Admission rechecks that
+switch with the original HTTP operation; turning it on grants no site authority. Customer/physical Return remains disabled until its own
 prerequisites and authority are satisfied.
 
 Web build args `VITE_DISPATCH_REATTEMPT_ENABLED`, `VITE_PRE_INTAKE_TEST`,

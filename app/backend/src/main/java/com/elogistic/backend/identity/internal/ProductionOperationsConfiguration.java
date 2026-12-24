@@ -72,6 +72,20 @@ public class ProductionOperationsConfiguration {
                 && "TEST".equals(env.getProperty("shipping.pilot.environment"))
                 && "TEST".equals(env.getProperty("identity.operations.environment")) && enabled(env);
     }
+    static java.util.function.BooleanSupplier deliveryException(Environment env,String flag) {
+        if(!Set.of("shipping.pilot.dispatcher-reattempt-enabled","shipping.pilot.station-handback-enabled").contains(flag))
+            throw new IllegalArgumentException("DELIVERY_EXCEPTION_CONFIGURATION_INVALID");
+        String raw=env.getProperty(flag,"false");
+        if("false".equals(raw))return ()->false;
+        java.util.function.BooleanSupplier current=()->"true".equals(env.getProperty(flag))
+                && "true".equals(env.getProperty("shipping.pilot.courier-failure-enabled"))
+                && Set.of(env.getActiveProfiles()).contains("test")
+                && "TEST".equals(env.getProperty("shipping.pilot.environment"))
+                && "TEST".equals(env.getProperty("identity.operations.environment")) && enabled(env);
+        if(!"true".equals(raw) || !current.getAsBoolean())
+            throw new IllegalStateException("DELIVERY_EXCEPTION_CONFIGURATION_INVALID");
+        return current;
+    }
     private static ProductionOperationsComposition.Services disabled(){
         var admission=new OperationalStaffAdmission(){
             public <T>T execute(String token,UUID request,Function<Context,T> work){throw invalid();}
@@ -98,7 +112,9 @@ public class ProductionOperationsConfiguration {
             for(byte[] key:verifiers.values())if(Arrays.equals(limiter,key))throw new IllegalArgumentException();
             for(byte[] key:encryptors.values())if(Arrays.equals(limiter,key))throw new IllegalArgumentException();
             var protection=new InvitationProtection(verifiers,environment.getRequiredProperty("customer.security.current-proof-key"),encryptors,environment.getRequiredProperty("customer.security.current-encryption-key"));
-            return ProductionOperationsComposition.create(source,tokens,protection,new JdbcIdentityRateLimiter(source,limiter),ProductionCustomerConfiguration.customerTransport(environment,clock),environment.getRequiredProperty("customer.security.origin"),current,clock,available,receiving,assignment,reassignment,cashierAssignment(environment));
+            return ProductionOperationsComposition.create(source,tokens,protection,new JdbcIdentityRateLimiter(source,limiter),ProductionCustomerConfiguration.customerTransport(environment,clock),environment.getRequiredProperty("customer.security.origin"),current,clock,available,receiving,assignment,reassignment,cashierAssignment(environment),
+                    deliveryException(environment,"shipping.pilot.dispatcher-reattempt-enabled"),
+                    deliveryException(environment,"shipping.pilot.station-handback-enabled"));
         }catch(Exception unavailable){throw new IllegalStateException("STAFF_RUNTIME_CONFIGURATION_INVALID");}
         finally{verifiers.values().forEach(k->Arrays.fill(k,(byte)0));encryptors.values().forEach(k->Arrays.fill(k,(byte)0));if(limiter!=null)Arrays.fill(limiter,(byte)0);}
     }
