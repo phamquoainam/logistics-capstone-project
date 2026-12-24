@@ -20,6 +20,15 @@ public class DeliveryFailureConfiguration {
                 && env.getProperty("shipping.pilot.courier-failure-enabled", Boolean.class, false);
     }
 
+    @Bean
+    @ConditionalOnProperty(name="shipping.pilot.customer-return-enabled",havingValue="true")
+    com.elogistic.backend.orders.api.CustomerReturnRequests.DropOffOrigin returnDropOffOrigin(
+            javax.sql.DataSource source,Environment env) {
+        if(!current(env))throw new IllegalStateException("FAILED_DELIVERY_TEST_POLICY_REQUIRED");
+        return new com.elogistic.backend.dispatch.internal.infrastructure.JdbcReturnDropOffOrigins(source,()->current(env)
+                &&env.getProperty("shipping.pilot.customer-return-enabled",Boolean.class,false));
+    }
+
     @Bean DeliveryFailureAccess.Reporting deliveryFailureReporting(JdbcDeliveryAssignments assignments, Environment env) {
         if (!current(env)) throw new IllegalStateException("FAILED_DELIVERY_TEST_POLICY_REQUIRED");
         var lineage = assignments.reattempts(() -> current(env));

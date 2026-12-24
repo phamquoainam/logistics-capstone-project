@@ -2,6 +2,7 @@ package com.elogistic.backend.identity.internal.infrastructure;
 
 import com.elogistic.backend.dispatch.api.StationDeliveryRelease;
 import com.elogistic.backend.dispatch.internal.infrastructure.JdbcStationDeliveryRelease;
+import com.elogistic.backend.dispatch.internal.infrastructure.JdbcReturnDropOffOrigins;
 import com.elogistic.backend.orders.api.FailedDeliveryCommands;
 import com.elogistic.backend.orders.api.FailedDeliveryReads;
 import com.elogistic.backend.orders.api.StationParcelReads;
@@ -31,13 +32,30 @@ final class ReleaseFailureSourcePostgresCases implements ReleasedCompletionCohor
             JdbcStationDeliveryRelease released, StationDeliveryRelease.Reference reference,
             List<StationParcelReads.Label> labels, String login, String password) {
         var jdbc = new JdbcTemplate(source);
+        var origins=new JdbcReturnDropOffOrigins(source,()->true);
         assertEquals(labels.size(), jdbc.queryForObject("SELECT count(*) FROM orders.failed_delivery_source", Integer.class));
         assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM orders.failed_delivery_attempt", Integer.class));
+        assertTrue(jdbc.queryForObject("SELECT has_table_privilege(current_user,'dispatch.pilot_intake_acceptance','SELECT')",Boolean.class));
+        assertFalse(jdbc.queryForObject("SELECT has_table_privilege(current_user,'dispatch.pilot_intake_acceptance','UPDATE')",Boolean.class));
+        assertThrows(IllegalStateException.class,()->origins.requireOriginal(new Object(),labels.getFirst().shipmentId(),"wrong-code"));
+        assertThrows(IllegalStateException.class,()->issuer.execute("assignment-courier",java.util.UUID.randomUUID(),actor->
+                origins.requireOriginal(org.springframework.transaction.support.TransactionSynchronizationManager.getResource(source),
+                        labels.getFirst().shipmentId(),"wrong-code")));
+        assertThrows(IllegalStateException.class,()->issuer.execute("assignment-courier",java.util.UUID.randomUUID(),actor->
+                new JdbcReturnDropOffOrigins(source,()->false).requireOriginal(
+                        org.springframework.transaction.support.TransactionSynchronizationManager.getResource(source),
+                        labels.getFirst().shipmentId(),"wrong-code")));
         for (var label : labels) {
             var binding = new StationParcelReads.Binding(label.parcelId(), label.shipmentId());
             issuer.execute("assignment-courier", java.util.UUID.randomUUID(), actor -> {
                 var access = DeliveryAssignmentNativePostgresCases.releasedCourier(issuer, actor);
                 return released.withCurrent(access, reference, binding, view -> {
+                    var resource=org.springframework.transaction.support.TransactionSynchronizationManager.getResource(source);
+                    var booked=jdbc.queryForObject("SELECT q.drop_off_code FROM orders.pilot_shipment s JOIN pricing.pilot_quote q ON q.id=s.quote_id WHERE s.id=?",
+                            String.class,binding.shipmentId());
+                    var origin=origins.requireOriginal(resource,binding.shipmentId(),booked);
+                    assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM dispatch.pilot_intake_acceptance a JOIN dispatch.carrier_site_version v ON v.id=a.site_version_id WHERE a.shipment_id=? AND a.site_id=? AND v.version=?",
+                            Integer.class,binding.shipmentId(),origin.originalStation().id(),origin.originalStation().version()));
                     var snapshot = view.snapshot();
                     var item = snapshot.items().stream().filter(p -> p.binding().equals(binding)).findFirst().orElseThrow();
                     var original = new FailedDeliveryReads.Release(binding,

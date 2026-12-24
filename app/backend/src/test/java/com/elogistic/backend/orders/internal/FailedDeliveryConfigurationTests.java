@@ -41,4 +41,18 @@ class FailedDeliveryConfigurationTests {
         }
         verifyNoInteractions(source);
     }
+
+    @Test void returnFlagCannotInventAnOriginalDropOffSource() {
+        for(boolean supplied:new boolean[]{false,true}) {
+            try(var context=host(true,"TEST","customer","identity","postgres","test")) {
+                context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("returns",Map.of(
+                        "shipping.pilot.customer-return-enabled",true)));
+                if(supplied)context.registerBean(com.elogistic.backend.orders.api.CustomerReturnRequests.DropOffOrigin.class,
+                        ()->mock(com.elogistic.backend.orders.api.CustomerReturnRequests.DropOffOrigin.class));
+                if(supplied){context.refresh();assertEquals(1,context.getBeansOfType(com.elogistic.backend.orders.api.CustomerReturnRequests.class).size());}
+                else assertThrows(org.springframework.beans.BeansException.class,context::refresh);
+            }
+        }
+        verifyNoInteractions(source);
+    }
 }

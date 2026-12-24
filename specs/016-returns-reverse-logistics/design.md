@@ -88,3 +88,30 @@ Các obligation ở spec phải có contract tests/DB assertions tương ứng; 
 ## DES-AB-RETURNS
 
 Trace REQ-AB-RETURNS. Personal/Merchant return visibility and authorized request; BE/application: After pickup use reverse logistics, never ordinary cancel; return authorization/source/evidence/status/custody visible by ownership. Data DML giữ domain owner theo từng BC và cross-module contract, không duplicate master/projection authority. Contract result/errors/paging/version/key/permission reviewed before implement; wire/DB names not invented. Tests assert Failure/return/retry request cannot silently set custody or refund; historical delivery attempts preserved; rejected request reason safe; current guard và failure/replay/recovery, no mock-only success.
+
+### Group E SOURCE/TEST Customer ingress
+
+Owner approval18/12/2026 group E and Standing Authorization permit the existing
+Customer Return workflow/provider binding. Default-off
+`shipping.pilot.customer-return-enabled`; TEST/SANDBOX only, excluding
+prod/production/demo/migration. No activation or additional DB/IAM authority.
+
+POST JSON under `/api/v1/customer/shipments/{shipmentId}/actions`:
+
+- `/request` and `/receipt`: exactly `kind: RETURN`, `parcelIds`; Business also
+  supplies the paired `organizationId`/`facilityId`. Exactly one original
+  `Idempotency-Key` binds the operation and complete Parcel set. Recovery never
+  creates a request on a miss.
+- `/history`: exactly `kind: RETURN`, and the same paired Business context when
+  applicable. Return only the current caller's latest submitted request, enabling
+  reload without exposing an original key or repeating a write.
+
+Successful disclosure is limited to shipment/Parcel IDs, request ID/version,
+receipt ID and UTC timestamp. HTTP204 means no own original receipt/request was
+found after authorization; it is not proof of eligibility or absence of holds.
+All responses use no-store; HTTPS, exact Origin, current Customer session/CSRF,
+strict duplicate/unknown-field validation, a16KiB body bound and no query remain
+mandatory. Personal ownership or current Business `shipment.actions.manage` at
+the immutable Booking Facility is rechecked through commit. Missing source
+returns unavailable; a request never approves Return, changes custody, records
+RETURNED, expands Tracking/Notice or creates a refund.

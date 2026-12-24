@@ -1,6 +1,8 @@
 package com.elogistic.backend.orders.internal;
 
 import com.elogistic.backend.orders.internal.infrastructure.JdbcFailedDelivery;
+import com.elogistic.backend.orders.internal.infrastructure.JdbcCustomerReturnRequests;
+import com.elogistic.backend.orders.api.CustomerReturnRequests;
 import javax.sql.DataSource;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -21,5 +23,14 @@ public class FailedDeliveryConfiguration {
     @Bean JdbcFailedDelivery failedDeliveryStore(DataSource source,Environment env) {
         if(!current(env))throw new IllegalStateException("FAILED_DELIVERY_TEST_POLICY_REQUIRED");
         return new JdbcFailedDelivery(source,"TEST",()->current(env));
+    }
+
+    @Bean
+    @ConditionalOnProperty(name="shipping.pilot.customer-return-enabled",havingValue="true")
+    CustomerReturnRequests customerReturnRequests(DataSource source, Environment env,
+            CustomerReturnRequests.DropOffOrigin origins) {
+        if(!current(env))throw new IllegalStateException("FAILED_DELIVERY_TEST_POLICY_REQUIRED");
+        return new JdbcCustomerReturnRequests(source,"TEST",()->current(env)
+                &&env.getProperty("shipping.pilot.customer-return-enabled",Boolean.class,false),origins);
     }
 }

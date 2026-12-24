@@ -1933,6 +1933,8 @@ STATION_RELEASE_WORKFLOW_REQUIRED = { BASE + 'workflow.internal.StationDeliveryR
     'releaseRequiresEveryParcelOfCodShipment',
     'fullCodReleaseRechecksObligationAndTerminalBeforeWrite',
     'codFinanceAndTerminalFailuresPreventCustodyChange',
+    'completedReleaseInitializesExactFailureSourceAndExpiresItsPublicProof',
+    'codReleaseNeverInitializesANonCodFailureSource',
     'fullTwoHundredAndOneLoadUsesOriginalPortsAndClosesHeldViewsBeforeMutation',
     'nativeCourierUsesOwnAssignmentReaderWithoutImpersonatingOps',
     'originalInputRecoveryReturnsReceiptWithoutRepeatingSourceWork',
@@ -3128,10 +3130,6 @@ CUS07_RUNTIME_COMPOSITION_REQUIRED = {
         "missingReceiptCheckWrongKeyAndFreshWriteOnRecoveryAreDenied",
         "unissuedContextAndProductionCannotStartWork"
     ],
-    "com.elogistic.backend.workflow.internal.StationDeliveryReleaseCommandsTests": [
-        "completedReleaseInitializesExactFailureSourceAndExpiresItsPublicProof",
-        "codReleaseNeverInitializesANonCodFailureSource"
-    ],
     "com.elogistic.backend.workflow.internal.web.CourierFailureHttpTests": [
         "onlyTheAttemptAndServerTimeLeaveTheCommittedCommand",
         "recoveryAlwaysUsesTheSameObservationAndCannotFallBackToSubmission",
@@ -3174,6 +3172,31 @@ CUS07_RUNTIME_COMPOSITION_REQUIRED = {
     ]
 }
 for _suite, _methods in CUS07_RUNTIME_COMPOSITION_REQUIRED.items():
+    REQUIRED.setdefault(_suite, []).extend(_methods)
+
+# Approved group E Customer Return request/history composition.
+CUSTOMER_RETURN_INGRESS_REQUIRED = {
+    "com.elogistic.backend.workflow.internal.web.CustomerReturnHttpTests": [
+        "requestUsesExistingWorkflowAndOnlyDisclosesApprovedReceiptMetadata",
+        "receiptMissDoesNotCreateOrApproveAReturn",
+        "historyRestoresOnlyTheSubmittedReceiptWithoutOriginalKeyOrMutation",
+        "duplicateUnknownAndAuthorityFieldsAreRejectedBeforeProviderUse",
+        "tlsOriginSizeAndLiveFlagRemainRequired",
+        "businessContextIsAnExactPairAndNeverSuppliesActorAuthority",
+        "sourceErrorsAndWrongOwnershipDoNotLeakPrivateMessages"
+    ],
+    "com.elogistic.backend.workflow.internal.CustomerReturnWorkflowTests": [
+        "historyUsesCurrentPersonalOwnerAndNeverWritesOrRecordsActivity",
+        "businessRequestUsesIdentityScopeAndRecordsActivityOnlyOnFreshWrite",
+        "partialScopeWrongFacilityAndMissingPermissionCannotReadOrCreate",
+        "revokedDuringRecoveryDeniesEvenAnExistingReceipt",
+        "personalReceiptNeverBorrowsMerchantAuthorityOrCreatesOnMiss"
+    ],
+    "com.elogistic.backend.orders.internal.FailedDeliveryConfigurationTests": [
+        "returnFlagCannotInventAnOriginalDropOffSource"
+    ]
+}
+for _suite, _methods in CUSTOMER_RETURN_INGRESS_REQUIRED.items():
     REQUIRED.setdefault(_suite, []).extend(_methods)
 
 if __name__ == '__main__':

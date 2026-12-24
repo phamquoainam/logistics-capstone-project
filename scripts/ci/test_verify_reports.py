@@ -436,9 +436,9 @@ class ReportGuardTests(unittest.TestCase):
         # One independent-case COD policy regression is additive; no existing cases or skips change.
         # Pickup composition adds138reviewed unit cases and1PGcase, then3Native preparation/3PG cases. No inherited case or skip changes.
         # Two reviewed persistent Cashier roster cases are additive in both DB modes.
-        # CUS-07 adds244unit cases; the existing PG Release case now also verifies exact failure roots.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 2364, 17),
-                                      ('postgres', 3078, 5), ('foundation', 5, 0)]:
+        # CUS-07 adds257unit cases; the existing PG Release case now also verifies exact failure roots.
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 2377, 17),
+                                      ('postgres', 3091, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
@@ -3048,7 +3048,7 @@ class StationReleaseContractInventoryTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[2] / 'app/backend/src/test/java'
         for name, methods in (reports.STATION_RELEASE_CONTRACT_REQUIRED | reports.STATION_RELEASE_WORKFLOW_REQUIRED).items():
             source = (root / (name.replace('.', '/') + '.java')).read_text(encoding='utf-8')
-            self.assertEqual(15 if name.endswith('StationDeliveryReleaseCommandsTests') else 4 if name.endswith('ReleasedDeliveryAssignmentsContractTests') else 6, len(methods))
+            self.assertEqual(17 if name.endswith('StationDeliveryReleaseCommandsTests') else 4 if name.endswith('ReleasedDeliveryAssignmentsContractTests') else 6, len(methods))
             self.assertEqual(methods, re.findall(r'@Test\s+void\s+(\w+)\s*\(', source))
             self.assertNotIn('@Disabled', source)
             for mode in ('h2', 'postgres'): self.assertEqual(methods, reports.expected_suites(mode)[name])

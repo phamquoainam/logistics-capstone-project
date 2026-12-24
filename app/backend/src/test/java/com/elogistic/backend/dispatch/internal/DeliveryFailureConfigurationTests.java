@@ -49,6 +49,7 @@ class DeliveryFailureConfigurationTests {
             assertEquals(1, context.getBeansOfType(DeliveryFailureAccess.Reporting.class).size());
             assertTrue(context.getBeansOfType(DeliveryReattempts.class).isEmpty());
             assertTrue(context.getBeansOfType(DeliveryReattempts.Originals.class).isEmpty());
+            assertTrue(context.getBeansOfType(com.elogistic.backend.orders.api.CustomerReturnRequests.DropOffOrigin.class).isEmpty());
         }
         verifyNoInteractions(source);
     }
@@ -58,6 +59,17 @@ class DeliveryFailureConfigurationTests {
             context.refresh();
             assertEquals(1, context.getBeansOfType(DeliveryReattempts.class).size());
             assertEquals(1, context.getBeansOfType(DeliveryReattempts.Originals.class).size());
+        }
+        try(var context=host(true,false)) {
+            context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("returns",Map.of(
+                    "shipping.pilot.customer-return-enabled",true)));
+            context.registerBean(DataSource.class,()->source);
+            context.register(com.elogistic.backend.orders.internal.FailedDeliveryConfiguration.class);
+            context.refresh();
+            assertInstanceOf(com.elogistic.backend.dispatch.internal.infrastructure.JdbcReturnDropOffOrigins.class,
+                    context.getBean(com.elogistic.backend.orders.api.CustomerReturnRequests.DropOffOrigin.class));
+            assertEquals(1,context.getBeansOfType(com.elogistic.backend.orders.api.CustomerReturnRequests.class).size());
+            assertTrue(context.getBeansOfType(DeliveryReattempts.class).isEmpty());
         }
         verifyNoInteractions(source);
     }

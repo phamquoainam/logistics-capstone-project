@@ -53,6 +53,19 @@ public interface CustomerReturnRequests {
     Receipt request(Access access, Command command);
     Optional<Receipt> receipt(Access access, Command command);
 
+    /** Own submitted request only. It is neither a decision nor proof of physical return. */
+    record Submitted(Receipt receipt, List<UUID> parcels) {
+        public Submitted {
+            Objects.requireNonNull(receipt);parcels=List.copyOf(parcels);parcels.forEach(CustomerReturnRequests::check);
+            if(parcels.isEmpty()||new HashSet<>(parcels).size()!=parcels.size())throw invalid();
+            parcels=parcels.stream().sorted(Comparator.comparing(UUID::toString)).toList();
+        }
+        @Override public String toString() { return "SubmittedReturn[redacted]"; }
+    }
+    interface History {
+        Optional<Submitted> latest(Access access, UUID shipment);
+    }
+
     private static void check(UUID id) {
         if (id==null || id.equals(new UUID(0,0))) throw invalid();
     }

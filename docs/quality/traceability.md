@@ -8833,3 +8833,33 @@ non-TEST sources fail startup. The provider creates neither designation nor
 Station receipt/custody. Native provider/HTTP/recovery/Architecture61 tests PASS;
 updated required-count and fail-closed guards2 PASS; normal Backend package PASS.
 Persistent flags, schema and grant cap58 remain unchanged.
+
+Customer Return composition reuses the approved group E owning request/provider
+and Customer admission. Default-off TEST HTTP adds only request, original receipt
+and own submitted-history reads, with current Personal ownership or Business
+actions permission at the frozen Booking Facility. Strict payloads, HTTPS/Origin,
+no-store and six-field receipt disclosure remain enforced; recovery never writes
+on a miss. Focused workflow/configuration/HTTP/Architecture39 tests PASS, including
+history reload without disclosure of an original key. Native Return or physical
+handover is not established by these tests.
+
+The frozen Drop-off source reads genuine committed Intake and its historical
+Station version under the existing shared advisory lock and rechecks before
+commit. It requires no new privilege. Initial isolated PG verification rejected
+the unnecessary row lock because runtime has SELECT but no UPDATE; retain that
+failure evidence. The corrected reader passes the existing genuine PG18 Release
+scenario (one case,256.5s), including exact historical origin for both Parcels,
+wrong-code/unbound-resource/disabled-policy rejection, SELECT-without-UPDATE
+privileges, existing rollback/concurrency/replay checks and owned cleanup. No
+Customer Return or persistent M5.2 runtime PASS is inferred from this source test.
+
+PR238 at e39fd4f5 failed before application tests: the frozen Release catalog
+expected15 methods although source now contains17, and the finite diagnostic
+catalog capacity still covered276 rather than the current306 classes. Match the
+exact source order and reviewed finite capacity; preserve every inherited case,
+assertion and skip. Focused catalog/count/diagnostic19 tests OK with1 existing
+host symlink skip. Full final-head CI and persistent M5.2 acceptance remain open.
+Final affected Return/configuration/Architecture package executes42 tests PASS,
+then builds the normal executable Backend JAR. The actual Dispatch origin bean
+also composes with the owning Orders provider only when Return is explicitly
+enabled; no runtime database provisioning occurs at startup.
