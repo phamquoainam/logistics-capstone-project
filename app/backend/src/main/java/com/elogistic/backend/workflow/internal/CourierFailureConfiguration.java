@@ -14,7 +14,7 @@ import org.springframework.core.env.Environment;
 
 /** Dispatch supplies the held-parcel checks. The host supplies Booking mode and the single Orders provider. */
 @Configuration(proxyBeanMethods = false)
-@Profile("customer & identity & postgres")
+@Profile("customer & identity & postgres & !production & !prod & !demo & !migration")
 @ConditionalOnProperty(name = "shipping.pilot.courier-failure-enabled", havingValue = "true")
 public class CourierFailureConfiguration {
     @Bean

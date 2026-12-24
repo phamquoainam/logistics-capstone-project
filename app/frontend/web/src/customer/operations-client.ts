@@ -1,6 +1,8 @@
 import { createPickupDispatch } from './pickup-dispatch';
 import { createPickupClient } from './pickup-receiving';
 import { shiftHistory, shiftPage, shiftPeople, shiftReceipt, type Row, type Order } from './cashier-assignment-data';
+import { handbackPage, handbackDetail } from './station-handback';
+import type { HandbackCursor, HandbackSummary, HandbackDetail, HandbackScan, HandbackConfirmation } from './station-handback';
 import { parseHandlingReport, parseCaseInbox, parseCaseDetail, parseCaseHistory, parseCaseResult, validCaseCommand } from './linehaul-incident-handling';
 import type { CaseCommand } from './linehaul-incident-handling';
 import { parseIncidentInbox, parseIncidentReport } from './linehaul-incidents';
@@ -140,6 +142,54 @@ export const operationsClient = {
     const suffix = '/delivery-assignments/' + command.reference.assignmentId + '/release/' + (command.operation === 'SCAN' ? 'scans' : 'confirm');
     const body = command.operation === 'SCAN' ? command.scan : { loadChecked: command.loadChecked };
     return session.deliveryReleaseRequest(path(code, suffix), value => parseReleaseResult(value, assignment, key, command), 'POST', body, key, command.reference.assignmentVersion);
+  },
+  prepareHandbackScan: (code: string, detail: HandbackDetail, label: string): HandbackScan => {
+    const operator = session.getSnapshot().subject?.accountId;
+    const station = sites.get(code);
+    if (!operator || !station) throw new CustomerApiError('AUTHORITY_REQUIRED');
+    const found = detail.parcels.find(p => label === 'AP-P-' + p.parcel.replaceAll('-', ''));
+    if (!found || found.scan) throw new CustomerApiError('VALIDATION_FAILED');
+    return Object.freeze({ operator, station, key: crypto.randomUUID(), stationVersion: detail.stationVersion,
+      confirmation: detail.summary.confirmation, shipment: detail.summary.shipment, parcel: found.parcel, label });
+  },
+  handbackScan: async (code: string, input: HandbackScan, action: 'scans' | 'recovery') => {
+    if (sites.get(code) !== input.station) throw new CustomerApiError('AUTHORITY_REQUIRED');
+    const scan = await session.handbackScan(input, action);
+    if (sites.get(code) !== input.station) throw new CustomerApiError('AUTHORITY_REQUIRED');
+    return scan;
+  },
+  prepareHandbackConfirmation: (code: string, detail: HandbackDetail, consent: boolean): HandbackConfirmation => {
+    const operator = session.getSnapshot().subject?.accountId;
+    const station = sites.get(code);
+    if (!operator || !station) throw new CustomerApiError('AUTHORITY_REQUIRED');
+    const scanIds = detail.parcels.map(item => item.scan);
+    if (!consent || detail.summary.count !== scanIds.length || !scanIds.every(assignmentUuid))
+      throw new CustomerApiError('VALIDATION_FAILED');
+    return Object.freeze({ operator, station, key: crypto.randomUUID(), stationVersion: detail.stationVersion,
+      confirmation: detail.summary.confirmation, shipment: detail.summary.shipment,
+      scanIds: Object.freeze(scanIds), confirmed: true });
+  },
+  handbackConfirmation: async (code: string, input: HandbackConfirmation, action: 'confirm' | 'recovery') => {
+    if (sites.get(code) !== input.station) throw new CustomerApiError('AUTHORITY_REQUIRED');
+    const receipt = await session.handbackConfirmation(input, action);
+    if (sites.get(code) !== input.station) throw new CustomerApiError('AUTHORITY_REQUIRED');
+    return receipt;
+  },
+  listHandbacks: (code: string, cursor?: HandbackCursor) => {
+    const site = sites.get(code);
+    if (!site) return Promise.reject(new CustomerApiError('AUTHORITY_REQUIRED'));
+    return session.handbackRead(site, cursor, value => {
+      if (sites.get(code) !== site) throw new CustomerApiError('AUTHORITY_REQUIRED');
+      return handbackPage(value, cursor);
+    });
+  },
+  readHandback: (code: string, version: number, selected: HandbackSummary) => {
+    const site = sites.get(code);
+    if (!site) return Promise.reject(new CustomerApiError('AUTHORITY_REQUIRED'));
+    return session.handbackRead(site, selected.confirmation, value => {
+      if (sites.get(code) !== site) throw new CustomerApiError('AUTHORITY_REQUIRED');
+      return handbackDetail(value, version, selected);
+    });
   },
   listAssignmentSites: async () => (await siteDirectory()).filter(s => s.type === 'STATION' && s.capabilities.includes('LINEHAUL_RECEIVING')).map(s => ({ id: s.id, code: s.code })),
   listDeliveryAssignments: (code: string, after?: string, limit = 25) => {

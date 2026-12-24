@@ -8782,3 +8782,20 @@ current Station scope, retaining its newer Pickup confirmation hints and all
 COD/shift/remittance paths.18 selected classes execute159 tests PASS, including
 Architecture. Existing COD/Cashier/Release regressions35 PASS. Default-off flags
 remain unchanged; no failure/Handback permission or live migration is activated.
+
+Station Handback integration reuses sourceb45120a6: queue, scans, confirmation,
+original receipt lookup, closed HTTP DTOs and existing Ops Web. Keep TEST-only
+default-off activation and no-store disclosure, including alongside current
+Finance/Cashier privacy handling. Station/Sorting/Handover tests99 PASS; enabled
+Handback/Pickup Browser tests18 PASS at desktop/mobile, default-off cases4 PASS,
+Staff/Operations/Pickup client tests38 PASS; typecheck/lint PASS. Shared parsing
+and Ops access adapters are reused without weakening duplicate-field, byte-limit,
+query, current-session or transaction checks. Failure HTTP/configuration also
+exclude production/prod/demo/migration profiles, with explicit regression.
+After removing only generated class outputs (prior JUnit evidence retained),
+Personal cancellation HTTPS/Browser/PG18 plus configuration/Architecture31 PASS;
+Business cancellation1 PASS; normal Backend package PASS.7 expected command/API
+classes are present in the executable JAR; test migrations are not automatically
+packaged. Candidate artifact is not the currently running Compose artifact.
+Persistent-target exception schema/permissions and genuine M5.2 acceptance remain
+pending; these SOURCE/TEST results must not be reported as runtime completion.

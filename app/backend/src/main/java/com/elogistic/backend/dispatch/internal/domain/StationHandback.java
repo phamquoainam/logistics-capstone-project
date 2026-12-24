@@ -119,7 +119,8 @@ public final class StationHandback {
     public static boolean matchesReceipt(UUID station, UUID clerk, UUID key, Confirmation original,
                                          List<Scan> scans, Receipt receipt) {
         if (receipt == null || original == null || !valid(key) || !key.equals(receipt.commandKey())
-                || !valid(receipt.id()) || !valid(receipt.movementId()) || !valid(clerk)
+                || !valid(receipt.id()) || !valid(receipt.movementId()) || receipt.id().equals(receipt.movementId())
+                || !valid(clerk)
                 || !clerk.equals(receipt.clerkId()) || !original.equals(receipt.confirmation())) return false;
         var request = original.request();
         var at = receipt.confirmedAt();

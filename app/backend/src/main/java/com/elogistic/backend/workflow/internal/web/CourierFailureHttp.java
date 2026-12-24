@@ -29,7 +29,7 @@ import static com.elogistic.backend.workflow.internal.web.StationDeliveryRelease
 
 /** LOCAL/TEST only. Both routes require a top-level native admission and the original observation. */
 @RestController
-@Profile("customer & identity & postgres")
+@Profile("customer & identity & postgres & !production & !prod & !demo & !migration")
 @ConditionalOnProperty(name = "shipping.pilot.courier-failure-enabled", havingValue = "true")
 @RequestMapping("/api/v1/courier/delivery-assignments/{assignmentId}/parcels/{parcelId}/failures")
 public final class CourierFailureHttp {

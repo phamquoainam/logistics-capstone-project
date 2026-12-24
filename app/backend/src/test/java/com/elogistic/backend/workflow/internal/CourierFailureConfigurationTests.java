@@ -18,10 +18,11 @@ import static org.mockito.Mockito.*;
 class CourierFailureConfigurationTests {
     private interface Orders extends FailedDeliveryCommands, FailureAttemptReads {}
 
-    private AnnotationConfigApplicationContext host(boolean enabled, String environment, FailedDeliveryCommands orders) {
+    private AnnotationConfigApplicationContext host(boolean enabled, String environment, FailedDeliveryCommands orders, String... excluded) {
         var host = new AnnotationConfigApplicationContext();
         var env = host.getEnvironment();
         env.setActiveProfiles("customer", "identity", "postgres");
+        for(String profile:excluded)env.addActiveProfile(profile);
         env.getPropertySources().addFirst(new MapPropertySource("test", enabled
                 ? Map.of("shipping.pilot.environment", environment, "shipping.pilot.courier-failure-enabled", "true")
                 : Map.of("shipping.pilot.environment", environment)));
@@ -43,6 +44,16 @@ class CourierFailureConfigurationTests {
             host.refresh();
             assertTrue(host.getBeansOfType(CourierFailureReporting.class).isEmpty());
             assertTrue(host.getBeansOfType(CourierFailureHttp.class).isEmpty());
+        }
+    }
+
+    @Test void excludedProfilesCannotRegisterFailureHttpEvenWithTestSettings() {
+        for(String excluded:java.util.List.of("production","prod","demo","migration")) {
+            try(var host=host(true,"TEST",mock(Orders.class),excluded)) {
+                host.refresh();
+                assertTrue(host.getBeansOfType(CourierFailureReporting.class).isEmpty());
+                assertTrue(host.getBeansOfType(CourierFailureHttp.class).isEmpty());
+            }
         }
     }
 

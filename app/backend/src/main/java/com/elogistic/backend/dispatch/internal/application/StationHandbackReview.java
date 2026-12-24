@@ -16,6 +16,7 @@ import com.elogistic.backend.orders.api.FailedDeliveryReads.Release;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.Revision;
 import com.elogistic.backend.orders.api.StationParcelReads.Binding;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -28,9 +29,24 @@ import java.util.function.Supplier;
 public final class StationHandbackReview {
     private StationHandbackReview() {}
 
+    // V95.6 compares scanIds with ORDER BY uuid. Java UUID.compareTo uses signed longs.
+    private static final Comparator<UUID> SCAN_ORDER = Comparator.comparing(UUID::toString);
+
+    public sealed interface RetryEvidence permits Reattempt, PendingRetry {
+        AttemptEvidence approval();
+    }
+
+    /** Only the admitted pending view may compare this pair with the original release. */
+    public record PendingRetry(HandbackRequestReads.Undelivered attempts) implements RetryEvidence {
+        @Override public AttemptEvidence approval() { return attempts.approval().orElseThrow(); }
+        @Override public String toString() { return "PendingRetry[redacted]"; }
+    }
+
     /** Supplied by the owner of the original physical release, only for a second attempt. */
     public record Reattempt(DeliveryReattemptLink link, StationDeliveryRelease.Load load,
-                            StationDeliveryRelease.Result receipt) {}
+                            StationDeliveryRelease.Result receipt) implements RetryEvidence {
+        @Override public AttemptEvidence approval() { return link.approvalEvidence(); }
+    }
 
     /** Original selection only. It supplies no evidence, assignment, authorization or possession. */
     public record Target(UUID station, long stationVersion, UUID clerk, Revision request, UUID confirmationId) {}
@@ -111,14 +127,14 @@ public final class StationHandbackReview {
         var locked = new Locked();
         if (check(scope, target, locked, requests, admission, orders, access, resource, locked::read) != Result.EXACT_SET
                 || locked.courier == null || locked.actual == null
-                || !selected.equals(locked.actual.scans().stream().map(Scan::id).sorted().toList())) throw unavailable();
+                || !selected.equals(locked.actual.scans().stream().map(Scan::id).sorted(SCAN_ORDER).toList())) throw unavailable();
         store.requireCurrent(resource, target);
         store.requireCurrent(resource, target, key);
         store.record(target, key, locked.courier, locked.actual);
         var saved = readOriginal(target, key, selected, store, resource);
         if (!locked.courier.equals(saved.courier())
                 || !java.util.Set.copyOf(locked.actual.scans()).equals(java.util.Set.copyOf(saved.scans()))
-                || saved.receipt().confirmedAt().isBefore(locked.actual.observedAt())) throw unavailable();
+                || !saved.receipt().confirmedAt().equals(locked.actual.observedAt())) throw unavailable();
         return saved.receipt();
     }
 
@@ -140,7 +156,7 @@ public final class StationHandbackReview {
                 || scanIds.stream().anyMatch(id -> id == null || id.equals(new UUID(0, 0)))) throw unavailable();
         scope.require(StationReceivingScope.Operation.HANDBACK_CONFIRM, target.clerk(), target.station(),
                 target.stationVersion());
-        var selected = scanIds.stream().sorted().toList();
+        var selected = scanIds.stream().sorted(SCAN_ORDER).toList();
         if (selected.stream().distinct().count() != selected.size()) throw unavailable();
         return selected;
     }
@@ -157,7 +173,7 @@ public final class StationHandbackReview {
                 || !target.station().equals(row.designated().station().id())
                 || target.stationVersion() != row.designated().station().version()
                 || !StationHandback.matchesReceipt(target.station(), target.clerk(), key, original, row.scans(), row.receipt())
-                || !selected.equals(row.scans().stream().map(Scan::id).sorted().toList())
+                || !selected.equals(row.scans().stream().map(Scan::id).sorted(SCAN_ORDER).toList())
                 || !sameSelection(row.designated(), original.request())) throw unavailable();
         history.requireCurrent(resource, target, key);
         return row;
@@ -183,8 +199,8 @@ public final class StationHandbackReview {
         return new IllegalStateException("HANDBACK_RECEIPT_UNAVAILABLE");
     }
 
-    /** Use persisted scan times and the database clock at the locked read, never handset time. */
-    public record Physical(List<Current> held, List<Scan> scans, Map<Binding, Reattempt> retries, Instant observedAt) {
+    /** Use persisted scan times and the same transaction_timestamp() as the V95.6 receipt. */
+    public record Physical(List<Current> held, List<Scan> scans, Map<Binding, ? extends RetryEvidence> retries, Instant observedAt) {
         public Physical {
             held = List.copyOf(held);
             scans = List.copyOf(scans);
@@ -359,8 +375,15 @@ public final class StationHandbackReview {
                 && failed.disposition() instanceof FailedDeliveryReads.NoDecision;
     }
 
-    private static boolean matchesRetry(Expected item, AttemptEvidence second, Reattempt retry) {
-        if (retry == null || retry.link() == null) return false;
+    private static boolean matchesRetry(Expected item, AttemptEvidence second, RetryEvidence supplied) {
+        if (supplied instanceof PendingRetry pending) {
+            var original = pending.approval().failure().release();
+            return pending.attempts().current().equals(second)
+                    && original.binding().equals(item.released().binding())
+                    && original.movementId().equals(item.releaseMovementId())
+                    && original.custodyVersion() == item.released().custodyVersion();
+        }
+        if (!(supplied instanceof Reattempt retry) || retry.link() == null) return false;
         var link = retry.link();
         var first = link.approvalEvidence().failure();
         var original = first.release();
