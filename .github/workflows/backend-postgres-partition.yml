@@ -80,6 +80,7 @@ jobs:
         if: inputs.lane == 'primary'
         env:
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/spec003-owned-browsers
+          VITE_DISPATCH_REATTEMPT_ENABLED: 'true'
         working-directory: app/frontend/web
         run: npx --no-install playwright test --config playwright-customer-ui.config.ts ui-unit-tests/destination-delivery-eligibility.spec.ts ui-unit-tests/delivery-assignments.spec.ts
       - name: Prepare disposable PostgreSQL 18

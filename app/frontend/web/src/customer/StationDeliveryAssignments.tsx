@@ -8,6 +8,7 @@ import './station-inventory.css';
 import './station-manifest.css';
 import './station-delivery-assignments.css';
 import StationDeliveryReleasePanel from './StationDeliveryReleasePanel';
+import StationReattemptPanel from './StationReattemptPanel';
 
 type Pending = { principal: string; site: string; siteId: string; key: string; command: AssignmentCommand };
 function operator(session: ReturnType<typeof operationsClient.getSnapshot>) {
@@ -243,6 +244,9 @@ export default function StationDeliveryAssignments() {
       {selection.length > 0 && <details><summary>Xem toàn bộ {selection.length} kiện đã chọn</summary><ul>{selection.map(item => <li key={item.parcelId}>{item.barcode} <button disabled={locked} onClick={() => { setSelection(previous => previous.filter(selected => selected.parcelId !== item.parcelId)); setConfirmed(false); }}>Bỏ {item.barcode}</button></li>)}</ul></details>}
     </section>}
     {load && <section aria-labelledby="assignment-load-title"><h2 id="assignment-load-title">Toàn bộ {load.labels.length} kiện · phiên bản {load.assignment.version}</h2><p>{load.assignment.state === 'ASSIGNED' ? 'Đã phân công' : 'Đã thu hồi'}</p><ul className="da-labels" tabIndex={0} aria-label="Toàn bộ mã kiện trong phân công">{load.labels.map(label => <li key={label.parcelId}><code>{label.barcode}</code></li>)}</ul></section>}
+    {import.meta.env.VITE_DISPATCH_REATTEMPT_ENABLED === 'true' && load?.assignment.state === 'ASSIGNED' && !showRelease && <StationReattemptPanel
+      key={principal + ':' + site + ':' + load.assignment.id + ':' + load.assignment.version} site={site} assignment={load}
+      disabled={reading || writing || uncertain} onBusy={setReleaseBusy} />}
     {load?.assignment.state === 'ASSIGNED' && !showRelease && <button disabled={locked} onClick={() => {setConfirmed(false);setShowRelease(true);}}>Bàn giao cho Courier</button>}
     {load?.assignment.state === 'ASSIGNED' && showRelease && <>
       <button disabled={releaseBusy} onClick={() => setShowRelease(false)}>Trở về phân công</button>

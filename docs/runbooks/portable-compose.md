@@ -142,7 +142,8 @@ Failure, reattempt, Courier Handback and Station Handback keep their independent
 existing opt-ins. Customer/physical Return remains disabled until its own
 prerequisites and authority are satisfied.
 
-Web build args `VITE_PRE_INTAKE_TEST`, `VITE_STATION_HANDBACK_ENABLED` and
+Web build args `VITE_DISPATCH_REATTEMPT_ENABLED`, `VITE_PRE_INTAKE_TEST`,
+`VITE_STATION_HANDBACK_ENABLED` and
 `VITE_WORKFORCE_EXCEPTIONS_ENABLED` default to `false`. Rebuild Web after an
 authorized change. The grant form exposes only the four new purpose-appropriate
 options when explicitly enabled; reading current Pickup/COD/Cashier grant history

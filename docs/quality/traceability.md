@@ -8914,3 +8914,22 @@ denial for Operations versus Courier. Initial test-only envelope parse errors ar
 retained and corrected to each existing canonical format; Identity product guards
 are unchanged. One PG case PASS (17.83s); no persistent actor or grant was created.
 Backend executable package and five Compose verification checks PASS.
+
+The essential Operations reattempt consumer is now available behind its own
+TEST UI switch on the existing Assignment page. It reuses the approved POST
+and original-receipt lookup, submits exactly one current Assignment/Parcel
+binding, retains the original key on uncertainty and never automatically retries.
+Current Courier, evidence, remaining attempts and less-than24h eligibility stay
+server-owned; no new Backend endpoint/DB/IAM/custody behavior is introduced.
+Client8 tests and typecheck/lint PASS. Browser run32/33 initially passed: the
+201-label assertion matched the new option and existing list. Scope that selector
+to the existing semantic list, retaining the full201/responsive assertions.
+Affected4 Browser cases then PASS, including explicit confirmation, lost-response
+lookup-only/original binding and policy denial. Other29 unchanged cases reuse the
+initial pass. CI explicitly enables this feature for that existing UI step.
+This is presentation-fixture evidence, not genuine persistent reattempt acceptance.
+
+The actual persistent TEST canonical migrator preflight validates all94 applied
+migrations at96.3 and resolves exactly one pending forward99. No migration,
+grant, Site version, flag or business write was executed. Validation of applied
+history uses its unchanged catalog; pending99 is inspected separately, not ignored.

@@ -10,7 +10,7 @@ import { parseReleaseWorkspace, parseReleaseResult, validReleaseCommand } from '
 import type { ReleaseCommand } from './station-delivery-release';
 import type { AssignmentLoad } from './delivery-assignments';
 import { parseEligibilityPage, parseEligibilityDetail } from './destination-delivery-eligibility';
-import { assignmentUuid, parseAssignmentPage, parseAssignmentLoad, parseAssignmentCandidates, parseAssignmentResult, validAssignmentCommand } from './delivery-assignments';
+import { parseReattemptReceipt, assignmentUuid, parseAssignmentPage, parseAssignmentLoad, parseAssignmentCandidates, parseAssignmentResult, validAssignmentCommand } from './delivery-assignments';
 import type { AssignmentCommand } from './delivery-assignments';
 import { parseTrip, parseLifecycleTripPage, parseTripEligible, parseTripDrivers, parseTripResult } from './linehaul-planning';
 import type { TripCommand, TripOperation, TripFilters } from './linehaul-planning';
@@ -200,6 +200,12 @@ export const operationsClient = {
   readDeliveryAssignment: (code: string, id: string) => {
     const site = sites.get(code); if (!site || !assignmentUuid(id)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
     return session.deliveryAssignmentRequest(path(code, '/delivery-assignments/' + id), value => parseAssignmentLoad(value, site, id));
+  },
+  deliveryReattempt: (code: string, assignment: AssignmentLoad, parcel: string, key: string, lookup: boolean) => {
+    const site = sites.get(code), selected = assignment.assignment.items.find(item => item.binding.parcelId === parcel);
+    if (!site || site !== assignment.assignment.siteId || !selected || !assignmentUuid(key)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    return session.deliveryReattemptRequest(site, assignment.assignment.id, assignment.assignment.version, key,
+      selected.binding, lookup, value => parseReattemptReceipt(value, assignment.assignment.id));
   },
   deliveryAssignmentCandidates: (code: string, after?: string, limit = 25) => {
     if (!sites.has(code) || after !== undefined && !assignmentUuid(after) || !Number.isSafeInteger(limit) || limit < 1 || limit > 50) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));

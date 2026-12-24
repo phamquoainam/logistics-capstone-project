@@ -244,6 +244,15 @@ export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING'
       if (method === 'POST' && (match[4] ? !Number.isSafeInteger(version) || Number(version) < 1 : version !== undefined)) throw new CustomerApiError('VALIDATION_FAILED');
       return authorized(path, parse, method, body, key, version, false, true, operator);
     }),
+    deliveryReattemptRequest: <T>(site: string, assignment: string, version: number, key: string,
+        body: { parcelId: string; shipmentId: string }, lookup: boolean, parse: (value: unknown) => T) => operationsLock(operator => {
+      if (purpose !== 'OPERATIONS' || operator?.environment !== 'TEST' || !id(site) || !id(assignment) || typeof lookup !== 'boolean'
+          || !Number.isSafeInteger(version) || version < 1 || !id(key)
+          || !body || Object.keys(body).length !== 2 || !id(body.parcelId) || !id(body.shipmentId))
+        throw new CustomerApiError('VALIDATION_FAILED');
+      return authorized('ops/sites/' + site + '/delivery-assignments/' + assignment + '/reattempt' + (lookup ? '/receipt' : ''),
+        parse, 'POST', body, key, version, false, true, operator);
+    }),
     cashierShiftRequest: <T>(site: string, action: 'candidates' | 'list' | 'history' | 'confirm' | 'receipt',
         body: unknown, parse: (value: unknown) => T, key?: string) => operationsLock(async operator => {
       if (purpose !== 'OPERATIONS' || operator?.environment !== 'TEST' || !id(site)
