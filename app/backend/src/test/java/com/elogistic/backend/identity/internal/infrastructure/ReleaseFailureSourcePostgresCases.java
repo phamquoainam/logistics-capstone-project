@@ -81,6 +81,18 @@ final class ReleaseFailureSourcePostgresCases implements ReleasedCompletionCohor
         assertEquals(labels.size(), jdbc.queryForObject("SELECT count(*) FROM orders.failed_delivery_source", Integer.class));
     }
 
+    private static com.elogistic.backend.workflow.internal.CourierDeliveryCompletionCommands.Access completionAccess(
+            JdbcCourierAdmission issuer,com.elogistic.backend.identity.api.staff.CourierAdmission.Context actor) {
+        return new com.elogistic.backend.workflow.internal.CourierDeliveryCompletionCommands.Access() {
+            public java.util.UUID accountId(){return actor.actor().accountId();}
+            public java.util.UUID sessionId(){return actor.sessionId();}
+            public long securityVersion(){return actor.actor().securityVersion();}
+            public java.util.UUID requestId(){return actor.requestId();}
+            public String environment(){return "TEST";}
+            public void requireCurrent(Object resource){issuer.requireCurrent(actor,resource);}
+        };
+    }
+
     /** Genuine Release and Orders writes; Station/Courier operation callbacks remain Source/Test fixtures. */
     void verifyRequestLookup(DataSource source,JdbcCourierAdmission issuer,JdbcStationDeliveryRelease released,
             StationDeliveryRelease.Reference reference,StationParcelReads.Label label) {
@@ -116,6 +128,17 @@ final class ReleaseFailureSourcePostgresCases implements ReleasedCompletionCohor
                 failures.initial(proof,load),1,FailedDeliveryReads.Reason.REFUSED,FailedDeliveryReads.ContactOutcome.RECIPIENT_REFUSED,
                 FailedDeliveryReads.SiteVerification.NOT_VERIFIED,true)));
         assertEquals(2,attempt.history().version());
+        // A failed original assignment cannot begin a successful POD, even before a handback exists.
+        var writer=new com.elogistic.backend.orders.internal.infrastructure.JdbcCourierDeliveryCompletions(
+                source,"TEST",()->true,java.time.Clock.systemUTC(),java.time.Duration.ofMinutes(5),failures);
+        var denied=assertThrows(com.elogistic.backend.orders.api.CourierDeliveryCompletions.Failure.class,()->
+                issuer.execute("assignment-courier",java.util.UUID.randomUUID(),actor->
+                    new com.elogistic.backend.workflow.internal.CourierDeliveryCompletionCommands(writer,released).reserve(
+                        completionAccess(issuer,actor),new com.elogistic.backend.orders.api.CourierDeliveryCompletions.Reference(
+                            reference.assignmentId(),reference.assignmentVersion()),binding,1,java.util.UUID.randomUUID(),
+                        new com.elogistic.backend.orders.api.CourierDeliveryCompletions.Content("image/jpeg",32,"a".repeat(64)))));
+        assertEquals(com.elogistic.backend.orders.api.CourierDeliveryCompletions.Code.STATE_CONFLICT,denied.code());
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM orders.delivery_pod_reservation",Integer.class));
         assertTrue(read.run((load,proof)->failures.receipt(proof,load,requestKey)).isEmpty());
         var input=read.run((load,proof)->failures.input(proof,load,requestKey));
         assertEquals(attempt.attempt(),input.attempt());assertEquals(attempt.history(),input.history());

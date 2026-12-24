@@ -182,7 +182,7 @@ public final class JdbcDeliveryRestrictionReads implements DeliveryRestrictionRe
         return result;
     }
 
-    private Optional<List<StationParcelReads.Binding>> bookingGroup(StationParcelReads.Binding anchor) {
+    Optional<List<StationParcelReads.Binding>> bookingGroup(StationParcelReads.Binding anchor) {
         var rows = jdbc.query("""
             SELECT s.owner_type, s.quote_snapshot::text AS snapshot, s.quote_id,
                    ARRAY(SELECT p.id FROM orders.pilot_parcel p WHERE p.shipment_id=s.id ORDER BY p.id) AS parcels

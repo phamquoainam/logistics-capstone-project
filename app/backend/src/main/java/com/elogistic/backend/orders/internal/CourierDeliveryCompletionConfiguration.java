@@ -58,10 +58,16 @@ public class CourierDeliveryCompletionConfiguration {
         BooleanSupplier live=()->{try{return activated(env,environment,flag,false);}catch(IllegalStateException invalid){return false;}};
         return new JdbcCourierPodExpiryReads(source,environment,live,Clock.systemUTC());
     }
-    @Bean JdbcCourierDeliveryCompletions courierDeliveryCompletions(DataSource source,Environment env){
+    @Bean JdbcCourierDeliveryCompletions courierDeliveryCompletions(DataSource source,Environment env,
+            org.springframework.beans.factory.ObjectProvider<JdbcFailedDelivery> failureSource){
         String environment=env.getProperty("shipping.pilot.environment","DISABLED");active(env,environment,true);
         long millis=env.getProperty("shipping.pilot.courier-pod-reservation-ttl-ms",Long.class,300000L);
-        return new JdbcCourierDeliveryCompletions(source,environment,live(env,environment,true),Clock.systemUTC(),Duration.ofMillis(millis));
+        var failures=failureSource.getIfAvailable();
+        if(env.getProperty("shipping.pilot.courier-failure-enabled",Boolean.class,false)&&failures==null)
+            throw new IllegalStateException("FAILED_DELIVERY_SOURCE_REQUIRED");
+        return new JdbcCourierDeliveryCompletions(source,environment,
+                ()->!(env.getProperty("shipping.pilot.courier-failure-enabled",Boolean.class,false)&&failures==null)
+                    &&live(env,environment,true).getAsBoolean(),Clock.systemUTC(),Duration.ofMillis(millis),failures);
     }
     @Bean JdbcCompletedDeliveryOccurrences completedDeliveryOccurrences(DataSource source,Environment env){
         String environment=env.getProperty("shipping.pilot.environment","DISABLED");active(env,environment,false);

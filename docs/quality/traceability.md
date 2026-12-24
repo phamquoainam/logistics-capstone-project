@@ -8941,3 +8941,27 @@ and displays an explicit boundary note. Five client/component cases PASS, includ
 this provider-enabled regression. An attempted HTTP-only Browser assertion could
 not activate the HTTPS-only cancellation switch, so it is not counted as a passing
 HTTPS runtime check; the existing genuine isolated HTTPS evidence is retained.
+
+M5.2 POD composition now supplies the existing Orders failure-history predicate to
+new successful POD writes and the current Dispatch recorded-successor issuer to
+the workflow. Missing enabled producer/lineage fails closed. Immutable Booking
+membership uses the existing owning selector, retaining the separate COD path and
+its V91 guards. Original receipt lookup is unchanged. The final focused PostgreSQL
+run and source qualification are recorded in PR238; this does not authorize a
+new SQL function body or claim Native reattempt acceptance.
+
+The added genuine PG compatibility case increases the frozen Identity inventory
+from597 to598 and Network cases from4 to5. Seven stale guard assertions were
+corrected without removing any suite, method, skip policy or required check;
+all seven previously failing source-inventory assertions pass locally.
+
+Final focused qualification24/12:30 PASS (11 Architecture,18 completion/configuration
+cases and1 genuine PostgreSQL Release/failure case). The latter includes Browser
+Booking/Intake, original two-party Release/source initialization, committed refusal,
+rejected POD reservation on that original Assignment (STATE_CONFLICT), zero POD
+rows and retained Handback request/recovery assertions. Owned PostgreSQL cleanup
+is confirmed by its stopped lifecycle record. Failure-operation callbacks remain
+SOURCE/TEST fixtures; this is not Native failure/reattempt/Handback UAT. New COD
+or accepted APD004 operations were not replayed. Persistent schema/grants/flags
+remain unchanged; the closed Release reader and metadata SQL amendment still
+require explicit bounded authority before target activation.
