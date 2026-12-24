@@ -251,7 +251,7 @@ public final class JdbcStationReceivingScope implements PickupReceivingRecovery,
 
     /** Command recovery, including original-key replay, needs the original confirm permission. */
     public <T> T operations(LinehaulHandover.OpsAccess ops, UUID site, Operation operation, Work<T> work) {
-        if (operation == null || operation.finiteStation() || operation.courierTask() || operation == Operation.COURIER_HANDBACK) throw new ScopeChanged();
+        if (operation == null || operation.finiteStation() || operation.courierTask() || operation.courierHandback()) throw new ScopeChanged();
         return with(ops, site, operation, (resource, station) ->
                 StationReceivingScope.ops(operation, environment, ops, resource, site, station), work);
     }
@@ -507,6 +507,12 @@ public final class JdbcStationReceivingScope implements PickupReceivingRecovery,
         if (operation == null || !operation.courierTask()) throw new ScopeChanged();
         return with(courier, site, operation, (resource, station) ->
                 StationReceivingScope.pickupTask(operation, environment, courier, resource, site, station), work);
+    }
+
+    /** Only inside the issuing Courier transaction. The immutable lookup still checks current Site grants. */
+    public <T> T courierLookup(DeliveryAssignments.CourierAccess courier, UUID site, Work<T> work) {
+        return with(courier, site, Operation.COURIER_HANDBACK_LOOKUP, (resource, station) ->
+                StationReceivingScope.courierLookup(environment, courier, resource, site, station), work);
     }
 
     public <T> T courier(DeliveryAssignments.CourierAccess courier, ActiveAssignment assignment, Work<T> work) {

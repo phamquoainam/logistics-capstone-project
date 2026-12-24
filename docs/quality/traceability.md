@@ -8774,3 +8774,11 @@ successor contract; existing issuers cannot authorize a successor implicitly.
 Policy28, Handback view3, Return handover view5, current Return evidence3 and
 Architecture24 tests PASS (63 total). Providers remain unregistered and no live
 schema/grant is changed. Genuine failure/reattempt/Return runtime remains pending.
+
+CUR-07 consumer integration reuses27 existing non-Pickup-team files from
+PR144 sourceab502eeb and16 existing tests. Three-way merge preserves the current
+Assignment implementation; add only the immutable Courier Handback lookup to the
+current Station scope, retaining its newer Pickup confirmation hints and all
+COD/shift/remittance paths.18 selected classes execute159 tests PASS, including
+Architecture. Existing COD/Cashier/Release regressions35 PASS. Default-off flags
+remain unchanged; no failure/Handback permission or live migration is activated.
