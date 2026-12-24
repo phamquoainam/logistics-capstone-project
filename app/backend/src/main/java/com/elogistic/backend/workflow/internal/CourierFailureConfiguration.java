@@ -24,6 +24,14 @@ public class CourierFailureConfiguration {
     }
 
     @Bean
+    @ConditionalOnProperty(name = "shipping.pilot.courier-handback-enabled", havingValue = "true")
+    com.elogistic.backend.dispatch.api.CourierHandbacks.Booking courierHandbackBooking(
+            CourierFailureAdmission.BookingCheck booking, Environment env) {
+        return (actor, resource, release, current, verify) -> CourierFailureAdmission.verifyNonCod(
+                booking, env.getRequiredProperty("shipping.pilot.environment"), actor, resource, release, current, verify);
+    }
+
+    @Bean
     @ConditionalOnProperty(name = "shipping.pilot.dispatcher-reattempt-enabled", havingValue = "true")
     DispatcherFirstFailure dispatcherFirstFailure(Environment env, OperationalStaffAdmission identity,
             DeliveryReattempts.Originals originals, DeliveryReattempts dispatch, FailedDeliveryCommands orders) {

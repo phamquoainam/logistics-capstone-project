@@ -12,6 +12,14 @@ import java.util.UUID;
 public interface CourierHandbacks {
     int PAGE_SIZE = 10;
 
+    /** Workflow retains the authoritative non-COD Booking and released-parcel checks. */
+    @FunctionalInterface
+    interface Booking {
+        void requireNonCod(CourierAccess actor, Object resource,
+                com.elogistic.backend.orders.api.FailedDeliveryReads.Release release,
+                Runnable current, Runnable verifyReleased);
+    }
+
     record Parcel(UUID parcelId, UUID assignmentId, long assignmentVersion) {
         public Parcel {
             id(parcelId);

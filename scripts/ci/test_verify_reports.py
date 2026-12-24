@@ -436,9 +436,9 @@ class ReportGuardTests(unittest.TestCase):
         # One independent-case COD policy regression is additive; no existing cases or skips change.
         # Pickup composition adds138reviewed unit cases and1PGcase, then3Native preparation/3PG cases. No inherited case or skip changes.
         # Two reviewed persistent Cashier roster cases are additive in both DB modes.
-        # CUS-07 adds242unit cases; the existing PG Release case now also verifies exact failure roots.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 2362, 17),
-                                      ('postgres', 3076, 5), ('foundation', 5, 0)]:
+        # CUS-07 adds244unit cases; the existing PG Release case now also verifies exact failure roots.
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 2364, 17),
+                                      ('postgres', 3078, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))

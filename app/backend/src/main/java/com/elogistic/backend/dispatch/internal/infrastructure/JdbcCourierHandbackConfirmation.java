@@ -26,10 +26,7 @@ import javax.sql.DataSource;
  * an unknown command. For lost responses use JdbcCourierHandbackRecovery only. */
 public final class JdbcCourierHandbackConfirmation {
     @FunctionalInterface
-    public interface Booking {
-        /** Workflow verifies NON_COD under the original Booking locks and invokes verify exactly once. */
-        void requireNonCod(CourierAccess actor, Object resource, Release release, Runnable current, Runnable verify);
-    }
+    public interface Booking extends com.elogistic.backend.dispatch.api.CourierHandbacks.Booking {}
 
     private final JdbcCourierHandbackRecovery recovery;
     private final JdbcDeliveryAssignments assignments;
@@ -37,11 +34,11 @@ public final class JdbcCourierHandbackConfirmation {
     private final HandbackRequestReads requests;
     private final HandbackRequestReads.History history;
     private final FailedDeliveryReads failures;
-    private final Booking booking;
+    private final com.elogistic.backend.dispatch.api.CourierHandbacks.Booking booking;
 
     public <T extends HandbackRequestReads & HandbackRequestReads.History & FailedDeliveryReads>
     JdbcCourierHandbackConfirmation(DataSource data, String environment, BooleanSupplier enabled, T orders,
-                                    Booking booking) {
+                                    com.elogistic.backend.dispatch.api.CourierHandbacks.Booking booking) {
         this.recovery = new JdbcCourierHandbackRecovery(data, environment, enabled, orders);
         this.assignments = new JdbcDeliveryAssignments(data, environment, enabled);
         this.enabled = Objects.requireNonNull(enabled);

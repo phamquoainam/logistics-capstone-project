@@ -2870,6 +2870,10 @@ REQUIRED[BASE + 'dispatch.internal.infrastructure.WorkforceCashierRuntimeTests']
 
 # Reviewed CUS-07 source composition; keep every inherited required case.
 CUS07_RUNTIME_COMPOSITION_REQUIRED = {
+    "com.elogistic.backend.dispatch.internal.CourierHandbackConfigurationTests": [
+        "defaultOffAndExcludedProfilesRegisterNoNativeProvider",
+        "onlyOneCompleteOrdersProviderMaySupplyNativeConfirmationAndRecovery"
+    ],
     "com.elogistic.backend.dispatch.api.DeliveryReattemptLinkTests": [
         "designationUsesTheEffectiveSiteAndRechecksBothIssuersBeforeReturning",
         "designationRejectsStaleAttemptHistoryHolderAssignmentAndAcceptedPod",

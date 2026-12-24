@@ -8824,3 +8824,12 @@ all inherited case names and skip policy; focused fail-closed/report count tests
 and PostgreSQL partition guard suite PASS. TEST-only V94 is reused byte-identical
 from ab502eeb; it is not applied to persistent storage. Full report guard suite
 remains in progress. Current M5.2 runtime acceptance remains pending.
+
+Native Handback composition reuses the existing confirmation, candidate projection
+and immutable receipt recovery provider. Its Booking check is exposed through
+the owning Dispatch API so Workflow never imports another module internal class.
+One complete Orders reader supplies history/recovery/candidates; incomplete or
+non-TEST sources fail startup. The provider creates neither designation nor
+Station receipt/custody. Native provider/HTTP/recovery/Architecture61 tests PASS;
+updated required-count and fail-closed guards2 PASS; normal Backend package PASS.
+Persistent flags, schema and grant cap58 remain unchanged.

@@ -50,7 +50,7 @@ public final class JdbcCourierHandbacks implements CourierHandbacks {
     private final FailedDeliveryReads failures;
     private final Candidates candidates;
     private final Pending pending;
-    private final JdbcCourierHandbackConfirmation.Booking booking;
+    private final CourierHandbacks.Booking booking;
     private final JdbcDeliveryAssignments assignments;
     private final JdbcCourierHandbackConfirmation writer;
     private final JdbcCourierHandbackLookup history;
@@ -58,7 +58,7 @@ public final class JdbcCourierHandbacks implements CourierHandbacks {
     public <T extends HandbackRequestReads & HandbackRequestReads.History &
             HandbackRequestReads.CourierRecovery & FailedDeliveryReads>
     JdbcCourierHandbacks(DataSource data, String environment, BooleanSupplier enabled, T orders,
-                          JdbcCourierHandbackConfirmation.Booking booking, Candidates candidates, Pending pending) {
+                          CourierHandbacks.Booking booking, Candidates candidates, Pending pending) {
         if (!"TEST".equals(environment)) throw new ScopeChanged();
         this.data = Objects.requireNonNull(data);
         this.enabled = Objects.requireNonNull(enabled);
