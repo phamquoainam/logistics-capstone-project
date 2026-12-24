@@ -8765,3 +8765,12 @@ and ACL assertions in the existing scenarios still execute. These results prove
 isolated SOURCE/TEST only: the persistent database lacks the approved compatible
 action schema and activation, so no cancellation was attempted there. No new
 grants, migration application or live flag was included in this change.
+
+Reuse PR201 source65d2edc7 for the18 missing Orders/Dispatch contract and provider
+files needed by failed delivery, Handback and Return, plus its4 existing test
+files. Keep existing COD load/Release implementation; do not replace it with the
+older PR201 variant. The shared POD proof gains only the reviewed default-deny
+successor contract; existing issuers cannot authorize a successor implicitly.
+Policy28, Handback view3, Return handover view5, current Return evidence3 and
+Architecture24 tests PASS (63 total). Providers remain unregistered and no live
+schema/grant is changed. Genuine failure/reattempt/Return runtime remains pending.

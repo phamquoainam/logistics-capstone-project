@@ -1,0 +1,133 @@
+package com.elogistic.backend.orders.internal.infrastructure;
+
+import com.elogistic.backend.orders.api.FailedDeliveryReads.Revision;
+import com.elogistic.backend.orders.api.RequestedReturns;
+import java.sql.Connection;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.function.BooleanSupplier;
+import java.util.function.Function;
+import javax.sql.DataSource;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.ConnectionHolder;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+/** Explicit TEST composition. The independent DB-wide check runs inside T14_CURRENT in Dispatch.
+ * Never accept a Shipment, Station, list of parcels or designation references from an HTTP client. */
+public final class JdbcRequestedReturns implements RequestedReturns {
+    private final DataSource source;
+    private final JdbcTemplate jdbc;
+    private final BooleanSupplier enabled;
+
+    public JdbcRequestedReturns(DataSource source, String environment, BooleanSupplier enabled) {
+        if (!"TEST".equals(environment)) throw unavailable();
+        this.source = Objects.requireNonNull(source);
+        this.enabled = Objects.requireNonNull(enabled);
+        jdbc = new JdbcTemplate(source);
+        jdbc.setQueryTimeout(5);
+    }
+
+    @Override public <T> T withRequest(Access access, Revision action, Function<View,T> work) {
+        if (!(TransactionSynchronizationManager.getResource(source) instanceof ConnectionHolder holder))
+            throw unavailable();
+        try {
+            var thread = Thread.currentThread();
+            var connection = holder.getConnection();
+            verify(thread,holder,connection);
+            var actor = access.requireDecider(holder,action);
+            verify(thread,holder,connection);
+            if (actor == null || actor.equals(new UUID(0,0))) throw unavailable();
+            jdbc.query("SELECT pg_advisory_xact_lock(hashtextextended('orders.shipment_action/v1:'||?::text,0))",
+                    (rs,n) -> 0, action.id());
+            var original = load(action,actor);
+            Runnable check = () -> {
+                verify(thread,holder,connection);
+                if (!original.equals(load(action,actor))) throw unavailable();
+            };
+            final class Locked implements View {
+                boolean active = true;
+                boolean used;
+                @Override public Selection requireCurrent(Object physical) {
+                    if (!active || Thread.currentThread()!=thread) throw unavailable();
+                    try {
+                        verify(thread,holder,connection);
+                        if (physical!=holder || !actor.equals(access.requireDecider(holder,action))) throw unavailable();
+                        check.run();
+                        used = true;
+                        return original;
+                    } catch (RuntimeException | Error failure) {
+                        holder.setRollbackOnly();
+                        throw failure;
+                    }
+                }
+            }
+            var view = new Locked();
+            try {
+                var result = work.apply(view);
+                if (!view.used) throw unavailable();
+                view.requireCurrent(holder);
+                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                    @Override public void beforeCommit(boolean readOnly) { check.run(); }
+                });
+                return result;
+            } finally { view.active = false; }
+        } catch (RuntimeException | Error failure) {
+            holder.setRollbackOnly();
+            throw failure;
+        }
+    }
+
+    private Selection load(Revision action, UUID actor) {
+        // Use outer joins so a missing designation cannot silently shrink the authenticated set.
+        return jdbc.query("""
+                SELECT a.shipment_id, i.parcel_id, h.id AS designation, h.revision, h.station_id
+                FROM orders.shipment_action_revision a
+                JOIN orders.shipment_action_item i ON i.revision_id=a.revision_id AND i.shipment_id=a.shipment_id
+                LEFT JOIN orders.handback_request_item b ON b.shipment_id=i.shipment_id AND b.parcel_id=i.parcel_id
+                    AND b.xmin IS DISTINCT FROM pg_current_xact_id_if_assigned()::xid
+                LEFT JOIN orders.handback_request h ON h.id=b.request_id AND h.shipment_id=b.shipment_id
+                    AND h.xmin IS DISTINCT FROM pg_current_xact_id_if_assigned()::xid
+                WHERE a.action_id=? AND a.revision=? AND a.kind='RETURN' AND a.decision='REQUESTED'
+                    AND a.requester_id<>? AND a.xmin IS DISTINCT FROM pg_current_xact_id_if_assigned()::xid
+                    AND NOT EXISTS (SELECT FROM orders.shipment_action_revision next
+                                    WHERE next.action_id=a.action_id AND next.revision>a.revision
+                                      AND NOT (next.xmin IS NOT DISTINCT FROM pg_current_xact_id_if_assigned()::xid
+                                          AND next.actor_id=? AND next.shipment_id=a.shipment_id
+                                          AND next.requester_id=a.requester_id AND next.revision=2
+                                          AND next.kind='RETURN' AND next.decision='APPROVED'))
+                ORDER BY i.parcel_id
+                """, rs -> {
+            if (!rs.next()) throw unavailable();
+            UUID shipment = rs.getObject("shipment_id",UUID.class);
+            UUID station = rs.getObject("station_id",UUID.class);
+            var items = new ArrayList<Item>();
+            var seen = new HashSet<UUID>();
+            do {
+                var parcel = rs.getObject("parcel_id",UUID.class);
+                var designation = rs.getObject("designation",UUID.class);
+                if (station == null || designation == null || !seen.add(parcel)
+                        || !shipment.equals(rs.getObject("shipment_id",UUID.class))
+                        || !station.equals(rs.getObject("station_id",UUID.class))) throw unavailable();
+                items.add(new Item(parcel, new Revision(designation,rs.getLong("revision"))));
+            } while (rs.next());
+            return new Selection(action,shipment,station,items);
+        }, action.id(), action.version(), actor, actor);
+    }
+
+    private void verify(Thread thread, ConnectionHolder holder, Connection connection) {
+        if (Thread.currentThread()!=thread || !enabled.getAsBoolean()
+                || !TransactionSynchronizationManager.isActualTransactionActive()
+                || !TransactionSynchronizationManager.isSynchronizationActive()
+                || TransactionSynchronizationManager.getResource(source)!=holder || holder.isRollbackOnly()
+                || holder.getConnection()!=connection) throw unavailable();
+        try {
+            if (connection.getAutoCommit() || connection.getTransactionIsolation()!=Connection.TRANSACTION_READ_COMMITTED)
+                throw unavailable();
+        } catch (java.sql.SQLException failure) { throw unavailable(); }
+    }
+
+    private static IllegalStateException unavailable() { return new IllegalStateException("RETURN_REQUEST_UNAVAILABLE"); }
+}
