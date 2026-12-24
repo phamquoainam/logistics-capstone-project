@@ -29,6 +29,9 @@ type Step = 'idle' | 'confirm' | 'submitting' | 'checking' | 'unknown' | 'denied
 
 export function ShipmentCancellation(props: Props) {
   if (props.shipment.quote.route.dropOffCode === null) return props.children;
+  if (customerClient.preIntakeEnabled && props.context && !props.context.permissions.includes('shipment.actions.manage'))
+    return <><p className="se-hint">Quyền xem vận đơn không bao gồm hủy hoặc tra biên nhận hủy. Liên hệ người được phân quyền quản lý thay đổi trước khi gửi hàng.</p>{props.children}</>;
+
   return <DropOffShipmentCancellation {...props} />;
 }
 

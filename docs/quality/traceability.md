@@ -8933,3 +8933,11 @@ The actual persistent TEST canonical migrator preflight validates all94 applied
 migrations at96.3 and resolves exactly one pending forward99. No migration,
 grant, Site version, flag or business write was executed. Validation of applied
 history uses its unchanged catalog; pending99 is inspected separately, not ignored.
+
+The cancellation wrapper preserves already-authorized Business detail when a
+member has no shipment.actions.manage, instead of querying an action-only
+receipt and hiding the entire page on403. It grants no cancellation/read authority
+and displays an explicit boundary note. Five client/component cases PASS, including
+this provider-enabled regression. An attempted HTTP-only Browser assertion could
+not activate the HTTPS-only cancellation switch, so it is not counted as a passing
+HTTPS runtime check; the existing genuine isolated HTTPS evidence is retained.
