@@ -18,6 +18,12 @@ import org.springframework.core.env.Environment;
 @ConditionalOnProperty(name = "shipping.pilot.courier-failure-enabled", havingValue = "true")
 public class CourierFailureConfiguration {
     @Bean
+    CourierFailureAdmission.BookingCheck failureBookingCheck(com.elogistic.backend.orders.api.PendingCodBookings.Modes modes) {
+        return (admission, binding, rejectCod, verifyReleased) -> modes.verifyMode(admission, binding, rejectCod, verifyReleased)
+                == com.elogistic.backend.orders.api.PendingCodBookings.Mode.NON_COD;
+    }
+
+    @Bean
     @ConditionalOnProperty(name = "shipping.pilot.dispatcher-reattempt-enabled", havingValue = "true")
     DispatcherFirstFailure dispatcherFirstFailure(Environment env, OperationalStaffAdmission identity,
             DeliveryReattempts.Originals originals, DeliveryReattempts dispatch, FailedDeliveryCommands orders) {

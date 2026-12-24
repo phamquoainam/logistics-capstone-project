@@ -8799,3 +8799,16 @@ classes are present in the executable JAR; test migrations are not automatically
 packaged. Candidate artifact is not the currently running Compose artifact.
 Persistent-target exception schema/permissions and genuine M5.2 acceptance remain
 pending; these SOURCE/TEST results must not be reported as runtime completion.
+
+CUS-07 opt-in composition now connects the existing Orders failure store to new
+non-COD Release confirmations in the same transaction. Known COD loads are
+excluded; original-key replay and Courier-first incomplete confirmation do not
+initialize a source. Orders retains independent exact source/transaction guards.
+Existing Dispatch assignment adapters and authoritative Booking mode callbacks
+are reused; Dispatcher reattempt remains separately default-off. Station Handback
+uses its existing confirmation-scope issuer with current actor/site checks.
+Focused composition/Release/COD tests41 PASS; Architecture24 PASS; affected
+Station Handback/scope/HTTP/Architecture batch81 PASS. A sandbox Mockito attach
+failure was isolated to the test environment; the controlled external execution
+passed without changing application assertions. No persistent migration, grant,
+M5.2 flag or current Compose artifact was changed. Genuine M5.2 runtime is pending.

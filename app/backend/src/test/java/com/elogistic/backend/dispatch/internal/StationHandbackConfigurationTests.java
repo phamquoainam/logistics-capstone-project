@@ -21,25 +21,26 @@ class StationHandbackConfigurationTests {
         return env;
     }
 
-    @Test void noDefaultBeanAndNoFallbackWhenEitherOwnerIsMissing() {
-        for (int mask = 0; mask < 5; mask++) {
+    @Test void noDefaultBeanAndNoFallbackWhenOrdersIsMissing() {
+        var source = mock(DataSource.class);
+        for (int mask = 0; mask < 3; mask++) {
             try (var context = new AnnotationConfigApplicationContext()) {
                 var env = isolated();
-                if (mask != 4) env.setProperty("shipping.pilot.station-handback-enabled", "true");
+                if (mask != 2) env.setProperty("shipping.pilot.station-handback-enabled", "true");
                 context.setEnvironment(env);
                 context.register(StationHandbackConfiguration.class);
-                context.registerBean(DataSource.class, () -> mock(DataSource.class));
+                context.registerBean(DataSource.class, () -> source);
                 if ((mask & 1) != 0) context.registerBean(HandbackRequestReads.class, () -> mock(HandbackRequestReads.class));
-                if ((mask & 2) != 0) context.registerBean(JdbcStationHandbackQueue.Admission.class,
-                        () -> mock(JdbcStationHandbackQueue.Admission.class));
-                if (mask < 3) {
+                if (mask == 0) {
                     assertThrows(UnsatisfiedDependencyException.class, context::refresh);
                 } else {
                     context.refresh();
-                    assertEquals(mask == 3 ? 1 : 0, context.getBeansOfType(StationHandbackInbox.class).size());
+                    assertEquals(mask == 1 ? 1 : 0, context.getBeansOfType(StationHandbackInbox.class).size());
+                    assertEquals(mask == 1 ? 1 : 0, context.getBeansOfType(JdbcStationHandbackQueue.Admission.class).size());
                 }
             }
         }
+        verifyNoInteractions(source);
     }
 
     @Test void bothTestBindingsAndLiveSandboxAreRequired() {

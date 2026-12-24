@@ -7,6 +7,8 @@ import com.elogistic.backend.dispatch.api.StationHandbackInbox.StationReceipt;
 import com.elogistic.backend.orders.api.FailedDeliveryReads;
 import com.elogistic.backend.orders.api.StationParcelReads.Binding;
 import com.elogistic.backend.dispatch.internal.infrastructure.JdbcStationHandbackQueue;
+import com.elogistic.backend.dispatch.internal.infrastructure.JdbcStationReceivingScope;
+import com.elogistic.backend.dispatch.internal.application.StationReceivingScope.Operation;
 import com.elogistic.backend.orders.api.HandbackRequestReads;
 import java.util.Locale;
 import java.util.Set;
@@ -23,6 +25,19 @@ import org.springframework.core.env.Environment;
 @Profile("customer & identity & postgres & test & !production & !prod & !demo & !migration")
 @ConditionalOnProperty(name = "shipping.pilot.station-handback-enabled", havingValue = "true")
 public class StationHandbackConfiguration {
+    @Bean
+    JdbcStationHandbackQueue.Admission stationHandbackAdmission(DataSource source, Environment env) {
+        if (!current(env)) throw new IllegalStateException("HANDBACK_CONFIGURATION_INVALID");
+        var station = new JdbcStationReceivingScope(source, "TEST", () -> current(env));
+        return new JdbcStationHandbackQueue.Admission() {
+            public <T> T receive(com.elogistic.backend.dispatch.api.LinehaulHandover.OpsAccess actor,
+                    java.util.UUID site, JdbcStationHandbackQueue.Work<T> work) {
+                return station.operations(actor, site, Operation.HANDBACK_CONFIRM,
+                        (tx, clerk, scope) -> work.apply(tx, scope));
+            }
+        };
+    }
+
     @Bean
     StationHandbackInbox stationHandbackInbox(DataSource source, Environment environment,
             HandbackRequestReads orders, JdbcStationHandbackQueue.Admission issuer) {

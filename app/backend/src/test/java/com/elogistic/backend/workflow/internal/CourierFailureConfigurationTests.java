@@ -31,7 +31,8 @@ class CourierFailureConfigurationTests {
             host.registerBean(DeliveryFailureAccess.Reporting.class, () -> new DeliveryFailureAccess.Reporting(
                     mock(DeliveryFailureAccess.Selections.class), mock(DeliveryFailureAccess.class),
                     mock(DeliveryFailureAccess.Recorded.class)));
-            host.registerBean(CourierFailureAdmission.BookingCheck.class, () -> mock(CourierFailureAdmission.BookingCheck.class));
+            host.registerBean(com.elogistic.backend.orders.api.PendingCodBookings.Modes.class,
+                    () -> mock(com.elogistic.backend.orders.api.PendingCodBookings.Modes.class));
             host.registerBean(FailedDeliveryCommands.class, () -> orders);
             host.registerBean(CourierAdmission.class, () -> mock(CourierAdmission.class));
             host.registerBean("courierRequests", StaffRequestContext.class, () -> mock(StaffRequestContext.class));
@@ -78,5 +79,20 @@ class CourierFailureConfigurationTests {
             host.registerBean(FailureAttemptReads.class, () -> mock(FailureAttemptReads.class));
             assertThrows(BeansException.class, host::refresh);
         }
+    }
+
+    @Test void bookingAdapterRequiresAnExplicitNonCodResultAndRetainsOwningCallbacks() {
+        var modes = mock(com.elogistic.backend.orders.api.PendingCodBookings.Modes.class);
+        var admission = mock(com.elogistic.backend.orders.api.CourierDeliveryCompletions.Access.class);
+        var binding = new com.elogistic.backend.orders.api.StationParcelReads.Binding(java.util.UUID.randomUUID(), java.util.UUID.randomUUID());
+        Runnable rejectCod = mock(Runnable.class), verifyReleased = mock(Runnable.class);
+        var check = new CourierFailureConfiguration().failureBookingCheck(modes);
+        assertFalse(check.nonCod(admission, binding, rejectCod, verifyReleased));
+        when(modes.verifyMode(admission, binding, rejectCod, verifyReleased))
+                .thenReturn(com.elogistic.backend.orders.api.PendingCodBookings.Mode.COD,
+                        com.elogistic.backend.orders.api.PendingCodBookings.Mode.NON_COD);
+        assertFalse(check.nonCod(admission, binding, rejectCod, verifyReleased));
+        assertTrue(check.nonCod(admission, binding, rejectCod, verifyReleased));
+        verify(modes, times(3)).verifyMode(admission, binding, rejectCod, verifyReleased);
     }
 }
