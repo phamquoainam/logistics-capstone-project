@@ -8965,3 +8965,23 @@ SOURCE/TEST fixtures; this is not Native failure/reattempt/Handback UAT. New COD
 or accepted APD004 operations were not replayed. Persistent schema/grants/flags
 remain unchanged; the closed Release reader and metadata SQL amendment still
 require explicit bounded authority before target activation.
+
+Owner-approved2c428e56 successor/POD delta is implemented as explicit TEST-only
+V100 after V99. It replaces only the two frozen existing function bodies, with
+unchanged signatures, owner, SECURITY mode, trusted search_path and effective ACL.
+Migration tests prove wrong target/fingerprint rejection with full rollback,
+unchanged inherited rows/checksums/ACL, no-op repeat/validate and denied runtime
+mutation privileges. No target migration or grant is implied by these tests.
+
+Final affected batch:28 PASS (2 genuine isolated PG cases,11Architecture,
+5configuration and10completion-workflow cases). The existing genuine
+Booking/Intake/two-party Release case now proves: committed failure; direct SQL
+POD denial despite bypassing the optional application gate; canonical Dispatcher
+successor and original-key recovery; old/stale assignment and absent live lineage
+denial; rollback without a reservation; successor POD acceptance, explicit
+Delivered and replay exactly once; custody version unchanged by reattempt.
+Inspection is the existing COMPONENT fixture, not Camera/Native UAT. The original
+refusal/Handback request and recovery assertions remain. PG lifecycle stopped
+records confirm owned cleanup. Actual persistent Native/Web acceptance and the
+required final-source CI/merge/postmerge remain pending. Physical Return is excluded
+from this amendment. Accepted APD004/COD and Pickup records were not replayed.

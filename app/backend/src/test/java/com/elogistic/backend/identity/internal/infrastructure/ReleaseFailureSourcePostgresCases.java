@@ -21,8 +21,16 @@ final class ReleaseFailureSourcePostgresCases implements ReleasedCompletionCohor
     FailedDeliveryCommands install(AdminOnboardingPostgresFixture fixture, DataSource source) {
         var db = fixture.database();
         var schema = Flyway.configure().configuration(db.flyway("latest").getConfiguration())
-                .locations("classpath:db/migration", "classpath:failed-delivery-migration").load();
-        assertEquals(1, schema.migrate().migrationsExecuted);
+                .locations("classpath:db/migration","classpath:remittance-workforce","classpath:cod-remittance-migration",
+                        "classpath:persistent-admin-compatibility").target("96.3").load();
+        assertEquals(5, schema.migrate().migrationsExecuted);
+        var placeholders=new java.util.HashMap<>(schema.getConfiguration().getPlaceholders());
+        placeholders.put("persistentTestDatabase",db.name());
+        schema=Flyway.configure().configuration(schema.getConfiguration()).locations("classpath:db/migration",
+                "classpath:remittance-workforce","classpath:cod-remittance-migration","classpath:persistent-admin-compatibility",
+                "classpath:persistent-exception-compatibility","classpath:persistent-reattempt-pod-compatibility")
+                .placeholders(placeholders).target("100").load();
+        assertEquals(2, schema.migrate().migrationsExecuted);
         schema.validate();
         failures = new JdbcFailedDelivery(source, "TEST", () -> true);
         return failures;
@@ -138,6 +146,18 @@ final class ReleaseFailureSourcePostgresCases implements ReleasedCompletionCohor
                             reference.assignmentId(),reference.assignmentVersion()),binding,1,java.util.UUID.randomUUID(),
                         new com.elogistic.backend.orders.api.CourierDeliveryCompletions.Content("image/jpeg",32,"a".repeat(64)))));
         assertEquals(com.elogistic.backend.orders.api.CourierDeliveryCompletions.Code.STATE_CONFLICT,denied.code());
+        // The INVOKER/deferred DB guard must also reject a caller that bypasses the optional application gate.
+        var rejected=assertThrows(org.springframework.dao.DataAccessException.class,()->
+                issuer.execute("assignment-courier",java.util.UUID.randomUUID(),actor->jdbc.update("""
+                    INSERT INTO orders.delivery_pod_reservation(original_key,actor_id,session_id,security_version,request_id,
+                     environment,site_id,assignment_id,assignment_version,parcel_id,shipment_id,release_movement_id,custody_version,
+                     expected_version,declared_mime,declared_bytes,declared_sha256,expires_at)
+                    SELECT ?,?,?,?,?,s.environment,a.site_id,s.assignment_id,s.assignment_version,s.parcel_id,s.shipment_id,
+                     s.movement_id,s.custody_version,1,'image/png',68,?,clock_timestamp()+interval '2 minutes'
+                    FROM orders.failed_delivery_source s JOIN dispatch.delivery_assignment a
+                     ON a.id=s.assignment_id AND a.version=s.assignment_version WHERE s.parcel_id=?
+                    """,java.util.UUID.randomUUID(),actor.actor().accountId(),actor.sessionId(),actor.actor().securityVersion(),actor.requestId(),"a".repeat(64),binding.parcelId())));
+        assertTrue(rejected.getMostSpecificCause().getMessage().contains("COURIER_COMPLETION_FAILED_HISTORY_CONFLICT"));
         assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM orders.delivery_pod_reservation",Integer.class));
         assertTrue(read.run((load,proof)->failures.receipt(proof,load,requestKey)).isEmpty());
         var input=read.run((load,proof)->failures.input(proof,load,requestKey));
@@ -161,5 +181,85 @@ final class ReleaseFailureSourcePostgresCases implements ReleasedCompletionCohor
         assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM orders.failed_delivery_attempt",Integer.class));
         assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM orders.handback_request",Integer.class));
         assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM orders.delivery_attempt",Integer.class));
+    }
+
+    /** Real failed attempt, Dispatcher successor and POD metadata; inspection is the existing COMPONENT fixture. */
+    void verifyReattemptCompletion(DataSource source,JdbcCourierAdmission courier,JdbcStationDeliveryRelease released,
+            com.elogistic.backend.identity.api.staff.OperationalStaffAdmission ops,
+            com.elogistic.backend.dispatch.internal.infrastructure.JdbcDeliveryAssignments assignments,
+            java.util.UUID site,StationDeliveryRelease.Reference original,StationParcelReads.Label label) {
+        var jdbc=new JdbcTemplate(source);var binding=new StationParcelReads.Binding(label.parcelId(),label.shipmentId());
+        var history=courier.execute("assignment-courier",java.util.UUID.randomUUID(),actor->
+                released.withCurrent(DeliveryAssignmentNativePostgresCases.releasedCourier(courier,actor),original,binding,view->{
+            var item=view.snapshot().items().stream().filter(i->i.binding().equals(binding)).findFirst().orElseThrow();
+            var load=new FailedDeliveryReads.Release(binding,new FailedDeliveryReads.Revision(original.assignmentId(),original.assignmentVersion()),
+                    actor.actor().accountId(),view.snapshot().movementId(),item.custodyVersion());
+            var key=java.util.UUID.randomUUID();
+            var proof=new FailedDeliveryCommands.Authority(){
+                public void requireCurrent(Object resource,FailedDeliveryReads.Release exact){
+                    courier.requireCurrent(actor,resource);view.requireCurrent(resource);view.requireReleased(binding);assertEquals(load,exact);
+                }
+                public void requireReceipt(Object resource,FailedDeliveryReads.Release exact,java.util.UUID originalKey){requireCurrent(resource,exact);assertEquals(key,originalKey);}
+                public void requireLineage(Object resource,FailedDeliveryReads.Release first,FailedDeliveryReads.Release exact,FailedDeliveryReads.Revision decision){
+                    requireCurrent(resource,exact);assertEquals(load,first);assertNull(decision);
+                }
+            };
+            return failures.confirm(proof,new FailedDeliveryCommands.FailureInput(key,load,failures.initial(proof,load),1,
+                    FailedDeliveryReads.Reason.RECIPIENT_ABSENT,FailedDeliveryReads.ContactOutcome.RECIPIENT_CONFIRMED_ABSENCE,
+                    FailedDeliveryReads.SiteVerification.NOT_VERIFIED,true));
+        }));
+        assertEquals(2,history.history().version());
+        var dispatcher=new com.elogistic.backend.workflow.internal.DispatcherFirstFailure(ops,assignments.reattemptOriginals(()->true),failures,
+                new com.elogistic.backend.workflow.internal.DispatcherReattemptCommands("TEST",ops,assignments.reattempts(()->true),failures));
+        var assignmentKey=java.util.UUID.randomUUID();
+        var next=ops.execute("scoped-issued-ops",java.util.UUID.randomUUID(),actor->dispatcher.submit(actor,site,binding,
+                new FailedDeliveryReads.Revision(original.assignmentId(),original.assignmentVersion()),assignmentKey));
+        assertNotEquals(original.assignmentId(),next.assignment().id());assertEquals(1,next.assignment().version());
+        var replay=ops.execute("scoped-issued-ops",java.util.UUID.randomUUID(),actor->dispatcher.recover(actor,site,binding,
+                new FailedDeliveryReads.Revision(original.assignmentId(),original.assignmentVersion()),assignmentKey));
+        assertTrue(replay.receipt().replayed());assertEquals(next.receipt().id(),replay.receipt().id());
+        var lineage=assignments.reattempts(()->true);
+        var reporting=new com.elogistic.backend.dispatch.api.DeliveryFailureAccess.Reporting(assignments.failureSelections(()->true),
+                assignments.failureAccess(()->true),lineage::requireRecordedSuccessor);
+        var writer=new com.elogistic.backend.orders.internal.infrastructure.JdbcCourierDeliveryCompletions(
+                source,"TEST",()->true,java.time.Clock.systemUTC(),java.time.Duration.ofMinutes(5),failures);
+        var commands=new com.elogistic.backend.workflow.internal.CourierDeliveryCompletionCommands(writer,released,java.util.Optional.of(reporting));
+        var reference=new com.elogistic.backend.orders.api.CourierDeliveryCompletions.Reference(next.assignment().id(),1);
+        var content=new com.elogistic.backend.orders.api.CourierDeliveryCompletions.Content("image/png",68,"a".repeat(64));
+        assertThrows(com.elogistic.backend.orders.api.CourierDeliveryCompletions.Failure.class,()->
+                courier.execute("assignment-courier",java.util.UUID.randomUUID(),actor->commands.reserve(completionAccess(courier,actor),
+                        new com.elogistic.backend.orders.api.CourierDeliveryCompletions.Reference(original.assignmentId(),original.assignmentVersion()),
+                        binding,1,java.util.UUID.randomUUID(),content)));
+        assertThrows(com.elogistic.backend.orders.api.CourierDeliveryCompletions.Failure.class,()->
+                courier.execute("assignment-courier",java.util.UUID.randomUUID(),actor->commands.detail(completionAccess(courier,actor),
+                        new com.elogistic.backend.orders.api.CourierDeliveryCompletions.Reference(reference.assignmentId(),2),binding)));
+        assertThrows(com.elogistic.backend.orders.api.CourierDeliveryCompletions.Failure.class,()->
+                courier.execute("assignment-courier",java.util.UUID.randomUUID(),actor->
+                    new com.elogistic.backend.workflow.internal.CourierDeliveryCompletionCommands(writer,released)
+                        .reserve(completionAccess(courier,actor),reference,binding,1,java.util.UUID.randomUUID(),content)));
+        assertThrows(IllegalStateException.class,()->courier.execute("assignment-courier",java.util.UUID.randomUUID(),actor->{
+            commands.reserve(completionAccess(courier,actor),reference,binding,1,java.util.UUID.randomUUID(),content);
+            throw new IllegalStateException("OWNED_SUCCESSOR_RESERVATION_ROLLBACK");
+        }));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM orders.delivery_pod_reservation",Integer.class));
+        var reserved=courier.execute("assignment-courier",java.util.UUID.randomUUID(),actor->
+                commands.reserve(completionAccess(courier,actor),reference,binding,1,java.util.UUID.randomUUID(),content));
+        var lookup=courier.execute("assignment-courier",java.util.UUID.randomUUID(),actor->
+                commands.reservationBinding(completionAccess(courier,actor),reference.assignmentId(),binding.parcelId(),reserved.podId()));
+        var permit=courier.execute("assignment-courier",java.util.UUID.randomUUID(),actor->commands.uploadPermit(completionAccess(courier,actor),lookup,1));
+        var inspected=CourierCompletionWriterPostgresCases.componentInspection(permit);
+        courier.execute("assignment-courier",java.util.UUID.randomUUID(),actor->commands.accept(completionAccess(courier,actor),lookup,1,
+                java.util.UUID.randomUUID(),permit,inspected));
+        var key=java.util.UUID.randomUUID();
+        var completed=courier.execute("assignment-courier",java.util.UUID.randomUUID(),actor->commands.complete(
+                completionAccess(courier,actor),reference,binding,1,key,reserved.podId(),true));
+        assertEquals(com.elogistic.backend.orders.api.TerminalDeliveryFacts.State.DELIVERED,completed.detail().state());
+        var recovered=courier.execute("assignment-courier",java.util.UUID.randomUUID(),actor->commands.complete(
+                completionAccess(courier,actor),reference,binding,1,key,reserved.podId(),true));
+        assertTrue(recovered.receipt().replayed());assertEquals(completed.receipt().operationId(),recovered.receipt().operationId());
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM orders.delivery_attempt WHERE parcel_id=? AND assignment_id=?",Integer.class,binding.parcelId(),reference.assignmentId()));
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM orders.failed_delivery_attempt WHERE parcel_id=?",Integer.class,binding.parcelId()));
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM dispatch.delivery_reattempt_link WHERE parcel_id=?",Integer.class,binding.parcelId()));
+        assertEquals(next.assignment().items().getFirst().custodyVersion(),jdbc.queryForObject("SELECT custody_version FROM dispatch.pilot_custody WHERE parcel_id=?",Long.class,binding.parcelId()));
     }
 }

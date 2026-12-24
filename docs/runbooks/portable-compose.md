@@ -149,6 +149,16 @@ authorized change. The grant form exposes only the four new purpose-appropriate
 options when explicitly enabled; reading current Pickup/COD/Cashier grant history
 does not authorize issuing those grants. These switches confer no server authority.
 
+The approved successor/POD amendment is
+`persistent-reattempt-pod-compatibility/V100__reattempt_pod_release_compatibility.sql`.
+Use its explicit TEST location after V99 with the same exact
+`persistentTestDatabase` binding. It preserves existing signatures/ACLs while
+resolving a committed same-Courier V94 successor against its original two-party
+Release and enforcing failed history on POD inserts and deferred commit. It adds
+no Release, custody movement, grant or Return writer. Both old function-body
+fingerprints are checked before atomic replacement. Reuse final-source CI,
+backup/readiness and the canonical migrator; do not edit or repair applied files.
+
 Create a synthetic personal account at `/register`, read its actual OTP in the
 local mail UI, verify and log in at `/login`. Do not use real customer data.
 No shared password exists in the repository. Contacts do not become accounts.

@@ -142,8 +142,34 @@ final class NetworkAdministrationPostgresCases {
                 assertFalse(jdbc.queryForObject("SELECT has_table_privilege(?,'INSERT,UPDATE,DELETE,TRUNCATE')",Boolean.class,table));
             }
             CancellationSchemaPostgresCases.verifyFinanceCoverage(db);
+            verifyReattemptPodMigration(db,forward,all,placeholders);
             verifyExceptionGrantPaths(f,source,password);
         }
+    }
+    private static void verifyReattemptPodMigration(com.elogistic.backend.testsupport.PostgresTestcontainersSupport.Database db,
+            org.flywaydb.core.Flyway previous,ArrayList<String> locations,HashMap<String,String> placeholders)throws Exception {
+        var source=new DriverManagerDataSource(db.url(),db.runtime(),db.runtimePassword());var jdbc=new JdbcTemplate(source);
+        String before=existingFacts(db);
+        String sql="SELECT jsonb_agg(jsonb_build_array(oid,proowner,prosecdef,proconfig,proacl) ORDER BY oid)::text FROM pg_proc WHERE oid IN ('dispatch.delivery_release_courier_read(uuid,uuid,bigint,text,text,jsonb)'::regprocedure,'orders.guard_courier_delivery_metadata()'::regprocedure)";
+        String authority=jdbc.queryForObject(sql,String.class);
+        var inputs=new ArrayList<>(locations);inputs.add("classpath:persistent-reattempt-pod-compatibility");
+        var bad=new HashMap<>(placeholders);bad.put("persistentTestDatabase","argopost_admin_uat_000000000000");
+        assertThrows(org.flywaydb.core.api.FlywayException.class,()->org.flywaydb.core.Flyway.configure()
+                .configuration(previous.getConfiguration()).locations(inputs.toArray(String[]::new)).target("100").placeholders(bad).load().migrate());
+        assertEquals(authority,jdbc.queryForObject(sql,String.class));assertEquals(before,existingFacts(db));
+        String original=jdbc.queryForObject("SELECT pg_get_functiondef('orders.guard_courier_delivery_metadata()'::regprocedure)",String.class);
+        db.ownerExecute(original.replace("-- Native/Network", "-- altered Native/Network"));
+        var forward=org.flywaydb.core.Flyway.configure().configuration(previous.getConfiguration())
+                .locations(inputs.toArray(String[]::new)).target("100").placeholders(placeholders).load();
+        assertThrows(org.flywaydb.core.api.FlywayException.class,()->forward.migrate());
+        assertEquals("087739656eed7fdf3a5eb1120bd0319f",jdbc.queryForObject("SELECT md5(prosrc) FROM pg_proc WHERE oid='dispatch.delivery_release_courier_read(uuid,uuid,bigint,text,text,jsonb)'::regprocedure",String.class));
+        db.ownerExecute(original);
+        assertEquals(1,forward.migrate().migrationsExecuted);forward.validate();assertEquals(0,forward.migrate().migrationsExecuted);
+        assertEquals(authority,jdbc.queryForObject(sql,String.class));assertEquals(before,existingFacts(db));
+        assertEquals(Arrays.stream(previous.info().applied()).filter(m->!"100".equals(m.getVersion().toString())).map(m->m.getChecksum()).toList(),
+                Arrays.stream(forward.info().applied()).filter(m->!"100".equals(m.getVersion().toString())).map(m->m.getChecksum()).toList());
+        assertThrows(org.springframework.dao.DataAccessException.class,()->jdbc.execute("UPDATE orders.delivery_pod_reservation SET declared_bytes=1"));
+        assertFalse(jdbc.queryForObject("SELECT has_function_privilege('orders.guard_courier_delivery_metadata()','EXECUTE')",Boolean.class));
     }
     private static void verifyExceptionGrantPaths(AdminOnboardingPostgresFixture f,javax.sql.DataSource source,String password)throws Exception {
         var jdbc=new JdbcTemplate(source);
