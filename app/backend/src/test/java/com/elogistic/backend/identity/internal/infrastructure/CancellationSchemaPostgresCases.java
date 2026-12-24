@@ -59,9 +59,39 @@ final class CancellationSchemaPostgresCases {
                     "SELECT orders.require_current_return_action(NULL,NULL,NULL,NULL,NULL)")).getSQLState());
         }
     }
+    /** Reinstall the identical guard after the genuine browser Bookings, as a forward upgrade does.
+     * No Booking, Parcel, receipt or financial fact is rewritten. */
+    static void verifyHistoricalReadCompatibility(Database db)throws Exception {
+        try(var owner=db.migrationConnection();var q=owner.createStatement()) {
+            q.execute("SET ROLE "+db.owner());
+            String definition;
+            try(var rows=q.executeQuery("SELECT pg_get_functiondef('orders.guard_shipment_action()'::regprocedure)")) {
+                assertTrue(rows.next());definition=rows.getString(1);
+            }
+            q.execute(definition);
+        }
+        var source=new org.springframework.jdbc.datasource.DriverManagerDataSource(db.url(),db.runtime(),db.runtimePassword());
+        var jdbc=new org.springframework.jdbc.core.JdbcTemplate(source);
+        var writer=new com.elogistic.backend.orders.internal.infrastructure.JdbcPreIntakeCancellations(source,"TEST",()->true);
+        var transaction=new org.springframework.transaction.support.TransactionTemplate(new org.springframework.jdbc.datasource.DataSourceTransactionManager(source));
+        var shipments=jdbc.queryForList("SELECT id FROM orders.pilot_shipment ORDER BY id",java.util.UUID.class);
+        assertEquals(2,shipments.size());
+        for(var shipment:shipments) {
+            var parcels=jdbc.queryForList("SELECT id FROM orders.pilot_parcel WHERE shipment_id=? ORDER BY id",java.util.UUID.class,shipment);
+            boolean cancelled=jdbc.queryForObject("SELECT EXISTS(SELECT FROM orders.shipment_action_revision WHERE shipment_id=? AND decision='CANCELLED')",Boolean.class,shipment);
+            Runnable check=()->transaction.execute(status->{
+                writer.requireNotCancelled(org.springframework.transaction.support.TransactionSynchronizationManager.getResource(source),shipment,parcels);
+                return null;
+            });
+            if(cancelled)assertEquals("SHIPMENT_CANCELLED",assertThrows(IllegalStateException.class,check::run).getMessage());
+            else assertDoesNotThrow(check::run);
+        }
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM orders.shipment_action_revision WHERE decision='CANCELLED'",Integer.class));
+        assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM finance.pilot_shipping_obligation WHERE state='UNPAID'",Integer.class));
+    }
     /** Executes the actual gate against catalog changes before any business records exist.
      * Expected results are literal: the admitted V91 schema passes; each loss of proof denies. */
-    private static void verifyFinanceCoverage(Database db) throws Exception {
+    static void verifyFinanceCoverage(Database db) throws Exception {
         String body;
         try(var connection=db.runtimeConnection();var q=connection.createStatement();var r=q.executeQuery(
                 "SELECT prosrc FROM pg_proc WHERE oid='orders.guard_shipment_action()'::regprocedure")) {

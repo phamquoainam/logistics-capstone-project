@@ -46,6 +46,16 @@ class PreIntakeCancellationConfigurationTests {
         try(var context=context(policy(),"customer","identity","postgres","pre-intake-test")) {
             context.refresh();assertSame(context.getBean(CustomerCancellations.class),context.getBean(PreIntakeCancellations.class));
         }
+        var bound=policy();bound.put("shipping.pilot.cancellation-database","argopost_admin_uat_abcdef012345");
+        try(var context=context(bound,"customer","identity","postgres","pre-intake-test")) {
+            context.refresh();assertNotNull(context.getBean(CustomerCancellations.class));
+        }
+        for(String unsafe:new String[]{"production","task_c_not_an_explicit_binding","argopost_admin_uat_abcdef012345;SELECT 1",""}) {
+            bound.put("shipping.pilot.cancellation-database",unsafe);
+            try(var context=context(bound,"customer","identity","postgres","pre-intake-test")) {
+                assertThrows(org.springframework.beans.BeansException.class,context::refresh);
+            }
+        }
         verifyNoInteractions(source);
     }
 }

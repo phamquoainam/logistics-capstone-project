@@ -881,11 +881,11 @@ REQUIRED[BASE + 'identity.internal.ProductionCourierConfigurationTests'] = ['nat
 COURIER_NATIVE_PG_REQUIRED = ['courierNativeFreshUpgradeAndPurposeAcl', 'courierNativeRecoveryGenericPurposeAndRollback', 'courierNativeRecoveryExpiryAndProofIsolation', 'courierNativeRealHttpsSessionLifecycle', 'courierNativeSmtpActivationJsonSessionsAndReplay', 'courierNativeContextLifetimeActivityRollbackAndExpiry']
 REQUIRED[IDENTITY_GRANTS][len(TARIFF_PUBLISHER_PG_REQUIRED):len(TARIFF_PUBLISHER_PG_REQUIRED)] = COURIER_NATIVE_PG_REQUIRED
 
-REQUIRED[BASE + 'identity.internal.ProductionWorkforceConfigurationTests'] = ['workforceIsDefaultOffAndRequiresEveryExistingPurposeInSameLocalTestBinding']
+REQUIRED[BASE + 'identity.internal.ProductionWorkforceConfigurationTests'] = ['workforceIsDefaultOffAndRequiresEveryExistingPurposeInSameLocalTestBinding', 'exceptionGrantsRequireTheirOwnExplicitTestOptIn']
 WORKFORCE_PG_REQUIRED = ['workforceSystemIamContextIsCurrentAndCommitBound', 'workforceRuntimeInvitationAtomicReplayAndDelivery', 'workforceGenuineHttpsInvitationAndNativeConsumer', 'workforceSiteGrantRevokeAndNativeReadAreAtomic', 'workforceGenuineBrowserLifecycle', 'workforceV52UpgradePreservesCourierEvidenceAndNarrowAcl', 'workforceDeliveryAssignmentCandidatesAreScopedAndCommitBound', 'stationReleasePrivateEvidenceFragmentPreservesExistingAuthorityAndHistory', 'workforceStationReleasePermissionsRemainNativeScopedAndPreserveAcl', 'workforceAssignmentCatalogPurposeAndExistingIdentityTruth']
 REQUIRED[IDENTITY_GRANTS][len(TARIFF_PUBLISHER_PG_REQUIRED):len(TARIFF_PUBLISHER_PG_REQUIRED)] = WORKFORCE_PG_REQUIRED
 REQUIRED[BASE + 'identity.internal.ProductionNetworkRequirementsTests'] = ['networkWritesAreDefaultOffAndRequireTheAcceptedLocalTestBindings']
-NETWORK_PG_REQUIRED = ['networkSevenPermissionsForwardTestAmendmentPreservesAcl', 'networkExplicitCurrentAuthorityIsPhysicalAndCommitBound', 'networkRegistryMutationsAreVersionedAtomicAndReplaySafe', 'networkGenuineHttpsRegistryLifecycle']
+NETWORK_PG_REQUIRED = ['networkPersistentExceptionsPreserveFinanceAndAuthorization', 'networkSevenPermissionsForwardTestAmendmentPreservesAcl', 'networkExplicitCurrentAuthorityIsPhysicalAndCommitBound', 'networkRegistryMutationsAreVersionedAtomicAndReplaySafe', 'networkGenuineHttpsRegistryLifecycle']
 REQUIRED[IDENTITY_GRANTS][len(TARIFF_PUBLISHER_PG_REQUIRED) + len(WORKFORCE_PG_REQUIRED):len(TARIFF_PUBLISHER_PG_REQUIRED) + len(WORKFORCE_PG_REQUIRED)] = NETWORK_PG_REQUIRED
 REQUIRED[BASE + 'identity.internal.ProductionFinanceChargesConfigurationTests'] = ['financeRequiresExplicitIsolatedWorkforceAndSandboxHttps']
 FINANCE_CHARGES_PG_REQUIRED = [
@@ -2866,6 +2866,7 @@ REQUIRED[BASE + 'identity.internal.infrastructure.FileCashierRosterTests'] = [
 REQUIRED[BASE + 'dispatch.internal.infrastructure.WorkforceCashierRuntimeTests'] = [
     'defaultAndUnrelatedFlagsDoNotEnableFinanceGrants',
     'acceptedTestCompositionEnablesOnlyApprovedRemittanceAndCashierPermissions',
+    'exceptionCatalogIsOptInAndPreservesCurrentFinancePermissions',
     'missingOrUnsafeIsolationIsRejected',
 ]
 

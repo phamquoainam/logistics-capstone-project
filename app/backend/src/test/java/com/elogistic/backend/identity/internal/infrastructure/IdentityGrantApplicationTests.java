@@ -334,6 +334,7 @@ class IdentityGrantApplicationTests {
     @Test void stationReleasePrivateEvidenceFragmentPreservesExistingAuthorityAndHistory()throws Exception{StationReleaseStoragePostgresCases.verify(POSTGRES);}
     @Test void workforceStationReleasePermissionsRemainNativeScopedAndPreserveAcl()throws Exception{StationReleasePermissionPostgresCases.verify(POSTGRES);}
     @Test void workforceAssignmentCatalogPurposeAndExistingIdentityTruth()throws Exception{new AssignmentPermissionCompatibilityPostgresCases(POSTGRES).forwardCatalogPurposeAndExistingIdentityTruth();}
+    @Test void networkPersistentExceptionsPreserveFinanceAndAuthorization()throws Exception{new NetworkAdministrationPostgresCases(POSTGRES).persistentExceptionsPreserveCurrentFinanceAndAuthorizationBoundaries();}
     @Test void networkSevenPermissionsForwardTestAmendmentPreservesAcl()throws Exception{new NetworkAdministrationPostgresCases(POSTGRES).sevenApprovedPermissionsUseForwardTestAmendmentAndPreserveEveryBoundary();}
     @Test void networkExplicitCurrentAuthorityIsPhysicalAndCommitBound()throws Exception{new NetworkAdministrationPostgresCases(POSTGRES).explicitCurrentNetworkAuthorityIsPhysicalAndCommitBound();}
     @Test void networkRegistryMutationsAreVersionedAtomicAndReplaySafe()throws Exception{var cases=new NetworkRegistryPostgresCases(POSTGRES);cases.mutationsAreVersionedAtomicAndReplaySafe();cases.genuineOpenBookingAndCustodyRejectNetworkChanges();}
@@ -593,6 +594,7 @@ class IdentityGrantApplicationTests {
             seedFacility(id(9781),organization,contact);
         }
         S003CustomerBrowserRuntime.runCancellationOperations(outboxDataSource(),operator,site,true,organization,true);
+        CancellationSchemaPostgresCases.verifyHistoricalReadCompatibility(db);
     }
     // ADM-02–08 uses this existing owned lifecycle. No new suite alias or ownership/cleanup protocol change.
     private com.elogistic.backend.workflow.internal.web.AdminDashboardPostgresCases adminDashboardCases() throws Exception {

@@ -114,6 +114,40 @@ Cashier requires the exact Station UUID, display name and business timezone.
 Rebuild Web after changing these inputs. UI switches never replace server-side
 permission, membership, policy, custody or financial checks.
 
+### Explicit persistent M5.2 compatibility
+
+`persistent-exception-compatibility/V99__persistent_exception_compatibility.sql`
+is an opt-in TEST migration location after96.3. It reuses the reviewed failure,
+reattempt and Handback definitions in one forward transaction. Existing migration
+files/checksums remain unchanged. Bind Flyway placeholder `persistentTestDatabase`
+to the exact authorized `argopost_admin_uat_…` installation; another target fails
+before schema changes. Normal `docker compose up` does not apply this location.
+
+The current eleven-table Finance coverage retains the original non-COD freight
+source and proves the seven FIN-03 relations through their exact columns,
+constraints/FKs, immutable/commit trigger definitions and function fingerprints.
+Unknown relations or lost proof fail closed. No historical Booking or financial
+fact is backfilled. Cancellation remains fresh non-COD Drop-off only; a known
+excluded historical/COD/Pickup Booking can still pass the independent Intake
+cancellation check. An existing cancellation continues to block Intake and its
+original receipt remains recoverable.
+
+The four new exception permissions are finite/exact-site and purpose-bound.
+`identity.workforce-management.exceptions-enabled` defaults off and requires the
+existing TEST Cashier/workforce composition. It admits definitions, never grants.
+Use only approved actors, sites, cap and original expiry. Site capabilities and
+versions need no change. The pre-Intake profile requires
+`shipping.pilot.cancellation-database` for this exact persistent installation.
+Failure, reattempt, Courier Handback and Station Handback keep their independent
+existing opt-ins. Customer/physical Return remains disabled until its own
+prerequisites and authority are satisfied.
+
+Web build args `VITE_PRE_INTAKE_TEST`, `VITE_STATION_HANDBACK_ENABLED` and
+`VITE_WORKFORCE_EXCEPTIONS_ENABLED` default to `false`. Rebuild Web after an
+authorized change. The grant form exposes only the four new purpose-appropriate
+options when explicitly enabled; reading current Pickup/COD/Cashier grant history
+does not authorize issuing those grants. These switches confer no server authority.
+
 Create a synthetic personal account at `/register`, read its actual OTP in the
 local mail UI, verify and log in at `/login`. Do not use real customer data.
 No shared password exists in the repository. Contacts do not become accounts.

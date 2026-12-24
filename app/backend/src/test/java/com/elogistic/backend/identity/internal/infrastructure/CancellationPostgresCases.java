@@ -273,11 +273,12 @@ final class CancellationPostgresCases {
         var cancel=command(fresh);
         var accepted=command(late);
         assertTrue(status(fresh).isEmpty());
-        assertThrows(IllegalStateException.class,()->status(historical));
+        assertTrue(status(historical).isEmpty());
+        assertThrows(Ineligible.class,()->cancel(command(historical),()->fail("historical cancellation staged")));
         enabled.set(false);
         try { assertThrows(IllegalStateException.class,()->status(fresh)); }
         finally { enabled.set(true); }
-        assertThrows(IllegalStateException.class,()->intakeCheck(command(historical)));
+        intakeCheck(command(historical));
         intakeCheck(cancel);
         assertThrows(IllegalStateException.class,()->cancel(
                 new Command(fresh,List.of(cancel.parcels().getFirst()),UUID.randomUUID()),()->{}));

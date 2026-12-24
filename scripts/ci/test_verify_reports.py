@@ -441,8 +441,8 @@ class ReportGuardTests(unittest.TestCase):
         # Pickup composition adds138reviewed unit cases and1PGcase, then3Native preparation/3PG cases. No inherited case or skip changes.
         # Two reviewed persistent Cashier roster cases are additive in both DB modes.
         # CUS-07 adds267unit cases; the existing PG Release case now also verifies exact failure roots.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 2389, 17),
-                                      ('postgres', 3103, 5), ('foundation', 5, 0)]:
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 2391, 17),
+                                      ('postgres', 3106, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
@@ -3304,6 +3304,7 @@ class PersistentCashierRosterInventoryTests(unittest.TestCase):
         methods = [
             'defaultAndUnrelatedFlagsDoNotEnableFinanceGrants',
             'acceptedTestCompositionEnablesOnlyApprovedRemittanceAndCashierPermissions',
+            'exceptionCatalogIsOptInAndPreservesCurrentFinancePermissions',
             'missingOrUnsafeIsolationIsRejected',
         ]
         root = Path(__file__).resolve().parents[2] / 'app/backend/src/test/java'

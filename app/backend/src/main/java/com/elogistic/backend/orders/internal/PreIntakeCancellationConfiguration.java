@@ -17,6 +17,7 @@ public class PreIntakeCancellationConfiguration {
                 || !environment.getProperty("identity.operations.enabled", Boolean.class, false)
                 || !environment.getProperty("shipping.pilot.delivery-restrictions-enabled", Boolean.class, false))
             throw new IllegalStateException("CANCELLATION_TEST_POLICY_REQUIRED");
-        return new JdbcPreIntakeCancellations(source, "TEST", () -> environment.matchesProfiles("pre-intake-test"));
+        return new JdbcPreIntakeCancellations(source, "TEST", () -> environment.matchesProfiles("pre-intake-test"),
+                environment.getProperty("shipping.pilot.cancellation-database"));
     }
 }

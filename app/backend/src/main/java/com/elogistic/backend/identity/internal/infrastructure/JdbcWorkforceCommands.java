@@ -84,9 +84,19 @@ public final class JdbcWorkforceCommands implements WorkforceCommands {
             StaffAdministration administration, InvitationProtection protection,
             java.util.function.BooleanSupplier financeEnabled, boolean pickupReceiving,
             boolean pickupCollection, boolean codCollection) {
+        return forCashierRuntime(source,administration,protection,financeEnabled,
+                pickupReceiving,pickupCollection,codCollection,false);
+    }
+
+    public static JdbcWorkforceCommands forCashierRuntime(DataSource source,
+            StaffAdministration administration, InvitationProtection protection,
+            java.util.function.BooleanSupplier financeEnabled, boolean pickupReceiving,
+            boolean pickupCollection, boolean codCollection, boolean exceptions) {
         var permissions = new java.util.HashSet<>(CASHIER);
         permissions.add("COD_CASHIER_ASSIGN");
         permissions.addAll(REMITTANCE);
+        if(exceptions)permissions.addAll(Set.of("DELIVERY_FAILURE_CONFIRM","DELIVERY_HANDBACK_CONFIRM",
+                "STATION_HANDBACK_READ","STATION_HANDBACK_CONFIRM"));
         return new JdbcWorkforceCommands(source, administration, protection, financeEnabled,
                 pickupReceiving, pickupCollection, codCollection, permissions);
     }

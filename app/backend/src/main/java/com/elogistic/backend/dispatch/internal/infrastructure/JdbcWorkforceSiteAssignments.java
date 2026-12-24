@@ -30,7 +30,7 @@ public final class JdbcWorkforceSiteAssignments implements WorkforceSiteAssignme
         this(source, "true".equals(environment.getProperty("identity.workforce-management.enabled"))
                 && "true".equals(environment.getProperty("identity.workforce-management.pickup-receiving-enabled"))
                 && receiving.getIfUnique() != null, collectionRuntimeEnabled(environment, "pickup"),
-                collectionRuntimeEnabled(environment, "cod"), cashierRuntimePermissions(environment));
+                collectionRuntimeEnabled(environment, "cod"), runtimePermissions(environment));
     }
 
     /** Match Identity's existing opt-ins on the isolated persistent TEST composition.
@@ -72,6 +72,15 @@ public final class JdbcWorkforceSiteAssignments implements WorkforceSiteAssignme
             throw new IllegalStateException("CASHIER_ROSTER_TEST_ONLY");
         return Set.of("COD_REMITTANCE_READ", "COD_REMITTANCE_SUBMIT", "COD_CASHIER_READ",
                 "COD_CASHIER_COUNT", "COD_CASHIER_CLOSE", "COD_CASHIER_ASSIGN");
+    }
+    static Set<String> runtimePermissions(Environment environment) {
+        var permissions=new HashSet<>(cashierRuntimePermissions(environment));
+        String raw=environment.getProperty("identity.workforce-management.exceptions-enabled","false");
+        if("false".equals(raw))return permissions;
+        if(!"true".equals(raw)||permissions.isEmpty())throw new IllegalStateException("WORKFORCE_EXCEPTIONS_TEST_ONLY");
+        permissions.addAll(Set.of("DELIVERY_FAILURE_CONFIRM","DELIVERY_HANDBACK_CONFIRM",
+                "STATION_HANDBACK_READ","STATION_HANDBACK_CONFIRM"));
+        return Set.copyOf(permissions);
     }
     public JdbcWorkforceSiteAssignments(DataSource source) { this(source, false); }
     public JdbcWorkforceSiteAssignments(DataSource source, boolean pickupReceiving) {

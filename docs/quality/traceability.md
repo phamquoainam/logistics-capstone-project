@@ -8885,3 +8885,32 @@ returns only the verified Shipment/Parcel set and CAN_REQUEST; request commit
 revalidates all sources. Two additional current-scope/disclosure tests are
 required by both report catalogs. Affected Backend41 tests PASS. This is Source/
 Test evidence, not persistent Return activation or physical Return acceptance.
+
+M52-COMPOSE-EXCEPTION-COMPATIBILITY-1 (Owner24/12) now has an explicit isolated
+forward V99 migration after96.3. Twenty-three reviewed exception SQL inputs are
+reused with exact TEST binding, current eleven-table Finance coverage and four
+finite purpose-bound permission definitions. Original migration bytes/checksums,
+all inherited fixture rows and current function owner/search-path/ACL metadata
+are preserved. Wrong target rolls back; repeat migrate is a no-op. The existing
+coverage probes reject unknown Finance tables, missing COD triggers/FKs and changed
+guard bodies. Isolated PG18 upgrade PASS; then consolidated genuine HTTPS/Browser
+Personal cancellation/late denial plus historical read compatibility and the
+upgrade case execute2 tests PASS (51.63s). Reinstalling the identical guard after
+genuine Bookings verifies historical non-cancelled Intake checks still work while
+committed cancellation still blocks; no business fact is rewritten.
+
+Affected Backend/configuration/Architecture33 tests PASS. Workforce Web9 client
+tests, whole-project typecheck and affected ESLint PASS. The default form options
+are preserved; the four approved exception options are explicit opt-in and current
+Pickup/COD/Cashier history stays readable. Current report guard2 focused tests
+PASS with only additive cases. All evidence is Source/Test; persistent activation,
+actual four grants, genuine Native failure/reattempt/Handback, final-head CI,
+protected merge and affected post-merge verification remain open. Physical Return
+movement/recipient receipt is outside this activation packet and remains a gap.
+
+The isolated V99 case also passes genuine SYSTEM invitation/SMTP activation and
+all four finite exact-site grant/revoke paths, original-key replay and wrong-purpose
+denial for Operations versus Courier. Initial test-only envelope parse errors are
+retained and corrected to each existing canonical format; Identity product guards
+are unchanged. One PG case PASS (17.83s); no persistent actor or grant was created.
+Backend executable package and five Compose verification checks PASS.

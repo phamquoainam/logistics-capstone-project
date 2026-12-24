@@ -36,10 +36,21 @@ public class ProductionWorkforceConfiguration {
             throw new IllegalStateException("WORKFORCE_PICKUP_CONFIGURATION_INVALID");
         return true;
     }
+    static boolean exceptionGrants(Environment environment) {
+        String raw=environment.getProperty("identity.workforce-management.exceptions-enabled","false");
+        if("false".equals(raw))return false;
+        if(!"true".equals(raw)||!enabled(environment)||!environment.matchesProfiles("test")
+                ||!"true".equals(environment.getProperty("identity.cashier-roster.enabled"))
+                ||!"TEST".equals(environment.getProperty("identity.admin-dashboard.environment"))
+                ||!"TEST".equals(environment.getProperty("shipping.pilot.environment")))
+            throw new IllegalStateException("WORKFORCE_EXCEPTIONS_TEST_ONLY");
+        return true;
+    }
     record Services(StaffAdministration authority,WorkforceCommands commands,WorkforceQueries queries,ProductionWorkforceHttp http){}
     @Bean @DependsOnDatabaseInitialization
     Services workforceServices(DataSource source,Environment environment,ProductionAccessAdmission requests,@Qualifier("identityHttpClock")Clock clock,IdentityRateLimiter limiter){
         boolean receiving = receivingGrants(environment);
+        boolean exceptions = exceptionGrants(environment);
         if(!enabled(environment))return new Services(null,null,null,ProductionWorkforceHttp.disabled());
         Map<String,byte[]> verifiers=Map.of(),encryptors=Map.of();
         try{
@@ -54,7 +65,7 @@ public class ProductionWorkforceConfiguration {
                     ||!financeEnabled.getAsBoolean()))throw new IllegalStateException("CASHIER_ROSTER_TEST_ONLY");
             boolean pickup=environment.getProperty("shipping.pilot.pickup-assignment-enabled",Boolean.class,false);
             boolean cod=environment.getProperty("shipping.pilot.business-cod-enabled",Boolean.class,false);
-            var commands=cashier?JdbcWorkforceCommands.forCashierRuntime(source,authority,protection,financeEnabled,receiving,pickup,cod)
+            var commands=cashier?JdbcWorkforceCommands.forCashierRuntime(source,authority,protection,financeEnabled,receiving,pickup,cod,exceptions)
                     :new JdbcWorkforceCommands(source,authority,protection,financeEnabled,receiving,pickup,cod);
             var queries=new JdbcWorkforceQueries(source,authority);
             var finance=new ProductionFinanceCapabilitiesHttp(authority,new JdbcFinanceChargeCapabilities(source,authority),financeEnabled);

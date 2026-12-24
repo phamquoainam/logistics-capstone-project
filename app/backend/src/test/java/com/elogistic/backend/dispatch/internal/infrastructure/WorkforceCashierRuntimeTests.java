@@ -44,6 +44,16 @@ class WorkforceCashierRuntimeTests {
                 "COD_CASHIER_COUNT", "COD_CASHIER_CLOSE", "COD_CASHIER_ASSIGN"),
                 JdbcWorkforceSiteAssignments.cashierRuntimePermissions(accepted()));
     }
+    @Test void exceptionCatalogIsOptInAndPreservesCurrentFinancePermissions() {
+        assertEquals(JdbcWorkforceSiteAssignments.cashierRuntimePermissions(accepted()),JdbcWorkforceSiteAssignments.runtimePermissions(accepted()));
+        var allowed=JdbcWorkforceSiteAssignments.runtimePermissions(accepted().withProperty("identity.workforce-management.exceptions-enabled","true"));
+        assertEquals(10,allowed.size());assertTrue(allowed.containsAll(JdbcWorkforceSiteAssignments.cashierRuntimePermissions(accepted())));
+        assertTrue(allowed.containsAll(Set.of("DELIVERY_FAILURE_CONFIRM","DELIVERY_HANDBACK_CONFIRM","STATION_HANDBACK_READ","STATION_HANDBACK_CONFIRM")));
+        assertThrows(IllegalStateException.class,()->JdbcWorkforceSiteAssignments.runtimePermissions(accepted().withProperty("identity.workforce-management.exceptions-enabled","TRUE")));
+        assertThrows(IllegalStateException.class,()->JdbcWorkforceSiteAssignments.runtimePermissions(accepted().withProperty("identity.workforce-management.exceptions-enabled","true").withProperty("identity.cashier-roster.enabled","false")));
+        var unsafe=accepted().withProperty("identity.workforce-management.exceptions-enabled","true");unsafe.addActiveProfile("production");
+        assertThrows(IllegalStateException.class,()->JdbcWorkforceSiteAssignments.runtimePermissions(unsafe));
+    }
     @Test void missingOrUnsafeIsolationIsRejected() {
         for (String kind : List.of("pickup", "cod")) {
             String flag = kind.equals("pickup") ? "shipping.pilot.pickup-assignment-enabled" : "shipping.pilot.business-cod-enabled";
