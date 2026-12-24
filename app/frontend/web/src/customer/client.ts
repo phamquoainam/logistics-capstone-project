@@ -82,12 +82,14 @@ export type CarrierStationView = { cargo: CarrierCargo; scans: StationScan[]; pa
 export type SessionState = Readonly<{ status: 'loading' | 'guest' | 'authenticated'; subject: Subject | null; error: string | null }>;
 type Access = { accessToken: string; expiresAt: string; accountId: string };
 type Lock = <T>(work: () => Promise<T>) => Promise<T>;
-type Ports = { fetch: typeof fetch; lock: Lock; now: () => number; preIntakeTest?: boolean };
+type Ports = { fetch: typeof fetch; lock: Lock; now: () => number; preIntakeTest?: boolean; returnsTest?: boolean };
 export type CancellationCommand = {
   accountId: string; shipmentId: string; parcelIds: readonly string[]; key: string;
   business?: { organizationId: string; facilityId: string };
 };
 export type CancellationReceipt = { id: string; recordedAt: string };
+export type ReturnCommand = CancellationCommand;
+export type ReturnReceipt = { shipmentId: string; parcelIds: string[]; requestId: string; requestVersion: 1; receiptId: string; recordedAt: string };
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const record = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const text = (v: unknown, maximum: number): v is string => typeof v === 'string' && v.length > 0 && v.length <= maximum;
@@ -112,10 +114,11 @@ export function createCustomerClient(ports: Ports = { fetch: (...args) => fetch(
   let pending: { key: string; route: string; body: string; challenge: string } | undefined;
   // Original cancellation binding stays only in the current session memory.
   const cancellations = new Map<string, CancellationCommand | { accountId: string; conflict: true }>();
+  const returns = new Map<string, ReturnCommand>();
   const listeners = new Set<() => void>();
   const channel = typeof window !== 'undefined' && typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('elogistics.customer.session-state') : undefined;
   function publish(next: SessionState) { state = Object.freeze(next); listeners.forEach(f => f()); }
-  function forget(error: string | null = null) { access = undefined; generation++; pending = undefined; cancellations.clear(); publish({ status: 'guest', subject: null, error }); }
+  function forget(error: string | null = null) { access = undefined; generation++; pending = undefined; cancellations.clear(); returns.clear(); publish({ status: 'guest', subject: null, error }); }
   if (channel) channel.onmessage = () => forget('SESSION_CHANGED');
   async function request(path: string, method = 'GET', body?: string | FormData, headers: Record<string, string> = {}, maximum = 65536): Promise<{ value: unknown; response: Response }> {
     let response: Response;
@@ -1008,6 +1011,60 @@ export function createCustomerClient(ports: Ports = { fetch: (...args) => fetch(
       if (!record(value) || !exact(value, ['operationId', 'targetId', 'outcome', 'version']) || value.operationId !== operation || typeof value.targetId !== 'string' || !uuid.test(value.targetId) || value.outcome !== 'COMMITTED' || !version(value.version)) malformed();
       return { targetId: value.targetId, version: value.version };
     }),
+    returnsEnabled: ports.returnsTest === true,
+    returnLookup: (shipmentId: string) => {
+      const command = returns.get(shipmentId);
+      if (command?.accountId === state.subject?.accountId) return structuredClone(command);
+    },
+    returnAction: (operation: 'preview' | 'request' | 'receipt' | 'history', input: ReturnCommand) => {
+      const command = structuredClone(input);
+      command.parcelIds = [...command.parcelIds].sort();
+      return ports.lock(async (): Promise<ReturnReceipt | 'CAN_REQUEST' | undefined> => {
+        if (ports.returnsTest !== true) throw new CustomerApiError('ACTION_UNAVAILABLE');
+        const { accountId, shipmentId, key, parcelIds, business } = command;
+        const ids = [accountId, shipmentId, key, ...parcelIds, ...(business ? [business.organizationId, business.facilityId] : [])];
+        if (!['preview', 'request', 'receipt', 'history'].includes(operation) || !parcelIds.length
+            || new Set(parcelIds).size !== parcelIds.length || ids.some(id => !uuid.test(id) || id === '00000000-0000-0000-0000-000000000000'))
+          throw new CustomerApiError('VALIDATION_FAILED');
+        if (state.subject?.accountId !== accountId) throw new CustomerApiError('SESSION_CHANGED');
+        const prior = returns.get(shipmentId);
+        if (prior && (operation === 'request' || operation === 'receipt' && (prior.key !== key
+            || prior.accountId !== accountId || prior.parcelIds.join() !== parcelIds.join()
+            || prior.business?.organizationId !== business?.organizationId || prior.business?.facilityId !== business?.facilityId)))
+          throw new CustomerApiError('LOOKUP_REQUIRED');
+        await ensureAccess(); const current = generation, challenge = await csrf();
+        if (current !== generation || state.subject?.accountId !== accountId || access?.accountId !== accountId)
+          throw new CustomerApiError('SESSION_CHANGED');
+        const body = { kind: 'RETURN', ...(operation === 'history' ? {} : { parcelIds }),
+          ...(business ? { organizationId: business.organizationId, facilityId: business.facilityId } : {}) };
+        if (operation === 'request') returns.set(shipmentId, command);
+        const { response, value } = await request('customer/shipments/' + shipmentId + '/actions/' + operation, 'POST', JSON.stringify(body), {
+          Authorization: 'Bearer ' + access.accessToken, 'X-CSRF-Token': challenge,
+          ...(['request', 'receipt'].includes(operation) ? { 'Idempotency-Key': key } : {}),
+        }).catch(error => {
+          if (operation === 'request' && current === generation && error instanceof CustomerApiError && [400, 403, 404].includes(error.status))
+            returns.delete(shipmentId);
+          throw error;
+        });
+        if (current !== generation || state.subject?.accountId !== accountId) throw new CustomerApiError('SESSION_CHANGED');
+        if (response.headers.get('Cache-Control') !== 'no-store') throw unknown();
+        if (['receipt', 'history'].includes(operation) && response.status === 204) return undefined;
+        if (response.status !== 200 || !record(value) || value.shipmentId !== shipmentId || !Array.isArray(value.parcelIds)
+            || !value.parcelIds.length || new Set(value.parcelIds).size !== value.parcelIds.length
+            || !value.parcelIds.every(id => typeof id === 'string' && parcelIds.includes(id))
+            || operation !== 'history' && [...value.parcelIds].sort().join() !== parcelIds.join()) throw unknown();
+        if (operation === 'preview') {
+          if (!exact(value, ['shipmentId', 'parcelIds', 'state']) || value.state !== 'CAN_REQUEST') throw unknown();
+          return 'CAN_REQUEST';
+        }
+        if (!exact(value, ['shipmentId', 'parcelIds', 'requestId', 'requestVersion', 'receiptId', 'recordedAt'])
+            || typeof value.requestId !== 'string' || !uuid.test(value.requestId) || value.requestVersion !== 1
+            || typeof value.receiptId !== 'string' || !uuid.test(value.receiptId)
+            || [value.requestId, value.receiptId].includes('00000000-0000-0000-0000-000000000000')
+            || !date(value.recordedAt) || !value.recordedAt.endsWith('Z')) throw unknown();
+        return value as ReturnReceipt;
+      });
+    },
     preIntakeEnabled: ports.preIntakeTest === true,
     cancellationStatus: (shipmentId: string, organizationId?: string) => ports.lock(async (): Promise<CancellationReceipt | undefined> => {
       if (ports.preIntakeTest !== true) throw new CustomerApiError('ACTION_UNAVAILABLE');
@@ -1080,6 +1137,9 @@ export function createCustomerClient(ports: Ports = { fetch: (...args) => fetch(
 export const customerClient = createCustomerClient({
   fetch: (...args) => fetch(...args), lock: browserLock, now: () => Date.now(),
   preIntakeTest: import.meta.env?.VITE_PRE_INTAKE_TEST === 'true'
+    && import.meta.env?.VITE_PORTAL_MODE === 'customer' && typeof window !== 'undefined'
+    && window.location.protocol === 'https:' && ['127.0.0.1', 'localhost'].includes(window.location.hostname),
+  returnsTest: import.meta.env?.VITE_CUSTOMER_RETURN_ENABLED === 'true'
     && import.meta.env?.VITE_PORTAL_MODE === 'customer' && typeof window !== 'undefined'
     && window.location.protocol === 'https:' && ['127.0.0.1', 'localhost'].includes(window.location.hostname),
 });

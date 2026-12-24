@@ -152,6 +152,16 @@ authorized change. The grant form exposes only the four new purpose-appropriate
 options when explicitly enabled; reading current Pickup/COD/Cashier grant history
 does not authorize issuing those grants. These switches confer no server authority.
 
+`VITE_CUSTOMER_RETURN_ENABLED=false` separately controls the existing Customer
+Return request consumer in Personal/Business shipment detail → Support. With an
+authorized TEST activation, it reads own request history, verifies the selected
+Parcel set through `/actions/preview`, requests explicit confirmation and uses
+the original command for receipt recovery. Business requires current
+`shipment.actions.manage` at the shipment Facility. The Backend still verifies
+all current sources and permissions. A request receipt is not Return approval,
+physical receipt, custody transfer or RETURNED. This input does not activate
+`shipping.pilot.customer-return-enabled`, migrations, grants or physical Return.
+
 The approved successor/POD amendment is
 `persistent-reattempt-pod-compatibility/V100__reattempt_pod_release_compatibility.sql`.
 Use its explicit TEST location after V99 with the same exact

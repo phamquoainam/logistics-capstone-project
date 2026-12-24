@@ -1,4 +1,6 @@
 import { ShipmentCancellation } from './ShipmentCancellation';
+import { ShipmentReturn } from './ShipmentReturn';
+import './shipment-return.css';
 import { ShipmentPickup } from './ShipmentPickup';
 import { PickupSchedule, pickupTimeLabel, samePickup } from './PickupSchedule';
 import type { PickupSlot, PickupTime } from './client';
@@ -257,7 +259,7 @@ function ShipmentDetail({ id }: { id: string }) {
           {data.shipment.input.instructions && <p className="se-review-note"><strong>Ghi chú:</strong> {data.shipment.input.instructions}</p>}<p className="pw-small">Thông tin được chụp tại Booking; thay đổi sổ địa chỉ không sửa vận đơn này. Customer không thể trực tiếp sửa Tracking hoặc hủy Shipment sau tiếp nhận.</p>
         </> : tab === 4 ? <>
           <h2>Cước xác nhận & nghĩa vụ UNPAID</h2>{data.shipment.quote.feeLines.map(line => <div className="pb-fee-line" key={line.parcelNumber}><span>Kiện {line.parcelNumber}<small>Thực {line.actualGrams / 1000} kg · Tính cước {line.chargeableGrams / 1000} kg</small></span><strong>{pilotMoney(line.feeVnd)}</strong></div>)}<div className="pb-total"><span>Nghĩa vụ người gửi</span><strong>{pilotMoney(data.obligation.amountVnd)}</strong></div><p className="pb-unpaid">UNPAID · Chưa thu tiền</p><p>Người gửi trả cước. Tiền mặt khi bàn giao theo pilot; chức năng thu tiền vẫn bị khóa. COD, Payment Success và hóa đơn thuế chưa được hỗ trợ.</p><small>{data.shipment.quote.tariffVersion} · {data.obligation.policyVersion}</small>
-        </> : <><h2>Yêu cầu & Hỗ trợ</h2><p>Trao đổi với bộ phận hỗ trợ về vận đơn này. Yêu cầu hỗ trợ không tự thay đổi snapshot, hành trình hoặc cước.</p><Link className="pw-primary" to={'/personal/support?new=1&shipment=' + data.shipment.id}>Tạo yêu cầu cho vận đơn</Link><p>Yêu cầu đổi thông tin, hủy, giao lại và Claim/bồi thường chưa được mở.</p><Link className="pw-secondary" to="/personal/support?view=help">Hướng dẫn & các quy trình hỗ trợ</Link></>}
+        </> : <><h2>Yêu cầu & Hỗ trợ</h2><p>Trao đổi với bộ phận hỗ trợ về vận đơn này. Yêu cầu hỗ trợ không tự thay đổi snapshot, hành trình hoặc cước.</p><Link className="pw-primary" to={'/personal/support?new=1&shipment=' + data.shipment.id}>Tạo yêu cầu cho vận đơn</Link><p>Hủy chỉ áp dụng trước tiếp nhận khi đủ điều kiện; Carrier xác minh riêng giao lại và hoàn hàng.</p><ShipmentReturn shipment={data.shipment} /><Link className="pw-secondary" to="/personal/support?view=help">Hướng dẫn & các quy trình hỗ trợ</Link></>}
       </section>
     </ShipmentCancellation>}
   </section>;

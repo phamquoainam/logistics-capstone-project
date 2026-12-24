@@ -9006,3 +9006,27 @@ remain; the switch and original path/method/query/key/version are retained durin
 request admission. No DB/IAM delta, new endpoint or Production activation.
 Required CI on the new revision and genuine resumed reattempt/Handback remain
 pending; do not replay the committed Release, failed attempt or transport.
+
+Follow-up on the same persistent cohort: both Business Parcels now have one
+genuine Native REFUSED attempt each, an Orders-designated Handback Request and
+an independent Courier confirmation per request. Native original receipt lookup
+returns the same confirmation. PostgreSQL proves two attempts, two requests,
+two confirmations, zero Station receipt and unchanged Courier custody v4.
+Station receiving and the Personal successor/POD are still pending; no Return
+completion is implied. Previously accepted APD004 COD/POD and Pickups remain.
+
+The minimal Customer Return Web consumer now reuses the approved
+CustomerReturnHttp preview/request/receipt/history API. Personal/Business detail
+Support tabs share one component, default-off via VITE_CUSTOMER_RETURN_ENABLED.
+It binds the original account, Organization/Facility and exact Parcel selection;
+current server authorization and business predicates remain authoritative.
+Empty history is not eligibility; response loss permits only original-key receipt
+lookup. The receipt explicitly describes a request, not physical Return.
+Ten affected client/cancellation tests, typecheck, targeted lint and customer
+build passed. Four browser presentation cases now pass after reviewed execution:
+360/1280px selection/preview/confirmation/request receipt, original-command
+recovery after response loss, unavailable/read-only/default-off states and no
+horizontal overflow. The first sandbox attempt failed before assertions because
+Edge exited at launch (Crashpad named-pipe error); that failure remains recorded.
+The passing browser cases use an explicit fixture, not genuine Return acceptance.
+No persistent Return flag, grant, schema or business state was changed for this UI.

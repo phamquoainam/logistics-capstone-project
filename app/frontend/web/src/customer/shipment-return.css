@@ -1,0 +1,6 @@
+.sr-request{margin-block:24px;padding-block:20px;border-block:1px solid var(--pw-border);overflow-wrap:anywhere}
+.sr-request h3{margin-top:0}.sr-request h3:focus{outline:none}
+.sr-request fieldset{min-width:0;border:0;padding:0;margin:0 0 16px}
+.sr-request .sr-choice{display:flex;align-items:flex-start;gap:10px;min-height:44px;padding-block:10px}
+.sr-request .sr-choice input[type=checkbox]{width:18px;height:18px;flex:none;margin:3px 0 0;accent-color:var(--pw-orange)}
+.sr-request .pb-shipment-heading{display:flex;flex-wrap:wrap;gap:12px}

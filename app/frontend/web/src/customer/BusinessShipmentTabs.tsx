@@ -5,6 +5,8 @@ import type { BusinessShipmentView, PilotHandling } from './client';
 import { detailTabs, shipmentDate } from './shipment-management';
 import type { BusinessContext } from './business-data';
 import { ShipmentPickup } from './ShipmentPickup';
+import { ShipmentReturn } from './ShipmentReturn';
+import './shipment-return.css';
 import { pickupTimeLabel } from './PickupSchedule';
 import { pilotMoney } from './PilotShipping';
 
@@ -65,7 +67,7 @@ export function BusinessShipmentTabs({ data, context, tab, change, download, bus
       </>}
       {tab === 'fees' && <><h2>Cước & COD</h2><dl className="se-facts"><div><dt>Hợp đồng / phiên bản</dt><dd>v{s.quote.contractVersion} · {s.quote.tariffVersion}</dd></div><div><dt>Người trả cước</dt><dd>Người gửi</dd></div><div><dt>Nghĩa vụ</dt><dd>UNPAID</dd></div></dl>{s.quote.feeLines.map(l => <div className="pb-fee-line" key={l.parcelNumber}><span>Kiện {l.parcelNumber}<small>Thực {l.actualGrams} g · Tính cước {l.chargeableGrams} g</small></span><strong>{pilotMoney(l.feeVnd)}</strong></div>)}<div className="pb-total"><span>Cước đã xác nhận</span><strong>{pilotMoney(data.obligation.amountVnd)}</strong></div><p>Giá trị khai báo không phải COD hoặc tiền đã thu. Chưa mở thu cước, COD, hoàn phí hoặc hóa đơn thuế.</p></>}
       {tab === 'documents' && <><h2>Chứng từ vận đơn</h2><p>Nhãn PDF 100 × 150 mm có mã Code128 cho từng Parcel; giữ đầy đủ trang tiếp nối và nhận diện Local/Test trên tài liệu có thể in/lưu độc lập.</p>{canLabel ? <button type="button" className="pw-primary" disabled={busy} onClick={download}>{busy ? 'Đang tải…' : 'Tải nhãn tất cả kiện'}</button> : <p>Cần quyền đọc nhãn tại kho của vận đơn.</p>}<p>Nhãn không thay thế biên nhận Carrier, chứng từ thanh toán hoặc POD và không xác nhận đã bàn giao hay thu tiền.</p></>}
-      {tab === 'support' && <><h2>Yêu cầu & hỗ trợ doanh nghiệp</h2><p>Yêu cầu phải gắn đúng vận đơn và doanh nghiệp. Ticket, đề nghị thay đổi và Claim có quy trình riêng; không dùng Ticket Personal thay thế.</p><p>Không sửa trực tiếp snapshot, Tracking, nghĩa vụ cước hoặc kết quả giao hàng tại đây.</p><Link className="pw-primary" to={organizationSupportLink(s.organizationId, 'tickets', s.id)}>Mở hỗ trợ doanh nghiệp</Link></>}
+      {tab === 'support' && <><h2>Yêu cầu & hỗ trợ doanh nghiệp</h2><p>Yêu cầu phải gắn đúng vận đơn và doanh nghiệp. Ticket, đề nghị thay đổi và Claim có quy trình riêng; không dùng Ticket Personal thay thế.</p><p>Không sửa trực tiếp snapshot, Tracking, nghĩa vụ cước hoặc kết quả giao hàng tại đây.</p><ShipmentReturn shipment={s} context={context} /><Link className="pw-primary" to={organizationSupportLink(s.organizationId, 'tickets', s.id)}>Mở hỗ trợ doanh nghiệp</Link></>}
       {tab === 'history' && <><h2>Mốc từ dữ liệu Booking</h2><ol className="om-history"><li><strong>Xác nhận Booking</strong><time dateTime={s.createdAt}>{shipmentDate(s.createdAt)}</time><p>Shipment và {s.parcels.length} Parcel đã được tạo. Nghĩa vụ UNPAID, Carrier chưa tiếp nhận.</p><code>Người tạo: {s.creatorAccountId}</code></li></ol>{history}</>}
     </div>}
   </>;
