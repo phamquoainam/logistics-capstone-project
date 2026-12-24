@@ -108,6 +108,9 @@ _CUSTOMER_STATION_SOURCES = {
 }
 
 
+_STAFF_SOURCES = {'dedicated Staff activates from actual SMTP then uses isolated HTTPS sessions and denies Customer authority': ('STAFF', 'staff-entry.spec.ts')}
+
+
 _CUSTOMER_SOURCES = {**_CUSTOMER_STATION_SOURCES, _CUSTOMER_FACILITY: ('CUSTOMER_FACILITY', 'customer-entry.spec.ts')}
 
 
@@ -398,7 +401,7 @@ def browser_failures(directory):
         return result
     directories = sorted(set(directory.glob('admin-browser-*')) | set(directory.glob('admin-core-browser-*'))
                          | set(directory.glob('customer-browser-*')) | set(directory.glob('operations-browser-*'))
-                         | set(directory.glob('network-https-*')))
+                         | set(directory.glob('network-https-*')) | set(directory.glob('staff-browser-*')))
     budget = 16 * 1024 * 1024
     def read(path, limit=512 * 1024):
         nonlocal budget
@@ -422,7 +425,8 @@ def browser_failures(directory):
             if customer and report.get('status') == 'timedout':
                 result['customerSuiteTimeouts'] = result.get('customerSuiteTimeouts', 0) + 1
             sources = (_CUSTOMER_SOURCES if customer else _OPERATIONS_SOURCES if child.name.startswith('operations-browser-')
-                       else _NETWORK_SOURCES if child.name.startswith('network-https-') else _BROWSER_SOURCES)
+                       else _NETWORK_SOURCES if child.name.startswith('network-https-')
+                       else _STAFF_SOURCES if child.name.startswith('staff-browser-') else _BROWSER_SOURCES)
             failed = [c for c in report['cases'] if isinstance(c, dict) and isinstance(c.get('name'), str) and c['name'] in sources and c.get('status') in ('failed', 'timedOut', 'interrupted')]
             if not failed:
                 continue

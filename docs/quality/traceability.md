@@ -8711,3 +8711,30 @@ Assignment was then created through Ops Web. This does not prove Release, POD,
 COD collection/remittance or full M0–M6 DoD. Required exact-head CI, legal merge
 and postmerge verification remain mandatory. Private receipts and original keys
 are preserved in the existing persistent-runtime checkpoint, never committed.
+
+### Essential release persistent COD and scanner — 24/12/2026
+
+The current APD004 Booking continued without recreation: Native camera produced
+two accepted PODs, then one simulated425000VND collection. Courier Mobile submitted
+one remittance to the existing Final shift; the independent Cashier counted
+2x200000+1x20000+1x5000 through Web. Read-only PG confirms2POD,2Delivery,1Collection,
+1Remittance and1Count receipt; declared/count/accepted425000, outstanding/excess0,
+no discrepancy,58grants unchanged. Receipt/reload PASS. FIN04-06 remains excluded.
+
+A Backend restart left the scanner and Mail sidecars attached to an obsolete
+network namespace. Unix-socket scanner ping was green while Backend loopback
+3310 refused connections. Recreating only both sidecars preserved their named
+volumes and restored the current namespace. Scanner health now requires protocol
+PONG over3310 and Backend listener8443. Real healthy namespace PASS; either wrong
+port fails. No scanner, TLS or privacy guard was bypassed. The first unaccepted
+POD reservation expired during diagnosis; canonical replacement retained its
+history, with no repeated Booking/Release/collection.
+
+CI75c9 primary discovered2541, executed2536, passed2535, failed1, skipped5.
+Identity lane PASS; only staffAuthorityBrowserUsesActualHttpsPostgresAndSmtp
+failed in primary. A focused local PostgreSQL18/realHTTPS/SMTP/Browser reproduction
+PASS (one test) does not establish the hosted root cause or full CI PASS. Include
+existing staff-browser private reports in the bounded diagnostic classifier using
+one exact case allowlist; output only source/status/category/source line, never
+messages, headers or secrets.73classifier tests OK with2existing skips. No CI
+assertions, retries or required coverage changed. Mandatory new-head CI remains.
