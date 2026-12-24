@@ -149,9 +149,7 @@ public final class BusinessShippingHttp {
     }
     @GetMapping(BASE+"/shipping-quotes/{id}") public Map<String,Object> getQuote(@PathVariable String organizationId,@PathVariable String id,HttpServletRequest r){query(r,Set.of());return execute(organizationId,a->quoteView(a,quotes.get(a,uuid(id))));}
     @GetMapping(BASE+"/shipping-quote-receipts/{key}") public Map<String,Object> quoteReceipt(@PathVariable String organizationId,@PathVariable String key,HttpServletRequest r){query(r,Set.of());return execute(organizationId,a->Map.of("targetId",quotes.receipt(a,uuid(key)),"outcome","COMMITTED"));}
-    private Map<String,Object> view(Scope a,BusinessShipments.Shipment s){var f=finance.get(a,s.facilityId(),s.id());if(!f.state().equals("UNPAID")||!f.currency().equals("VND")||f.amountVnd()!=s.totalVnd()||!f.quoteId().equals(s.quote().id()))throw new IllegalStateException("BUSINESS_OBLIGATION_BINDING_REQUIRED");if(s.quote().pickupSelection()!=null)
-            return Map.of("simulation",true,"shipment",s,"obligation",f,"pickup",PickupShipping.summary(s.quote().pickupSelection()));
-        return Map.of("simulation",true,"shipment",s,"obligation",f);}
+    private Map<String,Object> view(Scope a,BusinessShipments.Shipment s){var f=finance.get(a,s.facilityId(),s.id());if(!f.state().equals("UNPAID")||!f.currency().equals("VND")||f.amountVnd()!=s.totalVnd()||!f.quoteId().equals(s.quote().id()))throw new IllegalStateException("BUSINESS_OBLIGATION_BINDING_REQUIRED");return PickupShipping.shipmentView(s,f,s.quote().pickupSelection());}
     @PostMapping(BASE+"/shipment-preparations/{id}/bookings")
     public ResponseEntity<Map<String,Object>> book(@PathVariable String organizationId,@PathVariable String id,
                                                     HttpServletRequest r)throws IOException {

@@ -29,7 +29,31 @@ public final class JdbcWorkforceSiteAssignments implements WorkforceSiteAssignme
                                          ObjectProvider<PickupStationReceiving> receiving) {
         this(source, "true".equals(environment.getProperty("identity.workforce-management.enabled"))
                 && "true".equals(environment.getProperty("identity.workforce-management.pickup-receiving-enabled"))
-                && receiving.getIfUnique() != null, false, false, cashierRuntimePermissions(environment));
+                && receiving.getIfUnique() != null, collectionRuntimeEnabled(environment, "pickup"),
+                collectionRuntimeEnabled(environment, "cod"), cashierRuntimePermissions(environment));
+    }
+
+    /** Match Identity's existing opt-ins on the isolated persistent TEST composition.
+     * This admits only the existing finite permission catalog; it never creates a grant. */
+    static boolean collectionRuntimeEnabled(Environment env, String kind) {
+        String flag = switch (kind) {
+            case "pickup" -> "shipping.pilot.pickup-assignment-enabled";
+            case "cod" -> "shipping.pilot.business-cod-enabled";
+            default -> throw new IllegalArgumentException("UNSUPPORTED_WORKFORCE_FEATURE");
+        };
+        String raw = env.getProperty(flag, "false");
+        if ("false".equals(raw)) return false;
+        var profiles = Set.of(env.getActiveProfiles());
+        if (!"true".equals(raw) || !profiles.containsAll(Set.of("customer", "identity", "postgres", "test"))
+                || profiles.stream().anyMatch(p -> Set.of("production", "prod", "demo", "migration").contains(p.toLowerCase(Locale.ROOT)))
+                || !"SANDBOX".equals(env.getProperty("customer.rollout"))
+                || !"true".equals(env.getProperty("identity.workforce-management.enabled"))
+                || !"true".equals(env.getProperty("identity.courier-native.enabled"))
+                || !"true".equals(env.getProperty("identity.operations.enabled"))
+                || !List.of("shipping.pilot.environment", "identity.courier-native.environment", "identity.operations.environment",
+                    "identity.admin-dashboard.environment").stream().allMatch(k -> "TEST".equals(env.getProperty(k))))
+            throw new IllegalStateException("WORKFORCE_COLLECTION_TEST_ONLY");
+        return true;
     }
 
     /** Reuse the accepted persistent TEST roster; never activate Finance from unrelated feature flags. */

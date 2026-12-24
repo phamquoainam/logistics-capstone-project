@@ -8643,3 +8643,24 @@ consumers from Docker's complete list mount metadata, including stopped containe
 avoiding docker-java parsing unrelated valid Windows drive-letter bind paths.
 This is isolated SOURCE/TEST evidence, not Coverage publication, Native acceptance,
 a target migration activation, protected merge or Full DoD.
+
+### Persistent Pickup management and finite workforce wiring (2026-12-24)
+
+The genuine APD003 Business Pickup booked once, but its detail page then rejected
+management data: the detail endpoint included the approved four-field Pickup
+summary while OrganizationShipmentManagementHttp omitted it from the same
+Shipment record. Reuse PickupShipping.shipmentView for both owning HTTP views;
+keep the existing admission, obligation validation, exact fields and immutable
+Booking. The existing projection privacy regression now covers the same Shipment
+and obligation references, the exact Pickup summary and unchanged Drop-off shape.
+No source proof, policy metadata or additional personal data is disclosed.
+
+Identity already admitted the approved optional Pickup/COD permission catalog,
+while the Spring Dispatch adapter hard-disabled both participants. Match the
+existing Identity feature opt-ins only in the explicit TEST/SANDBOX composition,
+requiring current Operations/Courier environments and customer/identity/postgres/
+test profiles. Default-off, unsupported input, missing/mismatched environments,
+unsafe profiles and independent Pickup/COD flags remain tested. This wiring
+creates no grant and does not activate a physical command or financial outcome.
+Six focused Java cases and24architecture cases passed. Genuine management reload,
+finite grant readback and current source integration remain required before DoD.

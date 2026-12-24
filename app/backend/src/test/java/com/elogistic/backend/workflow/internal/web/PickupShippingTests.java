@@ -48,6 +48,14 @@ class PickupShippingTests {
                 "2027-01-01T00:00:00.000000Z","2027-01-01T01:00:00.000000Z",UUID.randomUUID(),3,
                 UUID.randomUUID(),7,"policy",0L);
         assertEquals(Set.of("startsAt","endsAt","zoneId","surchargeVnd"),PickupShipping.summary(selected).keySet());
+        var shipment = Map.of("id", UUID.randomUUID());
+        var obligation = Map.of("state", "UNPAID");
+        var booked = PickupShipping.shipmentView(shipment, obligation, selected);
+        assertEquals(Set.of("simulation", "shipment", "obligation", "pickup"), booked.keySet());
+        assertSame(shipment, booked.get("shipment"));assertSame(obligation, booked.get("obligation"));
+        assertEquals(PickupShipping.summary(selected), booked.get("pickup"));
+        assertEquals(Set.of("simulation", "shipment", "obligation"),
+                PickupShipping.shipmentView(shipment, obligation, null).keySet());
         assertEquals(503,assertThrows(CustomerProfileHttp.HttpProblem.class,() -> PickupShipping.require(null)).status);
         assertEquals(409,assertThrows(CustomerProfileHttp.HttpProblem.class,() ->
                 PickupShipping.execute(() -> { throw new IllegalStateException("PICKUP_SLOT_UNAVAILABLE"); })).status);

@@ -131,6 +131,11 @@ final class PickupShipping {
         return Map.of("quote", quote, "usable", usable, "serverTime", now, "pickup", summary(selected));
     }
 
+    static Map<String,Object> shipmentView(Object shipment, Object obligation, PickupSelection selected) {
+        if (selected == null) return Map.of("simulation", true, "shipment", shipment, "obligation", obligation);
+        return Map.of("simulation", true, "shipment", shipment, "obligation", obligation, "pickup", summary(selected));
+    }
+
     static Map<String,Object> summary(PickupSelection selected) {
         return Map.of("startsAt", selected.startsAt(), "endsAt", selected.endsAt(), "zoneId", selected.zoneId(),
                 "surchargeVnd", selected.surchargeVnd());

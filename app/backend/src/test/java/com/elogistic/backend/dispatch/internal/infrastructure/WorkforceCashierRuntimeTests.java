@@ -19,17 +19,49 @@ class WorkforceCashierRuntimeTests {
     }
     @Test void defaultAndUnrelatedFlagsDoNotEnableFinanceGrants() {
         assertTrue(JdbcWorkforceSiteAssignments.cashierRuntimePermissions(new MockEnvironment()).isEmpty());
+        for (String kind : List.of("pickup", "cod"))
+            assertFalse(JdbcWorkforceSiteAssignments.collectionRuntimeEnabled(new MockEnvironment(), kind));
         var env = accepted().withProperty("identity.cashier-roster.enabled", "false")
                 .withProperty("shipping.pilot.business-cod-enabled", "true")
                 .withProperty("shipping.pilot.pickup-assignment-enabled", "true");
         assertTrue(JdbcWorkforceSiteAssignments.cashierRuntimePermissions(env).isEmpty());
     }
+    private static MockEnvironment collections() {
+        return accepted().withProperty("identity.operations.enabled", "true")
+                .withProperty("identity.courier-native.enabled", "true")
+                .withProperty("identity.operations.environment", "TEST")
+                .withProperty("identity.courier-native.environment", "TEST")
+                .withProperty("identity.admin-dashboard.environment", "TEST");
+    }
     @Test void acceptedTestCompositionEnablesOnlyApprovedRemittanceAndCashierPermissions() {
+        var pickup = collections().withProperty("shipping.pilot.pickup-assignment-enabled", "true");
+        assertTrue(JdbcWorkforceSiteAssignments.collectionRuntimeEnabled(pickup, "pickup"));
+        assertFalse(JdbcWorkforceSiteAssignments.collectionRuntimeEnabled(pickup, "cod"));
+        var cod = collections().withProperty("shipping.pilot.business-cod-enabled", "true");
+        assertTrue(JdbcWorkforceSiteAssignments.collectionRuntimeEnabled(cod, "cod"));
+        assertFalse(JdbcWorkforceSiteAssignments.collectionRuntimeEnabled(cod, "pickup"));
         assertEquals(Set.of("COD_REMITTANCE_READ", "COD_REMITTANCE_SUBMIT", "COD_CASHIER_READ",
                 "COD_CASHIER_COUNT", "COD_CASHIER_CLOSE", "COD_CASHIER_ASSIGN"),
                 JdbcWorkforceSiteAssignments.cashierRuntimePermissions(accepted()));
     }
     @Test void missingOrUnsafeIsolationIsRejected() {
+        for (String kind : List.of("pickup", "cod")) {
+            String flag = kind.equals("pickup") ? "shipping.pilot.pickup-assignment-enabled" : "shipping.pilot.business-cod-enabled";
+            for (String key : List.of(flag,"identity.workforce-management.enabled","identity.operations.enabled",
+                    "identity.courier-native.enabled","identity.operations.environment","identity.courier-native.environment",
+                    "identity.admin-dashboard.environment","shipping.pilot.environment","customer.rollout")) {
+                var bad = collections().withProperty(flag,"true").withProperty(key,"INVALID");
+                assertThrows(IllegalStateException.class, () -> JdbcWorkforceSiteAssignments.collectionRuntimeEnabled(bad,kind),key);
+            }
+            for (String profile : List.of("prod","production","PRODUCTION","demo","migration")) {
+                var bad = collections().withProperty(flag,"true");bad.addActiveProfile(profile);
+                assertThrows(IllegalStateException.class, () -> JdbcWorkforceSiteAssignments.collectionRuntimeEnabled(bad,kind),profile);
+            }
+            for (String omitted : List.of("customer","identity","postgres","test")) {
+                var bad = collections().withProperty(flag,"true");bad.setActiveProfiles(java.util.Arrays.stream(bad.getActiveProfiles()).filter(p -> !p.equals(omitted)).toArray(String[]::new));
+                assertThrows(IllegalStateException.class, () -> JdbcWorkforceSiteAssignments.collectionRuntimeEnabled(bad,kind),omitted);
+            }
+        }
         for (String key : List.of("identity.cashier-roster.enabled", "identity.workforce-management.enabled",
                 "identity.finance-charges.enabled", "identity.finance-charges.environment",
                 "shipping.pilot.environment", "customer.rollout")) {
