@@ -8688,3 +8688,26 @@ Origin with custody v2 and one source-bound Tracking event. Nine Shipments,
 thirteen Parcels,58site grants and370000VND UNPAID remain intact. This is a scoped
 Business Pickup happy path; Personal/mandatory negatives, other M5–M6 workflows,
 new-head CI and legal merge/postmerge remain distinct requirements.
+
+### Persistent Compose assignment station selection — 24/12/2026
+
+The real Ops account has directory access at Origin and Final, but Assignment
+READ/WRITE only at Final. Automatic selection of the first directory Station
+caused a correct403 at Origin and cleared the choices, preventing access to
+Final. With multiple directory Stations the screen now waits for explicit
+selection; a verified pending command still restores its exact original Station,
+and a single Station retains its existing behavior. Server authorization and
+all denial/private-data clearing remain unchanged.
+
+Thirty affected Browser UI cases PASS, including the two-site regression and
+fresh-directory recovery after a denial; typecheck, focused lint and Docker Web
+build PASS. Genuine persistent Web confirms Origin403, fresh directory and Final
+COD pool with the exact two APD004 Parcels. Same Booking progressed through
+Intake, Sorting, Seal, Trip, actual Native camera scans, two-party Handover, Native
+DEPART/ARRIVE and Final Receiving. Read-only PostgreSQL confirms two current
+Final custodyv3 records, one Handover movement and one Receiving movement, keeping
+9Shipments/13Parcels/58grants/370000VND UNPAID. A single full-Shipment COD Delivery
+Assignment was then created through Ops Web. This does not prove Release, POD,
+COD collection/remittance or full M0–M6 DoD. Required exact-head CI, legal merge
+and postmerge verification remain mandatory. Private receipts and original keys
+are preserved in the existing persistent-runtime checkpoint, never committed.
