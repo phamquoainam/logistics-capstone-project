@@ -21,6 +21,30 @@ test('Business tracking must bind actual Parcel set and displayed current state'
   const stale = page(); stale.items[0].status = 'WAITING_FOR_HANDOVER'; expect(() => read(stale)).toThrow();
   const foreign = page(); foreign.items[0].handling.shipmentId = org; expect(() => read(foreign)).toThrow();
 });
+test('Business Pickup receipt binds the authoritative Station without inventing a booked Drop-off', () => {
+  const value = page();
+  const pickup = { startsAt: '2026-12-24T06:45:00Z', endsAt: '2026-12-24T10:00:00Z', zoneId: 'Asia/Ho_Chi_Minh', surchargeVnd: 0 };
+  value.items[0].record = { ...record, pickup, shipment: { ...record.shipment,
+    quote: { ...record.shipment.quote, route: { ...record.shipment.quote.route, dropOffCode: null } } } } as unknown as BusinessShipmentView;
+  const parse = () => parseOrganizationPage(value, org, 0, raw => raw as BusinessShipmentView, raw => raw as PilotHandling);
+  expect(parse().items[0].handling?.events[0].stationCode).toBe('SIM-DROP-A1');
+  value.items[0].handling.parcels[0].parcelId = org;
+  expect(parse).toThrow();
+});
+
+test('Business received records reject missing Pickup provenance and mixed handover modes', () => {
+  const parse = (value: ReturnType<typeof page>) => parseOrganizationPage(value, org, 0,
+    raw => raw as BusinessShipmentView, raw => raw as PilotHandling);
+  const wrongStation = page(); wrongStation.items[0].handling.events[0].stationCode = 'SIM-DROP-A2';
+  expect(() => parse(wrongStation)).toThrow();
+  const missing = page(); missing.items[0].record = { ...record, shipment: { ...record.shipment,
+    quote: { ...record.shipment.quote, route: { ...record.shipment.quote.route, dropOffCode: null } } } } as unknown as BusinessShipmentView;
+  expect(() => parse(missing)).toThrow();
+  const mixed = page(); mixed.items[0].record = { ...record,
+    pickup: { startsAt: '2026-12-24T06:45:00Z', endsAt: '2026-12-24T10:00:00Z', zoneId: 'Asia/Ho_Chi_Minh', surchargeVnd: 0 } };
+  expect(() => parse(mixed)).toThrow();
+});
+
 test('Business waiting counters and current source metadata fail closed', () => {
   const inflated = page(); inflated.summary.waitingForHandover = '2'; expect(() => read(inflated)).toThrow();
   const missing = page() as unknown as { items: { handling?: PilotHandling }[] }; delete missing.items[0].handling; expect(() => read(missing)).toThrow();

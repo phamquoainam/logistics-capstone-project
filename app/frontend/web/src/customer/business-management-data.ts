@@ -29,7 +29,15 @@ export function parseOrganizationPage(value: unknown, org: string, page: number,
   const items = value.items.map(raw => {
     object(raw, ['record', 'status', 'source', 'assignment', 'allowedActions', ...(v2 ? ['handling'] : [])]); const data = record(raw.record), shipment = data.shipment; check((raw.status === 'WAITING_FOR_HANDOVER' || v2 && raw.status === 'AT_STATION') && shipment.organizationId === org && !ids.has(shipment.id)); ids.add(shipment.id);
     const handling = v2 ? parseHandling!(raw.handling, shipment.id) : undefined;
-    if (handling) check(handling.shipmentId === shipment.id && handling.state === raw.status && handling.parcels.length === shipment.parcels.length && handling.parcels.every((p, i) => p.parcelId === shipment.parcels[i].id) && handling.events.every(e => e.stationCode === shipment.quote.route.dropOffCode));
+    if (handling) {
+      // Pickup does not book a Drop-off Station. Its receiving Station comes from
+      // the owning, source-verified handling event on this same Shipment record.
+      const stationBound = data.pickup ? shipment.quote.route.dropOffCode === null
+        : handling.events.every(e => e.stationCode === shipment.quote.route.dropOffCode);
+      check(stationBound && handling.shipmentId === shipment.id && handling.state === raw.status
+        && handling.parcels.length === shipment.parcels.length
+        && handling.parcels.every((p, i) => p.parcelId === shipment.parcels[i].id));
+    }
     object(raw.source, ['sourceChannel', 'sourceOrderReference', 'facilityId', 'importJobIds']); check(raw.source.facilityId === shipment.facilityId); check((raw.source.sourceChannel === null) === (raw.source.sourceOrderReference === null)); if (raw.source.sourceChannel !== null) { text(raw.source.sourceChannel, 40); text(raw.source.sourceOrderReference, 80); }
     check(Array.isArray(raw.source.importJobIds) && raw.source.importJobIds.length <= 100 && new Set(raw.source.importJobIds).size === raw.source.importJobIds.length); raw.source.importJobIds.forEach(managementId);
     const assignment = parseAssignment(raw.assignment, org, shipment.id); check(Array.isArray(raw.allowedActions) && raw.allowedActions.length <= 4 && new Set(raw.allowedActions).size === raw.allowedActions.length && raw.allowedActions.every(v => ['READ_LABEL', 'EXPORT', 'EXPORT_PII', 'ASSIGN'].includes(v)) && (!raw.allowedActions.includes('EXPORT_PII') || raw.allowedActions.includes('EXPORT')));

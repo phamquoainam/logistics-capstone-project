@@ -8664,3 +8664,27 @@ unsafe profiles and independent Pickup/COD flags remain tested. This wiring
 creates no grant and does not activate a physical command or financial outcome.
 Six focused Java cases and24architecture cases passed. Genuine management reload,
 finite grant readback and current source integration remain required before DoD.
+
+### Business Pickup receiving projection (2026-12-24)
+
+Genuine persistent APD003 reached Native two-label scans, one Collection, and
+Station Receiving for the same two Parcels. PostgreSQL confirmed one receiving
+receipt/movement and custody v2 at Origin, but Merchant list/detail rejected the
+valid event because the Web management parser compared its Station to the null
+Pickup Drop-off code. The parser now uses the already source-verified handling
+event for a Pickup record with null Drop-off, retaining exact Shipment/Parcel/
+state binding and the existing Drop-off Station comparison. Missing Pickup
+provenance and mixed Pickup/Drop-off records still fail closed. No API disclosure,
+schema, authority, custody or financial behavior changes. The reproducing parser
+regression failed before remediation; focused tests and same-record runtime
+verification qualify the correction, not a new Booking or repeated Collection.
+
+Verification:28affected Web unit cases, TypeScript and lint passed. The corrected
+Docker Web build succeeded, and genuine same-APD003 Merchant Tracking/received
+page/reload passed without repeating the Booking or Collection. Native reads the
+same Station receipt. Read-only PostgreSQL confirms two Courier scans, one
+Collection, two receiving scans, one receipt/movement, both exact Parcels at
+Origin with custody v2 and one source-bound Tracking event. Nine Shipments,
+thirteen Parcels,58site grants and370000VND UNPAID remain intact. This is a scoped
+Business Pickup happy path; Personal/mandatory negatives, other M5–M6 workflows,
+new-head CI and legal merge/postmerge remain distinct requirements.
