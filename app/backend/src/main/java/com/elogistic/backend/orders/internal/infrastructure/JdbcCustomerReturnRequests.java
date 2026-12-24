@@ -18,7 +18,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /** Isolated T14 request before the independent OPS decision. No automatic approval. */
-public final class JdbcCustomerReturnRequests implements CustomerReturnRequests, CustomerReturnRequests.History {
+public final class JdbcCustomerReturnRequests implements CustomerReturnRequests, CustomerReturnRequests.History, CustomerReturnRequests.Preview {
     private final DataSource source;
     private final JdbcTemplate jdbc;
     private final BooleanSupplier enabled;
@@ -42,6 +42,28 @@ public final class JdbcCustomerReturnRequests implements CustomerReturnRequests,
 
     @Override public Optional<Receipt> receipt(Access access, Command command) {
         return execute(access,command,false);
+    }
+
+    @Override public Selection preview(Access access,Selection selection) {
+        if(!(TransactionSynchronizationManager.getResource(source) instanceof ConnectionHolder holder))throw unavailable();
+        var thread=Thread.currentThread();var connection=holder.getConnection();
+        try {
+            Runnable current=()->verify(thread,holder,connection);
+            current.run();
+            var who=Objects.requireNonNull(access.requireCurrent(holder,selection.shipment()));
+            var booking=booking(who,selection.shipment());
+            Runnable authorized=()->{
+                current.run();
+                if(!who.equals(access.requireCurrent(holder,selection.shipment())))throw unavailable();
+            };
+            origins.requireOriginal(holder,selection.shipment(),booking.code());
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void beforeCommit(boolean readOnly) {
+                    current.run();if(readOnly||!booking.equals(booking(who,selection.shipment())))throw unavailable();
+                }
+            });
+            return withDesignation(holder,selection,authorized,()->selection);
+        }catch(RuntimeException|Error failure){holder.setRollbackOnly();throw failure;}
     }
 
     @Override public Optional<Submitted> latest(Access access, UUID shipment) {
@@ -105,7 +127,7 @@ public final class JdbcCustomerReturnRequests implements CustomerReturnRequests,
             if (create && result.isEmpty()) {
                 var origin=origins.requireOriginal(holder,command.shipment(),booking.code());
                 current.run();
-                result=Optional.of(withDesignation(holder,command,current,()->{
+                result=Optional.of(withDesignation(holder,new Selection(command.shipment(),command.parcels()),current,()->{
                     if (!origin.equals(origins.requireOriginal(holder,command.shipment(),booking.code())))
                         throw unavailable();
                     current.run();
@@ -150,8 +172,8 @@ public final class JdbcCustomerReturnRequests implements CustomerReturnRequests,
         },shipment,who.organization()==null,who.account(),who.organization(),who.facility());
     }
 
-    private Receipt withDesignation(ConnectionHolder holder, Command command, Runnable current,
-                                    java.util.function.Supplier<Receipt> write) {
+    private <T> T withDesignation(ConnectionHolder holder, Selection command, Runnable current,
+                                    java.util.function.Supplier<T> work) {
         var request=jdbc.query("""
                 SELECT h.id,h.revision FROM orders.handback_request h
                 JOIN orders.handback_request_item i ON i.request_id=h.id AND i.shipment_id=h.shipment_id
@@ -181,7 +203,7 @@ public final class JdbcCustomerReturnRequests implements CustomerReturnRequests,
             scope.requireDesignation(holder,state.designation());
             for (var item:state.designation().items()) view.requireUndelivered(holder,item);
             view.requireCurrent(holder);
-            return write.get();
+            return work.get();
         });
     }
 

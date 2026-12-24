@@ -6,14 +6,19 @@ import java.util.*;
 
 /** Internal failed-delivery request. Neither a physical receipt nor a decision. */
 public interface CustomerReturnRequests {
+    /** Observation only. Submission independently rechecks the same owning sources. */
+    record Selection(UUID shipment,List<UUID> parcels) {
+        public Selection {check(shipment);parcels=exactParcels(parcels);}
+        @Override public String toString(){return "ReturnSelection[redacted]";}
+    }
+    interface Preview {
+        Selection preview(Access access,Selection selection);
+    }
     record Command(UUID shipment, List<UUID> parcels, UUID originalKey) {
         public Command {
             check(shipment);
             check(originalKey);
-            parcels = List.copyOf(parcels);
-            parcels.forEach(CustomerReturnRequests::check);
-            if (parcels.isEmpty() || new HashSet<>(parcels).size()!=parcels.size()) throw invalid();
-            parcels = parcels.stream().sorted(Comparator.comparing(UUID::toString)).toList();
+            parcels = exactParcels(parcels);
         }
         @Override public String toString() { return "CustomerReturnCommand[redacted]"; }
     }
@@ -56,14 +61,18 @@ public interface CustomerReturnRequests {
     /** Own submitted request only. It is neither a decision nor proof of physical return. */
     record Submitted(Receipt receipt, List<UUID> parcels) {
         public Submitted {
-            Objects.requireNonNull(receipt);parcels=List.copyOf(parcels);parcels.forEach(CustomerReturnRequests::check);
-            if(parcels.isEmpty()||new HashSet<>(parcels).size()!=parcels.size())throw invalid();
-            parcels=parcels.stream().sorted(Comparator.comparing(UUID::toString)).toList();
+            Objects.requireNonNull(receipt);parcels=exactParcels(parcels);
         }
         @Override public String toString() { return "SubmittedReturn[redacted]"; }
     }
     interface History {
         Optional<Submitted> latest(Access access, UUID shipment);
+    }
+
+    private static List<UUID> exactParcels(List<UUID> parcels) {
+        parcels=List.copyOf(parcels);parcels.forEach(CustomerReturnRequests::check);
+        if(parcels.isEmpty()||new HashSet<>(parcels).size()!=parcels.size())throw invalid();
+        return parcels.stream().sorted(Comparator.comparing(UUID::toString)).toList();
     }
 
     private static void check(UUID id) {

@@ -64,6 +64,23 @@ class CustomerReturnHttpTests {
         verify(workflow).history(session,null,null,shipment);verifyNoMoreInteractions(workflow);
     }
 
+    @Test void previewUsesOwningSourcesWithoutAKeyAndOnlyReturnsTheVerifiedParcelSet()throws Exception {
+        when(sessions.current()).thenReturn(session);
+        var selection=new CustomerReturnRequests.Selection(shipment,List.of(parcel));
+        when(workflow.preview(session,null,null,selection)).thenReturn(selection);
+        var mvc=MockMvcBuilders.standaloneSetup(http).build();
+        var request=post(base+"/preview").secure(true).header("Origin","https://localhost")
+                .contentType("application/json").content(body());
+        var response=mvc.perform(request).andReturn().getResponse();
+        assertEquals(200,response.getStatus());assertTrue(response.getHeader("Cache-Control").contains("no-store"));
+        var json=tools.jackson.databind.json.JsonMapper.builder().build().readTree(response.getContentAsString());
+        assertEquals(Set.of("shipmentId","parcelIds","state"),json.propertyNames());
+        assertEquals("CAN_REQUEST",json.get("state").asString());
+        verify(workflow).preview(session,null,null,selection);verifyNoMoreInteractions(workflow);
+        when(workflow.preview(session,null,null,selection)).thenReturn(new CustomerReturnRequests.Selection(shipment,List.of(UUID.randomUUID())));
+        assertEquals(503,mvc.perform(request).andReturn().getResponse().getStatus());
+    }
+
     @Test void duplicateUnknownAndAuthorityFieldsAreRejectedBeforeProviderUse()throws Exception {
         var mvc=MockMvcBuilders.standaloneSetup(http).build();
         for(var body:List.of(body().replace("\"kind\":\"RETURN\"","\"kind\":\"RETURN\",\"kind\":\"RETURN\""),

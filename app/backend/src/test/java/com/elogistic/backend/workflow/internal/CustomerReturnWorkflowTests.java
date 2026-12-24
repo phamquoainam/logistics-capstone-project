@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class CustomerReturnWorkflowTests {
-    private interface OwningOrders extends CustomerReturnRequests,CustomerReturnRequests.History {}
+    private interface OwningOrders extends CustomerReturnRequests,CustomerReturnRequests.History,CustomerReturnRequests.Preview {}
     private final DataSource source=mock(DataSource.class);
     private final Object resource=new Object();
     private final CustomerAdmission admission=mock(CustomerAdmission.class);
@@ -63,6 +63,21 @@ class CustomerReturnWorkflowTests {
         assertEquals(Optional.of(saved),workflow.history(session,null,null,command.shipment()));
         verify(orders,never()).request(any(),any());verify(admission,never()).meaningfulAction(any());
         verifyNoInteractions(merchants);
+    }
+
+    @Test void previewRequiresCurrentScopeAndCannotCreateARequestOrRecordActivity() {
+        var selection=new CustomerReturnRequests.Selection(command.shipment(),command.parcels());
+        when(orders.preview(any(),eq(selection))).thenAnswer(invocation->{
+            var proof=invocation.<CustomerReturnRequests.Access>getArgument(0);
+            assertEquals(actor,proof.requireCurrent(resource,command.shipment()).account());
+            assertThrows(SecurityException.class,()->proof.requireCurrent(new Object(),command.shipment()));
+            return selection;
+        });
+        assertEquals(selection,workflow.preview(session,null,null,selection));
+        assertThrows(SecurityException.class,()->workflow.preview(session,org,facility,selection));
+        when(scope.permits("shipment.actions.manage",facility)).thenReturn(true);
+        assertEquals(selection,workflow.preview(session,org,facility,selection));
+        verify(orders,never()).request(any(),any());verify(admission,never()).meaningfulAction(any());
     }
 
     @Test void businessRequestUsesIdentityScopeAndRecordsActivityOnlyOnFreshWrite() {

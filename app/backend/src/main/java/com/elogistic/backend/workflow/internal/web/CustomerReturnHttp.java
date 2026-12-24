@@ -57,6 +57,16 @@ public final class CustomerReturnHttp {
         return response(shipment,original.parcels(),original.receipt());
     }
 
+    @PostMapping("/preview")
+    public ResponseEntity<?> preview(@PathVariable String shipmentId,HttpServletRequest http)throws IOException {
+        var input=input(http,true);
+        var selection=new CustomerReturnRequests.Selection(uuid(shipmentId),input.parcels());
+        var verified=workflow.preview(sessions.current(),input.organization(),input.facility(),selection);
+        if(!selection.equals(verified))throw new IllegalStateException("RETURN_SOURCE_UNAVAILABLE");
+        return ResponseEntity.ok().headers(PublicShipmentTrackingHttp.headers()).body(Map.of(
+                "shipmentId",verified.shipment(),"parcelIds",verified.parcels(),"state","CAN_REQUEST"));
+    }
+
     private ResponseEntity<?> execute(String rawShipment, HttpServletRequest http, boolean create)throws IOException {
         var input=input(http,true);
         var key=uuid(single(http,"Idempotency-Key"));var shipment=uuid(rawShipment);

@@ -8878,3 +8878,10 @@ cleanup PASS. Affected Mobile170 tests, typecheck, lint and Android bundle expor
 PASS; normal Backend package PASS after the qualified tests. Ten new required
 cases/two classes are additive (308 finite suites); count/catalog and fail-closed
 guards3 PASS. Persistent schema, permissions and M5.2 flags remain unchanged.
+
+Customer Return preview reuses the same owning Booking/origin/designation checks
+without an original key, request insert or meaningful-activity mutation. It
+returns only the verified Shipment/Parcel set and CAN_REQUEST; request commit
+revalidates all sources. Two additional current-scope/disclosure tests are
+required by both report catalogs. Affected Backend41 tests PASS. This is Source/
+Test evidence, not persistent Return activation or physical Return acceptance.

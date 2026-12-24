@@ -38,6 +38,13 @@ public final class CustomerReturnWorkflow {
         return actions.execute(session,organization,facility,shipment,(access,activity)->history.latest(access,shipment));
     }
 
+    public CustomerReturnRequests.Selection preview(CustomerRequestContext.Request session,UUID organization,
+            UUID facility,CustomerReturnRequests.Selection selection) {
+        if(!(orders instanceof CustomerReturnRequests.Preview preview))throw new IllegalStateException("RETURN_PREVIEW_UNAVAILABLE");
+        return actions.execute(session,organization,facility,selection.shipment(),
+                (access,activity)->preview.preview(access,selection));
+    }
+
     private Optional<Receipt> execute(CustomerRequestContext.Request session, UUID organization, UUID facility,
                                        Command command, boolean create) {
         return actions.execute(session,organization,facility,command.shipment(),(access,recordActivity)->{

@@ -3178,6 +3178,7 @@ for _suite, _methods in CUS07_RUNTIME_COMPOSITION_REQUIRED.items():
 CUSTOMER_RETURN_INGRESS_REQUIRED = {
     "com.elogistic.backend.workflow.internal.web.CustomerReturnHttpTests": [
         "requestUsesExistingWorkflowAndOnlyDisclosesApprovedReceiptMetadata",
+        "previewUsesOwningSourcesWithoutAKeyAndOnlyReturnsTheVerifiedParcelSet",
         "receiptMissDoesNotCreateOrApproveAReturn",
         "historyRestoresOnlyTheSubmittedReceiptWithoutOriginalKeyOrMutation",
         "duplicateUnknownAndAuthorityFieldsAreRejectedBeforeProviderUse",
@@ -3187,6 +3188,7 @@ CUSTOMER_RETURN_INGRESS_REQUIRED = {
     ],
     "com.elogistic.backend.workflow.internal.CustomerReturnWorkflowTests": [
         "historyUsesCurrentPersonalOwnerAndNeverWritesOrRecordsActivity",
+        "previewRequiresCurrentScopeAndCannotCreateARequestOrRecordActivity",
         "businessRequestUsesIdentityScopeAndRecordsActivityOnlyOnFreshWrite",
         "partialScopeWrongFacilityAndMissingPermissionCannotReadOrCreate",
         "revokedDuringRecoveryDeniesEvenAnExistingReceipt",

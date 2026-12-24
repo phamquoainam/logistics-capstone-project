@@ -98,6 +98,10 @@ prod/production/demo/migration. No activation or additional DB/IAM authority.
 
 POST JSON under `/api/v1/customer/shipments/{shipmentId}/actions`:
 
+- `/preview`: exactly `kind: RETURN`, `parcelIds` and the paired Business
+  context when applicable, without an idempotency key. Reuse the owning current
+  Booking/origin/designation proofs; return only `shipmentId`, exact `parcelIds`
+  and `state: CAN_REQUEST`. This read writes no request or activity.
 - `/request` and `/receipt`: exactly `kind: RETURN`, `parcelIds`; Business also
   supplies the paired `organizationId`/`facilityId`. Exactly one original
   `Idempotency-Key` binds the operation and complete Parcel set. Recovery never
