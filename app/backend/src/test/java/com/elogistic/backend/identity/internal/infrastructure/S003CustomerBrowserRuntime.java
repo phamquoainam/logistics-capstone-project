@@ -159,23 +159,10 @@ final class S003CustomerBrowserRuntime {
                     || !"TEST".equals(settings.get("shipping.pilot.environment"))
                     || !"SANDBOX".equals(settings.get("customer.rollout"))) throw new IllegalStateException("D_TEST_SCOPE");
             environment.addActiveProfile("pre-intake-test");
-            return new SpringApplicationBuilder(type,com.elogistic.backend.workflow.internal.web.CustomerCancellationHttp.class)
-                    .environment(environment).logStartupInfo(false).initializers(context->{
-                        var orders=new com.elogistic.backend.orders.internal.infrastructure.JdbcPreIntakeCancellations(
-                                source,"TEST",()->context.getEnvironment().matchesProfiles("pre-intake-test"));
-                        context.getBeanFactory().registerSingleton("dataSource",source);
-                        context.getBeanFactory().registerSingleton("customerCancellations",orders);
-                        context.addBeanFactoryPostProcessor(factory->{
-                            var intake=(org.springframework.beans.factory.support.AbstractBeanDefinition)factory.getBeanDefinition("stationIntake");
-                            intake.setInstanceSupplier(()->new com.elogistic.backend.dispatch.internal.infrastructure.JdbcStationIntake(
-                                    source,factory.getBean("identityHttpClock",java.time.Clock.class),true,"TEST",
-                                    factory.getBean(com.elogistic.backend.identity.api.staff.OperationalStaffAdmission.class),
-                                    factory.getBean(com.elogistic.backend.orders.api.PilotHandling.class),
-                                    environment.getProperty("shipping.pilot.business-intake-enabled",Boolean.class,false),
-                                    (shipment,parcels)->orders.requireNotCancelled(
-                                        org.springframework.transaction.support.TransactionSynchronizationManager.getResource(source),shipment,parcels)));
-                        });
-                    }).run();
+            return new SpringApplicationBuilder(type,com.elogistic.backend.workflow.internal.web.CustomerCancellationHttp.class,
+                    com.elogistic.backend.orders.internal.PreIntakeCancellationConfiguration.class)
+                    .environment(environment).logStartupInfo(false).initializers(context->
+                        context.getBeanFactory().registerSingleton("dataSource",source)).run();
         }
         return host(source,settings,type,null);
     }

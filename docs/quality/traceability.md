@@ -8752,3 +8752,16 @@ assertions. Classifier standalone execution includes its existing Staff case:
 10 Shipments/14 Parcels,398000VND UNPAID, APD004 financial receipts and3 published
 source-bound notices without duplicates. Essential-release M5.2 runtime and final
 exact-head CI/merge remain unverified; FIN04–06 are outside the current goal.
+
+CUS-07 packaging follow-up: move the existing cancellation contracts, provider,
+admission and HTTP handler from test to main without changing their business or
+database guards. Register one provider for HTTP and Intake only under the explicit
+pre-intake-test profile with TEST/SANDBOX and existing Operations/restriction
+policy; excluded production/demo/migration profiles remain inactive. The Browser
+host now consumes this same configuration instead of replacing the Intake bean.
+Configuration tests2 PASS. Existing Personal cancellation HTTPS/Browser/PG18
+scenario1 PASS; Business equivalent plus Architecture gates25 PASS. Fresh/upgrade
+and ACL assertions in the existing scenarios still execute. These results prove
+isolated SOURCE/TEST only: the persistent database lacks the approved compatible
+action schema and activation, so no cancellation was attempted there. No new
+grants, migration application or live flag was included in this change.
