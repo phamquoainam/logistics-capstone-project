@@ -250,7 +250,7 @@ class IdentityGrantApplicationTests {
         new NetworkRegistryPostgresCases(POSTGRES).genuineStationReleaseFromFreshCleanReceiving();
     }
     @Test void stationDeliveryReleaseWorkflowRetainsOriginalNativeResourceAndExpectedNewCustody() throws Exception {
-        new NetworkRegistryPostgresCases(POSTGRES).genuineStationReleaseWorkflowFromFreshCleanReceiving();
+        new NetworkRegistryPostgresCases(POSTGRES,new ReleaseFailureSourcePostgresCases()).genuineStationReleaseWorkflowFromFreshCleanReceiving();
     }
     @Test void stationDeliveryReleaseWorkflowSupportsFreshBusinessWithoutChangingCommercialFacts() throws Exception {
         new NetworkRegistryPostgresCases(POSTGRES).genuineBusinessStationReleaseWorkflowFromFreshCleanReceiving();

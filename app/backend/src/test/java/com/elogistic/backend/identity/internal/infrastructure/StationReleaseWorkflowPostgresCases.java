@@ -135,7 +135,7 @@ final class StationReleaseWorkflowPostgresCases {
         assertEquals(released.workspace().completed(), courierRead.run(StationDeliveryRelease.View::workspace).completed());
         assertTrue(ops.run(key, confirm, null).receipt().replayed());
     }
-    static void verify(AdminOnboardingPostgresFixture fixture,List<StationParcelReads.Label> labels,AtomicBoolean enabled,AtomicBoolean terminalEnabled,Call ops,Call courier,Read opsRead,Read courierRead)throws Exception {
+    static void verify(AdminOnboardingPostgresFixture fixture,List<StationParcelReads.Label> labels,AtomicBoolean enabled,AtomicBoolean terminalEnabled,Call ops,Call courier,Read opsRead,Read courierRead,Runnable verifyFailureSource)throws Exception {
         var initial=opsRead.run(StationDeliveryRelease.View::workspace);var reference=initial.load().reference();
         assertEquals(2,initial.load().items().size());assertNull(initial.completed());assertFalse(initial.canConfirm());
         assertEquals(initial.load(),courierRead.run(StationDeliveryRelease.View::workspace).load());
@@ -192,6 +192,16 @@ final class StationReleaseWorkflowPostgresCases {
         assertEquals("2",StationReleaseNativePostgresCases.scalar(fixture,"SELECT count(*) FROM dispatch.pilot_custody WHERE current_holder_kind='COURIER' AND custody_version=6 AND current_movement_id='"+opsReload.completed().movementId()+"'"));
         String completed=StationReleaseNativePostgresCases.mutableDigest(fixture);
         assertTrue(ops.run(Objects.requireNonNull(winningKey),confirm,null).receipt().replayed());assertTrue(courier.run(courierKey,confirm,null).receipt().replayed());
-        assertEquals(completed,StationReleaseNativePostgresCases.mutableDigest(fixture));assertEquals(immutable,StationReleaseNativePostgresCases.immutable(fixture));
+        assertEquals(completed,StationReleaseNativePostgresCases.mutableDigest(fixture));
+        var actual=StationReleaseNativePostgresCases.immutable(fixture);
+        if(verifyFailureSource!=null) {
+            verifyFailureSource.run();
+            String source="commercial:orders.failed_delivery_source";
+            assertEquals("EMPTY",immutable.get(source));
+            assertNotNull(actual.get(source));assertNotEquals("EMPTY",actual.get(source));
+            // Only the independently verified Release roots are new. Every other commercial fact is immutable.
+            immutable.put(source,actual.get(source));
+        }
+        assertEquals(immutable,actual);
     }
 }

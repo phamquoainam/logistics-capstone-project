@@ -2867,6 +2867,311 @@ REQUIRED[BASE + 'dispatch.internal.infrastructure.WorkforceCashierRuntimeTests']
     'missingOrUnsafeIsolationIsRejected',
 ]
 
+
+# Reviewed CUS-07 source composition; keep every inherited required case.
+CUS07_RUNTIME_COMPOSITION_REQUIRED = {
+    "com.elogistic.backend.dispatch.api.DeliveryReattemptLinkTests": [
+        "designationUsesTheEffectiveSiteAndRechecksBothIssuersBeforeReturning",
+        "designationRejectsStaleAttemptHistoryHolderAssignmentAndAcceptedPod",
+        "designationAfterRetryRequiresTheIndependentOriginalOpsReceiptAndNoLiveSibling",
+        "originalReleaseIsCheckedOnlyForTheSameApprovedHistoryAndSecondFailure",
+        "secondAssignmentUsesOriginalMovementOnlyForTheExactUnfinishedParcel",
+        "receiptMustMatchTheEntireArchivedLoadAndBothConfirmations",
+        "changedHolderMovementOrVersionInvalidatesOnlyCurrentUse",
+        "approvalMustBeFreshAndCannotReuseTheOriginalAssignmentOrChangeSite",
+        "previouslyApprovedFailureDoesNotSurviveNewDecisionHistoryOrAttempt"
+    ],
+    "com.elogistic.backend.dispatch.internal.DeliveryFailureConfigurationTests": [
+        "defaultOffAndExcludedProfilesExposeNoFailureOrReattemptAdapters",
+        "reportingDoesNotEnableDispatcherMutation",
+        "explicitReattemptUsesExistingStoreWithoutDatabaseProvisioning"
+    ],
+    "com.elogistic.backend.dispatch.internal.StationHandbackConfigurationTests": [
+        "noDefaultBeanAndNoFallbackWhenOrdersIsMissing",
+        "bothTestBindingsAndLiveSandboxAreRequired"
+    ],
+    "com.elogistic.backend.dispatch.internal.application.CourierHandbackTests": [
+        "expiredSuccessorReadsOriginalFailureAndConfirmsEffectiveAssignmentOnlyOnce",
+        "expiredSuccessorRejectsUnverifiedFailureLostAccessAndNonIssuerBeforeWrite",
+        "missingOrMismatchedUndeliveredProofStopsBeforePossessionAndAppend",
+        "secondFailureUsesTheCurrentViewAndApprovalButRecoveryNeverRechecksPossession",
+        "onlyDesignatedFailureReachesStationAndStillRequiresStationScans",
+        "originalKeyReadsAfterCustodyChangeButNeverWithChangedHistoryActorOrKey",
+        "lockedHistoryRequiresRecordedStateAndNeverCreatesAConfirmation",
+        "lockedHistoryReconcilesTheExactDatabaseInstantAndAllItemsAfterMovement",
+        "originalLookupAfterStationReceiptUsesCourierKeyAndExpires",
+        "originalLookupCannotSkipProofOrChangeTransactionOperationOrDesignation",
+        "missingConfirmationWrongStationAndUnverifiedModeStopBeforeOrders",
+        "originalLookupRechecksConfirmationModeAndGrantsAfterOrders",
+        "otherAuthorizedStationOrRevisionCannotSubstituteForTheDesignatedStation",
+        "confirmationHeaderAndImmutableHistoryMustBothMatchBeforeReadback",
+        "readbackRequiresTheOriginalServerMicrosecondAndIdentity",
+        "unconfirmedUnknownKeyOrMissingReceiptCannotBeginANewConfirmation",
+        "changedDesignationOrMissingIndependentContactEvidenceBlocksConfirmation",
+        "neverConfirmCodDeliveredForeignOrIncompletePossession",
+        "acceptedPodOrWrongCompletionCannotHideBehindTerminalNone",
+        "revokedScopeBetweenPhysicalReadAndAppendStopsTheCommand",
+        "changedAuthorityAfterAppendMustAbortTheTransaction",
+        "corruptConfirmationIdOnReadbackCannotReachStation",
+        "bothFailuresNeedIndependentEvidenceAndTwoStationScansForOneConfirmation",
+        "losingOneFailureAtPhysicalLockBlocksTheWholeSetBeforeAppend",
+        "revokingOnlyOneFailureAfterAppendMustPreventReturningAConfirmation",
+        "secondAttemptRequiresOriginalReleaseButNotPossessionOfDeliveredSibling"
+    ],
+    "com.elogistic.backend.dispatch.internal.application.StationHandbackReviewTests": [
+        "registeredScanUsesLockedTimeAndReplaysWithoutASecondHolderRead",
+        "scanReplayRejectsChangedPayloadTargetOrKeyAndRequiresCurrentRights",
+        "unavailableScanKeyAndMissingHistoryNeverStartAnotherSubmission",
+        "secondKeyForTheSameParcelCannotBypassPreviouslyLockedScans",
+        "registrationRejectsChangedCustodyLabelAndLateDenialBeforeAppend",
+        "changedScanReadBackAndLateRevocationAbortTheRegistration",
+        "scanPreflightChecksOnlyTheDesignatedMemberInsideTheLiveOrdersView",
+        "scanPreflightDeniesChangedCustodyAndRechecksAccessAfterLabelComparison",
+        "stationScanAuthorityIsRequiredEvenWithAnIssuedDesignation",
+        "invalidOrReplacedDigestFailsBeforeAnyReceiptAndNeverLeaksFromScan",
+        "stationRecordsOnlyTheDesignatedSubsetAndReplaysWithoutReadingNewHolders",
+        "unknownKeyAndMissingArchivedReceiptNeverBecomeNewConfirmations",
+        "anExactLoadCannotSubstituteForTheClerksOriginalScanSelection",
+        "changedHolderOrMissingCourierOrNonCodProofStopsBeforeStationWrite",
+        "lostRightsAndExpiredViewsCannotSubmitEvenWithMatchingScans",
+        "scanIdsUsePostgresUuidOrderingBeforeLockingAndComparing",
+        "recordedTwoParcelSelectionRecoversInEitherOrderWithoutCurrentCustody",
+        "newReceiptCannotClaimATimeLaterThanItsPostgresTransaction",
+        "receiptReadBackMustPreserveLockedScanTimeAndFollowObservation",
+        "recoversOnlyTheOriginalHandbackWithoutRequiringLiveCourierPossession",
+        "historicalConfirmationStillRequiresCurrentRightsAndTheExactStation",
+        "changedCommandOrScanSelectionNeverRecoversAnotherReceipt",
+        "archivedStationAndCourierMustAgreeOnHistoryAttemptAndNonCod",
+        "missingOrDeniedDesignationNeverReadsCourierOrPhysicalFacts",
+        "currentStationAndRequestRevisionsMustMatchBeforeLockingCourier",
+        "matchingAttemptCannotReplaceTheHistoryConfirmedByTheCourier",
+        "lossOfOrdersViewOrAdmissionAfterPhysicalReadInvalidatesTheComparison",
+        "scansMustFallBetweenCourierConfirmationAndLockedObservation",
+        "readOnlyAndStaleStationCannotEvenLockTheReturnRequest",
+        "matchingFailureAndAssignmentNeverReplaceTheDesignationOrCourierConfirmation",
+        "evenAConsistentReplacementPairCannotAdoptTheOriginalSelection",
+        "losingTheDesignationDuringHolderReadInvalidatesAnOtherwiseExactSet",
+        "onlyConfirmedNonCodFailureForTheDesignatedParcelCanReachTheStation",
+        "missingReplacedAndMismatchedEvidenceStopsBeforePhysicalRead",
+        "unavailableOrExplicitNoFailureNeverAllowsReceivingEvenWithAnOldProof",
+        "aPriorApprovalOrFailureAfterTheCourierConfirmationCannotStartAHandback",
+        "secondFailureRequiresTheRealLinkAndOriginalTwoSidedRelease",
+        "detectsViewLossAndRevocationAcrossThePhysicalCallback"
+    ],
+    "com.elogistic.backend.dispatch.internal.domain.DeliveryFailureSiteScopeTests": [
+        "successfulDeliveryOrReadAloneCannotAdmitAFailure",
+        "receiptAccessAndReplayRequireCurrentCourierAtTheExactStation",
+        "commitCheckRejectsExpiryRevocationReissueOrChangedAssignment"
+    ],
+    "com.elogistic.backend.dispatch.internal.domain.DeliveryReattemptPolicyTests": [
+        "onlyTheFirstAbsenceOrRescheduleWithinTheServerWindowCanRetry",
+        "refusalOrSecondFailureOnlyPermitsRequestingHandback",
+        "aDifferentSiteHolderOrProposedCourierCannotAuthorizeReassignment",
+        "staleAssignmentMissingCustodyOrCrossShipmentNeverMatches",
+        "deliveredUnassignedBlockedCodOrUnknownSourcesCannotRetry",
+        "missingEvidenceOrImpossibleChronologyDoesNotInventAFailure"
+    ],
+    "com.elogistic.backend.dispatch.internal.domain.StationHandbackTests": [
+        "aPendingParcelIsNeverAnExactReceiptEvenWhenItWouldCompleteTheLoad",
+        "onlyTheDesignatedFailedParcelCanComeBackFromAMixedLoad",
+        "deniesStaleAttemptChangedRequestAndWrongParticipants",
+        "requiresExplicitActiveAssignmentAndVerifiedTerminalAbsence",
+        "rejectsAnotherHolderOrLaterReleaseToTheSameCourier",
+        "rejectsScansFromAnotherConfirmationClerkOrStationAndMissingOrRepeatedScans",
+        "checksEachFailedItemWithoutDependingOnScanOrder",
+        "recoveryChecksOriginalKeyParticipantsAndConfirmationWithoutRequiringCurrentPossession",
+        "aReceiptCannotDoubleAsItsOwnCustodyMovement",
+        "historicalMovementMustBeNewAndIncrementEachReleasedVersionOnce",
+        "equalParcelAndScanSetsCannotHideSwappedBindingsOrDuplicatedRows"
+    ],
+    "com.elogistic.backend.dispatch.internal.infrastructure.CourierHandbackTransactionTests": [
+        "recoveryCannotReadTheIssuingTransactionsProvisionalConfirmation",
+        "aNewTransactionOnTheSameThreadDoesNotInheritAWrite"
+    ],
+    "com.elogistic.backend.dispatch.internal.infrastructure.DeliveryReattemptsTests": [
+        "onlyFirstFailureAndExactHistoryAreAccepted",
+        "requiresLocalTestBothGatesAndAnExistingTransaction",
+        "invalidKeyOrSiteCannotReachApprovalOrReceipt",
+        "rejectsChangedReleaseFactsBeforeConsultingTheCourierOrReadingTheDatabase",
+        "onlyVerifiedApprovalRevisionCanSelectTheSecondFailure",
+        "selectionRequiresNativeCallerAndActiveLocalTestFlags",
+        "failurePermissionRejectsNonNativeTransactionsEvenWithTheGateEnabled",
+        "deniedNativeContextMarksThePhysicalTransactionRollbackOnly"
+    ],
+    "com.elogistic.backend.dispatch.internal.infrastructure.JdbcCourierHandbacksTests": [
+        "expiredReleaseUsesOnlyTwelveOriginalFieldsAndRejectsAnotherAssignmentOrStation",
+        "cursorNeverDisclosesAHiddenCandidateOrLosesTheNextVisibleOne",
+        "confirmedTailDoesNotExposeACursorOrPretendThereIsAnotherPage",
+        "sourceAbsenceOrFaultCannotBeAnEmptyInbox",
+        "denyRepeatedProjectionAndNonAdvancingCursor",
+        "rejectSubstitutedRequestOrStation",
+        "partialReorderedWrongParcelAndStaleAssignmentNeverMatchTheServerDesignation"
+    ],
+    "com.elogistic.backend.orders.internal.FailedDeliveryConfigurationTests": [
+        "defaultOffAndExcludedProfilesRegisterNoSource",
+        "explicitTestCompositionUsesOneOwningReaderWriterAndRejectsOtherEnvironments"
+    ],
+    "com.elogistic.backend.orders.internal.PreIntakeCancellationConfigurationTests": [
+        "defaultAndExcludedProfilesDoNotRegisterTheWriter",
+        "explicitTestProfileRequiresEveryPolicyAndUsesOneProviderForHttpAndIntake"
+    ],
+    "com.elogistic.backend.orders.internal.domain.FailedDeliveryPolicyTests": [
+        "expiredSuccessorRetainsOneFailureAndDistinctHistoryWithoutChangingHolder",
+        "successorWriteUsesFirstFailureEvenAfterEarlyApproval",
+        "firstTwoFailuresPermitReviewOnlyAndThirdPrecludesAnotherAttempt",
+        "policyLimitIsNotAProductConstant",
+        "refusalNeverNeedsThreeFailuresAndAnAddressRequiresVerification",
+        "anOpenReleaseCanHavePreviousAttemptsButNeverProvesFailure",
+        "missingSourceOrDecisionIsNeverASubstituteForVerifiedAbsence",
+        "neverReadSiblingRestrictionsOrAcceptAnotherShipmentOrHold",
+        "staleRevisionOrExistingDispositionCannotOpenAnotherReview",
+        "inconsistentCountOrPolicyHistoryIsBlockedEvenForReturnReview",
+        "reviewUsesTheLifetimeCountAcrossDifferentAssignmentsAndReleaseMovements",
+        "exactPositiveReferencesAndReleasedCustodyAreRequired",
+        "contactAndSiteIndependentlyEstablishTheSourceOfAbsence",
+        "unansweredContactClosedDoorAndSiteExceptionsNeverStandInForAbsence",
+        "reschedulingAndRefusalRequireTheirOwnRecipientConfirmation",
+        "missingContactAndLegacyBooleanCannotAuthorizeANewCohort",
+        "acceptedPodBlocksFailureEvenBeforeDeliveredIsCommitted",
+        "secondAttemptRequiresLiveCompletionOfTheExactCurrentAssignmentAndParcel",
+        "newCohortRetryClosesExactlyAtTwentyFourHoursAfterTheFirstFailure",
+        "refusalAndSecondFailureOnlyAllowAHandbackRequest",
+        "newPolicyRejectsOldHistoryStaleAttemptsAndBlockedOrMissingRestrictions",
+        "handbackRequiresAnIndependentCurrentRequestAndStationVersion",
+        "handbackRetainsOnlyTheDesignatedSubsetAndRejectsMixedBindings",
+        "handbackRejectsReplacedAttemptsHistoryMovementOrAssignment",
+        "handbackNeverUpgradesLegacyPolicyOrReusesAReattemptApproval",
+        "automaticDesignationAtExactCutoffBindsOnlyTheCurrentAssignmentStation",
+        "refusesUnavailableStationRestrictionStaleHistoryAndLateRevocation",
+        "secondAttemptKeepsMovementAndMixedStationVersionsCannotFormOneHandback"
+    ],
+    "com.elogistic.backend.orders.internal.infrastructure.HandbackRequestViewTests": [
+        "onlyExactDesignatedLabelOrRecordedDigestMatches",
+        "readAccessMissingEvidenceAndStaleRequestNeverPermitScan",
+        "checksThreadTransactionLifetimeAndRevocation"
+    ],
+    "com.elogistic.backend.orders.internal.infrastructure.ReturnHandoverViewTests": [
+        "routingUsesOnlyTheDecidedSetAndTheOriginalBookingWithoutSenderData",
+        "routingRejectsUnverifiedUseAndLateHoldRevocationOrChangedSource",
+        "requiresVerifiedOwnerOrExactOrganizationAndFacility",
+        "rejectsWrongOriginRecipientAndAnyMismatchInAuthorizedSet",
+        "staleSourceHoldRevocationAndEscapedViewsFailClosed"
+    ],
+    "com.elogistic.backend.workflow.internal.CourierFailureCommandsTests": [
+        "bookingRequiresExplicitNonCodAndAnAuthorizedRelease",
+        "bookingScopeExpiresAndCannotSwitchParcelThreadOrTransaction",
+        "bookingClassificationMustStillHoldAfterTheAppend",
+        "receiptOnlyAdmissionNeverStartsBookingOrAllowsOtherEnvironments",
+        "receiptRequiresFreshAccessEveryTimeEvenWhenOrdersReturnsEarly",
+        "revocationBetweenLookupAndReceiptSuppressesBothRecoveryAndReplay",
+        "courierReportingUsesOnlyRecordedLineageAndCannotSupplyADispatcherCommand",
+        "recordedLinkIsCheckedBeforeAndAfterAppendWithoutTheDispatcherCommand",
+        "recordedPathCannotAdmitFirstFailureMissingApprovalOrStaleDecision",
+        "recordedReplayNeedsReceiptAuthorityButNeverResolvesAnotherLink",
+        "exactSecondAttemptIsCheckedOnBothSidesOfTheAppend",
+        "firstAttemptCannotClaimAnEarlierApproval",
+        "missingOrSubstitutedHistoryFailsBeforeIssuingALink",
+        "wrongResourceKeyActorOrReleaseAndWriteDuringRecoveryAreDenied"
+    ],
+    "com.elogistic.backend.workflow.internal.CourierFailureConfigurationTests": [
+        "defaultContextRegistersNeitherReportingNorHttp",
+        "excludedProfilesCannotRegisterFailureHttpEvenWithTestSettings",
+        "enabledLocalAndTestUseOneOrdersProviderAndOneController",
+        "rejectsOtherEnvironmentsAndAnUnrelatedRootReader",
+        "bookingAdapterRequiresAnExplicitNonCodResultAndRetainsOwningCallbacks"
+    ],
+    "com.elogistic.backend.workflow.internal.CourierFailureReportingTests": [
+        "missingConfirmationOrInvalidVersionNeverReachesTheProvider",
+        "revocationAfterTheOrdersReadBlocksSubmissionAndExpiresItsProof",
+        "aDifferentMovementOrCustodyVersionCannotAuthorizeEvenRecovery",
+        "firstFailureUsesTheExactReleaseAndExpiresItsSourceProof",
+        "recoveryNeverConfirmsEvenWhenTheReceiptIsUnknown",
+        "secondFailureUsesTheRecordedApprovalForBothOperations",
+        "substitutedCourierAssignmentOrShipmentCannotReachOrders",
+        "missingProofChangedTransactionOrWrongRevisionNeverAdmitsAnAttempt"
+    ],
+    "com.elogistic.backend.workflow.internal.CourierHandbackRequestsTests": [
+        "expiredApprovalUsesOnlyOriginalFailureAndTheLockedSuccessor",
+        "expiredApprovalRejectsSubstitutionsAndMissingOrRepeatedChecks",
+        "eachMemberRequiresLiveBookingAndTheSameStationOnFirstWriteAndReplay",
+        "mixedDecisionVersionsDuplicateOrSkippedMembersAndSubstitutedReceiptsFailClosed",
+        "otherActorInvalidPredecessorAndMixedShipmentCannotOpenOrders",
+        "stationChangeOrLostAuthorityOnSecondParcelAbortsTheEntireRequest",
+        "codOrAnUnverifiedReleaseCannotBecomeARequest"
+    ],
+    "com.elogistic.backend.workflow.internal.CurrentReturnEvidenceTests": [
+        "preservesParcelDesignationsAcrossUnsignedDatabaseAndJavaOrdering",
+        "rejectsMissingDuplicateForeignOrMisboundProofBeforeWork",
+        "lostOrChangedStationProofInvalidatesTheResult"
+    ],
+    "com.elogistic.backend.workflow.internal.DispatcherFirstFailureTests": [
+        "firstAttemptUsesOnlyResolvedEvidenceAndClosesTheCallback",
+        "recordedDecisionCannotIssueNewApproval",
+        "duplicateSubmissionResolvesOnlyTheRecordedDecision",
+        "missingDispatchKeyCannotReadOrdersOrStartAWrite",
+        "recoveryMissNeverFallsBackToSubmit",
+        "changedAssignmentDeniedBeforeConsultingOrders",
+        "missingOriginalCheckOrChangedMovementVersionCannotSubmit",
+        "transferToAnotherCourierOrShipmentCannotAuthorizeRecovery",
+        "wrongScopeOrModeCannotAuthorizeLookup"
+    ],
+    "com.elogistic.backend.workflow.internal.DispatcherReattemptCommandsTests": [
+        "authorizesOnlyOneExactDecisionAndExpiresBothProofs",
+        "recoveryAndKnownKeyNeverIssueAnOrdersDecision",
+        "rejectsChangedStationKeyReleaseOperationResourceOrThread",
+        "missingOrdersVerificationExpiresProofsAndAborts",
+        "revokedIdentityAfterVerificationCannotPublishReceipt",
+        "missingReceiptCheckWrongKeyAndFreshWriteOnRecoveryAreDenied",
+        "unissuedContextAndProductionCannotStartWork"
+    ],
+    "com.elogistic.backend.workflow.internal.StationDeliveryReleaseCommandsTests": [
+        "completedReleaseInitializesExactFailureSourceAndExpiresItsPublicProof",
+        "codReleaseNeverInitializesANonCodFailureSource"
+    ],
+    "com.elogistic.backend.workflow.internal.web.CourierFailureHttpTests": [
+        "onlyTheAttemptAndServerTimeLeaveTheCommittedCommand",
+        "recoveryAlwaysUsesTheSameObservationAndCannotFallBackToSubmission",
+        "rejectsClientHistoryFreeTextAndAmbiguousOrMissingEvidence",
+        "bothRoutesRejectDuplicateHeadersQueryAndMissingPreconditions",
+        "invalidSessionAndAmbientTransactionNeverReachEitherCommand",
+        "commitFailureSuppressesBothProvisionalResults"
+    ],
+    "com.elogistic.backend.workflow.internal.web.CourierHandbackHttpTests": [
+        "defaultOffAndMixedProfilesDoNotRegisterHandbackRoutes",
+        "mvcSerializesExactMobileSelectionAndReceiptWithNoStore",
+        "oneParcelCannotBelongToTwoPendingRequestsOnTheSamePage",
+        "listingIsPrivateAndDoesNotExtendTheSession",
+        "noForeignOrRepeatedSelectionCanEscape",
+        "commandAndReceiptUseTheExactSelectionButOnlyCommandIsMeaningful",
+        "unusedKeyDoesNotReportRevocationOrConfirmAgain",
+        "unknownRevokedOrRolledBackRecoveryCannotFallBackToAWrite",
+        "denyMalformedOrAmbiguousOriginalBeforeThePort",
+        "rejectsConfigurationDriftAfterStartupBeforeAnySourceAccess",
+        "stopsIfCourierEnvironmentChangesDuringConfirmation",
+        "rechecksHandbackSwitchAtCommit",
+        "requiresWritableAdmissionTransactionEvenWhenLookingUpReceipt",
+        "refusesNonTestEnvironmentsAndProvisionalTransactions"
+    ],
+    "com.elogistic.backend.workflow.internal.web.DispatcherReattemptHttpTests": [
+        "webRoutesKeepTheOriginalKeyAndSeparateReceiptFromWrite",
+        "submitReturnsOnlyCommittedProjection",
+        "receiptNeverFallsBackToSubmission",
+        "closedInputRejectsAuthorityHintsAndDuplicateHeaders",
+        "noResponseFromNestedOrFailedCommit",
+        "revokedStaleAndConflictAreDistinct"
+    ],
+    "com.elogistic.backend.workflow.internal.web.StationHandbackHttpTests": [
+        "selectionRequiresPairedCanonicalCursorAndNoOtherInput",
+        "selectionBindsCurrentOpsAndExpiresAccessOnReturn",
+        "detailWireExposesOnlyClerkProjectionAndNeverCaches",
+        "lateRevocationAndMissingEvidenceNeverReturnSuccessfulEmptyPage",
+        "scanRecoveryRequiresExactLocatorAndReturnsOnlyCommittedId",
+        "confirmationRequiresConsentAndRecoversOnlyTheOriginalMinimalReceipt"
+    ]
+}
+for _suite, _methods in CUS07_RUNTIME_COMPOSITION_REQUIRED.items():
+    REQUIRED.setdefault(_suite, []).extend(_methods)
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source', required=True)

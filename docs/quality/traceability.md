@@ -8812,3 +8812,15 @@ Station Handback/scope/HTTP/Architecture batch81 PASS. A sandbox Mockito attach
 failure was isolated to the test environment; the controlled external execution
 passed without changing application assertions. No persistent migration, grant,
 M5.2 flag or current Compose artifact was changed. Genuine M5.2 runtime is pending.
+
+Release/source integration now passes the existing genuine PostgreSQL18 Release
+case, including rollback, concurrent final confirmations, original-key replay
+and exact two-Parcel source/assignment/movement/custody bindings. The commercial
+snapshot permits only these independently verified newly created source roots;
+all other facts remain immutable. Source roots also participate in rollback/replay
+digests. Reuse this existing case instead of repeating the full physical cohort.
+All257 affected unit tests PASS. CI inventory adds242 reviewed cases, preserving
+all inherited case names and skip policy; focused fail-closed/report count tests2
+and PostgreSQL partition guard suite PASS. TEST-only V94 is reused byte-identical
+from ab502eeb; it is not applied to persistent storage. Full report guard suite
+remains in progress. Current M5.2 runtime acceptance remains pending.

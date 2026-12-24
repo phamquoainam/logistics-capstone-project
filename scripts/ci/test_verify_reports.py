@@ -16,6 +16,32 @@ spec.loader.exec_module(reports)
 
 
 class ReportGuardTests(unittest.TestCase):
+    def test_cus07_provider_and_release_cases_cannot_be_omitted_or_skipped(self):
+        selected = {
+            reports.BASE + 'orders.internal.FailedDeliveryConfigurationTests':
+                'defaultOffAndExcludedProfilesRegisterNoSource',
+            reports.BASE + 'dispatch.internal.DeliveryFailureConfigurationTests':
+                'reportingDoesNotEnableDispatcherMutation',
+            reports.BASE + 'dispatch.internal.StationHandbackConfigurationTests':
+                'noDefaultBeanAndNoFallbackWhenOrdersIsMissing',
+        }
+        for mode in ('h2', 'postgres'):
+            for name, method in selected.items():
+                for mutation in ('missing', 'skipped'):
+                    with self.subTest(mode=mode, suite=name, mutation=mutation):
+                        self.fixture(mode)
+                        path = self.source / ('TEST-' + name + '.xml')
+                        suite = ET.parse(path).getroot()
+                        case = next(c for c in suite.findall('testcase') if c.get('name') == method)
+                        if mutation == 'missing':
+                            suite.remove(case)
+                            suite.set('tests', str(len(suite.findall('testcase'))))
+                        else:
+                            ET.SubElement(case, 'skipped')
+                            suite.set('skipped', '1')
+                        self.save(suite)
+                        self.assertFalse(self.check(mode))
+
     def test_v5_pickup_real_booking_schema_and_native_preparation_cannot_be_omitted_or_skipped(self):
         native = reports.BASE + 'identity.internal.infrastructure.NativeHttpsPreparationTests'
         pg = [
@@ -410,8 +436,9 @@ class ReportGuardTests(unittest.TestCase):
         # One independent-case COD policy regression is additive; no existing cases or skips change.
         # Pickup composition adds138reviewed unit cases and1PGcase, then3Native preparation/3PG cases. No inherited case or skip changes.
         # Two reviewed persistent Cashier roster cases are additive in both DB modes.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 2120, 17),
-                                      ('postgres', 2834, 5), ('foundation', 5, 0)]:
+        # CUS-07 adds242unit cases; the existing PG Release case now also verifies exact failure roots.
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 2362, 17),
+                                      ('postgres', 3076, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
