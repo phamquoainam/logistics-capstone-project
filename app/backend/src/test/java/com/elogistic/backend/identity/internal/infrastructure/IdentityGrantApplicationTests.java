@@ -334,6 +334,7 @@ class IdentityGrantApplicationTests {
     @Test void stationReleasePrivateEvidenceFragmentPreservesExistingAuthorityAndHistory()throws Exception{StationReleaseStoragePostgresCases.verify(POSTGRES);}
     @Test void workforceStationReleasePermissionsRemainNativeScopedAndPreserveAcl()throws Exception{StationReleasePermissionPostgresCases.verify(POSTGRES);}
     @Test void workforceAssignmentCatalogPurposeAndExistingIdentityTruth()throws Exception{new AssignmentPermissionCompatibilityPostgresCases(POSTGRES).forwardCatalogPurposeAndExistingIdentityTruth();}
+    @Test void networkSevenPermissionsForwardTestAmendmentPreservesAcl()throws Exception{new NetworkAdministrationPostgresCases(POSTGRES).sevenApprovedPermissionsUseForwardTestAmendmentAndPreserveEveryBoundary();}
     @Test void networkExplicitCurrentAuthorityIsPhysicalAndCommitBound()throws Exception{new NetworkAdministrationPostgresCases(POSTGRES).explicitCurrentNetworkAuthorityIsPhysicalAndCommitBound();}
     @Test void networkRegistryMutationsAreVersionedAtomicAndReplaySafe()throws Exception{var cases=new NetworkRegistryPostgresCases(POSTGRES);cases.mutationsAreVersionedAtomicAndReplaySafe();cases.genuineOpenBookingAndCustodyRejectNetworkChanges();}
     @Test void networkGenuineHttpsRegistryLifecycle()throws Exception{new NetworkAdministrationPostgresCases(POSTGRES).genuineHttpsRegistryLifecycle();}

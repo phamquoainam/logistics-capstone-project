@@ -8622,3 +8622,24 @@ requires the controller mapping and HTTP401 for unauthenticated directory reads;
 it passed on both supported schema preparations with no financial records or
 authority manufactured. This proves isolated host readiness, not successful
 same-cohort Native remittance, independent Cashier counting or full runtime DoD.
+
+### Persistent TEST Admin Network provisioning compatibility (2026-12-24)
+
+Owner approved existing `ADMIN_NETWORK_WRITE` for the current six-read Admin in
+LOCAL/TEST. The V56 catalog and Web accept seven codes, but the closed
+`configure_local_admin_permissions` command still rejects more than six inputs.
+The opt-in TEST-only `persistent-admin-compatibility/V96_3` forward migration
+changes that single input capacity to seven. Historical V56, the function
+signature/owner/ACL/search_path, existing code allowlist, version checks,
+transaction locks, original-key replay, audit and session revocation remain intact.
+
+`networkSevenPermissionsForwardTestAmendmentPreservesAcl` verifies fresh Main91,
+the actual96.2 optional composition, then96.3; six-code rejection before upgrade,
+seven-code canonical configuration and replay afterwards, stale versions,
+eighth/unsupported codes, missing Network read, and denied runtime EXECUTE.
+The required PG catalog includes the new case; no accepted case or skip is removed.
+The shared PG fixture retains original startup errors and checks foreign volume
+consumers from Docker's complete list mount metadata, including stopped containers,
+avoiding docker-java parsing unrelated valid Windows drive-letter bind paths.
+This is isolated SOURCE/TEST evidence, not Coverage publication, Native acceptance,
+a target migration activation, protected merge or Full DoD.

@@ -72,6 +72,40 @@ final class NetworkAdministrationPostgresCases {
             NetworkHttpsRuntime.run(source,fixture,password,writer,reader,other);
         }
     }
+    void sevenApprovedPermissionsUseForwardTestAmendmentAndPreserveEveryBoundary()throws Exception {
+        UUID realm=UUID.randomUUID();String password=PostgresTestcontainersSupport.password();
+        try(var f=new AdminOnboardingPostgresFixture(container,realm)) {
+            var db=f.database();db.flyway("latest",realm).migrate();
+            f.staffOperator(); // Canonical TEST binding required by the existing96.2 composition.
+            var composition=org.flywaydb.core.Flyway.configure().configuration(db.flyway("latest",realm).getConfiguration())
+                    .locations("classpath:db/migration","classpath:remittance-workforce","classpath:cod-remittance-migration").target("96.2").load();
+            assertEquals(4,composition.migrate().migrationsExecuted);
+            assertEquals("96.2",composition.info().current().getVersion().toString());
+            var source=new DriverManagerDataSource(db.url(),db.runtime(),db.runtimePassword());var jdbc=new JdbcTemplate(source);
+            UUID reader=f.admin(AdminReadContext.CODES,password);
+            var before=f.admins().status(reader);var seven=new HashSet<>(before.currentPermissions());seven.add("ADMIN_NETWORK_WRITE");
+            assertEquals(6,before.currentPermissions().size());assertEquals(7,seven.size());
+            var request=new LocalAdminProvisioner.OfflineAdminPermissions(UUID.randomUUID(),reader,before.currentVersion(),seven,"Approved existing six reads plus Network write only");
+            assertThrows(IllegalStateException.class,()->f.admins().configure(request));
+            assertEquals(before,f.admins().status(reader));
+            String metadata=jdbc.queryForObject("SELECT proowner::text||':'||prosecdef::text||':'||proconfig::text||':'||proacl::text FROM pg_proc WHERE oid='identity.configure_local_admin_permissions(uuid,uuid,bigint,text[],text)'::regprocedure",String.class);
+            String frozen;try(var c=db.migrationConnection();var q=c.createStatement();var r=q.executeQuery("SELECT prosrc FROM pg_proc WHERE oid='identity.configure_local_admin_permissions(uuid,uuid,bigint,text[],text)'::regprocedure")){r.next();frozen=r.getString(1);}
+            assertEquals(1,org.flywaydb.core.Flyway.configure().configuration(db.flyway("latest",realm).getConfiguration())
+                    .locations("classpath:db/migration","classpath:remittance-workforce","classpath:cod-remittance-migration","classpath:persistent-admin-compatibility").target("96.3").load().migrate().migrationsExecuted);
+            String changed;try(var c=db.migrationConnection();var q=c.createStatement();var r=q.executeQuery("SELECT prosrc FROM pg_proc WHERE oid='identity.configure_local_admin_permissions(uuid,uuid,bigint,text[],text)'::regprocedure")){r.next();changed=r.getString(1);}
+            assertEquals(frozen.replace("\r\n","\n").replace("cardinality(p_permissions) NOT BETWEEN 1 AND 6","cardinality(p_permissions) NOT BETWEEN 1 AND 7"),changed.replace("\r\n","\n"));
+            assertEquals(metadata,jdbc.queryForObject("SELECT proowner::text||':'||prosecdef::text||':'||proconfig::text||':'||proacl::text FROM pg_proc WHERE oid='identity.configure_local_admin_permissions(uuid,uuid,bigint,text[],text)'::regprocedure",String.class));
+            assertFalse(jdbc.queryForObject("SELECT has_function_privilege(current_user,'identity.configure_local_admin_permissions(uuid,uuid,bigint,text[],text)','EXECUTE') OR has_schema_privilege('identity_admin_writer','identity','CREATE')",Boolean.class));
+            var committed=f.admins().configure(request);assertFalse(committed.replayed());assertEquals(before.currentVersion()+1,committed.currentVersion());assertEquals(seven,f.admins().status(reader).currentPermissions());
+            assertTrue(f.admins().configure(request).replayed());
+            assertThrows(IllegalStateException.class,()->f.admins().configure(new LocalAdminProvisioner.OfflineAdminPermissions(UUID.randomUUID(),reader,before.currentVersion(),seven,"Reject stale version after approved change")));
+            var eight=new HashSet<>(seven);eight.add("IDENTITY_MANAGEMENT");
+            var missingRead=new HashSet<>(seven);missingRead.remove("ADMIN_NETWORK_READ");
+            for(var invalid:List.of(eight,missingRead))assertThrows(IllegalStateException.class,()->f.admins().configure(new LocalAdminProvisioner.OfflineAdminPermissions(UUID.randomUUID(),reader,committed.currentVersion(),invalid,"Reject any unapproved permission or missing read")));
+            assertEquals(seven,f.admins().status(reader).currentPermissions());
+            try(var c=db.runtimeConnection();var q=c.createStatement()){assertThrows(java.sql.SQLException.class,()->q.execute("SELECT * FROM identity.configure_local_admin_permissions(gen_random_uuid(),gen_random_uuid(),1,ARRAY['ADMIN_DASHBOARD_READ'],'Runtime must remain denied')"));}
+        }
+    }
     private static final class MovingClock extends Clock {
         final AtomicReference<Instant> now=new AtomicReference<>(Instant.now());
         public ZoneId getZone(){return ZoneOffset.UTC;}public Clock withZone(ZoneId zone){if(!ZoneOffset.UTC.equals(zone))throw new IllegalArgumentException();return this;}public Instant instant(){return now.get();}
