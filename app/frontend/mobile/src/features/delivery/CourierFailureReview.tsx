@@ -9,6 +9,7 @@ import type { CourierDeliveryItem, CourierDeliveryLoad } from './courierDelivery
 import { reasons, outcomes, sites, type FailureObservation, type FailureReason } from './courierFailureObservation';
 import type { FailureReview } from './CourierFailureDraft';
 import type { FailureResult } from './courierFailureReport';
+import type { HandbackSelection } from '../returns/courierHandbacks';
 
 interface Props {
   receiptOnly: boolean;
@@ -37,6 +38,10 @@ export function CourierFailureReview({ receiptOnly, assignments, service, load, 
     } catch { return 'blocked'; }
   });
   const turn = useRef(0);
+  const [handback, setHandback] = useState<'idle' | 'sending' | 'unknown' | 'denied' | HandbackSelection>(() => {
+    try { return assignments.handbackRequestStatus(load, selected) ?? 'idle'; }
+    catch { return 'denied'; }
+  });
   const focused = useRef(true);
   const live = useRef(true);
   const busy = useRef(false);
@@ -82,6 +87,24 @@ export function CourierFailureReview({ receiptOnly, assignments, service, load, 
     }
   }
 
+  async function requestHandback() {
+    const epoch = turn.current;
+    const active = () => live.current && focused.current && AppState.currentState === 'active' && epoch === turn.current;
+    if (busy.current || !active() || (handback !== 'idle' && handback !== 'unknown')) return;
+    const lookup = handback === 'unknown';
+    busy.current = true; setHandback('sending');
+    try {
+      const saved = await assignments.requestHandback(load, selected,
+        lookup ? 'receipt' : { key: randomUUID().toLowerCase(), confirmed: true }, active);
+      if (active()) setHandback(saved);
+    } catch {
+      if (live.current) {
+        try { setHandback(assignments.handbackRequestStatus(load, selected) ?? 'denied'); }
+        catch { setHandback('denied'); }
+      }
+    } finally { busy.current = false; }
+  }
+
   if (stage === 'detail') return <CourierDeliveryCompletionPanel service={service} load={load}
     binding={binding} onClose={onClose} revealPod={revealPod} failureReview={offer} />;
 
@@ -119,6 +142,27 @@ export function CourierFailureReview({ receiptOnly, assignments, service, load, 
       <Text selectable style={styles.text}>Mã lần giao {stage.attemptId}</Text>
       <Text style={styles.text}>{new Date(stage.recordedAt).toLocaleString('vi-VN')}</Text>
       <Text style={styles.text}>Bạn vẫn giữ kiện. Chờ điều phối viên hướng dẫn bước tiếp theo.</Text>
+      {assignments.routesHandbackRequests && <>
+        {handback === 'idle' && <>
+          <Text style={styles.text}>Nếu không còn đủ điều kiện giao lại, yêu cầu hệ thống xác minh trạm nhận lại. Thao tác này chưa bàn giao kiện.</Text>
+          <Pressable accessibilityRole="button" style={styles.primary} onPress={() => void requestHandback()}>
+            <Text style={styles.submit}>Yêu cầu trả về trạm</Text>
+          </Pressable>
+        </>}
+        {handback === 'sending' && <Text accessibilityLiveRegion="polite" style={styles.text}>Đang xác minh yêu cầu trả trạm…</Text>}
+        {handback === 'unknown' && <>
+          <Text accessibilityRole="alert" style={styles.text}>Chưa xác nhận được yêu cầu trả trạm. Tra cứu yêu cầu gốc trước khi thao tác tiếp; không gửi yêu cầu mới.</Text>
+          <Pressable accessibilityRole="button" style={styles.primary} onPress={() => void requestHandback()}>
+            <Text style={styles.submit}>Tra yêu cầu trả trạm</Text>
+          </Pressable>
+        </>}
+        {handback === 'denied' && <Text accessibilityRole="alert" style={styles.text}>Chưa xác minh được điều kiện trả trạm. Giữ kiện và liên hệ điều phối viên.</Text>}
+        {typeof handback === 'object' && <>
+          <Text accessibilityLiveRegion="polite" style={styles.title}>Đã ghi nhận yêu cầu trả trạm</Text>
+          <Text selectable style={styles.text}>Mã yêu cầu {handback.requestId}</Text>
+          <Text style={styles.text}>Quay lại màn hình chính → Trả về trạm để đọc trạm được chỉ định và xác nhận bàn giao. Bạn vẫn giữ kiện cho đến khi trạm nhận thành công.</Text>
+        </>}
+      </>}
     </>}
     {!waiting && !(typeof stage === 'object' && 'entry' in stage) &&
       <Pressable accessibilityRole="button" style={styles.back} onPress={onClose}>

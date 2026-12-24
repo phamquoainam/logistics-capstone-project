@@ -3199,6 +3199,26 @@ CUSTOMER_RETURN_INGRESS_REQUIRED = {
 for _suite, _methods in CUSTOMER_RETURN_INGRESS_REQUIRED.items():
     REQUIRED.setdefault(_suite, []).extend(_methods)
 
+# Single-Parcel Handback request ingress reuses existing Orders/Dispatch commands.
+HANDBACK_REQUEST_INGRESS_REQUIRED = {
+    BASE + 'workflow.internal.CourierHandbackDesignationTests': [
+        'freshRequestUsesOnlyServerResolvedExpectedAndExistingAssignmentNetworkChecks',
+        'unresolvedLookupNeverCreatesOrResolvesNewCommandInput',
+        'existingOriginalReturnsWithoutRepeatingDesignation',
+        'nonCodAndCurrentHandbackAuthorityRemainMandatoryOnReceiptLookup',
+        'changedServerReleaseOrTransactionCannotIssueARequest'
+    ],
+    BASE + 'workflow.internal.web.CourierHandbackRequestHttpTests': [
+        'responseUsesExistingSelectionDisclosureAfterCommitAndRecordsOnlyFreshActivity',
+        'unresolvedRecoveryCannotCreateOrRecordActivity',
+        'ambiguousPayloadHeadersQueryAndNonHttpsNeverReachWorkflow',
+        'changedScopeCommitFailureOrMutationOnRecoveryCannotDiscloseAReceipt',
+        'ambientTransactionCannotReturnAProvisionalResult'
+    ]
+}
+for _suite, _methods in HANDBACK_REQUEST_INGRESS_REQUIRED.items():
+    REQUIRED.setdefault(_suite, []).extend(_methods)
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source', required=True)

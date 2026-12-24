@@ -80,4 +80,63 @@ final class ReleaseFailureSourcePostgresCases implements ReleasedCompletionCohor
         }
         assertEquals(labels.size(), jdbc.queryForObject("SELECT count(*) FROM orders.failed_delivery_source", Integer.class));
     }
+
+    /** Genuine Release and Orders writes; Station/Courier operation callbacks remain Source/Test fixtures. */
+    void verifyRequestLookup(DataSource source,JdbcCourierAdmission issuer,JdbcStationDeliveryRelease released,
+            StationDeliveryRelease.Reference reference,StationParcelReads.Label label) {
+        var jdbc=new JdbcTemplate(source);
+        var binding=new StationParcelReads.Binding(label.parcelId(),label.shipmentId());
+        var failureKey=java.util.UUID.randomUUID();var requestKey=java.util.UUID.randomUUID();
+        class Read {
+            <T> T run(java.util.function.BiFunction<com.elogistic.backend.orders.api.FailedDeliveryReads.Release,
+                    com.elogistic.backend.orders.api.FailedDeliveryCommands.Authority,T> work) {
+                return issuer.execute("assignment-courier",java.util.UUID.randomUUID(),actor->
+                        released.withCurrent(DeliveryAssignmentNativePostgresCases.releasedCourier(issuer,actor),reference,binding,view->{
+                    var snapshot=view.snapshot();var item=snapshot.items().stream().filter(p->p.binding().equals(binding)).findFirst().orElseThrow();
+                    var original=new FailedDeliveryReads.Release(binding,new FailedDeliveryReads.Revision(reference.assignmentId(),reference.assignmentVersion()),
+                            actor.actor().accountId(),snapshot.movementId(),item.custodyVersion());
+                    var proof=new FailedDeliveryCommands.Authority() {
+                        public void requireCurrent(Object resource,FailedDeliveryReads.Release load) {
+                            issuer.requireCurrent(actor,resource);assertEquals(original,load);view.requireCurrent(resource);view.requireReleased(binding);
+                        }
+                        public void requireReceipt(Object resource,FailedDeliveryReads.Release load,java.util.UUID key) {
+                            requireCurrent(resource,load);assertEquals(failureKey,key);
+                        }
+                        public void requireLineage(Object resource,FailedDeliveryReads.Release first,FailedDeliveryReads.Release next,FailedDeliveryReads.Revision decision) {
+                            requireCurrent(resource,next);assertEquals(first,next);assertNull(decision);
+                        }
+                    };
+                    return work.apply(original,proof);
+                }));
+            }
+        }
+        var read=new Read();
+        assertThrows(IllegalStateException.class,()->read.run((load,proof)->failures.input(proof,load,requestKey)));
+        var attempt=read.run((load,proof)->failures.confirm(proof,new FailedDeliveryCommands.FailureInput(failureKey,load,
+                failures.initial(proof,load),1,FailedDeliveryReads.Reason.REFUSED,FailedDeliveryReads.ContactOutcome.RECIPIENT_REFUSED,
+                FailedDeliveryReads.SiteVerification.NOT_VERIFIED,true)));
+        assertEquals(2,attempt.history().version());
+        assertTrue(read.run((load,proof)->failures.receipt(proof,load,requestKey)).isEmpty());
+        var input=read.run((load,proof)->failures.input(proof,load,requestKey));
+        assertEquals(attempt.attempt(),input.attempt());assertEquals(attempt.history(),input.history());
+        var saved=read.run((load,proof)->{
+            var resource=org.springframework.transaction.support.TransactionSynchronizationManager.getResource(source);
+            var station=jdbc.queryForObject("SELECT a.site_id,v.version FROM dispatch.delivery_assignment a JOIN LATERAL (SELECT version FROM dispatch.carrier_site_version v WHERE v.site_id=a.site_id AND v.effective_from<=clock_timestamp() ORDER BY version DESC LIMIT 1) v ON true WHERE a.id=? AND a.version=?",
+                    (r,n)->new FailedDeliveryReads.Revision(r.getObject(1,java.util.UUID.class),r.getLong(2)),reference.assignmentId(),reference.assignmentVersion());
+            var network=new com.elogistic.backend.dispatch.internal.infrastructure.JdbcHandbackStations(source,"TEST",()->true);
+            return network.with(new com.elogistic.backend.dispatch.api.HandbackStations.Assignments() {
+                public void requireCurrent(Object actual){assertSame(resource,actual);proof.requireCurrent(actual,load);}
+                public FailedDeliveryReads.Revision requireAssignedStation(Object actual,FailedDeliveryReads.Release selected,
+                        FailedDeliveryReads.Revision selectedAttempt,FailedDeliveryReads.Revision history) {
+                    requireCurrent(actual);assertEquals(load,selected);assertEquals(input.attempt(),selectedAttempt);return station;
+                }
+            },issued->failures.request(issued,requestKey,List.of(failures.input(proof,load,requestKey))));
+        });
+        assertEquals(saved,read.run((load,proof)->failures.receipt(proof,load,requestKey).orElseThrow()));
+        assertEquals(input,read.run((load,proof)->failures.input(proof,load,requestKey)));
+        assertThrows(IllegalStateException.class,()->read.run((load,proof)->failures.input(proof,load,java.util.UUID.randomUUID())));
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM orders.failed_delivery_attempt",Integer.class));
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM orders.handback_request",Integer.class));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM orders.delivery_attempt",Integer.class));
+    }
 }

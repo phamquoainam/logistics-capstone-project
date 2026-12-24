@@ -18,6 +18,10 @@ spec.loader.exec_module(reports)
 class ReportGuardTests(unittest.TestCase):
     def test_cus07_provider_and_release_cases_cannot_be_omitted_or_skipped(self):
         selected = {
+            reports.BASE + 'workflow.internal.CourierHandbackDesignationTests':
+                'unresolvedLookupNeverCreatesOrResolvesNewCommandInput',
+            reports.BASE + 'workflow.internal.web.CourierHandbackRequestHttpTests':
+                'ambientTransactionCannotReturnAProvisionalResult',
             reports.BASE + 'orders.internal.FailedDeliveryConfigurationTests':
                 'defaultOffAndExcludedProfilesRegisterNoSource',
             reports.BASE + 'dispatch.internal.DeliveryFailureConfigurationTests':
@@ -436,9 +440,9 @@ class ReportGuardTests(unittest.TestCase):
         # One independent-case COD policy regression is additive; no existing cases or skips change.
         # Pickup composition adds138reviewed unit cases and1PGcase, then3Native preparation/3PG cases. No inherited case or skip changes.
         # Two reviewed persistent Cashier roster cases are additive in both DB modes.
-        # CUS-07 adds257unit cases; the existing PG Release case now also verifies exact failure roots.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 2377, 17),
-                                      ('postgres', 3091, 5), ('foundation', 5, 0)]:
+        # CUS-07 adds267unit cases; the existing PG Release case now also verifies exact failure roots.
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 2387, 17),
+                                      ('postgres', 3101, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))

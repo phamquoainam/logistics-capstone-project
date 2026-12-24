@@ -579,6 +579,8 @@ final class DeliveryAssignmentNativePostgresCases {
                         ? ()->cases.accept(fixture,source,first,releasePort,releaseReference,List.copyOf(labels),driverName,password) : null;
                     StationReleaseWorkflowPostgresCases.verify(fixture,labels,enabled,terminalEnabled,opsCall,courierCall,opsRead,courierRead,verifySources);
                 }
+                if(completionConsumer instanceof ReleaseFailureSourcePostgresCases cases)
+                    cases.verifyRequestLookup(source,first,releasePort,releaseReference,labels.getFirst());
                 // A read of the completed workspace still needs the Courier's current load-confirm scope.
                 if (afterRelease != null) afterRelease.verify();
                 if(releaseVariant==3) {

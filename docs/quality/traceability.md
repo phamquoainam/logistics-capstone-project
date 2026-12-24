@@ -8863,3 +8863,18 @@ Final affected Return/configuration/Architecture package executes42 tests PASS,
 then builds the normal executable Backend JAR. The actual Dispatch origin bean
 also composes with the owning Orders provider only when Return is explicitly
 enabled; no runtime database provisioning occurs at startup.
+
+BC-077 request integration now resolves one Parcel's command history on the
+server and reuses the existing Orders designation and Network/Assignment proofs.
+Native offers an explicit request after a matched failure, retains the original
+key in session memory and uses read-only receipt lookup on refresh/uncertainty.
+The existing pending/confirmation and Station receiving screens consume the
+committed request; this action never acknowledges physical handover.
+Source tests38 PASS, including the existing genuine PG18 Release case extended
+with an Orders failure, exactly one designation, original lookup, wrong-key
+denial and no successful-delivery receipt (273s). Operation callbacks in that
+isolated case are contract fixtures, so it is not Native acceptance. Owned PG
+cleanup PASS. Affected Mobile170 tests, typecheck, lint and Android bundle export
+PASS; normal Backend package PASS after the qualified tests. Ten new required
+cases/two classes are additive (308 finite suites); count/catalog and fail-closed
+guards3 PASS. Persistent schema, permissions and M5.2 flags remain unchanged.

@@ -23,7 +23,7 @@ import static com.elogistic.backend.orders.internal.infrastructure.FailedDeliver
  * Issuers retain private commit checks. Public admission and designation callbacks never escape. */
 public final class JdbcFailedDelivery implements FailedDeliveryCommands, FailedDeliveryReads, HandbackRequestReads,
         HandbackRequestReads.History, HandbackRequestReads.StationHistory, HandbackRequestReads.CourierRecovery,
-        HandbackRequestReads.CourierCandidates,
+        HandbackRequestReads.CourierCandidates, HandbackRequestReads.Requests,
         FirstFailureReads, FailureAttemptReads {
     private final DataSource data;
     private final BooleanSupplier policyEnabled;
@@ -408,6 +408,46 @@ public final class JdbcFailedDelivery implements FailedDeliveryCommands, FailedD
     }
 
     private record Designated(ConnectionHolder holder,State before,State after) implements TransactionSynchronization {}
+
+    @Override public Expected input(FailedDeliveryReads.Access access,Release release,UUID key) {
+        return read(access,release,view->{
+            var tx=new Scope();
+            var failed=view.evidence().orElseThrow(FailedDeliveryLedger::invalid).failure();
+            if(!(failed.disposition() instanceof NoDecision))throw invalid();
+            var recorded=requestReceipt(tx,release,key);
+            var history=failed.source().history();
+            long version=history.version();
+            if(recorded.isPresent()) {
+                if(version!=3&&version!=5)throw invalid();
+                version--;
+            }else if(version!=2&&version!=4)throw invalid();
+            view.requireCurrent(tx.resource);
+            return new Expected(release,failed.attempt(),new Revision(history.id(),version));
+        });
+    }
+
+    @Override public Optional<Designation> receipt(FailedDeliveryReads.Access access,Release release,UUID key) {
+        return read(access,release,view->{
+            var tx=new Scope();
+            var saved=requestReceipt(tx,release,key);
+            view.requireCurrent(tx.resource);
+            return saved;
+        });
+    }
+
+    private Optional<Designation> requestReceipt(Scope tx,Release release,UUID key) {
+        if(key==null||key.equals(new UUID(0,0)))throw invalid();
+        var refs=jdbc.query("SELECT id,revision FROM orders.handback_request WHERE courier_id=? AND original_key=?",
+                (r,n)->new Revision(r.getObject(1,UUID.class),r.getLong(2)),release.courierId(),key);
+        if(refs.isEmpty())return Optional.empty();
+        if(refs.size()!=1)throw invalid();
+        tx.requireCommitted(Entry.HANDBACK,refs.getFirst().id());
+        var state=load(refs.getFirst());
+        if(!(state instanceof Current current)||current.designation().items().size()!=1
+                ||!current.designation().items().getFirst().release().equals(release))
+            throw new IllegalArgumentException("IDEMPOTENCY_CONFLICT");
+        return Optional.of(current.designation());
+    }
 
     private static Revision next(Revision ref) { return new Revision(ref.id(),Math.incrementExact(ref.version())); }
 

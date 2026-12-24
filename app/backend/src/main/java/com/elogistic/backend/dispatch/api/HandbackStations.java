@@ -8,6 +8,10 @@ import java.util.function.Function;
 
 /** BC-077. Bind the effective assignment to a current receiving Station, never to a client choice. */
 public interface HandbackStations {
+    interface Admission {
+        <T> T withCurrent(DeliveryAssignments.CourierAccess courier,java.util.UUID station,
+                         Function<Assignments,T> work);
+    }
     interface Assignments {
         /** The owning issuer retains IAM, operation and non-COD cohort checks through commit. */
         void requireCurrent(Object resource);

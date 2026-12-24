@@ -18,6 +18,16 @@ import org.springframework.core.env.Environment;
 @ConditionalOnProperty(name = "shipping.pilot.courier-failure-enabled", havingValue = "true")
 public class CourierFailureConfiguration {
     @Bean
+    @ConditionalOnProperty(name="shipping.pilot.courier-handback-enabled",havingValue="true")
+    CourierHandbackDesignation courierHandbackDesignation(javax.sql.DataSource source,DeliveryFailureAccess.Reporting reporting,
+            com.elogistic.backend.dispatch.api.HandbackStations.Admission admission,
+            com.elogistic.backend.dispatch.api.HandbackStations stations,FailedDeliveryCommands orders,
+            CourierFailureAdmission.BookingCheck booking) {
+        if(!(orders instanceof com.elogistic.backend.orders.api.HandbackRequestReads.Requests originals))
+            throw new IllegalStateException("HANDBACK_REQUEST_SOURCE_REQUIRED");
+        return new CourierHandbackDesignation(source,reporting.selections(),admission,stations,originals,orders,booking);
+    }
+    @Bean
     CourierFailureAdmission.BookingCheck failureBookingCheck(com.elogistic.backend.orders.api.PendingCodBookings.Modes modes) {
         return (admission, binding, rejectCod, verifyReleased) -> modes.verifyMode(admission, binding, rejectCod, verifyReleased)
                 == com.elogistic.backend.orders.api.PendingCodBookings.Mode.NON_COD;

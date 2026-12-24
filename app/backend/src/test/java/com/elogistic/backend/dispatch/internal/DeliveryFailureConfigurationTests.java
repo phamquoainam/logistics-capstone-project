@@ -62,7 +62,7 @@ class DeliveryFailureConfigurationTests {
         }
         try(var context=host(true,false)) {
             context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("returns",Map.of(
-                    "shipping.pilot.customer-return-enabled",true)));
+                    "shipping.pilot.customer-return-enabled",true,"shipping.pilot.courier-handback-enabled",true)));
             context.registerBean(DataSource.class,()->source);
             context.register(com.elogistic.backend.orders.internal.FailedDeliveryConfiguration.class);
             context.refresh();
@@ -70,6 +70,9 @@ class DeliveryFailureConfigurationTests {
                     context.getBean(com.elogistic.backend.orders.api.CustomerReturnRequests.DropOffOrigin.class));
             assertEquals(1,context.getBeansOfType(com.elogistic.backend.orders.api.CustomerReturnRequests.class).size());
             assertTrue(context.getBeansOfType(DeliveryReattempts.class).isEmpty());
+            assertEquals(1,context.getBeansOfType(com.elogistic.backend.dispatch.api.HandbackStations.Admission.class).size());
+            assertInstanceOf(com.elogistic.backend.dispatch.internal.infrastructure.JdbcHandbackStations.class,
+                    context.getBean(com.elogistic.backend.dispatch.api.HandbackStations.class));
         }
         verifyNoInteractions(source);
     }

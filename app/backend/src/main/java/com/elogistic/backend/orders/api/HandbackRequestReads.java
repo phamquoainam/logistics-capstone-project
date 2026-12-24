@@ -20,6 +20,12 @@ import java.util.function.Function;
  * failure history, scan or client selection can establish a designation.
  */
 public interface HandbackRequestReads {
+    /** Server-side command input and original-key recovery. The issuer retains the current
+     * Courier, held non-COD Release and operation permission; no client supplies history. */
+    interface Requests {
+        FailedDeliveryCommands.Expected input(FailedDeliveryReads.Access access,Release release,UUID key);
+        Optional<Designation> receipt(FailedDeliveryReads.Access access,Release release,UUID key);
+    }
     /** Effective assignment for this failure, original physical movement and custody version. */
     record Item(Release release, Revision attempt, Revision history) {
         public Item {

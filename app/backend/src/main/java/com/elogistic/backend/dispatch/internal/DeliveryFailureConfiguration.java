@@ -37,6 +37,28 @@ public class DeliveryFailureConfiguration {
     }
 
     @Bean
+    @ConditionalOnProperty(name="shipping.pilot.courier-handback-enabled",havingValue="true")
+    com.elogistic.backend.dispatch.api.HandbackStations handbackStations(javax.sql.DataSource source,Environment env) {
+        if(!current(env))throw new IllegalStateException("FAILED_DELIVERY_TEST_POLICY_REQUIRED");
+        return new com.elogistic.backend.dispatch.internal.infrastructure.JdbcHandbackStations(source,"TEST",()->current(env)
+                &&env.getProperty("shipping.pilot.courier-handback-enabled",Boolean.class,false));
+    }
+
+    @Bean
+    @ConditionalOnProperty(name="shipping.pilot.courier-handback-enabled",havingValue="true")
+    com.elogistic.backend.dispatch.api.HandbackStations.Admission handbackRequestAdmission(
+            JdbcDeliveryAssignments assignments,Environment env) {
+        if(!current(env))throw new IllegalStateException("FAILED_DELIVERY_TEST_POLICY_REQUIRED");
+        return new com.elogistic.backend.dispatch.api.HandbackStations.Admission() {
+            public <T> T withCurrent(com.elogistic.backend.dispatch.api.DeliveryAssignments.CourierAccess actor,
+                    java.util.UUID station,java.util.function.Function<com.elogistic.backend.dispatch.api.HandbackStations.Assignments,T> work) {
+                return assignments.withHandbackAssignments(actor,station,()->current(env)
+                        &&env.getProperty("shipping.pilot.courier-handback-enabled",Boolean.class,false),work);
+            }
+        };
+    }
+
+    @Bean
     @ConditionalOnProperty(name = "shipping.pilot.dispatcher-reattempt-enabled", havingValue = "true")
     DeliveryReattempts deliveryReattempts(JdbcDeliveryAssignments assignments, Environment env) {
         return assignments.reattempts(() -> current(env)

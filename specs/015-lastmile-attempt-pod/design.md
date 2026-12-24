@@ -234,3 +234,31 @@ the latest exact live reservation, so an old permit cannot activate a superseded
 An already accepted POD or DELIVERED outcome cannot be silently replaced. This handles
 retaking a lost local photo without replaying a key with changed bytes. No writer or
 runtime PASS is implied until these guards and genuine I/O are implemented/tested.
+
+### BC-077 single-Parcel designation ingress — SOURCE/TEST
+
+The approved automatic Station designation is exposed as an explicit Native
+request under the existing default-off failure/handback flags. POST
+`/api/v1/courier/delivery-assignments/{assignmentId}/parcels/{parcelId}/handback-request`
+and `/receipt` accept exactly `siteId` and `shipmentId`, an original
+`Idempotency-Key` and assignment `If-Match`. Native HTTPS admission, current
+SITE_READ, DELIVERY_ASSIGNMENT_READ, DELIVERY_FAILURE_CONFIRM and
+DELIVERY_HANDBACK_CONFIRM remain required at the exact Station. IDs are locators;
+the server resolves current possession, non-COD Booking, immutable Release,
+committed failure, history and current receiving capability. No client history,
+attempt count, destination or actor is accepted.
+
+Reuse the owning Orders request and Network/Dispatch proofs. Only an actual
+HAND_BACK_REQUEST_ONLY disposition may create the designation; eligible reattempt,
+missing source, conflicting state or stale authority cannot authorize it.
+Single-Parcel requests return the existing Courier Handback selection DTO only,
+with no-store. Receipt204 is unresolved and never triggers a write. Original-key
+recovery on this route still requires the same held-parcel scope; after receiving,
+use the existing physical Handback receipt route rather than reopening a request.
+
+Native keeps the original in current-session memory, switches refreshed/repeated
+callbacks to receipt lookup, rejects stale results and never confirms physical
+handover automatically. A committed request remains discoverable through the
+existing pending queue after restart. This change adds neither device persistence,
+DB/IAM authority nor persistent-target activation, and does not transfer custody,
+approve Return or emit a successful-delivery/financial event.
