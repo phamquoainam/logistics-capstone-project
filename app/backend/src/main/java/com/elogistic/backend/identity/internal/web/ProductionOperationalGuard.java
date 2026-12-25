@@ -121,7 +121,7 @@ public final class ProductionOperationalGuard extends OncePerRequestFilter {
                 }
                 if ("TEST".equals(environment) && "POST".equals(request.getMethod())
                         && request.getQueryString()==null && returnHandover.getAsBoolean()
-                        && path.matches(SITE_PATH+"/returns/"+PATH_UUID+"/(?:current|complete|receipt)")) {
+                        && path.matches(SITE_PATH+"/returns/"+PATH_UUID+"/(?:current|complete|receipt|approval-current|approve|approval-receipt)")) {
                     requests.bindDeliveryException(path,returnHandover);
                 } else if ("TEST".equals(environment) && "POST".equals(request.getMethod())
                         && request.getQueryString()==null && path.matches(REATTEMPT) && reattempt.getAsBoolean()) {

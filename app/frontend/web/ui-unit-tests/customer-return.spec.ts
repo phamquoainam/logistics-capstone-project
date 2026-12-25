@@ -114,3 +114,33 @@ test('Station Return unknown outcome offers original lookup and does not repeat 
   await page.getByRole('button', { name: 'Tra biên nhận bàn giao hoàn', exact: true }).click();
   await expect(page.getByRole('status')).toContainText('Đã hoàn tất bàn giao 2 kiện hoàn');
 });
+
+async function approvalLookup(page: Page, scenario: string) {
+  await open(page, scenario);
+  await page.getByLabel('Mã yêu cầu hoàn', { exact: true }).fill('10000000-0000-4000-8000-000000000125');
+  await page.getByRole('button', { name: 'Kiểm tra hồ sơ hoàn', exact: true }).click();
+}
+for (const width of [360, 1280]) test('Return approval requires independent explicit confirmation at ' + width, async ({ page }) => {
+  await page.setViewportSize({ width, height: 900 }); await approvalLookup(page, 'approval-ready');
+  const approve = page.getByRole('button', { name: 'Xác nhận duyệt hoàn', exact: true });
+  await expect(approve).toBeDisabled();
+  if (!process.env.CI) await page.screenshot({ path: test.info().outputPath('return-approval-' + width + '.png'), fullPage: true });
+  await page.getByRole('checkbox').check(); await approve.click();
+  await expect(page.getByRole('status')).toContainText('Đã duyệt hoàn');
+  await expect(page.getByRole('status')).toContainText('Chỉ hoàn tất khi có bàn giao thật');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+test('Return approval recovers original receipt without repeating the write', async ({ page }) => {
+  await approvalLookup(page, 'approval-unknown'); await page.getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'Xác nhận duyệt hoàn', exact: true }).click();
+  await expect(page.getByText('Chưa xác định kết quả. Chỉ tra biên nhận gốc, không gửi lại lệnh duyệt.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Xác nhận duyệt hoàn', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Tra biên nhận duyệt hoàn', exact: true }).click();
+  await expect(page.getByRole('status')).toContainText('Đã duyệt hoàn');
+});
+test('Return approval restores committed status and hides writes on denied scope', async ({ page }) => {
+  await approvalLookup(page, 'approval-reload'); await expect(page.getByRole('status')).toContainText('Đã duyệt hoàn');
+  await expect(page.getByRole('checkbox')).toHaveCount(0);
+  await approvalLookup(page, 'approval-denied'); await expect(page.getByRole('alert')).toContainText('Không xác minh được quyền');
+  await expect(page.getByRole('button', { name: 'Xác nhận duyệt hoàn', exact: true })).toHaveCount(0);
+});

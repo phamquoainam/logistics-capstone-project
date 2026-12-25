@@ -1,8 +1,8 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "ArgoPost isolated TEST two-party physical Return",
-    "version": "1.0.0",
+    "title": "ArgoPost isolated TEST Return review and two-party handover",
+    "version": "1.1.0",
     "description": "Approved a71542d5 SOURCE/TEST only. Default OFF shipping.pilot.return-handover-enabled. No shared or persistent target activation. Reuses Customer and Operations authentication, separate exact-case recipient mandate, existing Orders disposition and closed Dispatch read/command ABI. Genuine integrated physical/Web acceptance and a separately approved target activation are still required."
   },
   "servers": [
@@ -417,6 +417,249 @@
           }
         }
       }
+    },
+    "/api/v1/ops/sites/{siteId}/returns/{returnId}/approval-current": {
+      "post": {
+        "operationId": "stationReturnApprovalCurrent",
+        "tags": [
+          "Physical Return"
+        ],
+        "summary": "stationReturnApprovalCurrent",
+        "description": "a71542d5 SOURCE/TEST only, default OFF. Current OPERATIONS session and independent ORDER_RETURN_DECIDE exact-case duty through commit. Owning Orders coverage, original requester authority, complete committed Station Handback set and restrictions are required for approval. Current/receipt are read-only; no original key or actor identity disclosure. No duty assignment, custody, trip or finance side effect. Original-key/content receipt recovery never resubmits an approval.",
+        "security": [
+          {
+            "operationsBearer": [],
+            "operationsCsrfCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/SiteId"
+          },
+          {
+            "$ref": "#/components/parameters/ReturnId"
+          },
+          {
+            "$ref": "#/components/parameters/Origin"
+          },
+          {
+            "$ref": "#/components/parameters/Csrf"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovalCurrentRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          },
+          "200": {
+            "description": "Own current case decision, without original key or internal evidence. REQUESTED is returned only after complete eligibility review; APPROVED is the committed original receipt.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ops/sites/{siteId}/returns/{returnId}/approve": {
+      "post": {
+        "operationId": "stationReturnApprove",
+        "tags": [
+          "Physical Return"
+        ],
+        "summary": "stationReturnApprove",
+        "description": "a71542d5 SOURCE/TEST only, default OFF. Current OPERATIONS session and independent ORDER_RETURN_DECIDE exact-case duty through commit. Owning Orders coverage, original requester authority, complete committed Station Handback set and restrictions are required for approval. Current/receipt are read-only; no original key or actor identity disclosure. No duty assignment, custody, trip or finance side effect. Original-key/content receipt recovery never resubmits an approval.",
+        "security": [
+          {
+            "operationsBearer": [],
+            "operationsCsrfCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/SiteId"
+          },
+          {
+            "$ref": "#/components/parameters/ReturnId"
+          },
+          {
+            "$ref": "#/components/parameters/Origin"
+          },
+          {
+            "$ref": "#/components/parameters/Csrf"
+          },
+          {
+            "$ref": "#/components/parameters/OriginalKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovalCommand"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          },
+          "200": {
+            "description": "Own current case decision, without original key or internal evidence. REQUESTED is returned only after complete eligibility review; APPROVED is the committed original receipt.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ops/sites/{siteId}/returns/{returnId}/approval-receipt": {
+      "post": {
+        "operationId": "stationReturnApprovalReceipt",
+        "tags": [
+          "Physical Return"
+        ],
+        "summary": "stationReturnApprovalReceipt",
+        "description": "a71542d5 SOURCE/TEST only, default OFF. Current OPERATIONS session and independent ORDER_RETURN_DECIDE exact-case duty through commit. Owning Orders coverage, original requester authority, complete committed Station Handback set and restrictions are required for approval. Current/receipt are read-only; no original key or actor identity disclosure. No duty assignment, custody, trip or finance side effect. Original-key/content receipt recovery never resubmits an approval.",
+        "security": [
+          {
+            "operationsBearer": [],
+            "operationsCsrfCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/SiteId"
+          },
+          {
+            "$ref": "#/components/parameters/ReturnId"
+          },
+          {
+            "$ref": "#/components/parameters/Origin"
+          },
+          {
+            "$ref": "#/components/parameters/Csrf"
+          },
+          {
+            "$ref": "#/components/parameters/OriginalKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovalCommand"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          },
+          "200": {
+            "description": "Own current case decision, without original key or internal evidence. REQUESTED is returned only after complete eligibility review; APPROVED is the committed original receipt.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalView"
+                }
+              }
+            }
+          },
+          "204": {
+            "$ref": "#/components/responses/NoReceipt"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -786,6 +1029,117 @@
             "$ref": "#/components/schemas/Uuid"
           }
         }
+      },
+      "ApprovalCurrentRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "requestVersion"
+        ],
+        "properties": {
+          "requestVersion": {
+            "type": "integer",
+            "const": 1
+          }
+        }
+      },
+      "ApprovalCommand": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "requestVersion",
+          "acknowledged"
+        ],
+        "properties": {
+          "requestVersion": {
+            "type": "integer",
+            "const": 1
+          },
+          "acknowledged": {
+            "type": "boolean",
+            "const": true
+          }
+        }
+      },
+      "ApprovalView": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "returnId",
+          "returnVersion",
+          "status",
+          "receiptId",
+          "decidedAt"
+        ],
+        "properties": {
+          "returnId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "returnVersion": {
+            "type": "integer",
+            "enum": [
+              1,
+              2
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "REQUESTED",
+              "APPROVED"
+            ]
+          },
+          "receiptId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "decidedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "oneOf": [
+          {
+            "properties": {
+              "status": {
+                "const": "REQUESTED"
+              },
+              "returnVersion": {
+                "const": 1
+              },
+              "receiptId": {
+                "type": "null"
+              },
+              "decidedAt": {
+                "type": "null"
+              }
+            }
+          },
+          {
+            "properties": {
+              "status": {
+                "const": "APPROVED"
+              },
+              "returnVersion": {
+                "const": 2
+              },
+              "receiptId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "decidedAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          }
+        ]
       }
     },
     "parameters": {

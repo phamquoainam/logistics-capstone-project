@@ -98,6 +98,18 @@ và revoke phải serialize qua khóa hiện hữu. Không tự tạo Return app
 
 `StationReturnApprovalWorkflow` giữ đúng Station của request, current case duty
 và biên nhận gốc kể cả sau APPROVED; không mở lại writer REQUESTED để recovery.
+Operations dùng ba POST cùng hồ sơ `/api/v1/ops/sites/{siteId}/returns/{returnId}/`
+`approval-current`, `approve`, `approval-receipt` trong SOURCE/TEST default-off
+theo a71542d5. Current chỉ trả REQUESTED sau khi kiểm đầy đủ nguồn, physical receipts
+và eligibility; sau duyệt trả đúng receipt APPROVED của current independent decider
+để reload không gửi lại lệnh. Request version luôn 1; approve/receipt cần explicit
+ACK và original key trong header. Response chỉ gồm returnId/version, status,
+receiptId và UTC decidedAt; không key, actor, raw evidence hoặc PII. Cả ba giữ
+Origin/CSRF/current OPS session, exact case/Station, body đóng 512 byte, no query,
+no-store và live switch đến commit. Không cấp duty, chuyển custody hoặc lập chuyến.
+Web `/ops/returns` tách duyệt và bàn giao thành hai bước, giữ pending command khi
+đổi bước; mất phản hồi chỉ mở lookup gốc. Logout xóa pending; reload đọc current
+case state từ server. UI unit/client/HTTP PASS chưa thay genuine target acceptance.
 `JdbcStationHandbackRecovery.requireReturnPlanning` dùng đúng mode `T14_PLAN`
 hiện hữu với decision v2, exact Parcel/designation/receipt set và planner độc lập;
 Dispatch chỉ trả boolean, giữ private SQL checks đến commit, không cấp quyền tác nghiệp.

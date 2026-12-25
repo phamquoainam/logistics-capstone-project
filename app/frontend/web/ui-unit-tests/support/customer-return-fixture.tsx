@@ -1,4 +1,5 @@
 import StationReturnHandover from '../../src/customer/StationReturnHandover';
+import StationReturnApproval from '../../src/customer/StationReturnApproval';
 import { operationsClient } from '../../src/customer/operations-client';
 import type { StationReturnCommand } from '../../src/customer/return-handover';
 import { createRoot } from 'react-dom/client';
@@ -96,4 +97,26 @@ operationsClient.returnHandoverReceipt = async command => {
   if (!stationPending || stationPending.key !== command.key) throw Error('ORIGINAL_STATION_COMMAND_REQUIRED');
   stationPending = undefined; return completed(command);
 };
-createRoot(document.getElementById('probe')!).render(<div className="pw-shell"><section className="sd-page">{scenario?.startsWith('station-') ? <StationReturnHandover /> : <ShipmentReturn shipment={shipment} context={context} />}</section></div>);
+let approvalPending: import('../../src/customer/return-handover').ReturnApprovalCommand | undefined, approvalWrites = 0;
+const approvalResult = (returnId: string): import('../../src/customer/return-handover').ReturnApprovalView => ({
+  returnId, returnVersion: 2, status: 'APPROVED', receiptId: '10000000-0000-4000-8000-000000000130', decidedAt: '2026-12-25T05:00:00Z' });
+const approvalClient = {
+  listAssignmentSites: operationsClient.listAssignmentSites,
+  returnApprovalPending: () => approvalPending && structuredClone(approvalPending),
+  returnApprovalCurrent: async (_code: string, returnId: string) => {
+    if (scenario === 'approval-denied') throw new CustomerApiError('RESOURCE_NOT_FOUND', 404);
+    return scenario === 'approval-reload' ? approvalResult(returnId)
+      : { returnId, returnVersion: 1 as const, status: 'REQUESTED' as const, receiptId: null, decidedAt: null };
+  },
+  returnApprovalSubmit: async (_code: string, returnId: string) => {
+    if (++approvalWrites !== 1) throw Error('DUPLICATE_APPROVAL_UI_WRITE');
+    approvalPending = { accountId: '10000000-0000-4000-8000-000000000131', stationId: '10000000-0000-4000-8000-000000000127', returnId, key: '10000000-0000-4000-8000-000000000132' };
+    if (scenario === 'approval-unknown') throw new CustomerApiError('OUTCOME_UNKNOWN');
+    approvalPending = undefined; return approvalResult(returnId);
+  },
+  returnApprovalReceipt: async (command: import('../../src/customer/return-handover').ReturnApprovalCommand) => {
+    if (!approvalPending || command.key !== approvalPending.key) throw Error('ORIGINAL_APPROVAL_REQUIRED');
+    approvalPending = undefined; return approvalResult(command.returnId);
+  },
+};
+createRoot(document.getElementById('probe')!).render(<div className="pw-shell"><section className="sd-page">{scenario?.startsWith('approval-') ? <StationReturnApproval client={approvalClient} /> : scenario?.startsWith('station-') ? <StationReturnHandover /> : <ShipmentReturn shipment={shipment} context={context} />}</section></div>);

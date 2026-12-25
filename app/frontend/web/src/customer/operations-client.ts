@@ -81,6 +81,12 @@ const station: StationOperationsClient = {
 session.subscribe(() => { if (session.getSnapshot().status !== 'authenticated') sites.clear(); });
 export const operationsClient = {
   physicalReturnsEnabled: stationReturnsEnabled,
+  returnApprovalPending: session.returnApprovalPending,
+  returnApprovalCurrent: (code: string, returnId: string) => session.returnApproval({
+    accountId: session.getSnapshot().subject?.accountId ?? '', stationId: sites.get(code) ?? '', returnId }, 'current'),
+  returnApprovalSubmit: (code: string, returnId: string) => session.returnApproval({
+    accountId: session.getSnapshot().subject?.accountId ?? '', stationId: sites.get(code) ?? '', returnId }, 'approve', crypto.randomUUID()),
+  returnApprovalReceipt: (command: import('./return-handover').ReturnApprovalCommand) => session.returnApproval(command, 'receipt', command.key),
   returnHandoverPending: session.returnHandoverPending,
   returnHandoverCurrent: (code: string, owner: ReturnLookup) => {
     const site = sites.get(code);

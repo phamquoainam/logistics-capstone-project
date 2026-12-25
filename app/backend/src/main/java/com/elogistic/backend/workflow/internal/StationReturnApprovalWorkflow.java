@@ -13,6 +13,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.BiFunction;
+import java.util.function.Function;
 import javax.sql.DataSource;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -43,9 +44,38 @@ public final class StationReturnApprovalWorkflow {
     public Optional<ReturnApprovals.Receipt> receipt(StaffRequestContext.Request request,UUID station,ReturnApprovals.Command command) {
         return execute(request,station,command,false);
     }
+    public Optional<ReturnApprovals.Receipt> current(StaffRequestContext.Request request,UUID station,Revision action) {
+        return review(request,station,action,issued->{
+            var saved=orders.currentApproval(issued.access(),action);
+            if(saved.isPresent())return saved;
+            CurrentReturnEvidence.review(issued.resource(),action,issued.access(),orders,site->{
+                if(!station.equals(site))throw unavailable();return issued.physical();
+            },received->{
+                issued.access().requireEligible(issued.resource(),action,received.stream()
+                        .map(r->new Handback(r.parcel(),r.designation(),r.receiptId())).toList());
+                return true;
+            });
+            return Optional.empty();
+        });
+    }
     private Optional<ReturnApprovals.Receipt> execute(StaffRequestContext.Request request,UUID station,
             ReturnApprovals.Command command,boolean write) {
         Objects.requireNonNull(station);Objects.requireNonNull(command);
+        return review(request,station,command.request(),issued->{
+            var access=issued.access();
+            var saved=receipts.receipt((actual,original)->{
+                if(!command.equals(original))throw unavailable();
+                return access.requireDuty(actual,original.request());
+            },command);
+            if(saved.isPresent() || !write)return saved;
+            return Optional.of(CurrentReturnEvidence.approve(issued.resource(),command,access,orders,site->{
+                if(!station.equals(site))throw unavailable();return issued.physical();
+            },approvals));
+        });
+    }
+    private record Review(Object resource,ReturnApprovals.Access access,StationHandbackReads physical) {}
+    private <T>T review(StaffRequestContext.Request request,UUID station,Revision action,Function<Review,T> work) {
+        Objects.requireNonNull(station);Objects.requireNonNull(action);
         return operations.execute(request.encodedAccess(),request.requestId(),context->{
             var resource=TransactionSynchronizationManager.getResource(source);
             if(resource==null)throw unavailable();
@@ -58,10 +88,10 @@ public final class StationReturnApprovalWorkflow {
             };
             var physical=Objects.requireNonNull(stationReads.apply(actor,station));
             var access=new ReturnApprovals.Access() {
-                public ReturnApprovals.Duty requireDuty(Object actual,Revision action) {
+                public ReturnApprovals.Duty requireDuty(Object actual,Revision expected) {
                     actor.requireCurrent(actual);
-                    if(!command.request().equals(action))throw unavailable();
-                    var duty=physical.requireDecisionDuty(actual,action);
+                    if(!action.equals(expected))throw unavailable();
+                    var duty=physical.requireDecisionDuty(actual,expected);
                     if(!duty.actor().equals(actor.accountId()) || !duty.session().equals(actor.sessionId())
                             || duty.authVersion()!=actor.securityVersion())throw unavailable();
                     return duty;
@@ -70,16 +100,8 @@ public final class StationReturnApprovalWorkflow {
                     requireDuty(actual,action);eligibility.requireEligible(actual,action,evidence);
                 }
             };
-            if(!station.equals(orders.receiptStation(access,command.request())))throw unavailable();
-            // The same duty is checked even for an absent receipt or a now-closed request.
-            var saved=receipts.receipt((actual,original)->{
-                if(!command.equals(original))throw unavailable();
-                return access.requireDuty(actual,original.request());
-            },command);
-            if(saved.isPresent() || !write)return saved;
-            return Optional.of(CurrentReturnEvidence.approve(resource,command,access,orders,site->{
-                if(!station.equals(site))throw unavailable();return physical;
-            },approvals));
+            if(!station.equals(orders.receiptStation(access,action)))throw unavailable();
+            return work.apply(new Review(resource,access,physical));
         });
     }
     private static IllegalStateException unavailable(){return new IllegalStateException("RETURN_APPROVAL_UNAVAILABLE");}

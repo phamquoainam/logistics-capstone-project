@@ -374,6 +374,7 @@ final class ReturnCompletionPostgresCases extends ReleaseFailureSourcePostgresCa
                                 .currentReturns(source,ownedV38::get,actor,site));
                 var session=new com.elogistic.backend.identity.api.staff.StaffRequestContext.Request(UUID.randomUUID(),"scoped-issued-ops");
                 assertThrows(RuntimeException.class,()->workflow.receipt(session,station,command));
+                assertThrows(RuntimeException.class,()->workflow.current(session,station,command.request()));
                 journal(journal,Map.of("operation","RETURN_DUTY_PREPARED","id",duty,"decider",decider,
                         "planner",planner,"request",requested.request().id(),"version",1,"until",until.toString()),false);
                 current.run();
@@ -390,9 +391,12 @@ final class ReturnCompletionPostgresCases extends ReleaseFailureSourcePostgresCa
                     }
                 }
                 journal(journal,Map.of("operation","RETURN_APPROVAL_PREPARED","key",command.originalKey(),"request",requested.request().id(),"version",1),false);
+                assertTrue(workflow.current(session,station,command.request()).isEmpty());
                 current.run();approved=workflow.approve(session,station,command);
                 assertEquals(2,approved.authorization().version());
                 assertEquals(approved,workflow.receipt(session,station,command).orElseThrow());
+                assertEquals(approved,workflow.current(session,station,command.request()).orElseThrow());
+                assertThrows(RuntimeException.class,()->workflow.current(session,UUID.randomUUID(),command.request()));
                 assertThrows(RuntimeException.class,()->workflow.receipt(session,UUID.randomUUID(),command));
                 var jdbc=new JdbcTemplate(source);
                 assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM orders.shipment_action_item i JOIN orders.shipment_action_revision a ON a.revision_id=i.revision_id WHERE a.action_id=? AND a.revision=2 AND a.decision='APPROVED'",Integer.class,requested.request().id()));

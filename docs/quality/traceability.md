@@ -9330,3 +9330,56 @@ finds0 owned containers remaining. Neither audit nor preflight touched persisten
 data/volumes or applied the pending four grants. The positive physical Return
 chain still awaits actual authority and execution; SOURCE preflight is not PASS
 for Station receiving or final recipient Return.
+
+
+<a id="m52-return-physical-source"></a>
+### CUS-07 Essential Return — isolated Source qualification, 25/12/2026
+
+[PR238](https://github.com/phamquoainam/logistics-capstone-project/pull/238),
+`feature/cus-07-compose-runtime`; e32c79b6 has8/8CI PASS. The subsequent Source
+checkpoint commits c3ee7c85/59b089e1 and current Web approval batch still require
+CI on their exact final pushed HEAD. No merge or persistent Return acceptance.
+
+Approvals a71542d5,23e966b7,7d10e612 and95904d64 are isolated SOURCE/TEST only.
+The existing fresh Business Browser/Intake/Release case completes two failed
+attempts, two genuine Courier/Station Handbacks, Customer request, independent
+APPROVEDv2, separately published reverse Network, Sorting/Manifest/Seal/Trip,
+two-party Handover, DEPART/ARRIVE/original Station Receiving and recipient/Station
+Return completion. Read-back verifies two correct recipient-held Parcels, exactly
+three custody increments after Handback, one final receipt, no successful POD and
+freight UNPAID. Original receipt lookup is retained. R8 PASS1; the affected current
+approval reader case plus HTTP/guard/Architecture PASS19,0fail/error/skip in
+`private/m52-return-approval-current-pg-r2.log`. Cleanup verifies15/15 grants,
+independent decision/planning duties, dedicated recipient mandate, new sessions/
+refresh credentials and all five container lifecycle stages;0ownedcontainers.
+
+Current Approval supports read-only screen reload before/after the independent
+decision, with no original key or actor disclosure. Three closed Operations POSTs
+are added to the existing [contract](../../contracts/openapi/return-handover.yaml);
+all Return interfaces remain default-off.37component HTTP/guard/workflow checks,
+15affected Return client checks,10Staff regression checks and15presentation cases
+PASS, including360/1280px and original-receipt-only recovery; typecheck, affected
+lint and the opt-in Web build PASS. These are component/Source checks, not genuine
+Web/Native Return acceptance on the persistent installation.
+
+The original pre-Booking coverage can be persisted by its TEST owner and restored
+with exact cohort/database/transaction binding. Spring consumes only its pinned
+five-field file with an explicit exclusive-V38 declaration, default-off, with
+file/digest checks retained through commit. Spring/PG28checks PASS, including
+changed-file denial, restored original source, concurrent Claim and requester
+revocation. No source declaration is recreated from an empty historical query.
+
+The first current-reader fixture failed before any Return grants at Customer
+read-back while a parallel visual runner rebuilt the shared dist-customer bundle;
+retain its FAIL evidence. The sequential R2 above froze the bundle and verified
+its unchanged hash, then passed. Do not run Web artifact builders or another Java
+compile against a live genuine fixture; no new automation/locking framework.
+
+Docker Engine was found stopped and the existing Desktop was started without
+reset, pruning, configuration or volume changes. All five persistent services
+returned healthy. Read-only schema100 snapshot matches the accepted checkpoint:
+12accounts,62grants,11Shipments/15Parcels,3POD,one425000VND collection,one remittance
+and one independent count receipt. This proves preserved existing data, not new
+Return activation or post-merge Stop/Start acceptance. Remaining: Web reverse
+planning, exact target authority, genuine installed Return workflow, final CI,
+normal protected merge and affected actual-develop/Stop-Start verification.

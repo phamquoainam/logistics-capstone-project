@@ -80,3 +80,47 @@ test('default-off, changed operator, invalid confirmation and logout never reope
   await expect(f.client.returnHandoverComplete(command)).rejects.toThrow(); expect(f.client.returnHandoverPending(owner.returnId)).toBeDefined();
   await f.client.logout(); expect(f.client.returnHandoverPending(owner.returnId)).toBeUndefined();
 });
+
+const approvalOwner = { accountId: owner.accountId, stationId: selected.stationId, returnId: owner.returnId };
+const approval = { returnId: owner.returnId, returnVersion: 2, status: 'APPROVED', receiptId: id(12), decidedAt: '2026-12-25T05:00:00Z' };
+test('case approval reads current state without a key and exposes only approved metadata', async () => {
+  const f = fixture(); await f.client.initialize();
+  const requested = { ...approval, returnVersion: 1, status: 'REQUESTED', receiptId: null, decidedAt: null };
+  f.respond(() => Response.json(requested, { headers: { 'Cache-Control': 'no-store' } }));
+  expect(await f.client.returnApproval(approvalOwner, 'current')).toEqual(requested);
+  expect(f.calls[0].key).toBeNull(); expect(f.calls[0].body).toEqual({ requestVersion: 1 });
+  f.respond(() => Response.json(approval, { headers: { 'Cache-Control': 'no-store' } }));
+  expect(await f.client.returnApproval(approvalOwner, 'approve', command.key)).toEqual(approval);
+  expect(f.calls[1].body).toEqual({ requestVersion: 1, acknowledged: true });
+  expect(f.client.returnApprovalPending(owner.returnId)).toBeUndefined();
+  expect(await f.client.returnApproval(approvalOwner, 'current')).toEqual(approval);
+});
+test('unknown approval retains original binding, blocks resubmission and only looks up the receipt', async () => {
+  const f = fixture(); await f.client.initialize();
+  f.respond(() => { throw Error('simulated response loss'); });
+  await expect(f.client.returnApproval(approvalOwner, 'approve', command.key)).rejects.toThrow();
+  expect(f.client.returnApprovalPending(owner.returnId)).toEqual({ ...approvalOwner, key: command.key });
+  await expect(f.client.returnApproval(approvalOwner, 'approve', command.key)).rejects.toMatchObject({ code: 'LOOKUP_REQUIRED' });
+  await expect(f.client.returnApproval(approvalOwner, 'current')).rejects.toMatchObject({ code: 'LOOKUP_REQUIRED' });
+  await expect(f.client.returnApproval({ ...approvalOwner, stationId: id(13) }, 'receipt', command.key)).rejects.toMatchObject({ code: 'LOOKUP_REQUIRED' });
+  f.respond(() => new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } }));
+  expect(await f.client.returnApproval(approvalOwner, 'receipt', command.key)).toBeUndefined();
+  f.respond(() => Response.json(approval, { headers: { 'Cache-Control': 'no-store' } }));
+  expect(await f.client.returnApproval(approvalOwner, 'receipt', command.key)).toEqual(approval);
+  expect(f.calls.filter(c => c.path.endsWith('/approve'))).toHaveLength(1);
+});
+test('approval denies disabled or changed scope, extra disclosure and clears pending on logout', async () => {
+  const off = fixture(false); await off.client.initialize();
+  await expect(off.client.returnApproval(approvalOwner, 'current')).rejects.toMatchObject({ code: 'AUTHORITY_REQUIRED' });
+  expect(off.calls).toEqual([]);
+  const f = fixture(); await f.client.initialize();
+  for (const value of [{ ...approval, returnId: id(13) }, { ...approval, actor: 'private' }]) {
+    f.respond(() => Response.json(value, { headers: { 'Cache-Control': 'no-store' } }));
+    await expect(f.client.returnApproval(approvalOwner, 'current')).rejects.toThrow();
+  }
+  f.respond(() => Response.json(approval));
+  await expect(f.client.returnApproval(approvalOwner, 'current')).rejects.toMatchObject({ code: 'RESPONSE_INVALID' });
+  f.respond(() => { throw Error('simulated response loss'); });
+  await expect(f.client.returnApproval(approvalOwner, 'approve', command.key)).rejects.toThrow();
+  await f.client.logout(); expect(f.client.returnApprovalPending(owner.returnId)).toBeUndefined();
+});

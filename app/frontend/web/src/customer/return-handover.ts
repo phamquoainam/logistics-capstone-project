@@ -6,6 +6,9 @@ export const stationReturnsEnabled = import.meta.env?.VITE_RETURN_HANDOVER_ENABL
   && import.meta.env?.VITE_PORTAL_MODE !== 'customer' && typeof window !== 'undefined'
   && window.location.protocol === 'https:' && ['127.0.0.1', 'localhost'].includes(window.location.hostname);
 export type ReturnStage = 'AVAILABLE' | 'RECIPIENT_CONFIRMED' | 'RETURNED';
+export type ReturnApprovalSelection = { accountId: string; stationId: string; returnId: string };
+export type ReturnApprovalCommand = ReturnApprovalSelection & { key: string };
+export type ReturnApprovalView = { returnId: string; returnVersion: 1 | 2; status: 'REQUESTED' | 'APPROVED'; receiptId: string | null; decidedAt: string | null };
 export type ReturnCurrent = ReturnSelection & { sourceDigest: string; confirmationId: string | null; handoverReceiptId: string | null; stage: ReturnStage; canConfirmRecipient: boolean; canCompleteHandover: boolean };
 export type ReturnHandoverReceipt = ReturnSelection & { confirmationId: string; confirmedAt: string; handoverReceiptId: string | null; handedOverAt: string | null; stage: Exclude<ReturnStage, 'AVAILABLE'> };
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -14,6 +17,13 @@ const version = (v: unknown): v is number => Number.isSafeInteger(v) && (v as nu
 const time = (v: unknown): v is string => typeof v === 'string' && v.endsWith('Z') && Number.isFinite(Date.parse(v));
 const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && [...a].sort().join() === [...b].sort().join();
 const fail = (): never => { throw Error('RETURN_RESPONSE_INVALID'); };
+export function parseReturnApproval(value: unknown, returnId: string): ReturnApprovalView {
+  if (!object(value) || Object.keys(value).length !== 5 || !['returnId','returnVersion','status','receiptId','decidedAt'].every(k => Object.hasOwn(value,k))
+      || !id(returnId) || value.returnId !== returnId) return fail();
+  if (value.status === 'REQUESTED' && value.returnVersion === 1 && value.receiptId === null && value.decidedAt === null
+      || value.status === 'APPROVED' && value.returnVersion === 2 && id(value.receiptId) && time(value.decidedAt)) return value as ReturnApprovalView;
+  return fail();
+}
 export function validReturnLookup(v: ReturnLookup): boolean {
   return !!v && [v.accountId, v.returnId, v.shipmentId].every(id) && Array.isArray(v.parcelIds)
     && v.parcelIds.length > 0 && v.parcelIds.every(id) && new Set(v.parcelIds).size === v.parcelIds.length;

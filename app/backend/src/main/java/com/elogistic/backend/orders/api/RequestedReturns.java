@@ -3,6 +3,7 @@ package com.elogistic.backend.orders.api;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.Revision;
 import java.util.List;
 import java.util.UUID;
+import java.util.Optional;
 import java.util.function.Function;
 
 /** Metadata for a locked request only. No approval, recipient disclosure or change of holder. */
@@ -26,6 +27,10 @@ public interface RequestedReturns {
     /** Immutable request Station for an independently authorized receipt lookup.
      * This does not reopen the request or weaken withRequest's writer guard. */
     default UUID receiptStation(Access access,Revision action) {
+        throw new IllegalStateException("RETURN_REQUEST_UNAVAILABLE");
+    }
+    /** Current case-authorized state for screen reload; never returns the original command key. */
+    default Optional<ReturnApprovals.Receipt> currentApproval(Access access,Revision action) {
         throw new IllegalStateException("RETURN_REQUEST_UNAVAILABLE");
     }
 }

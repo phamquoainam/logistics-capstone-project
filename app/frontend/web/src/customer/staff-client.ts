@@ -1,4 +1,4 @@
-import { parseReturnHandover, validReturnCommand, validReturnLookup, type ReturnLookup, type ReturnHandoverReceipt, type StationReturnCommand } from './return-handover';
+import { parseReturnApproval, parseReturnHandover, validReturnCommand, validReturnLookup, type ReturnApprovalSelection, type ReturnApprovalCommand, type ReturnLookup, type ReturnHandoverReceipt, type StationReturnCommand } from './return-handover';
 import { settlementReceipt, settlementHistory, settlementPreview, type SettlementCommand, type Settlement, type SettlementPreview } from './settlement-history';
 import { reviewInstruction, reviewReceipt, type ReviewInstruction } from './finance-review-data';
 import { businessDate, previewSummary, closeReceipt, type ReconciliationPreview, historyBody, historyPage, type HistoryCursor, type HistoryQuery, type HistoryView, type Period } from './reconciliation-data';
@@ -34,7 +34,7 @@ function staffTransport(ports: Ports, purpose: string, prefix: string, forget: (
     try { response = await ports.fetch('/api/v1/' + path, { method, headers: body === undefined ? headers : { ...headers, 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body), credentials: 'same-origin', mode: 'same-origin', redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(30000) }); }
     catch { throw new CustomerApiError(method === 'GET' ? 'NETWORK_UNAVAILABLE' : 'OUTCOME_UNKNOWN'); }
     const handback = purpose === 'OPERATIONS' && /^ops\/sites\/[^/]+\/handbacks(?:[/?]|$)/.test(path);
-    const physicalReturn = purpose === 'OPERATIONS' && /^ops\/sites\/[^/]+\/returns\/[^/]+\/(?:current|complete|receipt)$/.test(path);
+    const physicalReturn = purpose === 'OPERATIONS' && /^ops\/sites\/[^/]+\/returns\/[^/]+\/(?:current|complete|receipt|approval-current|approve|approval-receipt)$/.test(path);
     const settlement = purpose === 'FINANCE' && (path.endsWith('/settlements/history') || path.endsWith('/settlements/receipt'));
     const protectedRead = purpose === 'FINANCE' && (path.includes('/reconciliation/') || path.includes('/settlements/')
       || path.startsWith('finance-operations/freight/'));
@@ -42,7 +42,7 @@ function staffTransport(ports: Ports, purpose: string, prefix: string, forget: (
       || (purpose === 'FINANCE' && path.includes('/remittances/'));
     if ((protectedRead || cashier || handback || physicalReturn) && response.ok
         && ((protectedRead && response.status !== 200 && !(settlement && response.status === 204))
-          || physicalReturn && response.status !== 200 && !(path.endsWith('/receipt') && response.status === 204)
+          || physicalReturn && response.status !== 200 && !(/\/(?:approval-)?receipt$/.test(path) && response.status === 204)
           || !response.headers.get('Cache-Control')?.split(',').some(item => item.trim().toLowerCase() === 'no-store')))
       throw invalid();
     let value: unknown;
@@ -76,8 +76,9 @@ export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING'
   const listeners = new Set<() => void>(); let initialization: Promise<void> | undefined;
   const publish = (next: State<P>) => { state = Object.freeze(next); listeners.forEach(f => f()); };
   const returnCommands = new Map<string, StationReturnCommand>();
+  const returnApprovals = new Map<string, ReturnApprovalCommand>();
   let epoch = 0;
-  const forget = (error: string | null = null) => { access = undefined; epoch++; returnCommands.clear(); publish({ status: 'guest', subject: null, error }); };
+  const forget = (error: string | null = null) => { access = undefined; epoch++; returnCommands.clear(); returnApprovals.clear(); publish({ status: 'guest', subject: null, error }); };
   const { request, csrf, session } = staffTransport(ports, purpose, prefix, forget);
   async function me() {
     if (!access) throw new CustomerApiError('SESSION_INVALID');
@@ -218,6 +219,46 @@ export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING'
       if (purpose !== 'PRICING' || !/^pricing-operations\/(?:tariffs(?:\/[a-f0-9-]{36}(?:\/(?:publication|preview))?)?(?:\?page=\d+)?|tariff-receipts\/[a-f0-9-]{36}\?operation=(?:CREATE|UPDATE|PUBLISH))$/.test(path)) throw new CustomerApiError('AUTHORITY_REQUIRED');
       return authorized(path, parse, method, body, key, version);
     }),
+    returnApprovalPending: (action: string) => {
+      const command = returnApprovals.get(action);
+      return command?.accountId === state.subject?.accountId ? structuredClone(command) : undefined;
+    },
+    returnApproval: (input: ReturnApprovalSelection, operation: 'current' | 'approve' | 'receipt', key?: string) => {
+      const selected = { accountId: input.accountId, stationId: input.stationId, returnId: input.returnId }, started = epoch;
+      return operationsLock(async operator => {
+        function current() {
+          if (ports.physicalReturnsTest !== true || purpose !== 'OPERATIONS' || operator?.environment !== 'TEST'
+              || operator.accountId !== selected.accountId) throw new CustomerApiError('AUTHORITY_REQUIRED');
+          if (![selected.accountId,selected.stationId,selected.returnId].every(id)
+              || !['current','approve','receipt'].includes(operation)
+              || operation === 'current' && key !== undefined || operation !== 'current' && !id(key)) throw new CustomerApiError('VALIDATION_FAILED');
+          requireOperator(operator);
+          if (started !== epoch) throw new CustomerApiError('SESSION_INVALID', 401);
+        }
+        current();
+        const previous = returnApprovals.get(selected.returnId);
+        if (previous && operation !== 'receipt' || operation === 'receipt' && (!previous || previous.key !== key
+            || previous.stationId !== selected.stationId || previous.accountId !== selected.accountId)) throw new CustomerApiError('LOOKUP_REQUIRED');
+        const access = await currentAccess(operator), proof = await csrf(); current();
+        const headers: Record<string,string> = { Authorization: 'Bearer ' + access.token, 'X-CSRF-Token': proof };
+        if (operation !== 'current') headers['Idempotency-Key'] = requireId(key ?? '');
+        if (operation === 'approve') returnApprovals.set(selected.returnId, { ...selected, key: requireId(key ?? '') });
+        try {
+          const value = await request('ops/sites/' + selected.stationId + '/returns/' + selected.returnId
+            + '/' + (operation === 'approve' ? 'approve' : 'approval-' + operation), 'POST',
+            operation === 'current' ? { requestVersion: 1 } : { requestVersion: 1, acknowledged: true }, headers);
+          current();
+          if (value === undefined && operation === 'receipt') return undefined;
+          const result = parseReturnApproval(value, selected.returnId);
+          if (operation !== 'current' && result.status !== 'APPROVED') throw invalid();
+          if (result.status === 'APPROVED') returnApprovals.delete(selected.returnId);
+          return result;
+        } catch (error) {
+          if (started === epoch && error instanceof CustomerApiError && [400,403,404].includes(error.status)) returnApprovals.delete(selected.returnId);
+          throw error;
+        }
+      });
+    },
     returnHandoverPending: (action: string) => {
       const command = returnCommands.get(action);
       return command?.owner.accountId === state.subject?.accountId ? structuredClone(command) : undefined;

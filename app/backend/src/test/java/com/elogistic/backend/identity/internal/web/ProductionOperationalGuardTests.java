@@ -108,12 +108,12 @@ final class ProductionOperationalGuardTests {
         }
     }
     private void returnRoutesKeepTheirOwnLiveTestSwitch()throws Exception {
-        for(String operation:List.of("current","complete","receipt"))for(boolean active:new boolean[]{false,true}) {
+        for(String operation:List.of("current","complete","receipt","approval-current","approve","approval-receipt"))for(boolean active:new boolean[]{false,true}) {
             var enabled=new java.util.concurrent.atomic.AtomicBoolean(active);
             var f=new Fixture(true,()->true,()->true,enabled::get);
             var response=new MockHttpServletResponse();var calls=new java.util.concurrent.atomic.AtomicInteger();
             var request=f.request("POST",BASE+"/returns/"+TRIP+"/"+operation);
-            if(!operation.equals("current"))request.addHeader("Idempotency-Key",UUID.randomUUID());
+            if(!operation.equals("current") && !operation.equals("approval-current"))request.addHeader("Idempotency-Key",UUID.randomUUID());
             f.guard.doFilter(request,response,(q,r)->{
                 calls.incrementAndGet();var admitted=f.requests.current();
                 assertEquals(TOKEN,admitted.encodedAccess());

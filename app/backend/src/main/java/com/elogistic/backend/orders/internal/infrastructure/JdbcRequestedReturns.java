@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.Optional;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import javax.sql.DataSource;
@@ -121,6 +122,41 @@ public final class JdbcRequestedReturns implements RequestedReturns {
             }
             if(station==null)throw unavailable();return station;
         },action.id(),actor);
+    }
+
+    @Override public Optional<com.elogistic.backend.orders.api.ReturnApprovals.Receipt> currentApproval(Access access,Revision action) {
+        receiptStation(access,action);
+        var holder=(ConnectionHolder)TransactionSynchronizationManager.getResource(source);
+        try {
+            var thread=Thread.currentThread();var connection=holder.getConnection();
+            var actor=Objects.requireNonNull(access.requireDecider(holder,action));
+            jdbc.query("SELECT pg_advisory_xact_lock(hashtextextended('orders.shipment_action/v1:'||?::text,0))",
+                    (rs,n)->0,action.id());
+            var original=currentApproval(action,actor);
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void beforeCommit(boolean readOnly) {
+                    verify(thread,holder,connection);
+                    if(readOnly || !original.equals(currentApproval(action,actor)))throw unavailable();
+                }
+            });
+            access.requireDecider(holder,action);verify(thread,holder,connection);
+            return original;
+        }catch(RuntimeException|Error failure){holder.setRollbackOnly();throw failure;}
+    }
+    private Optional<com.elogistic.backend.orders.api.ReturnApprovals.Receipt> currentApproval(Revision action,UUID actor) {
+        return jdbc.query("""
+                SELECT revision,revision_id,recorded_at,decision,actor_id,requester_id,
+                       xmin IS DISTINCT FROM pg_current_xact_id_if_assigned()::xid AS committed
+                  FROM orders.shipment_action_revision WHERE action_id=? AND kind='RETURN'
+                 ORDER BY revision DESC LIMIT 1
+                """,rs->{
+            if(!rs.next() || !rs.getBoolean("committed") || actor.equals(rs.getObject("requester_id",UUID.class)))throw unavailable();
+            long revision=rs.getLong("revision");
+            if(revision==1 && "REQUESTED".equals(rs.getString("decision")))return Optional.empty();
+            if(revision!=2 || !"APPROVED".equals(rs.getString("decision")) || !actor.equals(rs.getObject("actor_id",UUID.class)))throw unavailable();
+            return Optional.of(new com.elogistic.backend.orders.api.ReturnApprovals.Receipt(new Revision(action.id(),2),
+                    rs.getObject("revision_id",UUID.class),rs.getTimestamp("recorded_at").toInstant()));
+        },action.id());
     }
 
     private Selection load(Revision action, UUID actor) {
