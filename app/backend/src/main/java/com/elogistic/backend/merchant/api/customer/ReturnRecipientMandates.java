@@ -23,7 +23,8 @@ public interface ReturnRecipientMandates {
     interface Access {
         /** Current authenticated recipient, never a request body account. */
         UUID accountId();
-        /** Owning workflow retains Identity and exact approved Orders decision through commit. */
+        /** Owning workflow retains private Identity and approved Orders guards through commit.
+         * This public callback may expire after its admission returns. */
         void requireCurrent(Object resource, Selection selection);
     }
     interface View {

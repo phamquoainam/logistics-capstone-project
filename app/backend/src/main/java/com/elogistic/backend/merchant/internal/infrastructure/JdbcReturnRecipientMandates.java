@@ -36,15 +36,18 @@ public final class JdbcReturnRecipientMandates implements ReturnRecipientMandate
                         || !TransactionSynchronizationManager.isActualTransactionActive()
                         || !TransactionSynchronizationManager.isSynchronizationActive()
                         || TransactionSynchronizationManager.getResource(source)!=holder
-                        || holder.isRollbackOnly() || holder.getConnection()!=connection
-                        || !selected.accountId().equals(access.accountId())) throw unavailable();
+                        || holder.isRollbackOnly() || holder.getConnection()!=connection) throw unavailable();
                 try {
                     if (connection.getAutoCommit() || connection.getTransactionIsolation()!=Connection.TRANSACTION_READ_COMMITTED)
                         throw unavailable();
                 } catch (java.sql.SQLException failure) { throw unavailable(); }
-                access.requireCurrent(holder,selected);
             };
-            bound.run();
+            Runnable admitted=()->{
+                bound.run();
+                if (!selected.accountId().equals(access.accountId())) throw unavailable();
+                access.requireCurrent(holder,selected);bound.run();
+            };
+            admitted.run();
             jdbc.query("SELECT pg_advisory_xact_lock(730023,1)",(r,n)->0);
             var original=load(selected);
             Runnable current=()->{
@@ -56,13 +59,15 @@ public final class JdbcReturnRecipientMandates implements ReturnRecipientMandate
                 boolean open=true;
                 public Mandate requireCurrent(Object resource) {
                     if (!open || resource!=holder) throw unavailable();
-                    current.run(); return original;
+                    admitted.run();current.run(); return original;
                 }
             }
             var view=new Locked();
             try {
                 var result=work.apply(view);
                 view.requireCurrent(holder);
+                // Identity/Orders retain their own private guards. Never re-enter a
+                // public admission callback after it closed at the end of the command.
                 TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                     @Override public void beforeCommit(boolean readOnly) { current.run(); }
                 });

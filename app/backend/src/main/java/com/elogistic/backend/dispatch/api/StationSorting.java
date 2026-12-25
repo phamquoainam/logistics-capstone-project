@@ -7,6 +7,20 @@ import java.util.function.Supplier;
 
 /** Dispatch-owned immutable decisions. Call only inside the live issued Inventory callback. */
 public interface StationSorting {
+    /** Server-derived binding from the live, approved Orders decision; never an HTTP facts DTO.
+     * V102 keeps this sidecar private and independently validates current duty/source/route. */
+    record ReturnPlan(com.elogistic.backend.orders.api.ReturnRoutingReads.Selection selected,
+                      List<com.elogistic.backend.orders.api.ReturnRoutingReads.Handback> handbacks) {
+        public ReturnPlan {
+            java.util.Objects.requireNonNull(selected);
+            handbacks=List.copyOf(handbacks).stream().sorted(java.util.Comparator.comparing(
+                    row->row.parcel().parcelId().toString())).toList();
+            if(selected.authorization().version()!=2 || !selected.parcels().equals(
+                    handbacks.stream().map(com.elogistic.backend.orders.api.ReturnRoutingReads.Handback::parcel).toList()))
+                throw new IllegalArgumentException("RETURN_PLAN_SET_REQUIRED");
+        }
+        @Override public String toString(){return "ReturnPlan[redacted]";}
+    }
     interface Access {
         UUID accountId();
         UUID sessionId();
@@ -14,6 +28,9 @@ public interface StationSorting {
         UUID requestId();
         void requireCurrent(Object physicalTransactionResource);
         void requireHeld(UUID parcelId, UUID shipmentId);
+        /** Optional isolated Return path. Issuer checks the selected decision, exact committed
+         * handbacks and original actor through commit. Normal forward operations keep null. */
+        default ReturnPlan returnPlan(Object physicalTransactionResource) { return null; }
     }
     record RouteReference(UUID destinationSiteId, UUID linkId, long linkVersion,
                           long originSiteVersion, long destinationSiteVersion) {}

@@ -20,6 +20,7 @@ class ReturnRecipientMandateTests {
     private final ReturnRecipientMandates.Selection selection=new ReturnRecipientMandates.Selection(
             account,membership,UUID.randomUUID(),UUID.randomUUID(),UUID.randomUUID(),UUID.randomUUID(),2);
     private final AtomicBoolean enabled=new AtomicBoolean(true), authorized=new AtomicBoolean(true);
+    private final AtomicBoolean callbackOpen=new AtomicBoolean(true);
     private final Instant expires=Instant.now().plusSeconds(600);
     private DataSource source;
     private Connection connection;
@@ -51,6 +52,7 @@ class ReturnRecipientMandateTests {
             public UUID accountId() { return account; }
             public void requireCurrent(Object resource,ReturnRecipientMandates.Selection expected) {
                 assertSame(holder,resource);assertEquals(selection,expected);
+                if (!callbackOpen.get()) throw new IllegalStateException("PUBLIC_ADMISSION_CLOSED");
                 if (!authorized.get()) throw new SecurityException("REVOKED");
             }
         };
@@ -67,10 +69,19 @@ class ReturnRecipientMandateTests {
         assertFalse(result.toString().contains(membership.toString()));
     }
     @Test void currentAuthorizationRemainsRequiredAtCommit() {
+        // Model the owning Identity issuer's private guard independently of its public callback.
+        TransactionSynchronizationManager.registerSynchronization(new org.springframework.transaction.support.TransactionSynchronization() {
+            @Override public void beforeCommit(boolean readOnly) {
+                if (!authorized.get()) throw new SecurityException("REVOKED");
+            }
+        });
         provider.withCurrent(access,selection,view->view.requireCurrent(holder));
+        callbackOpen.set(false);
+        var checks=TransactionSynchronizationManager.getSynchronizations();assertEquals(2,checks.size());
+        checks.forEach(check->check.beforeCommit(false));
         authorized.set(false);
-        var checks=TransactionSynchronizationManager.getSynchronizations();assertEquals(1,checks.size());
         assertThrows(SecurityException.class,()->checks.getFirst().beforeCommit(false));
+        assertDoesNotThrow(()->checks.getLast().beforeCommit(false));
     }
     @Test void disabledProviderFailsBeforeLookup() throws Exception {
         enabled.set(false);

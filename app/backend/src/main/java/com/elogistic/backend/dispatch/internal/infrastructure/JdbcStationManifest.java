@@ -44,7 +44,7 @@ public final class JdbcStationManifest implements StationManifest {
     }
     private String read(Access access,UUID site,String operation,Object input){
         Object resource=physical(access,site);
-        try{String raw=jdbc.queryForObject("SELECT CAST(dispatch.station_manifest_read(?,?,?,?,?,?,?::jsonb) AS TEXT)",String.class,access.accountId(),access.sessionId(),access.securityVersion(),environment,site,operation,JSON.writeValueAsString(input));access.requireCurrent(resource);return raw;}
+        try{String raw=jdbc.queryForObject("SELECT CAST(dispatch.station_manifest_read(?,?,?,?,?,?,?::jsonb) AS TEXT)",String.class,access.accountId(),access.sessionId(),access.securityVersion(),environment,site,operation,JSON.writeValueAsString(ReturnPlanningInput.read(access,resource,environment,operation,input)));access.requireCurrent(resource);return raw;}
         catch(DataAccessException failure){throw classify(failure);}
     }
     private static <T>T decode(String raw,Class<T> type){if(raw==null||raw.length()>524288)throw fail(MANIFEST_UNAVAILABLE);try{return JSON.readValue(raw,type);}catch(RuntimeException malformed){throw fail(MANIFEST_UNAVAILABLE);}}
@@ -132,7 +132,7 @@ public final class JdbcStationManifest implements StationManifest {
             access.requireHeld(fact.parcelId(),fact.shipmentId());
         }
         try{
-            String raw=jdbc.queryForObject("SELECT CAST(dispatch.station_manifest_command(?,?,?,?,?,?,?,?,?::jsonb,?::jsonb) AS TEXT)",String.class,access.accountId(),access.sessionId(),access.securityVersion(),environment,site,key,access.requestId(),operation,JSON.writeValueAsString(command),JSON.writeValueAsString(facts));
+            String raw=jdbc.queryForObject("SELECT CAST(dispatch.station_manifest_command(?,?,?,?,?,?,?,?,?::jsonb,?::jsonb) AS TEXT)",String.class,access.accountId(),access.sessionId(),access.securityVersion(),environment,site,key,access.requestId(),operation,JSON.writeValueAsString(command),JSON.writeValueAsString(ReturnPlanningInput.bind(access,resource,environment,facts)));
             access.requireCurrent(resource);Result result=result(raw,access,site,key);
             if(!result.receipt().operation().equals("MANIFEST_"+operation)||result.manifest().version()!=command.expectedVersion()+1||command.manifestId()!=null&&!command.manifestId().equals(result.manifest().id()))throw fail(MANIFEST_UNAVAILABLE);return result;
         }catch(DataAccessException failure){throw classify(failure);}

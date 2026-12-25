@@ -1,6 +1,10 @@
 package com.elogistic.backend.dispatch.internal.infrastructure;
 
 import com.elogistic.backend.dispatch.api.ReturnHandovers;
+import com.elogistic.backend.dispatch.api.StationSorting;
+import com.elogistic.backend.orders.api.ReturnRoutingReads;
+import com.elogistic.backend.orders.api.FailedDeliveryReads.Revision;
+import com.elogistic.backend.orders.api.StationParcelReads.Binding;
 import java.sql.*;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -70,11 +74,14 @@ class ReturnHandoverBoundaryTests {
         assertThrows(IllegalStateException.class,()->adapter.current(access,selected));
         assertTrue(holder.isRollbackOnly());verifyNoInteractions(query);
     }
-    @Test void currentSourceAndAuthorizationRemainRequiredThroughCommit() {
+    @Test void currentSourceAndAuthorizationRemainRequiredThroughCommit() throws Exception {
         assertEquals(ReturnHandovers.Stage.AVAILABLE,adapter.current(access,selected).stage());
+        // The public admission is closed before the transaction manager invokes beforeCommit.
         authorized.set(false);
+        for(var sync:TransactionSynchronizationManager.getSynchronizations()) sync.beforeCommit(false);
+        when(query.executeQuery()).thenThrow(new SQLException("RETURN_AUTHORITY_REQUIRED","42501"));
         for(var sync:TransactionSynchronizationManager.getSynchronizations())
-            assertThrows(SecurityException.class,()->sync.beforeCommit(false));
+            assertThrows(org.springframework.dao.DataAccessException.class,()->sync.beforeCommit(false));
     }
     @Test void missingCoverageCannotReachThePhysicalWriter() {
         sourceCurrent.set(false);
@@ -106,5 +113,51 @@ class ReturnHandoverBoundaryTests {
         assertThrows(IllegalArgumentException.class,()->new ReturnHandovers.Selection(selected.action(),2,selected.shipment(),selected.station(),1,List.of(parcel,parcel)));
         assertThrows(IllegalArgumentException.class,()->new ReturnHandovers.Command(UUID.randomUUID(),selected,"a".repeat(64),false,null));
         assertThrows(IllegalStateException.class,()->new JdbcReturnHandovers(source,"PRODUCTION",()->true));
+    }
+    private StationSorting.ReturnPlan planning() {
+        var first=new Binding(parcel,selected.shipment());
+        var second=new Binding(UUID.randomUUID(),selected.shipment());
+        var selection=new ReturnRoutingReads.Selection(new Revision(selected.action(),2),selected.shipment(),List.of(first,second));
+        return new StationSorting.ReturnPlan(selection,List.of(
+                new ReturnRoutingReads.Handback(second,new Revision(UUID.randomUUID(),1),UUID.randomUUID()),
+                new ReturnRoutingReads.Handback(first,new Revision(UUID.randomUUID(),1),UUID.randomUUID())));
+    }
+    @Test void forwardPlanningKeepsTheExistingPayloadWithoutReturnMetadata() {
+        var original=Map.of("key",UUID.randomUUID());var access=mock(StationSorting.Access.class);
+        assertSame(original,ReturnPlanningInput.bind(access,holder,"TEST",original));
+        assertSame(original,ReturnPlanningInput.read(access,holder,"LOCAL","COMMAND",original));
+    }
+    @Test void reversePlanningBindsOnlyTheApprovedExactSetInCanonicalOrder() {
+        var access=mock(StationSorting.Access.class);var plan=planning();
+        when(access.returnPlan(holder)).thenReturn(plan);
+        var original=Map.of("key",UUID.randomUUID());
+        var bound=JsonMapper.builder().build().valueToTree(ReturnPlanningInput.bind(access,holder,"TEST",original));
+        assertEquals(original.get("key").toString(),bound.path("key").asString());
+        var stored=bound.path("returnPlan");
+        assertEquals(selected.action().toString(),stored.path("actionId").asString());
+        assertEquals(2,stored.path("revision").asInt());assertEquals(2,stored.path("expected").size());
+        for(int i=0;i<2;i++) {
+            var expected=plan.handbacks().get(i);var row=stored.path("expected").get(i);
+            assertEquals(expected.parcel().parcelId().toString(),row.path("parcelId").asString());
+            assertEquals(expected.designation().id().toString(),row.path("designationId").asString());
+            assertEquals(expected.receiptId().toString(),row.path("receiptId").asString());
+        }
+        assertFalse(original.containsKey("returnPlan"));assertFalse(holder.isRollbackOnly());
+    }
+    @Test void reversePlanningRejectsIncompleteDuplicateAndWrongShipmentProofs() {
+        var plan=planning();var first=plan.handbacks().getFirst();
+        assertThrows(IllegalArgumentException.class,()->new StationSorting.ReturnPlan(plan.selected(),List.of(first)));
+        assertThrows(IllegalArgumentException.class,()->new StationSorting.ReturnPlan(plan.selected(),List.of(first,first)));
+        var wrong=new ReturnRoutingReads.Handback(new Binding(first.parcel().parcelId(),UUID.randomUUID()),first.designation(),first.receiptId());
+        assertThrows(IllegalArgumentException.class,()->new StationSorting.ReturnPlan(plan.selected(),List.of(wrong,plan.handbacks().getLast())));
+    }
+    @Test void returnPlanningMetadataIsTestOnlyAndAbsentFromOrdinaryReads() {
+        var access=mock(StationSorting.Access.class);when(access.returnPlan(holder)).thenReturn(planning());
+        var input=Map.of("key",UUID.randomUUID());
+        assertSame(input,ReturnPlanningInput.read(access,holder,"TEST","DETAIL",input));
+        verify(access,never()).returnPlan(any());
+        assertThrows(SecurityException.class,()->ReturnPlanningInput.bind(access,holder,"LOCAL",input));
+        assertThrows(SecurityException.class,()->ReturnPlanningInput.bind(access,holder,"TEST",Map.of("returnPlan",Map.of())));
+        assertTrue(holder.isRollbackOnly());
     }
 }

@@ -36,7 +36,7 @@ public final class JdbcReturnHandovers implements ReturnHandovers {
                     || result.canConfirmRecipient() && result.canCompleteHandover()
                     || result.canConfirmRecipient() && result.stage()!=Stage.AVAILABLE
                     || result.canCompleteHandover() && result.stage()!=Stage.RECIPIENT_CONFIRMED) throw unavailable();
-            check.run();return result;
+            check.run();return new Observed<>(result,()->same(row,read(subject,selected,"CURRENT_RETURN",selection(selected))));
         });
     }
     @Override public Receipt confirmRecipient(Access access,Command command) {
@@ -54,7 +54,11 @@ public final class JdbcReturnHandovers implements ReturnHandovers {
             var value=jdbc.queryForObject("SELECT dispatch.return_handover_command(?,?,?,'TEST',?,?,?,?::jsonb)",
                     String.class,subject.account(),subject.session(),subject.securityVersion(),command.selected().station(),
                     command.originalKey(),operation,json.writeValueAsString(input));
-            check.run();return receipt(command.selected(),tree(value));
+            var row=tree(value);
+            var lookup=Map.of("originalKey",command.originalKey(),"command",input);
+            var mode="RECIPIENT_CONFIRM".equals(operation)?"RECIPIENT_CONFIRMATION_RECEIPT":"HANDOVER_RECEIPT";
+            check.run();return new Observed<>(receipt(command.selected(),row),
+                    ()->same(row,read(subject,command.selected(),mode,lookup)));
         });
     }
     @Override public Optional<Receipt> recipientReceipt(Access access,Command command) {
@@ -67,11 +71,14 @@ public final class JdbcReturnHandovers implements ReturnHandovers {
     }
     private Optional<Receipt> lookup(Access access,Command command,String mode) {
         return execute(access,command.selected(),false,(subject,check)-> {
-            var row=read(subject,command.selected(),mode,Map.of("originalKey",command.originalKey(),"command",input(command)));
-            check.run();return row==null?Optional.empty():Optional.of(receipt(command.selected(),row));
+            var input=Map.of("originalKey",command.originalKey(),"command",input(command));
+            var row=read(subject,command.selected(),mode,input);
+            check.run();return new Observed<>(row==null?Optional.empty():Optional.of(receipt(command.selected(),row)),
+                    ()->same(row,read(subject,command.selected(),mode,input)));
         });
     }
-    private <T> T execute(Access access,Selection selected,boolean live,BiFunction<Subject,Runnable,T> work) {
+    private record Observed<T>(T value,Runnable requireUnchanged) {}
+    private <T> T execute(Access access,Selection selected,boolean live,BiFunction<Subject,Runnable,Observed<T>> work) {
         if (!(TransactionSynchronizationManager.getResource(source) instanceof ConnectionHolder holder)) throw unavailable();
         try {
             var connection=holder.getConnection();var thread=Thread.currentThread();
@@ -94,11 +101,15 @@ public final class JdbcReturnHandovers implements ReturnHandovers {
                 bound.run();
             };
             current.run();
-            var value=work.apply(subject,current);current.run();
+            var observed=work.apply(subject,current);current.run();
+            // Admission callbacks may already be closed here. Keep only server SQL and
+            // the privately bound transaction/IDs; Orders retains its own source checks.
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override public void beforeCommit(boolean readOnly) { if(readOnly) throw unavailable();current.run(); }
+                @Override public void beforeCommit(boolean readOnly) {
+                    if(readOnly) throw unavailable();bound.run();observed.requireUnchanged().run();bound.run();
+                }
             });
-            return value;
+            return observed.value();
         } catch(RuntimeException|Error failure) { holder.setRollbackOnly();throw failure; }
     }
     private JsonNode read(Subject subject,Selection selected,String mode,Object input) {
@@ -118,6 +129,9 @@ public final class JdbcReturnHandovers implements ReturnHandovers {
     private static UUID uuid(JsonNode row,String name) { return row.path(name).isNull()?null:UUID.fromString(row.path(name).asString()); }
     private static Instant instant(JsonNode row,String name) { return row.path(name).isNull()?null:Instant.parse(row.path(name).asString()); }
     private static Stage stage(JsonNode row) { return Stage.valueOf(row.path("stage").asString()); }
+    private static void same(JsonNode expected,JsonNode current) {
+        if(!Objects.equals(expected,current)) throw unavailable();
+    }
     private static Receipt receipt(Selection selected,JsonNode row) {
         requireBindings(selected,row);
         var receipt=new Receipt(selected,uuid(row,"confirmationId"),instant(row,"confirmedAt"),

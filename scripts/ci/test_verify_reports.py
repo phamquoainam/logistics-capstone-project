@@ -442,8 +442,8 @@ class ReportGuardTests(unittest.TestCase):
         # Two reviewed persistent Cashier roster cases are additive in both DB modes.
         # CUS-07 adds267unit cases; the existing PG Release case now also verifies exact failure roots.
         # Seven dedicated Return recipient cases add one suite; inherited skips stay unchanged.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 2405, 17),
-                                      ('postgres', 3120, 5), ('foundation', 5, 0)]:
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 2409, 17),
+                                      ('postgres', 3124, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
@@ -3323,7 +3323,7 @@ class ReturnRecipientInventoryTests(unittest.TestCase):
             methods = reports.expected_suites('h2')[name]
             root = Path(__file__).resolve().parents[2] / 'app/backend/src/test/java'
             source = (root / (name.replace('.', '/') + '.java')).read_text(encoding='utf-8')
-            self.assertEqual(7, len(methods))
+            self.assertEqual(11 if suffix.startswith('dispatch.') else 7, len(methods))
             self.assertEqual(methods, re.findall(r'@Test\s+void\s+(\w+)\s*\(', source))
             self.assertEqual(methods, reports.expected_suites('postgres')[name])
             for mode in ('architecture', 'foundation'):
@@ -3338,13 +3338,13 @@ class ReturnRecipientInventoryTests(unittest.TestCase):
                 source = Path(directory) / 'reports'
                 source.mkdir()
                 for state in ('passed', 'missing', 'renamed', 'failure', 'error', 'skipped'):
-                    suite = ET.Element('testsuite', name=name, tests='7', failures='0', errors='0', skipped='0')
+                    suite = ET.Element('testsuite', name=name, tests=str(len(methods)), failures='0', errors='0', skipped='0')
                     for method in methods:
                         ET.SubElement(suite, 'testcase', name=method, classname=name)
                     case = suite.find('testcase')
                     if state == 'missing':
                         suite.remove(case)
-                        suite.set('tests', '6')
+                        suite.set('tests', str(len(methods)-1))
                     elif state == 'renamed':
                         case.set('name', 'unreviewedRecipientCase')
                     elif state != 'passed':

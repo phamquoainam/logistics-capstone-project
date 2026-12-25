@@ -9086,6 +9086,37 @@ Four finite CI inventory tests also PASS; the new seven-case suite is mandatory
 in H2 and primary PG, suite capacity310, totals2405/3120, existing skips unchanged.
 This is component/migration qualification only: no genuine Return approval or final
 receipt was fabricated, no positive physical Return PASS, no target activation.
+The next admission/planning delta preserves the public callback lifetime: private
+SQL and original transaction bindings are rechecked at commit after the public
+Access closes. ReturnPlan is an exact, server-derived sidecar on existing
+Sorting/Manifest/Trip operations; default forward payloads remain unchanged.
+Current-source component verification: 11 ReturnHandoverBoundaryTests, seven
+ReturnRecipientMandateTests and 11 ArchitectureTests PASS (29 total, zero skip).
+The finite CI catalog now requires all 11 boundary methods: H2/primary totals
+2409/3124, capacity310 and existing skip catalog unchanged. Isolated PG migration
+verification is recorded separately; none of these component cases proves a
+positive physical Return or authorizes persistent activation. The current-source
+PG18 case also PASS after supplying its required fresh local execution identity
+and private lifecycle directory (one case, zero skip; runtime resources cleaned).
+Evidence: persistent workspace private/m52-return-planning-final.log and
+private/m52-return-planning-pg-qualified.log; the earlier invocation without the
+required execution identity failed before opening a database and is not PASS.
+
 Remaining: connect owning current-source/decision workflow, exercise positive
 reverse transit and receipt/replay/revocation, then Web and separately authorized
-persistent activation. Personal successor Native POD still awaits safe host RAM.
+persistent activation.
+
+On 25 December, existing Personal APD006 successor
+54a11958-79a4-4820-998f-b4113a7071b4 completed genuine Native camera upload:
+one JPEG84498bytes, ClamAV CLEAN, POD ea822636-9bbe-4704-81fc-856816b5d22c.
+Explicit Native ACK/Delivered produced e22b5524-0566-4182-b4bb-1667671c1a22 and
+event90f2e360-aea6-435b-807d-7af5214fd69a. PG confirms exactly one successful
+attempt/POD, original Release26af0621/custodyv4 unchanged, first failure retained
+and neither Business Handback Parcel delivered. Genuine Customer Tracking and
+one Delivered Notice for this exact Shipment pass reload; cancellation lookup204
+is the canonical no-request result, not a failed Tracking read. Evidence in the
+persistent workspace: m52-reattempt-pod-safe.json,
+m52-reattempt-customer-safe.json and associated Native/Customer screenshots.
+No Booking/Assignment/Release or previously accepted COD workflow was replayed.
+The isolated Return component delta also passes66 report/inventory guard checks.
+No physical Return or Essential Release completion is claimed.

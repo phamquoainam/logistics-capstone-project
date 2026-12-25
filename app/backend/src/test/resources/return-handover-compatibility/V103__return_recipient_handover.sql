@@ -184,7 +184,7 @@ BEGIN
    AND s.created_at<=stamp AND s.last_activity_at<=stamp
    AND s.absolute_expires_at>stamp AND s.idle_expires_at>stamp);
  IF ops THEN
-  SELECT count(*) INTO permission_count FROM dispatch.operational_site_assignment g
+  SELECT count(DISTINCT g.permission) INTO permission_count FROM dispatch.operational_site_assignment g
    WHERE g.account_id=p_actor AND g.site_id=p_site AND g.state='ACTIVE'
     AND g.permission IN('SITE_READ','RETURN_HANDOVER_CONFIRM') AND isfinite(g.effective_to)
     AND g.effective_from<=stamp AND g.effective_to>stamp;

@@ -44,7 +44,8 @@ public interface ReturnHandovers {
          * This also authorizes historical own-receipt recovery after completion. */
         Subject requireCurrent(Object resource, Selection selected);
         /** Current Orders decision, original requester, full authoritative cohort coverage,
-         * holds/disputes and exact selected resources. Retain private checks until commit. */
+         * holds/disputes and exact selected resources. The owning provider retains private
+         * checks until commit; this public callback can expire when its admission returns. */
         void requireCurrentReturn(Object resource, Selection selected);
     }
     Current current(Access access, Selection selected);

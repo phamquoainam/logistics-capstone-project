@@ -3073,7 +3073,11 @@ CUS07_RUNTIME_COMPOSITION_REQUIRED = {
         "historicalReceiptLookupNeverRequiresFreshEligibilityOrWrites",
         "wrongResponseResourceFailsClosed",
         "operationsCannotSubstituteForRecipientConfirmation",
-        "exactSetUsesPostgresUuidOrderAndRejectsImplicitAcknowledgement"
+        "exactSetUsesPostgresUuidOrderAndRejectsImplicitAcknowledgement",
+        "forwardPlanningKeepsTheExistingPayloadWithoutReturnMetadata",
+        "reversePlanningBindsOnlyTheApprovedExactSetInCanonicalOrder",
+        "reversePlanningRejectsIncompleteDuplicateAndWrongShipmentProofs",
+        "returnPlanningMetadataIsTestOnlyAndAbsentFromOrdinaryReads"
     ],
     "com.elogistic.backend.orders.internal.infrastructure.ReturnHandoverViewTests": [
         "routingUsesOnlyTheDecidedSetAndTheOriginalBookingWithoutSenderData",

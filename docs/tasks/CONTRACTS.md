@@ -51,6 +51,11 @@ truy vấn rỗng. V103 nối lại predicate nguồn vào resolvers Transport/R
 các deferred receipt checks hiện có. Storage/ACL/rollback, adapter và Architecture
 đã kiểm; positive reverse transit, hai bên nhận hoàn và Web chưa nghiệm thu.
 Không coi SOURCE/TEST này là runtime Return READY hoặc quyền apply lên target.
+`StationSorting.Access.returnPlan` chỉ nhận selection/Handback từ owning callback
+Orders. Adapter gắn sidecar riêng cho COMMAND/REPLAY và Sorting/Manifest/Trip write,
+giữ nguyên command/digest của tuyến đi; không nhận metadata này từ HTTP. Admission
+công khai hết hiệu lực khi callback kết thúc: commit guard phải dùng IDs/SQL và
+khóa private đã giữ, không gọi lại public Access đã đóng.
 
 ## Ranh giới contract tối thiểu
 
