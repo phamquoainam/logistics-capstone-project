@@ -18,6 +18,17 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 public final class JdbcBusinessReturnEligibility implements com.elogistic.backend.orders.api.ReturnHandoverReads.Approval,
         com.elogistic.backend.orders.api.ReturnApprovals.Eligibility {
     private record Boundary(String database,long firstTransaction) {}
+    /** Owner-managed TEST configuration captured before Booking; never accept it from HTTP. */
+    public record Checkpoint(String database,long firstTransaction,UUID organization,UUID facility,UUID booking) {
+        public Checkpoint {
+            if(database==null || !database.matches("^(task_c_[a-f0-9]{32}|argopost_admin_uat_[a-f0-9]{12})$")
+                    || firstTransaction<3 || firstTransaction>=4294967296L
+                    || organization==null || facility==null || booking==null
+                    || organization.equals(new UUID(0,0)) || facility.equals(new UUID(0,0)) || booking.equals(new UUID(0,0)))
+                throw blocked();
+        }
+        @Override public String toString(){return "ReturnCoverageCheckpoint[redacted]";}
+    }
     private record Subject(UUID shipment,UUID requester,UUID organization,UUID facility,UUID booking) {
         @Override public String toString() { return "ReturnSubject[redacted]"; }
     }
@@ -32,6 +43,22 @@ public final class JdbcBusinessReturnEligibility implements com.elogistic.backen
      * PostgreSQL database with no XID wraparound is supported. Never derive coverage from emptiness. */
     public JdbcBusinessReturnEligibility(DataSource source, RequesterAccess requesters,
             UUID organization, UUID facility, UUID booking, BooleanSupplier exclusiveV38) {
+        this(source,requesters,organization,facility,booking,exclusiveV38,null);
+    }
+
+    /** Reuses the same pre-Booking source declaration after a TEST host restart; no new coverage. */
+    public static JdbcBusinessReturnEligibility restore(DataSource source,RequesterAccess requesters,
+            Checkpoint checkpoint,BooleanSupplier exclusiveV38) {
+        Objects.requireNonNull(checkpoint);
+        return new JdbcBusinessReturnEligibility(source,requesters,checkpoint.organization(),checkpoint.facility(),
+                checkpoint.booking(),exclusiveV38,checkpoint);
+    }
+    public Checkpoint checkpoint() {
+        if(!exclusiveV38.getAsBoolean())throw blocked();
+        return new Checkpoint(boundary.database(),boundary.firstTransaction(),organization,facility,booking);
+    }
+    private JdbcBusinessReturnEligibility(DataSource source, RequesterAccess requesters,
+            UUID organization, UUID facility, UUID booking, BooleanSupplier exclusiveV38,Checkpoint checkpoint) {
         this.source=Objects.requireNonNull(source);
         this.requesters=Objects.requireNonNull(requesters);
         this.exclusiveV38=Objects.requireNonNull(exclusiveV38);
@@ -42,6 +69,16 @@ public final class JdbcBusinessReturnEligibility implements com.elogistic.backen
         jdbc.setQueryTimeout(5);
         if (!exclusiveV38.getAsBoolean() || TransactionSynchronizationManager.isActualTransactionActive())
             throw blocked();
+        if(checkpoint!=null) {
+            if(!Boolean.TRUE.equals(jdbc.queryForObject("""
+                    SELECT current_database()=? AND pg_snapshot_xmax(pg_current_snapshot())::text::bigint>=?
+                      AND pg_snapshot_xmax(pg_current_snapshot())::text::bigint<4294967296
+                      AND EXISTS(SELECT FROM pg_trigger WHERE tgrelid='orders.organization_claim_intake'::regclass
+                                 AND tgname='organization_claim_guard' AND tgenabled='O')
+                    """,Boolean.class,checkpoint.database(),checkpoint.firstTransaction())))throw blocked();
+            boundary=new Boundary(checkpoint.database(),checkpoint.firstTransaction());
+            return;
+        }
         boundary=jdbc.queryForObject("""
                 SELECT current_database(),pg_snapshot_xmax(pg_current_snapshot())::text::bigint
                  WHERE current_database() ~ '^(task_c_[a-f0-9]{32}|argopost_admin_uat_[a-f0-9]{12})$'

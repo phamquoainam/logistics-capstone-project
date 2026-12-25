@@ -5220,6 +5220,12 @@ class IdentityGrantApplicationTests {
                 source,requesters,org,site,key,coverage::get);
         var other=new com.elogistic.backend.orders.internal.infrastructure.JdbcBusinessReturnEligibility(
                 source,requesters,org,id(9723),key,coverage::get);
+        var checkpoint=guard.checkpoint();
+        var checkpointFile=java.nio.file.Path.of(Objects.requireNonNull(System.getenv("TASK_C_PRIVATE_DIRECTORY")))
+                .resolve("return-coverage-"+key+".json");
+        var checkpointJson=new tools.jackson.databind.ObjectMapper();
+        java.nio.file.Files.writeString(checkpointFile,checkpointJson.writeValueAsString(checkpoint),
+                java.nio.file.StandardOpenOption.CREATE_NEW);
         try(var inbox=new CustomerSmtpTestInbox(0,false,false,250,null);
             var c=customerHttpContext(PILOT_NOW,smtp(inbox,PILOT_NOW),true,"TEST",false,true,true)) {
             var mvc=httpMvc(c);
@@ -5238,6 +5244,20 @@ class IdentityGrantApplicationTests {
             assertThrows(org.springframework.dao.EmptyResultDataAccessException.class,()->
                     new com.elogistic.backend.orders.internal.infrastructure.JdbcBusinessReturnEligibility(
                             source,requesters,org,site,key,coverage::get));
+            var savedCheckpoint=checkpointJson.readValue(java.nio.file.Files.readString(checkpointFile),
+                    com.elogistic.backend.orders.internal.infrastructure.JdbcBusinessReturnEligibility.Checkpoint.class);
+            assertEquals(checkpoint,savedCheckpoint);
+            var resumed=com.elogistic.backend.orders.internal.infrastructure.JdbcBusinessReturnEligibility.restore(
+                    source,requesters,savedCheckpoint,coverage::get);
+            assertEquals(checkpoint,resumed.checkpoint());
+            assertThrows(IllegalStateException.class,()->com.elogistic.backend.orders.internal.infrastructure.JdbcBusinessReturnEligibility.restore(
+                    source,requesters,new com.elogistic.backend.orders.internal.infrastructure.JdbcBusinessReturnEligibility.Checkpoint(
+                            "task_c_"+UUID.randomUUID().toString().replace("-",""),checkpoint.firstTransaction(),org,site,key),coverage::get));
+            assertThrows(IllegalStateException.class,()->com.elogistic.backend.orders.internal.infrastructure.JdbcBusinessReturnEligibility.restore(
+                    source,requesters,new com.elogistic.backend.orders.internal.infrastructure.JdbcBusinessReturnEligibility.Checkpoint(
+                            checkpoint.database(),4294967295L,org,site,key),coverage::get));
+            assertThrows(IllegalStateException.class,()->com.elogistic.backend.orders.internal.infrastructure.JdbcBusinessReturnEligibility.restore(
+                    source,requesters,savedCheckpoint,()->false));
             String root=businessShippingBase(org);
             var ticketInput=new HashMap<>(organizationSupportInput());
             ticketInput.put("kind","SHIPMENT");
@@ -5246,7 +5266,7 @@ class IdentityGrantApplicationTests {
             var claim=Map.of("ticketId",ticket,"category","LOSS","narrative","Synthetic dispute concurrency");
             var claimId=new java.util.concurrent.atomic.AtomicReference<String>();
             com.elogistic.backend.orders.internal.infrastructure.ReturnClaimPostgresCases.verify(
-                    source,guard,other,UUID.fromString(shipment),A,coverage,
+                    source,resumed,other,UUID.fromString(shipment),A,coverage,
                     ()->{businessCommand(UUID.randomUUID(),"REVOKE",org,A,"OWNER","'shipment.actions.manage'");return true;},
                     ()->{businessCommand(UUID.randomUUID(),"GRANT",org,A,"OWNER",actionRights);return true;},
                     ()->{

@@ -77,6 +77,13 @@ ghép rõ ràng trong TEST, chưa có bean hoặc HTTP activation mới.
 predicate T14-ELIGIBILITY-1339 trong Orders. Issuer phải sở hữu cohort TEST mới,
 khai báo nguồn tranh chấp V38 đầy đủ và capture boundary trước Booking; không
 phục hồi coverage bằng kết quả SELECT rỗng hoặc tạo lại boundary sau Booking.
+Boundary đã capture có thể lưu thành `JdbcBusinessReturnEligibility.Checkpoint`
+trong cấu hình TEST do cùng fixture owner quản lý, giữ nguyên database, transaction,
+Organization, Facility và Booking key. Restore chỉ tái sử dụng khai báo gốc, kiểm
+database/transaction/trigger hiện hành; vẫn kiểm Booking, nguồn V38 và quyền đến
+commit. Không nhận checkpoint từ HTTP, seed hoặc dùng nó để tự chứng minh coverage
+lịch sử. Component PG đã kiểm ghi/đọc và tái tạo provider; chưa ghép host hoặc
+chứng minh Stop/Start Compose bằng component test này.
 `BusinessReturnRequester` ở workflow phối hợp owning Identity/Merchant ports,
 kiểm người yêu cầu gốc, Organization/Facility và shipment.actions.manage đến
 commit. Orders chỉ gọi contract RequesterAccess của chính nó, không gọi thẳng
