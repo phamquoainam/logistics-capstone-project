@@ -77,6 +77,14 @@ public final class ReturnClaimPostgresCases {
         var shipment=UUID.randomUUID();
         var pair=List.of(UUID.randomUUID(),UUID.randomUUID());
         assertThrows(IllegalStateException.class,()->guard.requireApproved(new Object(),ref,shipment,pair));
+        assertThrows(IllegalStateException.class,()->guard.approved(new Object(),ref,shipment));
+        assertThrows(org.springframework.transaction.UnexpectedRollbackException.class,()->tx.executeWithoutResult(s->{
+            assertThrows(IllegalStateException.class,()->guard.requireApproved(
+                    TransactionSynchronizationManager.getResource(source),ref,shipment,null));
+            assertTrue(s.isRollbackOnly());
+        }));
+        assertThrows(IllegalStateException.class,()->tx.execute(s->guard.approved(
+                TransactionSynchronizationManager.getResource(source),ref,shipment)));
         record Invalid(Revision action,List<UUID> parcels,boolean foreignResource) {}
         for (var invalid:List.of(new Invalid(new Revision(ref.id(),1),pair,false),
                 new Invalid(new Revision(ref.id(),3),pair,false),

@@ -79,7 +79,17 @@ public final class ReturnHandoverHttp {
             fields.addAll(Set.of("sourceDigest","acknowledged"));
             if(site!=null)fields.add("confirmationId");
         } else if(request.getHeader("Idempotency-Key")!=null)throw problem(400,"VALIDATION_FAILED");
-        var body=body(request,fields,16384);
+        var body=strictObject(request,16384,Set.of()).input();
+        if(operation==Operation.CURRENT && body.propertyNames().equals(Set.of("shipmentId"))) {
+            var shipment=uuid(text(body.get("shipmentId")));var returnId=uuid(action);
+            var current=site==null?workflow.recipientCurrent(customers.current(),returnId,shipment)
+                    :workflow.stationCurrent(operations.current(),uuid(site),returnId,shipment);
+            if(current==null || !returnId.equals(current.selected().action())
+                    || !shipment.equals(current.selected().shipment())
+                    || site!=null && !uuid(site).equals(current.selected().station()))throw unavailable();
+            return current(current);
+        }
+        fields(body,fields);
         var parcels=body.get("parcelIds");
         if(!parcels.isArray() || parcels.isEmpty())throw problem(400,"VALIDATION_FAILED");
         var ids=new ArrayList<UUID>();for(var parcel:parcels)ids.add(uuid(text(parcel)));
@@ -89,9 +99,7 @@ public final class ReturnHandoverHttp {
             var current=site==null?workflow.recipientCurrent(customers.current(),selection)
                     :workflow.stationCurrent(operations.current(),selection);
             if(current==null || !selection.equals(current.selected()))throw unavailable();
-            return ok(new CurrentView(selection.action(),selection.actionVersion(),selection.shipment(),selection.station(),
-                    selection.stationVersion(),selection.parcels(),current.sourceDigest(),current.confirmation(),current.receipt(),
-                    current.stage(),current.canConfirmRecipient(),current.canCompleteHandover()));
+            return current(current);
         }
         if(!body.get("acknowledged").isBoolean())throw problem(400,"VALIDATION_FAILED");
         var command=new Command(uuid(single(request,"Idempotency-Key")),selection,text(body.get("sourceDigest")),
@@ -115,6 +123,12 @@ public final class ReturnHandoverHttp {
             boolean canConfirmRecipient,boolean canCompleteHandover) {}
     private record ReceiptView(UUID returnId,long returnVersion,UUID shipmentId,UUID stationId,long stationVersion,
             List<UUID> parcelIds,UUID confirmationId,Instant confirmedAt,UUID handoverReceiptId,Instant handedOverAt,Stage stage) {}
+    private static ResponseEntity<?> current(Current current) {
+        var selection=current.selected();
+        return ok(new CurrentView(selection.action(),selection.actionVersion(),selection.shipment(),selection.station(),
+                selection.stationVersion(),selection.parcels(),current.sourceDigest(),current.confirmation(),current.receipt(),
+                current.stage(),current.canConfirmRecipient(),current.canCompleteHandover()));
+    }
     private static ResponseEntity<?> ok(Object value){return ResponseEntity.ok().headers(PublicShipmentTrackingHttp.headers()).body(value);}
     private static IllegalStateException unavailable(){return new IllegalStateException("RETURN_SOURCE_UNAVAILABLE");}
 

@@ -88,6 +88,18 @@ public final class JdbcBusinessReturnEligibility implements com.elogistic.backen
     /** TEST C only. Call inside the issued trip transaction with the committed TRIP_CREATE binding.
      * Dispatch separately verifies V95.23, routing, live duties, scans and the custody chain. */
     @Override public void requireApproved(Object resource, Revision action, UUID shipment, List<UUID> parcels) {
+        if(parcels==null) {
+            if(TransactionSynchronizationManager.getResource(source) instanceof ConnectionHolder holder)holder.setRollbackOnly();
+            throw blocked();
+        }
+        approved(resource,action,shipment,parcels);
+    }
+    @Override public com.elogistic.backend.orders.api.ReturnHandoverReads.Decision approved(
+            Object resource,Revision action,UUID shipment) {
+        return approved(resource,action,shipment,null);
+    }
+    private com.elogistic.backend.orders.api.ReturnHandoverReads.Decision approved(
+            Object resource,Revision action,UUID shipment,List<UUID> parcels) {
         if (!(TransactionSynchronizationManager.getResource(source) instanceof ConnectionHolder holder))
             throw blocked();
         try {
@@ -96,12 +108,12 @@ public final class JdbcBusinessReturnEligibility implements com.elogistic.backen
                     || !TransactionSynchronizationManager.isActualTransactionActive()
                     || !TransactionSynchronizationManager.isSynchronizationActive()
                     || TransactionSynchronizationManager.isCurrentTransactionReadOnly()
-                    || action.version()!=2 || parcels.size()!=2) throw blocked();
-            var expected=Set.copyOf(parcels);
-            if (expected.size()!=2) throw blocked();
+                    || action.version()!=2 || parcels!=null && parcels.size()!=2) throw blocked();
+            var expected=parcels==null?null:Set.copyOf(parcels);
+            if (expected!=null && expected.size()!=2) throw blocked();
             var proof=JdbcBusinessReturnHandoverReads.lock(jdbc,action);
             if (!proof.booking().shipmentId().equals(shipment) || proof.parcels().size()!=2
-                    || proof.parcels().stream().anyMatch(p->!expected.contains(p.parcelId()))) throw blocked();
+                    || expected!=null && proof.parcels().stream().anyMatch(p->!expected.contains(p.parcelId()))) throw blocked();
             // Resolve the original requester from committed Orders facts, never the driver or planner.
             guard(holder,shipment,proof.requester());
             Runnable verify=()->{
@@ -115,6 +127,7 @@ public final class JdbcBusinessReturnEligibility implements com.elogistic.backen
                     verify.run();
                 }
             });
+            return new com.elogistic.backend.orders.api.ReturnHandoverReads.Decision(action,proof.booking(),proof.parcels());
         } catch (RuntimeException | Error failure) {
             holder.setRollbackOnly();
             throw failure;

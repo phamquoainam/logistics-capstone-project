@@ -9225,3 +9225,32 @@ CI inventory checks PASS; required totals H22425/primaryPG3142, unchanged17/5
 skips and310 suite capacity. Existing release/reattempt/POD case is retained;
 its per-operation count assertions now assert exact +1, allowing the same owning
 failure helper for the second independent Parcel without weakening old results.
+
+
+### Return recipient Web/source discovery — 2026-12-25
+
+Same six default-off HTTP paths now support closed `{shipmentId}` current lookup.
+Orders derives the frozen approved decision/selection before existing Customer or
+independent Station admission; no client-selected recipient or mandate. Strict
+approval null input marks rollback-only. Reused claim/revoke PG case and affected
+workflow/HTTP/views/planning/Architecture batch:50 PASS; final null-guard PG
+retest:1 PASS, zero failure/error/skip (m52-return-screen-source-final.log and
+m52-return-discovery-null-guard-final.log, private local evidence).
+
+Customer ReturnRecipient uses existing request history, scoped client transport
+and orange/blue components; server-derived current eligibility, explicit actual
+receipt ACK, independent Station completion and original-key-only unknown-result
+lookup. Local tsc/affected ESLint/build PASS;8 client cases and7 presentation UI
+cases PASS. Two affected UI widths360/1280 rerun with local-only screenshots PASS;
+360px inspected without horizontal overflow. Presentation fixtures are not owning
+HTTP/PG acceptance. New UI switch remains default OFF and loopback HTTPS only;
+no Public Website style, target flag, schema, grant or provider-bean change.
+
+PR238 exact4b6f7f82 CI: Mobile and Portable Compose PASS; evidence guard FAIL
+because six assertions retained598 Identity methods after two explicit required
+Return PG methods increased the exact catalog to600. All six expected counts
+updated to600, retaining exact source/method/skip checks. Six affected assertions
+plus source/catalog identity check PASS7; no production behavior or required
+case removed. Full required CI on the next published source remains mandatory.
+Positive reverse transport/final recipient receipt, separately authorized target
+activation, protected merge and affected post-merge verification remain open.

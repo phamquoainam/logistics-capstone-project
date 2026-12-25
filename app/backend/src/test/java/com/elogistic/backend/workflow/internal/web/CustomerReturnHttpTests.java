@@ -157,6 +157,10 @@ class CustomerReturnHttpTests {
         var current=new com.elogistic.backend.dispatch.api.ReturnHandovers.Current(returned,"a".repeat(64),null,null,
                 com.elogistic.backend.dispatch.api.ReturnHandovers.Stage.AVAILABLE,true,false);
         when(physical.recipientCurrent(session,returned)).thenReturn(current);
+        when(physical.recipientCurrent(session,returned.action(),shipment)).thenReturn(current);
+        var discovered=mvc.perform(physicalInput(false,"current",Map.of("shipmentId",shipment))).andReturn().getResponse();
+        assertEquals(200,discovered.getStatus());
+        verify(physical).recipientCurrent(session,returned.action(),shipment);
         var response=mvc.perform(physicalInput(false,"current",physicalBody(false,true))).andReturn().getResponse();
         assertEquals(200,response.getStatus());assertTrue(response.getHeader("Cache-Control").contains("no-store"));
         var json=tools.jackson.databind.json.JsonMapper.builder().build().readTree(response.getContentAsString());

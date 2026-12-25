@@ -89,6 +89,11 @@ public interface ReturnHandoverReads {
      * The owning source retains private locks/checks after admission callbacks expire. */
     interface Approval {
         void requireApproved(Object resource, Revision action, UUID shipmentId, List<UUID> parcels);
+        /** Internal discovery of immutable resources from the same current approved source.
+         * Dispatch must still check the actual recipient/Station before HTTP disclosure. */
+        default Decision approved(Object resource, Revision action, UUID shipmentId) {
+            throw new IllegalStateException("RETURN_SOURCE_UNAVAILABLE");
+        }
     }
 
     interface Access {

@@ -100,6 +100,19 @@ no query, same-purpose session/CSRF, strict16KiB JSON và no-store bắt buộc.
 Ops guard giữ method/path/key và live switch qua admission; các cờ Handback hoặc
 Reattempt không mở được nhận hoàn. Physical receipt lookup không tạo mutation.
 
+Cùng hai route `/current` chấp nhận thêm body đóng `{shipmentId}` để màn hình
+đọc current Orders decision theo returnId; server tự xác minh action/version2,
+Shipment, exact Parcel set và original DropOff Station trước Dispatch admission.
+Không thêm route, quyền hoặc trường disclosure. Đầu vào null của strict approval
+không mở discovery fallback; phải rollback giao dịch và từ chối.
+
+Customer nhận hoàn nằm trong lịch sử yêu cầu hiện hữu, chỉ bật trên loopback HTTPS
+qua `VITE_RETURN_HANDOVER_ENABLED`, mặc định OFF. Chỉ current server result mở
+explicit ACK; recipient confirmation chưa đồng nghĩa RETURNED. Mất phản hồi chỉ
+tra original receipt với đúng input/key trong current-session memory. Logout xóa
+pending state; sau reload phải đọc current state, không tự gửi lại mutation.
+Chưa có provider bean/target activation hoặc positive physical Return acceptance.
+
 
 
 ## Ranh giới contract tối thiểu

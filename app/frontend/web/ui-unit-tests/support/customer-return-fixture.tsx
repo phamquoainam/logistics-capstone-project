@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client';
 import { ShipmentReturn } from '../../src/customer/ShipmentReturn';
 import { customerClient, CustomerApiError, type ReturnCommand } from '../../src/customer/client';
+import type { ReturnHandoverCommand, ReturnHandoverReceipt } from '../../src/customer/return-handover';
 import { toolsItem, toolsContext } from './business-tools-fixture';
 import '../../src/customer/workspace.css';
 import '../../src/customer/shipment-entry.css';
@@ -20,7 +21,7 @@ let writes = 0;
 customerClient.returnLookup = () => pending && structuredClone(pending);
 customerClient.returnAction = async (operation, input) => {
   if (scenario === 'unavailable') throw new CustomerApiError('RETURN_SOURCE_UNAVAILABLE', 503);
-  if (operation === 'history') return undefined;
+  if (operation === 'history') return scenario?.startsWith('physical') ? { shipmentId: shipment.id, parcelIds: shipment.parcels.map(p => p.id), requestId: '10000000-0000-4000-8000-000000000125', requestVersion: 1, receiptId: '10000000-0000-4000-8000-000000000126', recordedAt: '2026-12-24T17:00:00Z' } : undefined;
   if (operation === 'preview') return 'CAN_REQUEST';
   if (operation === 'request') {
     if (++writes !== 1) throw Error('DUPLICATE_UI_WRITE');
@@ -30,6 +31,32 @@ customerClient.returnAction = async (operation, input) => {
   if (!pending || pending.key !== input.key || pending.parcelIds.join() !== input.parcelIds.join()) throw Error('ORIGINAL_BINDING_REQUIRED');
   return { shipmentId: input.shipmentId, parcelIds: [...input.parcelIds], requestId: '10000000-0000-4000-8000-000000000125',
     requestVersion: 1, receiptId: '10000000-0000-4000-8000-000000000126', recordedAt: '2026-12-24T17:00:00Z' };
+};
+customerClient.physicalReturnsEnabled = !!scenario?.startsWith('physical');
+let physicalPending: ReturnHandoverCommand | undefined, physicalWrites = 0, physicalReads = 0;
+let physicalReceipt: ReturnHandoverReceipt | undefined;
+customerClient.returnHandoverPending = () => physicalPending && structuredClone(physicalPending);
+customerClient.returnHandoverCurrent = async owner => {
+  if (scenario === 'physical-denied') throw new CustomerApiError('RETURN_SOURCE_UNAVAILABLE', 503);
+  physicalReads++;
+  return { returnId: owner.returnId, shipmentId: owner.shipmentId, parcelIds: [...owner.parcelIds], returnVersion: 2,
+    stationId: '10000000-0000-4000-8000-000000000127', stationVersion: 1, sourceDigest: 'a'.repeat(64),
+    confirmationId: physicalReceipt?.confirmationId ?? null,
+    handoverReceiptId: physicalReads > 1 && physicalReceipt ? '10000000-0000-4000-8000-000000000129' : null,
+    stage: physicalReads > 1 && physicalReceipt ? 'RETURNED' : physicalReceipt ? 'RECIPIENT_CONFIRMED' : 'AVAILABLE',
+    canConfirmRecipient: !physicalReceipt, canCompleteHandover: false };
+};
+customerClient.returnHandoverConfirm = async command => {
+  if (++physicalWrites !== 1) throw Error('DUPLICATE_PHYSICAL_UI_WRITE');
+  physicalPending = structuredClone(command);
+  physicalReceipt = { ...command.selected, confirmationId: '10000000-0000-4000-8000-000000000128',
+    confirmedAt: '2026-12-25T05:00:00Z', handoverReceiptId: null, handedOverAt: null, stage: 'RECIPIENT_CONFIRMED' };
+  if (scenario === 'physical-unknown') throw new CustomerApiError('OUTCOME_UNKNOWN');
+  physicalPending = undefined; return physicalReceipt;
+};
+customerClient.returnHandoverReceipt = async command => {
+  if (!physicalPending || physicalPending.key !== command.key) throw Error('ORIGINAL_PHYSICAL_COMMAND_REQUIRED');
+  physicalPending = undefined; return physicalReceipt;
 };
 const context = { ...toolsContext, permissions: scenario === 'readonly' ? ['shipment.draft.read'] : [...toolsContext.permissions, 'shipment.actions.manage'] };
 createRoot(document.getElementById('probe')!).render(<div className="pw-shell"><section className="sd-page"><ShipmentReturn shipment={shipment} context={context} /></section></div>);

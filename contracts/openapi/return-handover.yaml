@@ -24,7 +24,7 @@
           "Physical Return"
         ],
         "summary": "Recipient current",
-        "description": "Read current qualified Return and allowed action flags without mutation. Only isolated TEST. Requires current Identity purpose/session, complete Orders coverage, exact approved decision, parcel set, origin and resource versions. Missing or unavailable sources fail closed. Request metadata never grants authority. No recipient PII, Finance or successful POD effect.",
+        "description": "Read current qualified Return and allowed action flags without mutation. Only isolated TEST. Requires current Identity purpose/session, complete Orders coverage, exact approved decision, parcel set, origin and resource versions. Missing or unavailable sources fail closed. Request metadata never grants authority. No recipient PII, Finance or successful POD effect. Screen discovery may submit only shipmentId: Orders resolves the exact APPROVED v2 origin/Parcel set; Dispatch still verifies the current recipient mandate or exact Station authority before any disclosure. This adds no response fields or endpoint.",
         "security": [
           {
             "customerBearer": [],
@@ -47,7 +47,14 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CustomerSelection"
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/CustomerSelection"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CurrentRequest"
+                  }
+                ]
               }
             }
           }
@@ -213,7 +220,7 @@
           "Physical Return"
         ],
         "summary": "Station current",
-        "description": "Read current qualified Return and allowed action flags without mutation. Only isolated TEST. Requires current Identity purpose/session, complete Orders coverage, exact approved decision, parcel set, origin and resource versions. Missing or unavailable sources fail closed. Request metadata never grants authority. No recipient PII, Finance or successful POD effect.",
+        "description": "Read current qualified Return and allowed action flags without mutation. Only isolated TEST. Requires current Identity purpose/session, complete Orders coverage, exact approved decision, parcel set, origin and resource versions. Missing or unavailable sources fail closed. Request metadata never grants authority. No recipient PII, Finance or successful POD effect. Screen discovery may submit only shipmentId: Orders resolves the exact APPROVED v2 origin/Parcel set; Dispatch still verifies the current recipient mandate or exact Station authority before any disclosure. This adds no response fields or endpoint.",
         "security": [
           {
             "operationsBearer": [],
@@ -239,7 +246,14 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/StationSelection"
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/StationSelection"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CurrentRequest"
+                  }
+                ]
               }
             }
           }
@@ -760,6 +774,18 @@
         "required": [
           "code"
         ]
+      },
+      "CurrentRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "shipmentId"
+        ],
+        "properties": {
+          "shipmentId": {
+            "$ref": "#/components/schemas/Uuid"
+          }
+        }
       }
     },
     "parameters": {

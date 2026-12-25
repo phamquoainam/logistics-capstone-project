@@ -1,3 +1,4 @@
+import { parseReturnHandover, validReturnLookup, validReturnCommand, type ReturnLookup, type ReturnHandoverCommand } from './return-handover';
 import { quoteMatchesParcels } from './shipping-entry';
 import { trackingQuery, decodeLinehaulTimeline, deliveryTrackingQuery, decodeDeliveryTimeline, type LinehaulSchema } from './shipment-tracking';
 import { MAX_NOTICE_PAGE, noticeId, decodeNoticePage, decodeNoticeUnread, decodeNoticeRead, decodeNoticeCapability } from './shipment-notices';
@@ -82,7 +83,7 @@ export type CarrierStationView = { cargo: CarrierCargo; scans: StationScan[]; pa
 export type SessionState = Readonly<{ status: 'loading' | 'guest' | 'authenticated'; subject: Subject | null; error: string | null }>;
 type Access = { accessToken: string; expiresAt: string; accountId: string };
 type Lock = <T>(work: () => Promise<T>) => Promise<T>;
-type Ports = { fetch: typeof fetch; lock: Lock; now: () => number; preIntakeTest?: boolean; returnsTest?: boolean };
+type Ports = { fetch: typeof fetch; lock: Lock; now: () => number; preIntakeTest?: boolean; returnsTest?: boolean; physicalReturnsTest?: boolean };
 export type CancellationCommand = {
   accountId: string; shipmentId: string; parcelIds: readonly string[]; key: string;
   business?: { organizationId: string; facilityId: string };
@@ -115,10 +116,44 @@ export function createCustomerClient(ports: Ports = { fetch: (...args) => fetch(
   // Original cancellation binding stays only in the current session memory.
   const cancellations = new Map<string, CancellationCommand | { accountId: string; conflict: true }>();
   const returns = new Map<string, ReturnCommand>();
+  const physicalReturns = new Map<string, ReturnHandoverCommand>();
+  async function physicalReturnWrite(input: ReturnHandoverCommand, lookup: boolean) {
+    const command = structuredClone(input);
+    return ports.lock(async () => {
+      if (ports.physicalReturnsTest !== true) throw new CustomerApiError('ACTION_UNAVAILABLE');
+      if (!validReturnCommand(command)) throw new CustomerApiError('VALIDATION_FAILED');
+      const { owner, selected, key, sourceDigest } = command;
+      if (state.subject?.accountId !== owner.accountId) throw new CustomerApiError('SESSION_CHANGED');
+      const previous = physicalReturns.get(owner.returnId);
+      if (previous && (!lookup || previous.key !== key || previous.sourceDigest !== sourceDigest
+          || previous.owner.accountId !== owner.accountId || previous.selected.stationId !== selected.stationId
+          || previous.selected.stationVersion !== selected.stationVersion || previous.selected.shipmentId !== selected.shipmentId
+          || previous.selected.parcelIds.slice().sort().join() !== selected.parcelIds.slice().sort().join())
+          || lookup && !previous) throw new CustomerApiError('LOOKUP_REQUIRED');
+      await ensureAccess(); const current = generation, challenge = await csrf();
+      if (current !== generation || state.subject?.accountId !== owner.accountId) throw new CustomerApiError('SESSION_CHANGED');
+      const body = { returnVersion: selected.returnVersion, shipmentId: selected.shipmentId, stationId: selected.stationId,
+        stationVersion: selected.stationVersion, parcelIds: [...selected.parcelIds].sort(), sourceDigest, acknowledged: true };
+      if (!lookup) physicalReturns.set(owner.returnId, command);
+      const { response, value } = await request('customer/returns/' + owner.returnId + (lookup ? '/receipt' : '/confirm'), 'POST',
+        JSON.stringify(body), { Authorization: 'Bearer ' + access!.accessToken, 'X-CSRF-Token': challenge, 'Idempotency-Key': key }).catch(error => {
+        if (current === generation && error instanceof CustomerApiError && [400, 403, 404].includes(error.status)) physicalReturns.delete(owner.returnId);
+        throw error;
+      });
+      if (current !== generation || state.subject?.accountId !== owner.accountId) throw new CustomerApiError('SESSION_CHANGED');
+      if (response.headers.get('Cache-Control') !== 'no-store') throw unknown();
+      if (lookup && response.status === 204) return undefined;
+      if (response.status !== 200) throw unknown();
+      const result = parseReturnHandover(value, owner, true);
+      if (result.stationId !== selected.stationId || result.stationVersion !== selected.stationVersion) throw unknown();
+      physicalReturns.delete(owner.returnId);
+      return result;
+    });
+  }
   const listeners = new Set<() => void>();
   const channel = typeof window !== 'undefined' && typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('elogistics.customer.session-state') : undefined;
   function publish(next: SessionState) { state = Object.freeze(next); listeners.forEach(f => f()); }
-  function forget(error: string | null = null) { access = undefined; generation++; pending = undefined; cancellations.clear(); returns.clear(); publish({ status: 'guest', subject: null, error }); }
+  function forget(error: string | null = null) { access = undefined; generation++; pending = undefined; cancellations.clear(); returns.clear(); physicalReturns.clear(); publish({ status: 'guest', subject: null, error }); }
   if (channel) channel.onmessage = () => forget('SESSION_CHANGED');
   async function request(path: string, method = 'GET', body?: string | FormData, headers: Record<string, string> = {}, maximum = 65536): Promise<{ value: unknown; response: Response }> {
     let response: Response;
@@ -1011,6 +1046,31 @@ export function createCustomerClient(ports: Ports = { fetch: (...args) => fetch(
       if (!record(value) || !exact(value, ['operationId', 'targetId', 'outcome', 'version']) || value.operationId !== operation || typeof value.targetId !== 'string' || !uuid.test(value.targetId) || value.outcome !== 'COMMITTED' || !version(value.version)) malformed();
       return { targetId: value.targetId, version: value.version };
     }),
+    physicalReturnsEnabled: ports.physicalReturnsTest === true,
+    returnHandoverPending: (returnId: string) => {
+      const pending = physicalReturns.get(returnId);
+      return pending?.owner.accountId === state.subject?.accountId ? structuredClone(pending) : undefined;
+    },
+    returnHandoverCurrent: (original: ReturnLookup) => {
+      const input = structuredClone(original);
+      return ports.lock(async () => {
+      if (ports.physicalReturnsTest !== true) throw new CustomerApiError('ACTION_UNAVAILABLE');
+      if (!validReturnLookup(input)) throw new CustomerApiError('VALIDATION_FAILED');
+      if (physicalReturns.has(input.returnId)) throw new CustomerApiError('LOOKUP_REQUIRED');
+      if (state.subject?.accountId !== input.accountId) throw new CustomerApiError('SESSION_CHANGED');
+      await ensureAccess(); const current = generation, challenge = await csrf();
+      if (current !== generation || state.subject?.accountId !== input.accountId) throw new CustomerApiError('SESSION_CHANGED');
+      const { response, value } = await request('customer/returns/' + input.returnId + '/current', 'POST',
+        JSON.stringify({ shipmentId: input.shipmentId }), { Authorization: 'Bearer ' + access!.accessToken, 'X-CSRF-Token': challenge });
+      if (current !== generation || state.subject?.accountId !== input.accountId) throw new CustomerApiError('SESSION_CHANGED');
+      if (response.status !== 200 || response.headers.get('Cache-Control') !== 'no-store') throw unknown();
+      const result = parseReturnHandover(value, input, false);
+      if (result.canCompleteHandover) throw unknown();
+      return result;
+      });
+    },
+    returnHandoverConfirm: (input: ReturnHandoverCommand) => physicalReturnWrite(input, false),
+    returnHandoverReceipt: (input: ReturnHandoverCommand) => physicalReturnWrite(input, true),
     returnsEnabled: ports.returnsTest === true,
     returnLookup: (shipmentId: string) => {
       const command = returns.get(shipmentId);
@@ -1137,6 +1197,9 @@ export function createCustomerClient(ports: Ports = { fetch: (...args) => fetch(
 export const customerClient = createCustomerClient({
   fetch: (...args) => fetch(...args), lock: browserLock, now: () => Date.now(),
   preIntakeTest: import.meta.env?.VITE_PRE_INTAKE_TEST === 'true'
+    && import.meta.env?.VITE_PORTAL_MODE === 'customer' && typeof window !== 'undefined'
+    && window.location.protocol === 'https:' && ['127.0.0.1', 'localhost'].includes(window.location.hostname),
+  physicalReturnsTest: import.meta.env?.VITE_RETURN_HANDOVER_ENABLED === 'true'
     && import.meta.env?.VITE_PORTAL_MODE === 'customer' && typeof window !== 'undefined'
     && window.location.protocol === 'https:' && ['127.0.0.1', 'localhost'].includes(window.location.hostname),
   returnsTest: import.meta.env?.VITE_CUSTOMER_RETURN_ENABLED === 'true'

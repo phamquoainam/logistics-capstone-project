@@ -55,3 +55,30 @@ test('Return unavailable and read-only states never offer a write; disabled mode
   await expect(page.getByRole('button')).toHaveCount(0);
   await open(page, 'disabled'); await expect(page.getByRole('region', { name: 'Yêu cầu hoàn hàng', exact: true })).toHaveCount(0);
 });
+
+for (const width of [360, 1280]) test('physical Return requires recipient ACK then independent Station result at ' + width, async ({ page }) => {
+  await page.setViewportSize({ width, height: 900 }); await open(page, 'physical');
+  const receiving = page.getByRole('region', { name: 'Nhận lại hàng hoàn', exact: true });
+  await receiving.getByRole('button', { name: 'Kiểm tra nhận hoàn', exact: true }).click();
+  const confirm = receiving.getByRole('button', { name: 'Xác nhận đã nhận lại hàng', exact: true });
+  await expect(confirm).toBeDisabled(); await receiving.getByRole('checkbox').check(); await confirm.click();
+  await expect(receiving.getByRole('status')).toContainText('Đang chờ nhân viên trạm');
+  if (!process.env.CI) await page.screenshot({ path: test.info().outputPath('return-recipient-' + width + '.png'), fullPage: true });
+  await expect(receiving.getByRole('button', { name: 'Xác nhận đã nhận lại hàng', exact: true })).toHaveCount(0);
+  await receiving.getByRole('button', { name: 'Cập nhật biên nhận nhận hoàn', exact: true }).click();
+  await expect(receiving.getByRole('status')).toContainText('Đã hoàn tất bàn giao hoàn 2 kiện');
+  await expect(receiving.getByRole('status')).toContainText('10000000-0000-4000-8000-000000000129');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+test('physical Return unknown only permits original receipt recovery and unavailable source cannot write', async ({ page }) => {
+  await open(page, 'physical-unknown');
+  const receiving = page.getByRole('region', { name: 'Nhận lại hàng hoàn', exact: true });
+  await receiving.getByRole('button', { name: 'Kiểm tra nhận hoàn', exact: true }).click();
+  await receiving.getByRole('checkbox').check(); await receiving.getByRole('button', { name: 'Xác nhận đã nhận lại hàng', exact: true }).click();
+  await expect(receiving.getByRole('alert')).toContainText('Chỉ tra biên nhận gốc');
+  await expect(receiving.getByRole('button')).toHaveText(['Tra biên nhận nhận hoàn']); await receiving.getByRole('button').click();
+  await expect(receiving.getByRole('status')).toContainText('Đang chờ nhân viên trạm');
+  await open(page, 'physical-denied'); await receiving.getByRole('button', { name: 'Kiểm tra nhận hoàn', exact: true }).click();
+  await expect(receiving.getByRole('alert')).toContainText('Chưa xác minh được điều kiện');
+  await expect(receiving.getByRole('button')).toHaveText(['Kiểm tra nhận hoàn']); await expect(receiving.getByRole('checkbox')).toHaveCount(0);
+});

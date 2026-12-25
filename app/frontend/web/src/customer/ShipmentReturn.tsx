@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { customerClient, CustomerApiError, type BusinessShipmentView, type PilotShipment, type ReturnCommand, type ReturnReceipt } from './client';
 import type { BusinessContext } from './business-data';
 import { shipmentDate } from './shipment-management';
+import { ReturnRecipient } from './ReturnRecipient';
 
 type Props = { shipment: PilotShipment | BusinessShipmentView['shipment']; context?: BusinessContext };
 export function ShipmentReturn({ shipment, context }: Props) {
@@ -76,11 +77,12 @@ function ReturnForm({ scope, shipment }: { scope: ReturnCommand; shipment: Props
   return <section className="sr-request" aria-label="Yêu cầu hoàn hàng">
     <h3 ref={heading} tabIndex={-1}>Yêu cầu hoàn hàng</h3>
     <p>Chỉ dành cho kiện non-COD đủ điều kiện theo xác minh của Carrier. Yêu cầu không tự duyệt hoàn, chuyển người giữ kiện hoặc xác nhận đã hoàn hàng.</p>
-    {receipt ? <div role="status"><p>Đã ghi nhận yêu cầu cho {receipt.parcelIds.length} kiện; chờ Carrier xử lý theo điều kiện nghiệp vụ.</p>
+    {receipt ? <><div role="status"><p>Đã ghi nhận yêu cầu cho {receipt.parcelIds.length} kiện; chờ Carrier xử lý theo điều kiện nghiệp vụ.</p>
       <dl className="se-facts"><div><dt>Mã yêu cầu</dt><dd className="pb-code">{receipt.requestId}</dd></div>
         <div><dt>Biên nhận yêu cầu</dt><dd className="pb-code">{receipt.receiptId}</dd></div>
         <div><dt>Thời điểm</dt><dd>{shipmentDate(receipt.recordedAt)}</dd></div></dl>
       <p>Biên nhận yêu cầu không phải biên nhận người gửi đã nhận lại hàng.</p></div>
+      <ReturnRecipient owner={{ accountId: scope.accountId, shipmentId: scope.shipmentId, returnId: receipt.requestId, parcelIds: receipt.parcelIds }} /></>
       : ['loading', 'checking', 'submitting'].includes(step) ? <p role="status">{step === 'submitting' ? 'Đang gửi yêu cầu hoàn hàng…' : 'Đang kiểm tra nguồn và biên nhận…'}</p>
       : step === 'unknown' ? <><p role="alert">Chưa xác định kết quả gửi yêu cầu. Chỉ tra lại biên nhận gốc; không gửi thêm yêu cầu.</p>
         <button type="button" className="pw-secondary" onClick={() => void send('receipt')}>Tra biên nhận yêu cầu hoàn</button></>

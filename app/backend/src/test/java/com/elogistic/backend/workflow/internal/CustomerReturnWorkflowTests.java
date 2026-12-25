@@ -155,6 +155,14 @@ class CustomerReturnWorkflowTests {
                 .when(operations).execute(eq("ops-test"),eq(stationRequest.requestId()),any());
     }
     @Test void recipientConfirmationUsesCurrentCustomerAndRecoversBeforeWriting() {
+        var approved=approvedSelection();
+        when(currentReturn.approved(resource,approved.authorization(),returnSelection.shipment())).thenReturn(approved);
+        var ready=new ReturnHandovers.Current(returnSelection,"a".repeat(64),null,null,ReturnHandovers.Stage.AVAILABLE,true,false);
+        when(physicalReturns.current(any(),eq(returnSelection))).thenAnswer(i->{
+            ReturnHandovers.Access access=i.getArgument(0);access.requireCurrentReturn(resource,returnSelection);return ready;
+        });
+        assertEquals(ready,physical.recipientCurrent(session,returnSelection.action(),returnSelection.shipment()));
+        clearInvocations(currentReturn);
         var escaped=new java.util.concurrent.atomic.AtomicReference<ReturnHandovers.Access>();
         when(physicalReturns.recipientReceipt(any(),eq(recipientCommand))).thenAnswer(i->{
             ReturnHandovers.Access access=i.getArgument(0);escaped.set(access);
@@ -171,9 +179,23 @@ class CustomerReturnWorkflowTests {
         verify(physicalReturns).confirmRecipient(any(),eq(recipientCommand));
         verify(currentReturn).requireApproved(resource,new Revision(returnSelection.action(),2),returnSelection.shipment(),returnSelection.parcels());
         verifyNoInteractions(operations);
+        var foreign=new ReturnHandoverReads.Decision(new Revision(UUID.randomUUID(),2),approved.booking(),approved.parcels());
+        when(currentReturn.approved(resource,approved.authorization(),returnSelection.shipment())).thenReturn(foreign);
+        assertThrows(IllegalStateException.class,()->physical.recipientCurrent(session,returnSelection.action(),returnSelection.shipment()));
+    }
+    private ReturnHandoverReads.Decision approvedSelection() {
+        var origin=new ReturnHandoverReads.DropOff(new Revision(returnSelection.station(),returnSelection.stationVersion()));
+        var booking=new ReturnHandoverReads.Booking(new Revision(UUID.randomUUID(),1),UUID.randomUUID(),returnSelection.shipment(),
+                new ReturnHandoverReads.Business(org,facility),origin);
+        return new ReturnHandoverReads.Decision(new Revision(returnSelection.action(),2),booking,
+                returnSelection.parcels().stream().map(p->new com.elogistic.backend.orders.api.StationParcelReads.Binding(p,returnSelection.shipment())).toList());
     }
     @Test void stationCompletionUsesIndependentOpsAndOriginalConfirmationBinding() {
         stationAdmission();var command=stationCommand();
+        var approved=approvedSelection();
+        when(currentReturn.approved(resource,approved.authorization(),returnSelection.shipment())).thenReturn(approved);
+        assertThrows(IllegalStateException.class,()->physical.stationCurrent(stationRequest,UUID.randomUUID(),returnSelection.action(),returnSelection.shipment()));
+        verify(physicalReturns,never()).current(any(),any());
         var saved=new ReturnHandovers.Receipt(returnSelection,confirmation,Instant.EPOCH,UUID.randomUUID(),
                 Instant.EPOCH.plusSeconds(1),ReturnHandovers.Stage.RETURNED);
         when(physicalReturns.handoverReceipt(any(),eq(command))).thenReturn(Optional.empty(),Optional.of(saved));

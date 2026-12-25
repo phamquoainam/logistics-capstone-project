@@ -7,9 +7,9 @@ const command: ReturnCommand = { accountId, shipmentId, parcelIds: [id(), id()],
 const headers = { 'Cache-Control': 'no-store' };
 const receipt = { shipmentId, parcelIds: [...command.parcelIds].sort(), requestId: id(), requestVersion: 1,
   receiptId: id(), recordedAt: '2026-12-24T17:00:00Z' };
-async function fixture(reply: (path: string, init: RequestInit) => Response, enabled = true) {
+async function fixture(reply: (path: string, init: RequestInit) => Response, enabled = true, physical = false) {
   const calls: { path: string; init: RequestInit }[] = [];
-  const client = createCustomerClient({ returnsTest: enabled, lock: work => work(), now: Date.now, fetch: async (url, init = {}) => {
+  const client = createCustomerClient({ returnsTest: enabled, physicalReturnsTest: physical, lock: work => work(), now: Date.now, fetch: async (url, init = {}) => {
     const path = String(url);
     if (path.endsWith('/csrf')) return Response.json({ challenge: 'synthetic-csrf' });
     if (path.endsWith('/refresh')) return Response.json({ accountId, accessToken: 'synthetic-access', expiresAt: new Date(Date.now() + 900000).toISOString() });
@@ -102,4 +102,70 @@ test('Return form preserves read-only Business access and stays absent when disa
     const html = renderToStaticMarkup(createElement(ShipmentReturn, { shipment: toolsItem().record.shipment, context: { ...toolsContext, permissions: ['shipment.draft.read'] } }));
     expect(html).toContain('Cần quyền quản lý yêu cầu'); expect(html).not.toContain('<button');
   } finally { customerClient.returnsEnabled = old; customerClient.getSnapshot = snapshot; }
+});
+
+const physicalOwner = { accountId, shipmentId, returnId: receipt.requestId, parcelIds: command.parcelIds };
+const selected = { returnId: physicalOwner.returnId, returnVersion: 2, shipmentId, stationId: id(), stationVersion: 1, parcelIds: [...command.parcelIds].sort() };
+const ready = { ...selected, sourceDigest: 'a'.repeat(64), confirmationId: null, handoverReceiptId: null,
+  stage: 'AVAILABLE' as const, canConfirmRecipient: true, canCompleteHandover: false };
+const confirmed = { ...selected, confirmationId: id(), confirmedAt: '2026-12-25T05:00:00Z',
+  handoverReceiptId: null, handedOverAt: null, stage: 'RECIPIENT_CONFIRMED' as const };
+const confirmation = { owner: physicalOwner, selected, key: id(), sourceDigest: ready.sourceDigest };
+
+test('physical Return discovers server resources with current Customer session and stays default off', async () => {
+  const off = await fixture(() => Response.json(ready, { headers }));
+  await expect(off.client.returnHandoverCurrent(physicalOwner)).rejects.toMatchObject({ code: 'ACTION_UNAVAILABLE' });
+  expect(off.calls).toHaveLength(0);
+  const f = await fixture(() => Response.json(ready, { headers }), true, true);
+  expect(await f.client.returnHandoverCurrent(physicalOwner)).toEqual(ready);
+  expect(f.calls[0].path).toBe('/api/v1/customer/returns/' + physicalOwner.returnId + '/current');
+  expect(JSON.parse(String(f.calls[0].init.body))).toEqual({ shipmentId });
+  expect(f.calls[0].init).toMatchObject({ method: 'POST', cache: 'no-store', credentials: 'same-origin', redirect: 'error',
+    headers: { Authorization: 'Bearer synthetic-access', 'X-CSRF-Token': 'synthetic-csrf' } });
+  expect((f.calls[0].init.headers as Record<string, string>)['Idempotency-Key']).toBeUndefined();
+  await expect(f.client.returnHandoverCurrent({ ...physicalOwner, accountId: id() })).rejects.toMatchObject({ code: 'SESSION_CHANGED' });
+  expect(f.calls).toHaveLength(1); f.client.dispose(); off.client.dispose();
+});
+
+test('physical Return lost response retains one exact command and only permits original receipt recovery', async () => {
+  let writes = 0, lookups = 0;
+  const f = await fixture(path => {
+    if (path.endsWith('/confirm')) { writes++; throw Error('disconnected'); }
+    lookups++; return lookups === 1 ? new Response(null, { status: 204, headers }) : Response.json(confirmed, { headers });
+  }, true, true);
+  await expect(f.client.returnHandoverConfirm(confirmation)).rejects.toMatchObject({ code: 'OUTCOME_UNKNOWN' });
+  const saved = f.client.returnHandoverPending(physicalOwner.returnId)!; saved.key = id();
+  await expect(f.client.returnHandoverConfirm(confirmation)).rejects.toMatchObject({ code: 'LOOKUP_REQUIRED' });
+  await expect(f.client.returnHandoverCurrent(physicalOwner)).rejects.toMatchObject({ code: 'LOOKUP_REQUIRED' });
+  for (const changed of [{ ...confirmation, key: id() }, { ...confirmation, sourceDigest: 'b'.repeat(64) },
+    { ...confirmation, selected: { ...selected, stationId: id() } }])
+    await expect(f.client.returnHandoverReceipt(changed)).rejects.toMatchObject({ code: 'LOOKUP_REQUIRED' });
+  expect(await f.client.returnHandoverReceipt(confirmation)).toBeUndefined();
+  expect(f.client.returnHandoverPending(physicalOwner.returnId)?.key).toBe(confirmation.key);
+  expect(await f.client.returnHandoverReceipt(confirmation)).toEqual(confirmed);
+  expect(writes).toBe(1); expect(lookups).toBe(2); expect(f.calls).toHaveLength(3);
+  for (const call of f.calls) {
+    expect((call.init.headers as Record<string, string>)['Idempotency-Key']).toBe(confirmation.key);
+    expect(JSON.parse(String(call.init.body))).toEqual({ returnVersion: 2, shipmentId, stationId: selected.stationId,
+      stationVersion: 1, parcelIds: selected.parcelIds, sourceDigest: ready.sourceDigest, acknowledged: true });
+  }
+  expect(f.client.returnHandoverPending(physicalOwner.returnId)).toBeUndefined(); f.client.dispose();
+});
+
+test('physical Return rejects wrong resources, internal disclosure, invalid stage and foreign receipts', async () => {
+  for (const value of [{ ...ready, actorId: id() }, { ...ready, parcelIds: [command.parcelIds[0]] },
+    { ...ready, returnVersion: 3 }, { ...ready, stage: 'RETURNED' }, { ...ready, canCompleteHandover: true }, { ...ready, sourceDigest: 'invalid' }]) {
+    const f = await fixture(() => Response.json(value, { headers }), true, true);
+    await expect(f.client.returnHandoverCurrent(physicalOwner)).rejects.toThrow(); f.client.dispose();
+  }
+  for (const reply of [Response.json(confirmed), Response.json({ ...confirmed, stationId: id() }, { headers }),
+    Response.json({ ...confirmed, stage: 'AVAILABLE' }, { headers }), Response.json({ ...confirmed, recipientId: id() }, { headers })]) {
+    const f = await fixture(() => reply, true, true);
+    await expect(f.client.returnHandoverConfirm(confirmation)).rejects.toThrow();
+    expect(f.client.returnHandoverPending(physicalOwner.returnId)?.key).toBe(confirmation.key);
+    f.client.dispose(); expect(f.client.returnHandoverPending(physicalOwner.returnId)).toBeUndefined();
+  }
+  const f = await fixture(() => Response.json({ code: 'RESOURCE_NOT_FOUND' }, { status: 404, headers }), true, true);
+  await expect(f.client.returnHandoverConfirm(confirmation)).rejects.toMatchObject({ status: 404 });
+  expect(f.client.returnHandoverPending(physicalOwner.returnId)).toBeUndefined(); f.client.dispose();
 });

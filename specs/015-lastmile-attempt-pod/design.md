@@ -286,3 +286,20 @@ This is conditional LOCAL/TEST compatibility, with no new table, function,
 permission, grant, role or runtime EXECUTE. It does not authorize physical Return
 or a RETURNED writer. Activation and genuine Native acceptance remain separate
 from migration/source tests.
+
+
+### Final recipient Return screen — isolated SOURCE/TEST
+
+Reuse the existing Customer Return request history for the physical receipt panel.
+Read only the same action and Shipment through the closed current endpoint; Orders
+resolves original Station/version/exact Parcels before current recipient mandate
+and session validation. No UUID entry, role-derived recipient or UI eligibility
+fallback. A server-authorized recipient explicitly acknowledges actual receipt;
+independent Station confirmation produces the final handover receipt/RETURNED.
+Unknown results retain the original command in current-session memory and offer
+receipt lookup only. Reload uses the authoritative current read, never automatic
+resubmission. Existing request acceptance is not a physical return receipt.
+
+Keep the panel default OFF on loopback HTTPS until the isolated positive workflow
+and exact activation authority are qualified. No new endpoint, disclosure,
+permission, DB ACL or persistent target activation is implied by UI fixtures.
