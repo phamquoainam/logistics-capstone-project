@@ -15,7 +15,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 /** T14-ELIGIBILITY-1339. TEST fixture only. The isolated issuer must own the full new cohort
  * and all its dispute writers. No historical eligibility, customer login or role is issued here. */
-public final class JdbcBusinessReturnEligibility implements com.elogistic.backend.orders.api.ReturnHandoverReads.Approval {
+public final class JdbcBusinessReturnEligibility implements com.elogistic.backend.orders.api.ReturnHandoverReads.Approval,
+        com.elogistic.backend.orders.api.ReturnApprovals.Eligibility {
     private record Boundary(String database,long firstTransaction) {}
     private record Subject(UUID shipment,UUID requester,UUID organization,UUID facility,UUID booking) {
         @Override public String toString() { return "ReturnSubject[redacted]"; }
@@ -54,7 +55,7 @@ public final class JdbcBusinessReturnEligibility implements com.elogistic.backen
     }
 
     /** Only call inside the issued OPS review. T14_CURRENT independently checks the physical facts. */
-    public void requireEligible(Object resource,Revision action,List<Handback> proof) {
+    @Override public void requireEligible(Object resource,Revision action,List<Handback> proof) {
         if (!(resource instanceof ConnectionHolder holder)
                 || resource!=TransactionSynchronizationManager.getResource(source)) throw blocked();
         try {

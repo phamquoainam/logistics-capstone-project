@@ -80,6 +80,49 @@ public final class JdbcRequestedReturns implements RequestedReturns {
         }
     }
 
+    @Override public UUID receiptStation(Access access,Revision action) {
+        if(!(TransactionSynchronizationManager.getResource(source) instanceof ConnectionHolder holder)
+                || action==null || action.version()!=1)throw unavailable();
+        try {
+            var thread=Thread.currentThread();var connection=holder.getConnection();
+            verify(thread,holder,connection);
+            var actor=Objects.requireNonNull(access.requireDecider(holder,action));
+            var station=receiptStation(action,actor);
+            Runnable current=()->{
+                verify(thread,holder,connection);
+                if(!actor.equals(access.requireDecider(holder,action)) || !station.equals(receiptStation(action,actor)))throw unavailable();
+            };
+            current.run();
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void beforeCommit(boolean readOnly){
+                    // The issuer retains session/duty privately; its public admission has expired here.
+                    verify(thread,holder,connection);
+                    if(readOnly || !station.equals(receiptStation(action,actor)))throw unavailable();
+                }
+            });
+            return station;
+        }catch(RuntimeException|Error failure){holder.setRollbackOnly();throw failure;}
+    }
+    private UUID receiptStation(Revision action,UUID actor) {
+        return jdbc.query("""
+                SELECT i.parcel_id,h.station_id FROM orders.shipment_action_revision a
+                JOIN orders.shipment_action_item i ON i.revision_id=a.revision_id AND i.shipment_id=a.shipment_id
+                LEFT JOIN orders.handback_request_item b ON b.parcel_id=i.parcel_id AND b.shipment_id=i.shipment_id
+                LEFT JOIN orders.handback_request h ON h.id=b.request_id AND h.shipment_id=b.shipment_id
+                WHERE a.action_id=? AND a.revision=1 AND a.kind='RETURN' AND a.decision='REQUESTED'
+                  AND a.requester_id<>? AND a.xmin IS DISTINCT FROM pg_current_xact_id_if_assigned()::xid
+                ORDER BY i.parcel_id
+                """,rs->{
+            UUID station=null;var seen=new HashSet<UUID>();
+            while(rs.next()) {
+                var site=rs.getObject(2,UUID.class);
+                if(site==null || !seen.add(rs.getObject(1,UUID.class)) || station!=null && !station.equals(site))throw unavailable();
+                station=site;
+            }
+            if(station==null)throw unavailable();return station;
+        },action.id(),actor);
+    }
+
     private Selection load(Revision action, UUID actor) {
         // Use outer joins so a missing designation cannot silently shrink the authenticated set.
         return jdbc.query("""

@@ -106,6 +106,8 @@ class CurrentReturnEvidenceTests {
     }
 
     @Test void rejectsMissingDuplicateForeignOrMisboundProofBeforeWork() {
+        assertThrows(IllegalStateException.class,()->provider(()->List.of(first,second)).requireDecisionDuty(holder,action));
+        assertThrows(IllegalStateException.class,()->orders.receiptStation((r,a)->actor,action));
         for (var rows : List.of(List.of(first),List.of(first,first),
                 List.of(first,row(low,randomUUID(),low.designation())),
                 List.of(first,row(low,station,high.designation())))) {

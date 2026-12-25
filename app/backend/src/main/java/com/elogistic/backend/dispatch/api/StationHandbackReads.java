@@ -66,6 +66,12 @@ public interface StationHandbackReads {
      */
     <T> T withCurrent(Access access, Selection selection, Function<Proof,T> work);
 
+    /** Current OPS session and exact case duty, including receipt recovery after approval.
+     * Legacy readers never acquire decision authority by implementing physical reads. */
+    default com.elogistic.backend.orders.api.ReturnApprovals.Duty requireDecisionDuty(Object resource,Revision action) {
+        throw new IllegalStateException("RETURN_AUTHORITY_REQUIRED");
+    }
+
     private static void id(UUID id) {
         if (id == null || id.equals(new UUID(0, 0))) throw invalid();
     }

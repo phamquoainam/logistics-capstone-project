@@ -43,6 +43,10 @@ public interface ReturnApprovals {
         }
         void requireEligible(Object resource, Revision request, List<Handback> evidence);
     }
+    /** Owning predicate for the original requester's current eligibility and complete source scope. */
+    @FunctionalInterface interface Eligibility {
+        void requireEligible(Object resource,Revision request,List<Handback> evidence);
+    }
     /** Run the write only inside the original Station proof lifetime. */
     interface Evidence {
         Receipt withCurrent(Function<List<Handback>,Receipt> writer);

@@ -203,6 +203,20 @@ final class JdbcStationHandbackJournal {
         Objects.requireNonNull(actor);
         Objects.requireNonNull(station);
         return new StationHandbackReads() {
+            @Override public com.elogistic.backend.orders.api.ReturnApprovals.Duty requireDecisionDuty(Object resource,Revision action) {
+                if(!(resource instanceof ConnectionHolder holder) || resource!=TransactionSynchronizationManager.getResource(source)
+                        || action==null || action.version()!=1)throw unavailable();
+                try {
+                    var tx=new Physical(holder,holder.getConnection(),Thread.currentThread());
+                    verify(tx);actor.requireCurrent(holder);
+                    var request=new Request(tx,actor.accountId(),actor.sessionId(),actor.securityVersion(),actor.requestId(),
+                            null,"T14_RECEIPT_DUTY",JSON.writeValueAsString(Map.of("actionId",action.id(),"revision",1)));
+                    var proof=read(request);
+                    if(!proof.isBoolean() || !proof.asBoolean())throw unavailable();
+                    actor.requireCurrent(holder);retain(request,proof);
+                    return new com.elogistic.backend.orders.api.ReturnApprovals.Duty(request.clerk(),request.session(),request.version());
+                } catch(RuntimeException|Error failure){holder.setRollbackOnly();throw failure;}
+            }
             @Override public <T> T withCurrent(Access access, Selection selected, Function<Proof,T> work) {
                 if (!(TransactionSynchronizationManager.getResource(source) instanceof ConnectionHolder holder))
                     throw unavailable();

@@ -707,6 +707,8 @@ final class S003CustomerBrowserRuntime {
     }
     /** Existing fixture input, never a new account or product credential provider. */
     static CourierNativeHttpsHost.Credentials operationsCustomerControlCredentials(){return new CourierNativeHttpsHost.Credentials("customer@example.invalid","synthetic-session-password");}
+    /** Existing Operations browser input; never provisions another principal. */
+    static CourierNativeHttpsHost.Credentials operationsStaffControlCredentials(){return new CourierNativeHttpsHost.Credentials("browser-operations@example.invalid","Synthetic browser Operations password!9");}
     /** Same genuine public enrollment/SMTP/verification, reusable only by owned test cases. */
     private static void registerVerifiedCustomer(DataSource source,String customerEmail,String customerPassword)throws Exception{
         Path root=Path.of("").toAbsolutePath().normalize().getParent().getParent(),web=root.resolve("app/frontend/web");

@@ -33,6 +33,7 @@ final class ReturnCompletionPostgresCases extends ReleaseFailureSourcePostgresCa
     private List<HandbackInput> handbacks=List.of();
     private boolean completedHandbacks;
     private com.elogistic.backend.orders.api.CustomerReturnRequests.Receipt requested;
+    private com.elogistic.backend.orders.api.ReturnApprovals.Receipt approved;
 
     ReturnCompletionPostgresCases(){System.setProperty("test.return-source","true");}
     static SiteConfiguration origin(SiteConfiguration current) {
@@ -173,6 +174,8 @@ final class ReturnCompletionPostgresCases extends ReleaseFailureSourcePostgresCa
                 ?scope.until():java.time.Instant.now().plusSeconds(900);
         Runnable current=()->assertTrue(java.time.Instant.now().isBefore(until),"RETURN_ORIGINAL_REAL_DEADLINE");
         current.run();
+        migrateReturn(fixture);
+        current.run();
         var jdbc=new JdbcTemplate(source);
         var beforeVersions=jdbc.query("SELECT parcel_id,custody_version FROM dispatch.pilot_custody WHERE shipment_id=? AND current_holder_kind='COURIER'",
                 (r,n)->Map.entry(r.getObject(1,UUID.class),r.getLong(2)),labels.getFirst().shipmentId()).stream()
@@ -271,6 +274,7 @@ final class ReturnCompletionPostgresCases extends ReleaseFailureSourcePostgresCa
                         assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM dispatch.pilot_custody WHERE shipment_id=? AND current_holder_kind='SITE'",Integer.class,labels.getFirst().shipmentId()));
                         completedHandbacks=true;
                         requestReturn(journal,current,labels);
+                        approveReturn(fixture,journal,current,until,clerk,station,labels);
                     } finally {
                         assertAll(()->logout(opsSessions,ops),()->logout(courierSessions,courier));
                         assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM identity.auth_session WHERE id IN (?,?) AND revoked_at IS NULL",Integer.class,ops.access().sessionId(),courier.access().sessionId()));
@@ -290,6 +294,93 @@ final class ReturnCompletionPostgresCases extends ReleaseFailureSourcePostgresCa
                 journal(journal,Map.of("operation","REVOKED","id",grant.id()),false);
             });
             assertAll(checks);
+        }
+    }
+    private void migrateReturn(AdminOnboardingPostgresFixture fixture) {
+        var db=fixture.database();
+        var base=db.flyway("latest").getConfiguration();
+        var placeholders=new HashMap<>(base.getPlaceholders());placeholders.put("persistentTestDatabase",db.name());
+        var schema=org.flywaydb.core.Flyway.configure().configuration(base).placeholders(placeholders)
+                .locations("classpath:db/migration","classpath:remittance-workforce","classpath:cod-remittance-migration",
+                        "classpath:persistent-admin-compatibility","classpath:persistent-exception-compatibility",
+                        "classpath:persistent-reattempt-pod-compatibility","classpath:return-recipient-migration",
+                        "classpath:return-reverse-compatibility","classpath:return-handover-compatibility")
+                .target("103").load();
+        assertEquals(3,schema.migrate().migrationsExecuted);schema.validate();
+    }
+    private void approveReturn(AdminOnboardingPostgresFixture fixture,java.nio.file.Path journal,Runnable current,
+            java.time.Instant until,UUID planner,UUID station,List<StationParcelReads.Label> labels)throws Exception {
+        current.run();assertNotNull(requested);assertNull(approved);
+        var credentials=S003CustomerBrowserRuntime.operationsStaffControlCredentials();
+        UUID decider;
+        try(var connection=fixture.database().migrationConnection();var role=connection.createStatement()) {
+            role.execute("SET ROLE "+fixture.database().owner());
+            try(var query=connection.prepareStatement("SELECT account_id FROM identity.local_staff_principal WHERE exact_email=? AND purpose='OPERATIONS' AND environment='TEST' AND state='ACTIVE'")) {
+                query.setString(1,credentials.login());try(var rows=query.executeQuery()) {
+                    assertTrue(rows.next());decider=rows.getObject(1,UUID.class);assertFalse(rows.next());
+                }
+            }
+        }
+        assertNotEquals(owner,decider);assertNotEquals(planner,decider);
+        var sessions=com.elogistic.backend.identity.internal.application.IdentitySessions.staff(
+                new JdbcIdentitySessionStore(source,IdentitySessionStorage.OPS),new ProtectedSessionCredentials(),
+                (o,r,s,p)->{},java.time.Clock.systemUTC());
+        UUID duty=UUID.randomUUID();boolean assigned=false;
+        var command=new com.elogistic.backend.orders.api.ReturnApprovals.Command(requested.request(),UUID.randomUUID());
+        try(var login=sessions.loginIdentity(new com.elogistic.backend.identity.api.IdentitySessionCommands.Login(
+                credentials.login(),credentials.password(),UUID.randomUUID()))) {
+            try {
+                assertEquals(decider,login.access().accountId());
+                var identity=StationSortingCommandPostgresCases.admission(source,login.access());
+                var commands=new com.elogistic.backend.orders.internal.infrastructure.JdbcReturnApprovals(source,"TEST",ownedV38::get);
+                var workflow=new com.elogistic.backend.workflow.internal.StationReturnApprovalWorkflow(source,identity,
+                        new com.elogistic.backend.orders.internal.infrastructure.JdbcRequestedReturns(source,"TEST",ownedV38::get),
+                        commands,eligibility,(actor,site)->com.elogistic.backend.dispatch.internal.infrastructure.JdbcStationHandbackRecovery
+                                .currentReturns(source,ownedV38::get,actor,site));
+                var session=new com.elogistic.backend.identity.api.staff.StaffRequestContext.Request(UUID.randomUUID(),"scoped-issued-ops");
+                assertThrows(RuntimeException.class,()->workflow.receipt(session,station,command));
+                journal(journal,Map.of("operation","RETURN_DUTY_PREPARED","id",duty,"decider",decider,
+                        "planner",planner,"request",requested.request().id(),"version",1,"until",until.toString()),false);
+                current.run();
+                try(var connection=fixture.database().migrationConnection();var role=connection.createStatement()) {
+                    role.execute("SET ROLE "+fixture.database().owner());
+                    try(var insert=connection.prepareStatement("""
+                            INSERT INTO identity.return_decision_assignment(id,version,realm_id,actor_id,action_id,
+                              action_revision,permission,valid_from,valid_until)
+                            SELECT ?,1,e.realm_id,?,?,1,'ORDER_RETURN_DECIDE',clock_timestamp(),?
+                            FROM identity.local_admin_environment e WHERE e.singleton AND e.state='ACTIVE'
+                            """)) {
+                        insert.setObject(1,duty);insert.setObject(2,decider);insert.setObject(3,requested.request().id());
+                        insert.setTimestamp(4,java.sql.Timestamp.from(until));assertEquals(1,insert.executeUpdate());assigned=true;
+                    }
+                }
+                journal(journal,Map.of("operation","RETURN_APPROVAL_PREPARED","key",command.originalKey(),"request",requested.request().id(),"version",1),false);
+                current.run();approved=workflow.approve(session,station,command);
+                assertEquals(2,approved.authorization().version());
+                assertEquals(approved,workflow.receipt(session,station,command).orElseThrow());
+                assertThrows(RuntimeException.class,()->workflow.receipt(session,UUID.randomUUID(),command));
+                var jdbc=new JdbcTemplate(source);
+                assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM orders.shipment_action_item i JOIN orders.shipment_action_revision a ON a.revision_id=i.revision_id WHERE a.action_id=? AND a.revision=2 AND a.decision='APPROVED'",Integer.class,requested.request().id()));
+                assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM dispatch.pilot_custody WHERE shipment_id=? AND current_holder_kind='SITE'",Integer.class,labels.getFirst().shipmentId()));
+                journal(journal,Map.of("operation","RETURN_APPROVED","action",approved.authorization().id(),
+                        "version",approved.authorization().version(),"receipt",approved.receiptId()),false);
+            } finally {
+                try {if(assigned)try(var connection=fixture.database().migrationConnection();var role=connection.createStatement()) {
+                    role.execute("SET ROLE "+fixture.database().owner());
+                    try(var revoke=connection.prepareStatement("UPDATE identity.return_decision_assignment SET revoked_at=clock_timestamp() WHERE id=? AND revoked_at IS NULL")) {
+                        revoke.setObject(1,duty);assertEquals(1,revoke.executeUpdate());
+                    }
+                    try(var verify=connection.prepareStatement("SELECT count(*) FROM identity.return_decision_assignment WHERE id=? AND revoked_at IS NULL")) {
+                        verify.setObject(1,duty);try(var rows=verify.executeQuery()){assertTrue(rows.next());assertEquals(0,rows.getInt(1));}
+                    }
+                    journal(journal,Map.of("operation","RETURN_DUTY_REVOKED","id",duty),false);
+                }} finally {
+                    logout(sessions,login);
+                    var jdbc=new JdbcTemplate(source);
+                    assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM identity.auth_session WHERE id=? AND revoked_at IS NULL",Integer.class,login.access().sessionId()));
+                    assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM identity.refresh_token WHERE session_id=? AND revoked_at IS NULL",Integer.class,login.access().sessionId()));
+                }
+            }
         }
     }
     private void requestReturn(java.nio.file.Path journal,Runnable current,List<StationParcelReads.Label> labels)throws Exception {
@@ -350,6 +441,6 @@ final class ReturnCompletionPostgresCases extends ReleaseFailureSourcePostgresCa
             var buffer=java.nio.ByteBuffer.wrap(bytes);while(buffer.hasRemaining())file.write(buffer);file.force(true);
         }
     }
-    void requireCompletedBasis(){assertTrue(completedBasis,"Genuine pre-Booking coverage, Release and both independent failures/Handback Requests are required");assertTrue(completedHandbacks,"Genuine Courier confirmation and Station receipts required");assertNotNull(requested,"Current authorized Customer must request Return; no seeded decision");}
+    void requireCompletedBasis(){assertTrue(completedBasis,"Genuine pre-Booking coverage, Release and both independent failures/Handback Requests are required");assertTrue(completedHandbacks,"Genuine Courier confirmation and Station receipts required");assertNotNull(requested,"Current authorized Customer must request Return; no seeded decision");assertNotNull(approved,"Independent current case duty and genuine approval required");}
     @Override public void close(){ownedV38.set(false);if(priorMode==null)System.clearProperty("test.return-source");else System.setProperty("test.return-source",priorMode);}
 }

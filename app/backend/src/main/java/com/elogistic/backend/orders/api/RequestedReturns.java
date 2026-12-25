@@ -23,4 +23,9 @@ public interface RequestedReturns {
         Selection requireCurrent(Object physical);
     }
     <T> T withRequest(Access access, Revision action, Function<View,T> work);
+    /** Immutable request Station for an independently authorized receipt lookup.
+     * This does not reopen the request or weaken withRequest's writer guard. */
+    default UUID receiptStation(Access access,Revision action) {
+        throw new IllegalStateException("RETURN_REQUEST_UNAVAILABLE");
+    }
 }
