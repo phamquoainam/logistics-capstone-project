@@ -442,8 +442,8 @@ class ReportGuardTests(unittest.TestCase):
         # Two reviewed persistent Cashier roster cases are additive in both DB modes.
         # CUS-07 adds267unit cases; the existing PG Release case now also verifies exact failure roots.
         # Seven dedicated Return recipient cases add one suite; inherited skips stay unchanged.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 2398, 17),
-                                      ('postgres', 3113, 5), ('foundation', 5, 0)]:
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 2405, 17),
+                                      ('postgres', 3120, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
@@ -3317,39 +3317,43 @@ class PersistentCashierRosterInventoryTests(unittest.TestCase):
 
 class ReturnRecipientInventoryTests(unittest.TestCase):
     def test_recipient_cases_match_source_and_remain_required(self):
-        name = reports.BASE + 'merchant.internal.infrastructure.ReturnRecipientMandateTests'
-        methods = reports.expected_suites('h2')[name]
-        root = Path(__file__).resolve().parents[2] / 'app/backend/src/test/java'
-        source = (root / (name.replace('.', '/') + '.java')).read_text(encoding='utf-8')
-        self.assertEqual(7, len(methods))
-        self.assertEqual(methods, re.findall(r'@Test\s+void\s+(\w+)\s*\(', source))
-        self.assertEqual(methods, reports.expected_suites('postgres')[name])
-        for mode in ('architecture', 'foundation'):
-            self.assertNotIn(name, reports.expected_suites(mode))
+        for suffix in ('merchant.internal.infrastructure.ReturnRecipientMandateTests',
+                       'dispatch.internal.infrastructure.ReturnHandoverBoundaryTests'):
+            name = reports.BASE + suffix
+            methods = reports.expected_suites('h2')[name]
+            root = Path(__file__).resolve().parents[2] / 'app/backend/src/test/java'
+            source = (root / (name.replace('.', '/') + '.java')).read_text(encoding='utf-8')
+            self.assertEqual(7, len(methods))
+            self.assertEqual(methods, re.findall(r'@Test\s+void\s+(\w+)\s*\(', source))
+            self.assertEqual(methods, reports.expected_suites('postgres')[name])
+            for mode in ('architecture', 'foundation'):
+                self.assertNotIn(name, reports.expected_suites(mode))
 
     def test_recipient_report_cannot_omit_skip_rename_or_fail_cases(self):
-        name = reports.BASE + 'merchant.internal.infrastructure.ReturnRecipientMandateTests'
-        methods = reports.expected_suites('h2')[name]
-        with tempfile.TemporaryDirectory() as directory:
-            source = Path(directory) / 'reports'
-            source.mkdir()
-            for state in ('passed', 'missing', 'renamed', 'failure', 'error', 'skipped'):
-                suite = ET.Element('testsuite', name=name, tests='7', failures='0', errors='0', skipped='0')
-                for method in methods:
-                    ET.SubElement(suite, 'testcase', name=method, classname=name)
-                case = suite.find('testcase')
-                if state == 'missing':
-                    suite.remove(case)
-                    suite.set('tests', '6')
-                elif state == 'renamed':
-                    case.set('name', 'unreviewedRecipientCase')
-                elif state != 'passed':
-                    ET.SubElement(case, state)
-                    suite.set({'failure': 'failures', 'error': 'errors', 'skipped': 'skipped'}[state], '1')
-                ET.ElementTree(suite).write(source / ('TEST-' + name + '.xml'), encoding='utf-8')
-                with patch.object(reports, 'expected_suites', return_value={name: methods}), contextlib.redirect_stdout(io.StringIO()):
-                    ok = reports.verify(source, Path(directory) / 'safe', 'h2', 0)
-                self.assertEqual(state == 'passed', ok, state)
+        for suffix in ('merchant.internal.infrastructure.ReturnRecipientMandateTests',
+                       'dispatch.internal.infrastructure.ReturnHandoverBoundaryTests'):
+            name = reports.BASE + suffix
+            methods = reports.expected_suites('h2')[name]
+            with tempfile.TemporaryDirectory() as directory:
+                source = Path(directory) / 'reports'
+                source.mkdir()
+                for state in ('passed', 'missing', 'renamed', 'failure', 'error', 'skipped'):
+                    suite = ET.Element('testsuite', name=name, tests='7', failures='0', errors='0', skipped='0')
+                    for method in methods:
+                        ET.SubElement(suite, 'testcase', name=method, classname=name)
+                    case = suite.find('testcase')
+                    if state == 'missing':
+                        suite.remove(case)
+                        suite.set('tests', '6')
+                    elif state == 'renamed':
+                        case.set('name', 'unreviewedRecipientCase')
+                    elif state != 'passed':
+                        ET.SubElement(case, state)
+                        suite.set({'failure': 'failures', 'error': 'errors', 'skipped': 'skipped'}[state], '1')
+                    ET.ElementTree(suite).write(source / ('TEST-' + name + '.xml'), encoding='utf-8')
+                    with patch.object(reports, 'expected_suites', return_value={name: methods}), contextlib.redirect_stdout(io.StringIO()):
+                        ok = reports.verify(source, Path(directory) / 'safe', 'h2', 0)
+                    self.assertEqual(state == 'passed', ok, state)
 
 
 if __name__ == '__main__':

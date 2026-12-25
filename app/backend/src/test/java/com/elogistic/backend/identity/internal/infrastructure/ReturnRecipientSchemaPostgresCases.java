@@ -122,6 +122,84 @@ final class ReturnRecipientSchemaPostgresCases {
                 """));
         // The inherited transit guard remains closed until the approved current-source extension exists.
         // Installing planning metadata is never evidence of Handover, transport or final Return.
+        handoverSchema(db,forward,inputs,placeholders);
+    }
+
+    private static void handoverSchema(Database db,Flyway previous,List<String> locations,Map<String,String> placeholders) throws Exception {
+        var source=new DriverManagerDataSource(db.url(),db.runtime(),db.runtimePassword());
+        var jdbc=new JdbcTemplate(source);
+        var inputs=new ArrayList<>(locations);inputs.add("classpath:return-handover-compatibility");
+        var inherited=Arrays.stream(previous.info().applied()).map(m->m.getChecksum()).toList();
+        String metadataSql="""
+                SELECT jsonb_agg(jsonb_build_array(oid,proowner,prosecdef,proconfig,proacl) ORDER BY oid)::text
+                FROM pg_proc WHERE oid IN('dispatch.guard_linehaul_current_holder()'::regprocedure,
+                    'dispatch.check_linehaul_handover_rows()'::regprocedure,
+                    'dispatch.guard_operational_site_assignment()'::regprocedure,
+                    'identity.prepare_workforce_site_change(uuid,uuid,bigint,uuid,text,uuid,jsonb)'::regprocedure,
+                    'dispatch.grant_workforce_site(uuid,uuid,uuid,uuid,uuid,uuid,text,timestamptz,timestamptz)'::regprocedure)
+                """;
+        String oldMetadata=jdbc.queryForObject(metadataSql,String.class);
+        String countsSql="""
+                SELECT jsonb_build_array((SELECT count(*) FROM identity.user_account),
+                 (SELECT count(*) FROM dispatch.operational_site_assignment),
+                 (SELECT count(*) FROM dispatch.pilot_custody),(SELECT count(*) FROM dispatch.custody_movement),
+                 (SELECT count(*) FROM orders.shipment_action_revision))::text
+                """;
+        String before=ownerRead(db,countsSql);
+        var bad=new HashMap<>(placeholders);bad.put("persistentTestDatabase","argopost_admin_uat_000000000000");
+        assertThrows(org.flywaydb.core.api.FlywayException.class,()->Flyway.configure()
+                .configuration(previous.getConfiguration()).locations(inputs.toArray(String[]::new))
+                .placeholders(bad).target("103").load().migrate());
+        assertNull(jdbc.queryForObject("SELECT to_regclass('dispatch.return_recipient_confirmation')",String.class));
+        var forward=Flyway.configure().configuration(previous.getConfiguration()).locations(inputs.toArray(String[]::new))
+                .placeholders(placeholders).target("103").load();
+        // Fail after the new tables/columns exist, then prove DDL and temporary privileges roll back.
+        String guard=jdbc.queryForObject("SELECT pg_get_functiondef('dispatch.guard_linehaul_current_holder()'::regprocedure)",String.class);
+        db.ownerExecute(guard.replace("CUSTODY_HISTORY_IMMUTABLE","TEST_ALTERED_CUSTODY_BASELINE"));
+        try { assertThrows(org.flywaydb.core.api.FlywayException.class,forward::migrate); }
+        finally { db.ownerExecute(guard); }
+        assertNull(jdbc.queryForObject("SELECT to_regclass('dispatch.return_recipient_confirmation')",String.class));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM information_schema.columns WHERE table_schema='dispatch' AND column_name IN('current_recipient_id','return_handover_receipt_id')",Integer.class));
+        assertEquals(oldMetadata,jdbc.queryForObject(metadataSql,String.class));
+        assertEquals(1,forward.migrate().migrationsExecuted);forward.validate();
+        assertEquals(0,forward.migrate().migrationsExecuted);
+        assertEquals(inherited,Arrays.stream(forward.info().applied()).filter(m->!"103".equals(m.getVersion().toString()))
+                .map(m->m.getChecksum()).toList());
+        assertEquals(before,ownerRead(db,countsSql));assertEquals(oldMetadata,jdbc.queryForObject(metadataSql,String.class));
+        for(String table:List.of("dispatch.return_recipient_confirmation","dispatch.return_handover_receipt","dispatch.return_handover_item")) {
+            assertFalse(jdbc.queryForObject("SELECT has_table_privilege(?,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')",Boolean.class,table));
+            assertEquals("0",ownerRead(db,"SELECT count(*)::text FROM "+table));
+            assertThrows(org.springframework.dao.DataAccessException.class,()->jdbc.execute("INSERT INTO "+table+" DEFAULT VALUES"));
+            assertThrows(java.sql.SQLException.class,()->db.ownerExecute("TRUNCATE "+table+" CASCADE"));
+        }
+        assertEquals(2,jdbc.queryForObject("""
+                SELECT count(*) FROM pg_proc p WHERE p.oid IN(
+                  'dispatch.return_handover_read(uuid,uuid,bigint,text,uuid,text,jsonb)'::regprocedure,
+                  'dispatch.return_handover_command(uuid,uuid,bigint,text,uuid,uuid,text,jsonb)'::regprocedure)
+                 AND p.prosecdef AND p.proowner=(SELECT nspowner FROM pg_namespace WHERE nspname='dispatch')
+                 AND p.proconfig=ARRAY['search_path=pg_catalog'] AND has_function_privilege(p.oid,'EXECUTE')
+                 AND NOT EXISTS(SELECT FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE a.grantee=0 OR a.is_grantable)
+                """,Integer.class));
+        assertFalse(jdbc.queryForObject("SELECT has_function_privilege('dispatch.check_return_handover_completion()','EXECUTE')",Boolean.class));
+        assertEquals("false",ownerRead(db,"SELECT prosecdef::text FROM pg_proc WHERE oid='dispatch.check_return_handover_completion()'::regprocedure"));
+        assertEquals("3",ownerRead(db,"SELECT count(*)::text FROM pg_trigger WHERE tgfoid='dispatch.check_return_handover_completion()'::regprocedure AND tgdeferrable AND tginitdeferred AND tgenabled='O'"));
+        for(String mode:List.of("CURRENT_RETURN","RECIPIENT_CONFIRMATION_RECEIPT","HANDOVER_RECEIPT","UNKNOWN"))
+            assertThrows(org.springframework.dao.DataAccessException.class,()->jdbc.queryForObject(
+                "SELECT dispatch.return_handover_read(?,?,1,'TEST',?,?,'{}'::jsonb)",String.class,
+                UUID.randomUUID(),UUID.randomUUID(),UUID.randomUUID(),mode));
+        for(String mode:List.of("RECIPIENT_CONFIRM","STATION_HANDOVER_COMPLETE","UNKNOWN"))
+            assertThrows(org.springframework.dao.DataAccessException.class,()->jdbc.queryForObject(
+                "SELECT dispatch.return_handover_command(?,?,1,'TEST',?,?,?,'{}'::jsonb)",String.class,
+                UUID.randomUUID(),UUID.randomUUID(),UUID.randomUUID(),UUID.randomUUID(),mode));
+        assertEquals(before,ownerRead(db,countsSql));
+        assertEquals("false",ownerRead(db,"SELECT (position('RETURN_HANDOVER_SOURCE_UNAVAILABLE' IN prosrc)>0)::text FROM pg_proc WHERE oid='dispatch.require_return_handover(dispatch.linehaul_trip,text)'::regprocedure"));
+        for(String helper:List.of("dispatch.linehaul_transport_trip_versioned(uuid,uuid,bigint,text,uuid,boolean)",
+                "dispatch.linehaul_receiving_trip_versioned(uuid,uuid,text,boolean)")) {
+            assertFalse(jdbc.queryForObject("SELECT has_function_privilege(?,'EXECUTE')",Boolean.class,helper));
+            assertEquals("true",ownerRead(db,"SELECT (position('PERFORM dispatch.require_return_handover(t,p_environment)' IN prosrc)>0)::text FROM pg_proc WHERE oid='"+helper+"'::regprocedure"));
+        }
+        assertEquals("0",ownerRead(db,"SELECT count(*)::text FROM dispatch.operational_site_assignment WHERE permission='RETURN_HANDOVER_CONFIRM'"));
+        // Empty-source/ACL/DDL checks only. Positive business execution remains unqualified.
     }
 
     private static String ownerRead(Database db,String sql) throws java.sql.SQLException {

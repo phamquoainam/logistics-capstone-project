@@ -3066,6 +3066,15 @@ CUS07_RUNTIME_COMPOSITION_REQUIRED = {
         "currentMandateChangeBeforeCommitFailsClosed",
         "nonTestAndUnapprovedDecisionAreRejected"
     ],
+    "com.elogistic.backend.dispatch.internal.infrastructure.ReturnHandoverBoundaryTests": [
+        "defaultOffRejectsBeforeSqlAndMarksRollback",
+        "currentSourceAndAuthorizationRemainRequiredThroughCommit",
+        "missingCoverageCannotReachThePhysicalWriter",
+        "historicalReceiptLookupNeverRequiresFreshEligibilityOrWrites",
+        "wrongResponseResourceFailsClosed",
+        "operationsCannotSubstituteForRecipientConfirmation",
+        "exactSetUsesPostgresUuidOrderAndRejectsImplicitAcknowledgement"
+    ],
     "com.elogistic.backend.orders.internal.infrastructure.ReturnHandoverViewTests": [
         "routingUsesOnlyTheDecidedSetAndTheOriginalBookingWithoutSenderData",
         "routingRejectsUnverifiedUseAndLateHoldRevocationOrChangedSource",

@@ -35,6 +35,23 @@ receipt binding. Không thêm runtime ABI hoặc quyền đọc bảng planner. 
 Handover/transit kế thừa vẫn fail-closed khi thiếu kiểm chứng nguồn hiện hành;
 nghiệm thu migration không thay cho DEPART/ARRIVE/Receiving hoặc nhận hoàn thực tế.
 
+Forward TEST `return-handover-compatibility` (V103) thêm đúng ba bảng append-only
+`return_recipient_confirmation`, `return_handover_receipt`, `return_handover_item`,
+hai cột custody đã duyệt và holder `RECIPIENT`/movement `RETURN_TO_SENDER`.
+Runtime chỉ có hai EXECUTE đóng: `dispatch.return_handover_read(UUID,UUID,BIGINT,TEXT,UUID,TEXT,JSONB)`
+và `dispatch.return_handover_command(UUID,UUID,BIGINT,TEXT,UUID,UUID,TEXT,JSONB)`;
+không đọc/ghi trực tiếp ba bảng. Định nghĩa `RETURN_HANDOVER_CONFIRM` không tự cấp grant.
+Người nhận xác nhận trước bằng phiên Customer và mandate riêng; nhân viên trạm độc
+lập hoàn tất ở transaction sau, cùng movement/items/custody và deferred completeness
+check. Khóa gốc/nội dung gốc dùng để tra receipt trước recovery; không tự retry.
+`ReturnHandovers`/`JdbcReturnHandovers` chỉ là port/adapter TEST được ghép rõ ràng,
+chưa có bean/HTTP activation. Owning workflow bắt buộc cung cấp bằng chứng coverage
+Orders của cohort và current authorization đến commit; adapter không tự suy từ
+truy vấn rỗng. V103 nối lại predicate nguồn vào resolvers Transport/Receiving và
+các deferred receipt checks hiện có. Storage/ACL/rollback, adapter và Architecture
+đã kiểm; positive reverse transit, hai bên nhận hoàn và Web chưa nghiệm thu.
+Không coi SOURCE/TEST này là runtime Return READY hoặc quyền apply lên target.
+
 ## Ranh giới contract tối thiểu
 
 | Contract | Producer | Consumer | Nội dung cần chốt |

@@ -9062,3 +9062,30 @@ the current-source lifecycle extension and final recipient writer are complete.
 The current persistent target stays at100. Scanner was recreated against the
 refreshed Backend network namespace after Docker restart; Backend-local ClamAV
 PING returns PONG. Both runtime data and exact M52 checkpoints survived restart.
+
+
+V103 adds the approved isolated two-party Return boundary, without a Main Flyway
+location or a default Spring bean. The only new runtime ABI is the two closed
+read/command functions; the three receipt tables remain owner-private. Typed
+recipient custody keeps every old custody branch and the driver's non-null rule
+for all pre-existing movement kinds. A committed recipient confirmation precedes
+an independent Station completion; the final movement/items/custody are atomic,
+with owner-only INVOKER deferred completeness checks and original-key recovery.
+Existing Return routing, Transport and Receiving resolvers retain their ABI/ACL;
+the forward extension rechecks current requester/Merchant/V38 and physical lineage.
+The owning workflow must still establish complete authoritative cohort coverage.
+
+Final local qualification on 25 December: `ReturnHandoverBoundaryTests` 7 PASS,
+`ArchitectureTests` 11 PASS and the extended PG18
+`IdentityGrantApplicationTests#networkPersistentExceptionsPreserveFinanceAndAuthorization`
+1 PASS (19 total, zero failures/errors/skips). The PG case covers fresh resolved
+composition, exact102 upgrade, wrong-target denial, injected late migration
+rollback, checksum/owner/ACL preservation, exact two wrapper EXECUTEs, private-table
+DML denial, deferred INVOKER guard metadata, no new grant and missing-source denial.
+Four finite CI inventory tests also PASS; the new seven-case suite is mandatory
+in H2 and primary PG, suite capacity310, totals2405/3120, existing skips unchanged.
+This is component/migration qualification only: no genuine Return approval or final
+receipt was fabricated, no positive physical Return PASS, no target activation.
+Remaining: connect owning current-source/decision workflow, exercise positive
+reverse transit and receipt/replay/revocation, then Web and separately authorized
+persistent activation. Personal successor Native POD still awaits safe host RAM.
