@@ -1326,72 +1326,76 @@
         }
       },
       "ApprovalView": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "returnId",
-          "returnVersion",
-          "status",
-          "receiptId",
-          "decidedAt"
-        ],
-        "properties": {
-          "returnId": {
-            "$ref": "#/components/schemas/Uuid"
-          },
-          "returnVersion": {
-            "type": "integer",
-            "enum": [
-              1,
-              2
-            ]
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "REQUESTED",
-              "APPROVED"
-            ]
-          },
-          "receiptId": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid"
-          },
-          "decidedAt": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time"
-          }
-        },
         "oneOf": [
           {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "returnId",
+              "returnVersion",
+              "status",
+              "receiptId",
+              "decidedAt"
+            ],
             "properties": {
-              "status": {
-                "const": "REQUESTED"
+              "returnId": {
+                "$ref": "#/components/schemas/Uuid"
               },
               "returnVersion": {
+                "type": "integer",
+                "enum": [
+                  1,
+                  2
+                ],
                 "const": 1
               },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "REQUESTED",
+                  "APPROVED"
+                ],
+                "const": "REQUESTED"
+              },
               "receiptId": {
-                "type": "null"
+                "type": "null",
+                "format": "uuid"
               },
               "decidedAt": {
-                "type": "null"
+                "type": "null",
+                "format": "date-time"
               }
             }
           },
           {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "returnId",
+              "returnVersion",
+              "status",
+              "receiptId",
+              "decidedAt"
+            ],
             "properties": {
-              "status": {
-                "const": "APPROVED"
+              "returnId": {
+                "$ref": "#/components/schemas/Uuid"
               },
               "returnVersion": {
+                "type": "integer",
+                "enum": [
+                  1,
+                  2
+                ],
                 "const": 2
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "REQUESTED",
+                  "APPROVED"
+                ],
+                "const": "APPROVED"
               },
               "receiptId": {
                 "type": "string",

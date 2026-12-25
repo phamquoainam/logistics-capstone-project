@@ -9420,3 +9420,9 @@ accepts loopback HTTPS but denies HTTP/foreign hosts. Presentation batch19PASS;
 final small/large table visual review and command recovery remain PASS. Compose
 config confirms the existing argopost-submission-test project and Return OFF; no
 container, flag, user, grant, migration or business mutation was activated.
+
+Pinned Redocly2.64.0 recommended-strict validates Return OpenAPI1.2.0 after expressing
+ApprovalView as two complete closed object variants. The same five fields and
+REQUESTED/APPROVED correlations remain unchanged; both valid variants and four
+mismatched/null/extra-disclosure variants are checked with the existing AJV2020.
+No contract rule disabled, HTTP behavior/permission changed, or runtime activated.
