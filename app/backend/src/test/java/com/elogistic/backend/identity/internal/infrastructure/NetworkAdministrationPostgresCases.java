@@ -170,6 +170,7 @@ final class NetworkAdministrationPostgresCases {
                 Arrays.stream(forward.info().applied()).filter(m->!"100".equals(m.getVersion().toString())).map(m->m.getChecksum()).toList());
         assertThrows(org.springframework.dao.DataAccessException.class,()->jdbc.execute("UPDATE orders.delivery_pod_reservation SET declared_bytes=1"));
         assertFalse(jdbc.queryForObject("SELECT has_function_privilege('orders.guard_courier_delivery_metadata()','EXECUTE')",Boolean.class));
+        ReturnRecipientSchemaPostgresCases.verify(db,forward,inputs,placeholders);
     }
     private static void verifyExceptionGrantPaths(AdminOnboardingPostgresFixture f,javax.sql.DataSource source,String password)throws Exception {
         var jdbc=new JdbcTemplate(source);

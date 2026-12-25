@@ -15,6 +15,20 @@
 
 Các interface ở mức logic, cần bind OpenAPI/schema thật trước khi triển khai. Một nguồn sự thật cho Shipment, Custody, Assignment, Tracking, Ledger; không tự nhân bản engine. Dependency là output kỹ thuật/nghiệp vụ, không phải approval chain.
 
+### Người nhận hoàn Business — SOURCE/TEST
+
+`ReturnRecipientMandates` cung cấp riêng quyền nhận hoàn, gắn account, membership,
+Organization, Facility gốc, Shipment và đúng quyết định hoàn APPROVED v2. Provider
+TEST dùng lại storage C-T14-RECIPIENT-TEST-1 qua forward location
+`return-recipient-migration` (V101), không tự nạp từ Main. Giữ event cấp/thu hồi,
+`authority_version` của membership và khóa Merchant `(730023,1)` đến commit;
+membership đổi version, hết hiệu lực, thu hồi hoặc thiếu nguồn đều chặn. Không dùng
+`shipment.handover.manage`, role hoặc quyền quản lý đơn để thay thế. Runtime chỉ
+SELECT bảng mandate; không có endpoint cấp quyền, không tự chỉ định theo Booking.
+View chỉ sống trong callback của cùng transaction; owning workflow vẫn phải kiểm
+Identity và quyết định Orders hiện hành. Đây chưa phải biên nhận hoàn hoặc chuyển
+custody. Approval `a71542d5` chỉ SOURCE/TEST cô lập, chưa kích hoạt Compose lưu bền.
+
 ## Ranh giới contract tối thiểu
 
 | Contract | Producer | Consumer | Nội dung cần chốt |

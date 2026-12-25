@@ -9030,3 +9030,24 @@ horizontal overflow. The first sandbox attempt failed before assertions because
 Edge exited at launch (Crashpad named-pipe error); that failure remains recorded.
 The passing browser cases use an explicit fixture, not genuine Return acceptance.
 No persistent Return flag, grant, schema or business state was changed for this UI.
+
+Follow-up M5.2 on exact `6241f85d`: all eight required CI checks passed. The
+prebuilt Backend JAR `70a6ff2a…` was refreshed on the existing Compose installation;
+full preservation readback matched before business operations. The Personal
+original-key reattempt now has exactly one committed successor, the same Courier,
+and unchanged v4 custody/original Release movement. Both Business Parcels now have
+genuine Operations Station Handback receipts; each moved once to SITE v5. These
+are not final Return receipts. Personal successor Native POD remains pending.
+
+Owner approved `a71542d5` only for isolated Return SOURCE/TEST. The recipient
+provider reuses the earlier C-T14 mandate storage and its append-only event model,
+including frozen membership authority version and explicit revocation. V101 is
+test-classpath only; no persistent migration, grant or Return activation occurred.
+Final recovered-source verification: seven recipient component checks, 24
+Architecture/negative-fixture checks and the PG18 migration/ACL/checksum/rollback
+case passed (32 total). The first combined PG attempt stopped because Docker was
+offline after the credits wait; the same PG case passed after normal engine start.
+No Return approval/receipt was seeded. This qualifies the scoped provider and
+storage increment; final Dispatch writer, positive physical Return integration
+and target activation remain outstanding. It is not PRODUCER_READY for the full
+Return workflow or integrated Return acceptance.
