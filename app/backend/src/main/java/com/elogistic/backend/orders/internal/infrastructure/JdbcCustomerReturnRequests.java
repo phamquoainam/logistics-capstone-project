@@ -174,37 +174,47 @@ public final class JdbcCustomerReturnRequests implements CustomerReturnRequests,
 
     private <T> T withDesignation(ConnectionHolder holder, Selection command, Runnable current,
                                     java.util.function.Supplier<T> work) {
-        var request=jdbc.query("""
-                SELECT h.id,h.revision FROM orders.handback_request h
+        record Located(Revision request,UUID parcel) {}
+        var located=jdbc.query("""
+                SELECT h.id,h.revision,i.parcel_id FROM orders.handback_request h
                 JOIN orders.handback_request_item i ON i.request_id=h.id AND i.shipment_id=h.shipment_id
-                WHERE h.shipment_id=? AND i.parcel_id=?
+                WHERE h.shipment_id=? AND i.parcel_id=ANY(?::uuid[])
                   AND h.xmin IS DISTINCT FROM pg_current_xact_id_if_assigned()::xid
-                """,rs->{
-            if (!rs.next()) throw unavailable();
-            var id=new Revision(rs.getObject(1,UUID.class),rs.getLong(2));
-            if (rs.next()) throw unavailable();
-            return id;
-        },command.shipment(),command.parcels().getFirst());
-        var scope=new HandbackRequestReads.Access() {
-            public void requireCurrent(Object resource, Revision id) {
-                if (resource!=holder || !request.equals(id)) throw unavailable();
-                current.run();
-            }
-            public void requireDesignation(Object resource, HandbackRequestReads.Designation designation) {
-                requireCurrent(resource,designation.request());
-                if (!designation.shipmentId().equals(command.shipment())
-                        || !designation.items().stream().map(i->i.release().binding().parcelId())
-                            .sorted(Comparator.comparing(UUID::toString)).toList().equals(command.parcels()))
-                    throw unavailable();
-            }
-        };
-        return handbacks.read(scope,request,view->{
-            if (!(view.result() instanceof HandbackRequestReads.Current state)) throw unavailable();
-            scope.requireDesignation(holder,state.designation());
-            for (var item:state.designation().items()) view.requireUndelivered(holder,item);
-            view.requireCurrent(holder);
-            return work.get();
-        });
+                ORDER BY h.id,i.parcel_id
+                """,(rs,n)->new Located(new Revision(rs.getObject(1,UUID.class),rs.getLong(2)),rs.getObject(3,UUID.class)),
+                command.shipment(),"{"+command.parcels().stream().map(UUID::toString).collect(java.util.stream.Collectors.joining(","))+"}");
+        if(located.size()!=command.parcels().size()
+                || located.stream().map(Located::parcel).distinct().count()!=command.parcels().size())throw unavailable();
+        var groups=new java.util.LinkedHashMap<Revision,java.util.List<UUID>>();
+        for(var row:located)groups.computeIfAbsent(row.request(),ignored->new java.util.ArrayList<>()).add(row.parcel());
+        Revision[] station={null};
+        for(var group:groups.entrySet()) {
+            var request=group.getKey();var expected=java.util.List.copyOf(group.getValue());
+            var scope=new HandbackRequestReads.Access() {
+                public void requireCurrent(Object resource, Revision id) {
+                    if (resource!=holder || !request.equals(id)) throw unavailable();
+                    current.run();
+                }
+                public void requireDesignation(Object resource, HandbackRequestReads.Designation designation) {
+                    requireCurrent(resource,designation.request());
+                    if (!designation.shipmentId().equals(command.shipment())
+                            || !designation.items().stream().map(i->i.release().binding().parcelId())
+                                .sorted(Comparator.comparing(UUID::toString)).toList().equals(expected)
+                            || station[0]!=null && !station[0].equals(designation.station()))throw unavailable();
+                    station[0]=designation.station();
+                }
+            };
+            // Each owning reader retains private source/POD checks through commit; public views expire here.
+            handbacks.read(scope,request,view->{
+                if (!(view.result() instanceof HandbackRequestReads.Current state)) throw unavailable();
+                scope.requireDesignation(holder,state.designation());
+                for (var item:state.designation().items()) view.requireUndelivered(holder,item);
+                view.requireCurrent(holder);
+                return true;
+            });
+        }
+        current.run();
+        return work.get();
     }
 
     private Optional<Receipt> lookup(Requester who, Command command, byte[] digest) {

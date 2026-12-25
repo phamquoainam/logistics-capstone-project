@@ -31,6 +31,8 @@ final class ReturnCompletionPostgresCases extends ReleaseFailureSourcePostgresCa
     private record HandbackInput(com.elogistic.backend.dispatch.api.CourierHandbacks.Selection selected,
                                   UUID confirmationKey,UUID stationScanKey,UUID stationReceiptKey) {}
     private List<HandbackInput> handbacks=List.of();
+    private boolean completedHandbacks;
+    private com.elogistic.backend.orders.api.CustomerReturnRequests.Receipt requested;
 
     ReturnCompletionPostgresCases(){System.setProperty("test.return-source","true");}
     static SiteConfiguration origin(SiteConfiguration current) {
@@ -161,6 +163,193 @@ final class ReturnCompletionPostgresCases extends ReleaseFailureSourcePostgresCa
         assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM dispatch.pilot_custody WHERE shipment_id=? AND current_holder_kind='COURIER'",Integer.class,shipment));
         // This preparation creates no Courier confirmation, Station receipt, grant or physical movement.
     }
-    void requireCompletedBasis(){assertTrue(completedBasis,"Genuine pre-Booking coverage, Release and both independent failures/Handback Requests are required");}
+    /** Owner23e966b7: only existing actors, three exact-Station additions, original deadline.
+     * Reuse production Spring composition; this still does not claim a final Return receipt. */
+    void completeStationHandbacks(AdminOnboardingPostgresFixture fixture,CurrentLegCommandPostgresCases.Scope scope,
+            UUID clerk,String clerkLogin,UUID driver,String driverLogin,String password,UUID station,
+            List<StationParcelReads.Label> labels)throws Exception {
+        assertTrue(completedBasis);assertEquals(2,handbacks.size());
+        var until=scope.until().isBefore(java.time.Instant.now().plusSeconds(900))
+                ?scope.until():java.time.Instant.now().plusSeconds(900);
+        Runnable current=()->assertTrue(java.time.Instant.now().isBefore(until),"RETURN_ORIGINAL_REAL_DEADLINE");
+        current.run();
+        var jdbc=new JdbcTemplate(source);
+        var beforeVersions=jdbc.query("SELECT parcel_id,custody_version FROM dispatch.pilot_custody WHERE shipment_id=? AND current_holder_kind='COURIER'",
+                (r,n)->Map.entry(r.getObject(1,UUID.class),r.getLong(2)),labels.getFirst().shipmentId()).stream()
+                .collect(java.util.stream.Collectors.toMap(Map.Entry::getKey,Map.Entry::getValue));
+        assertEquals(2,beforeVersions.size());
+        var workforce=JdbcWorkforceCommands.forHandback(source,scope.administration(),fixture.protection());
+        var assignments=com.elogistic.backend.dispatch.internal.infrastructure.JdbcWorkforceSiteAssignments.forHandback(source);
+        var journal=java.nio.file.Path.of(Objects.requireNonNull(System.getenv("TASK_C_PRIVATE_DIRECTORY")))
+                .toAbsolutePath().normalize().resolve("return-handback-original.jsonl");
+        assertTrue(java.nio.file.Files.isDirectory(journal.getParent()));
+        assertFalse(java.nio.file.Files.isSymbolicLink(journal.getParent()));
+        assertFalse(java.nio.file.Files.exists(journal));
+        var inventory=jdbc.queryForList("SELECT id,account_id,site_id,permission,state,version FROM dispatch.operational_site_assignment WHERE account_id IN (?,?) ORDER BY id",clerk,driver);
+        journal(journal,Map.of("operation","PREPARED","approval","23e966b7","deadline",until.toString(),
+                "clerk",clerk,"courier",driver,"station",station,"existingGrants",inventory,"custodyVersions",beforeVersions,
+                "commands",handbacks.stream().map(h->Map.of("station",h.selected().stationId(),
+                        "stationVersion",h.selected().stationVersion(),"request",h.selected().requestId(),
+                        "requestVersion",h.selected().requestVersion(),"parcels",h.selected().parcels(),
+                        "courierConfirmationKey",h.confirmationKey(),"scanKey",h.stationScanKey(),
+                        "stationReceiptKey",h.stationReceiptKey())).toList()),true);
+        var added=new ArrayList<com.elogistic.backend.dispatch.api.WorkforceSiteAssignments.Grant>();
+        try {
+            for(var entry:List.of(Map.entry(driver,"DELIVERY_HANDBACK_CONFIRM"),
+                    Map.entry(clerk,"STATION_HANDBACK_READ"),Map.entry(clerk,"STATION_HANDBACK_CONFIRM"))) {
+                current.run();
+                assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM dispatch.operational_site_assignment WHERE account_id=? AND site_id=? AND permission=? AND state='ACTIVE'",Integer.class,entry.getKey(),station,entry.getValue()));
+                journal(journal,Map.of("operation","GRANT","actor",entry.getKey(),"site",station,"permission",entry.getValue(),"until",until.toString()),false);
+                var grant=LinehaulPlanningCommandPostgresCases.grant(source,scope.request(),entry.getKey(),station,
+                        entry.getValue(),until,scope.administration(),workforce,assignments);
+                added.add(grant);
+                journal(journal,Map.of("operation","GRANTED","id",grant.id(),"version",grant.version()),false);
+            }
+            var enabled=new AtomicBoolean(true);
+            var requests=new com.elogistic.backend.orders.internal.infrastructure.JdbcFailedDelivery(source,"TEST",enabled::get);
+            var modes=new com.elogistic.backend.orders.internal.infrastructure.JdbcDeliveryRestrictionReads(source,true,
+                    ()->Optional.of(new com.elogistic.backend.orders.api.DeliveryRestrictionReads.Policy("M3-OPS09A-LOCAL-20261204","1")));
+            var booking=new com.elogistic.backend.workflow.internal.CourierHandbackRequests("TEST",
+                    new com.elogistic.backend.dispatch.internal.infrastructure.JdbcHandbackStations(source,"TEST",enabled::get),
+                    requests,(actor,binding,reject,verify)->modes.verifyMode(actor,binding,reject,verify)
+                            ==com.elogistic.backend.orders.api.PendingCodBookings.Mode.NON_COD);
+            try(var host=new org.springframework.context.annotation.AnnotationConfigApplicationContext()) {
+                host.getEnvironment().setActiveProfiles("customer","identity","postgres","test");
+                host.getEnvironment().getPropertySources().addFirst(new org.springframework.core.env.MapPropertySource("owned-return",Map.of(
+                        "shipping.pilot.environment","TEST","customer.rollout","SANDBOX",
+                        "identity.operations.environment","TEST","identity.operations.enabled","true",
+                        "shipping.pilot.courier-failure-enabled","true","shipping.pilot.courier-handback-enabled","true",
+                        "shipping.pilot.station-handback-enabled","true")));
+                host.registerBean(DataSource.class,()->source);
+                host.registerBean(com.elogistic.backend.orders.api.HandbackRequestReads.class,()->requests);
+                host.registerBean(com.elogistic.backend.dispatch.api.CourierHandbacks.Booking.class,()->booking::requireNonCod);
+                host.register(com.elogistic.backend.dispatch.internal.CourierHandbackConfiguration.class,
+                        com.elogistic.backend.dispatch.internal.StationHandbackConfiguration.class);
+                host.refresh();
+                var courierCommands=host.getBean(com.elogistic.backend.dispatch.api.CourierHandbacks.class);
+                var stationCommands=host.getBean(com.elogistic.backend.dispatch.api.StationHandbackInbox.class);
+                var opsSessions=com.elogistic.backend.identity.internal.application.IdentitySessions.staff(
+                        new JdbcIdentitySessionStore(source,IdentitySessionStorage.OPS),
+                        new ProtectedSessionCredentials(),(o,r,s,p)->{},java.time.Clock.systemUTC());
+                var courierSessions=com.elogistic.backend.identity.internal.application.IdentitySessions.staff(
+                        new JdbcIdentitySessionStore(source,IdentitySessionStorage.COURIER),
+                        new ProtectedSessionCredentials(),(o,r,s,p)->{},java.time.Clock.systemUTC());
+                try(var ops=opsSessions.loginIdentity(new com.elogistic.backend.identity.api.IdentitySessionCommands.Login(clerkLogin,password,UUID.randomUUID()));
+                    var courier=courierSessions.loginIdentity(new com.elogistic.backend.identity.api.IdentitySessionCommands.Login(driverLogin,password,UUID.randomUUID()))) {
+                    var opsAdmission=StationSortingCommandPostgresCases.admission(source,ops.access());
+                    var courierAdmission=DeliveryAssignmentNativePostgresCases.admission(source,courier.access());
+                    try {
+                        for(var h:handbacks) {
+                            current.run();
+                            journal(journal,Map.of("operation","COURIER_CONFIRM","key",h.confirmationKey(),"request",h.selected().requestId()),false);
+                            var confirmation=courierAdmission.execute("assignment-courier",UUID.randomUUID(),actor->courierCommands.confirm(
+                                    DeliveryAssignmentNativePostgresCases.releasedCourier(courierAdmission,actor),h.selected(),h.confirmationKey()));
+                            assertEquals(confirmation,courierAdmission.execute("assignment-courier",UUID.randomUUID(),actor->courierCommands.recover(
+                                    DeliveryAssignmentNativePostgresCases.releasedCourier(courierAdmission,actor),h.selected(),h.confirmationKey())));
+                            var selected=h.selected().parcels().getFirst();
+                            assertEquals("COURIER",jdbc.queryForObject("SELECT current_holder_kind FROM dispatch.pilot_custody WHERE parcel_id=?",String.class,selected.parcelId()));
+                            var label=labels.stream().filter(l->l.parcelId().equals(selected.parcelId())).findFirst().orElseThrow();
+                            var scan=new com.elogistic.backend.dispatch.api.StationHandbackInbox.ScanLookup(h.selected().stationVersion(),
+                                    confirmation.confirmationId(),label.shipmentId(),label.parcelId(),h.stationScanKey(),label.barcode());
+                            current.run();journal(journal,Map.of("operation","STATION_SCAN","key",h.stationScanKey(),"confirmation",confirmation.confirmationId()),false);
+                            var scanId=opsAdmission.execute("scoped-issued-ops",UUID.randomUUID(),actor->stationCommands.scan(
+                                    DeliveryAssignmentNativePostgresCases.ops(opsAdmission,actor),station,scan));
+                            assertEquals(scanId,opsAdmission.execute("scoped-issued-ops",UUID.randomUUID(),actor->stationCommands.recoverScan(
+                                    DeliveryAssignmentNativePostgresCases.ops(opsAdmission,actor),station,scan)));
+                            var input=new com.elogistic.backend.dispatch.api.StationHandbackInbox.ConfirmationLookup(
+                                    h.selected().stationVersion(),confirmation.confirmationId(),label.shipmentId(),h.stationReceiptKey(),List.of(scanId),true);
+                            current.run();journal(journal,Map.of("operation","STATION_CONFIRM","key",h.stationReceiptKey(),"confirmation",confirmation.confirmationId(),"scans",List.of(scanId)),false);
+                            var receipt=opsAdmission.execute("scoped-issued-ops",UUID.randomUUID(),actor->stationCommands.confirm(
+                                    DeliveryAssignmentNativePostgresCases.ops(opsAdmission,actor),station,input));
+                            assertEquals(1,receipt.count());
+                            assertEquals(receipt,opsAdmission.execute("scoped-issued-ops",UUID.randomUUID(),actor->stationCommands.recoverConfirmation(
+                                    DeliveryAssignmentNativePostgresCases.ops(opsAdmission,actor),station,input)));
+                            assertEquals("SITE",jdbc.queryForObject("SELECT current_holder_kind FROM dispatch.pilot_custody WHERE parcel_id=?",String.class,label.parcelId()));
+                            assertEquals(beforeVersions.get(label.parcelId())+1,jdbc.queryForObject("SELECT custody_version FROM dispatch.pilot_custody WHERE parcel_id=?",Long.class,label.parcelId()));
+                            journal(journal,Map.of("operation","STATION_RECEIPT","receipt",receipt.receipt(),"parcel",label.parcelId()),false);
+                        }
+                        assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM dispatch.pilot_custody WHERE shipment_id=? AND current_holder_kind='SITE'",Integer.class,labels.getFirst().shipmentId()));
+                        completedHandbacks=true;
+                        requestReturn(journal,current,labels);
+                    } finally {
+                        assertAll(()->logout(opsSessions,ops),()->logout(courierSessions,courier));
+                        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM identity.auth_session WHERE id IN (?,?) AND revoked_at IS NULL",Integer.class,ops.access().sessionId(),courier.access().sessionId()));
+                        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM identity.refresh_token WHERE session_id IN (?,?) AND revoked_at IS NULL",Integer.class,ops.access().sessionId(),courier.access().sessionId()));
+                    }
+                } finally {enabled.set(false);}
+            }
+        } finally {
+            var checks=new ArrayList<org.junit.jupiter.api.function.Executable>();
+            for(var grant:added) checks.add(()->{
+                scope.administration().execute(scope.request(),grant.accountId(),actor->{
+                    var plan=workforce.prepareScope(actor,UUID.randomUUID(),new com.elogistic.backend.identity.api.WorkforceCommands.ScopeMutation(
+                            grant.accountId(),grant.version(),"REVOKE_SITE",null,grant.id(),null,null,null,"Owned Return cleanup23e966b7"));
+                    return assignments.revoke(StationSortingCommandPostgresCases.grantAccess(actor,plan),grant.version());
+                });
+                assertEquals("REVOKED",jdbc.queryForObject("SELECT state FROM dispatch.operational_site_assignment WHERE id=?",String.class,grant.id()));
+                journal(journal,Map.of("operation","REVOKED","id",grant.id()),false);
+            });
+            assertAll(checks);
+        }
+    }
+    private void requestReturn(java.nio.file.Path journal,Runnable current,List<StationParcelReads.Label> labels)throws Exception {
+        current.run();assertTrue(completedHandbacks);assertNull(requested);
+        var jdbc=new JdbcTemplate(source);
+        var store=new JdbcIdentitySessionStore(source,IdentitySessionStorage.CUSTOMER);
+        var sessions=com.elogistic.backend.identity.internal.application.IdentitySessions.customer(store,
+                new ProtectedSessionCredentials(),(o,r,s,p)->{},java.time.Clock.systemUTC());
+        var credentials=S003CustomerBrowserRuntime.operationsCustomerControlCredentials();
+        try(var login=sessions.loginIdentity(new com.elogistic.backend.identity.api.IdentitySessionCommands.Login(
+                credentials.login(),credentials.password(),UUID.randomUUID()))) {
+            try {
+                assertEquals(owner,login.access().accountId());
+                var admitted=new com.elogistic.backend.identity.internal.application.CustomerAdmissions(store,token->{
+                    assertEquals("return-source-customer",token);
+                    var grant=login.access();return new com.elogistic.backend.identity.internal.application.port.CustomerAccessVerifier.Claim(
+                            grant.sessionId(),grant.accountId(),grant.authVersion(),grant.issuedAt(),grant.expiresAt());
+                },(request,session)->assertEquals(login.access().sessionId(),session),java.time.Clock.systemUTC());
+                var commands=new com.elogistic.backend.orders.internal.infrastructure.JdbcCustomerReturnRequests(source,"TEST",ownedV38::get,
+                        new com.elogistic.backend.dispatch.internal.infrastructure.JdbcReturnDropOffOrigins(source,ownedV38::get));
+                var workflow=new com.elogistic.backend.workflow.internal.CustomerReturnWorkflow(source,admitted,
+                        new com.elogistic.backend.merchant.internal.infrastructure.JdbcBusinessWorkspaces(source,true,"TEST"),commands);
+                var session=new com.elogistic.backend.identity.api.customer.CustomerRequestContext.Request(UUID.randomUUID(),"return-source-customer");
+                var selected=new com.elogistic.backend.orders.api.CustomerReturnRequests.Selection(labels.getFirst().shipmentId(),
+                        labels.stream().map(StationParcelReads.Label::parcelId).toList());
+                assertThrows(IllegalStateException.class,()->workflow.preview(session,organization,facility,
+                        new com.elogistic.backend.orders.api.CustomerReturnRequests.Selection(selected.shipment(),List.of(selected.parcels().getFirst(),UUID.randomUUID()))));
+                assertEquals(selected,workflow.preview(session,organization,facility,selected));
+                var command=new com.elogistic.backend.orders.api.CustomerReturnRequests.Command(selected.shipment(),selected.parcels(),UUID.randomUUID());
+                journal(journal,Map.of("operation","RETURN_REQUEST_PREPARED","key",command.originalKey(),
+                        "shipment",command.shipment(),"parcels",command.parcels(),"organization",organization,"facility",facility),false);
+                current.run();
+                requested=workflow.request(session,organization,facility,command);
+                assertEquals(requested,workflow.receipt(session,organization,facility,command).orElseThrow());
+                assertEquals(1,requested.request().version());
+                assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM orders.shipment_action_item i JOIN orders.shipment_action_revision a ON a.revision_id=i.revision_id WHERE a.action_id=? AND a.kind='RETURN' AND a.decision='REQUESTED' AND a.revision=1",Integer.class,requested.request().id()));
+                journal(journal,Map.of("operation","RETURN_REQUESTED","action",requested.request().id(),
+                        "version",requested.request().version(),"receipt",requested.receiptId()),false);
+            } finally {
+                logout(sessions,login);
+                assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM identity.customer_auth_session WHERE id=? AND revoked_at IS NULL",Integer.class,login.access().sessionId()));
+                assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM identity.customer_refresh_token WHERE session_id=? AND revoked_at IS NULL",Integer.class,login.access().sessionId()));
+            }
+        }
+    }
+    private static void logout(com.elogistic.backend.identity.api.IdentitySessionCommands sessions,
+            com.elogistic.backend.identity.api.IdentitySessionCommands.Result login) {
+        byte[] refresh=login.refreshToken();
+        try(var token=new com.elogistic.backend.identity.api.IdentitySessionCommands.Token(refresh,UUID.randomUUID())) {
+            sessions.logoutIdentity(token);
+        } finally {Arrays.fill(refresh,(byte)0);}
+    }
+    private static void journal(java.nio.file.Path path,Map<String,?> record,boolean create)throws Exception {
+        var options=create?new java.nio.file.StandardOpenOption[]{java.nio.file.StandardOpenOption.CREATE_NEW,java.nio.file.StandardOpenOption.WRITE}
+                :new java.nio.file.StandardOpenOption[]{java.nio.file.StandardOpenOption.APPEND,java.nio.file.StandardOpenOption.WRITE};
+        byte[] bytes=(tools.jackson.databind.json.JsonMapper.builder().build().writeValueAsString(record)+"\n").getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        try(var file=java.nio.channels.FileChannel.open(path,options)) {
+            var buffer=java.nio.ByteBuffer.wrap(bytes);while(buffer.hasRemaining())file.write(buffer);file.force(true);
+        }
+    }
+    void requireCompletedBasis(){assertTrue(completedBasis,"Genuine pre-Booking coverage, Release and both independent failures/Handback Requests are required");assertTrue(completedHandbacks,"Genuine Courier confirmation and Station receipts required");assertNotNull(requested,"Current authorized Customer must request Return; no seeded decision");}
     @Override public void close(){ownedV38.set(false);if(priorMode==null)System.clearProperty("test.return-source");else System.setProperty("test.return-source",priorMode);}
 }

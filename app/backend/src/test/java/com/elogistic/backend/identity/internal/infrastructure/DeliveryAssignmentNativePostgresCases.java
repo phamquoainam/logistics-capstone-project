@@ -93,7 +93,7 @@ final class DeliveryAssignmentNativePostgresCases {
         assertEquals(DeliveryAssignments.State.ASSIGNED, task.state());
         assertEquals(2, task.parcelCount());
     }
-    private static DeliveryAssignments.OpsAccess ops(JdbcOperationalStaffAdmission issuer,OperationalStaffAdmission.Context c){
+    static DeliveryAssignments.OpsAccess ops(JdbcOperationalStaffAdmission issuer,OperationalStaffAdmission.Context c){
         return new DeliveryAssignments.OpsAccess(){
             public UUID accountId(){issuer.requireCurrent(c);return c.actor().accountId();}
             public UUID sessionId(){issuer.requireCurrent(c);return c.sessionId();}
@@ -134,7 +134,7 @@ final class DeliveryAssignmentNativePostgresCases {
             public void requireCurrent(Object resource){issuer.requireCurrent(c,resource);}
         };
     }
-    private static JdbcCourierAdmission admission(DataSource source,IdentitySessionCommands.AccessGrant grant){
+    static JdbcCourierAdmission admission(DataSource source,IdentitySessionCommands.AccessGrant grant){
         return admission(source,grant,Clock.systemUTC());
     }
     private static JdbcCourierAdmission admission(DataSource source,IdentitySessionCommands.AccessGrant grant,Clock clock){
@@ -601,6 +601,8 @@ final class DeliveryAssignmentNativePostgresCases {
                 });
                 assertEquals(StationDeliveryRelease.Code.AUTHORITY_REQUIRED, assertThrows(StationDeliveryRelease.Failure.class,
                     () -> opsRead.run(StationDeliveryRelease.View::workspace)).code());
+                if(completionConsumer instanceof ReturnCompletionPostgresCases returns)
+                    returns.completeStationHandbacks(fixture,scope,staff,staffName,driver,driverName,password,site,labels);
                 return;
             }
             if(release) {
