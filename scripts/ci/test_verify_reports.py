@@ -442,8 +442,8 @@ class ReportGuardTests(unittest.TestCase):
         # Two reviewed persistent Cashier roster cases are additive in both DB modes.
         # CUS-07 adds267unit cases; the existing PG Release case now also verifies exact failure roots.
         # Seven dedicated Return recipient cases add one suite; inherited skips stay unchanged.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 2423, 17),
-                                      ('postgres', 3139, 5), ('foundation', 5, 0)]:
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 2425, 17),
+                                      ('postgres', 3142, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
@@ -1440,7 +1440,7 @@ class IdentityGrantApplicationInventoryTests(unittest.TestCase):
         self.assertEqual(3, len(set(reports.FINANCE_CHARGES_PG_REQUIRED)))
         self.assertEqual(12, len(reports.IDENTITY_AUTHORITY_PG_REQUIRED))
         self.assertEqual(len(methods), len(set(methods)))
-        self.assertEqual(["freshBusinessReturnSerializesWithClaimAndRequesterRevocation"], reports.RETURN_ELIGIBILITY_PG_REQUIRED)
+        self.assertEqual(["freshBusinessReturnSerializesWithClaimAndRequesterRevocation", "freshBusinessReturnStartsFromCanonicalReleaseAndSeparateFailedAttempts"], reports.RETURN_ELIGIBILITY_PG_REQUIRED)
         self.assertEqual(methods, reports.REQUIRED[reports.IDENTITY_GRANTS])
         self.assertIn('@Tag("task-c")', source)
         self.assertNotIn('@Disabled', source)
@@ -3326,7 +3326,7 @@ class ReturnRecipientInventoryTests(unittest.TestCase):
             methods = reports.expected_suites('h2')[name]
             root = Path(__file__).resolve().parents[2] / 'app/backend/src/test/java'
             source = (root / (name.replace('.', '/') + '.java')).read_text(encoding='utf-8')
-            self.assertEqual({'merchant':7, 'dispatch':11, 'orders':8, 'workflow':7}[suffix.split('.')[0]], len(methods))
+            self.assertEqual({'merchant':7, 'dispatch':11, 'orders':8, 'workflow':9}[suffix.split('.')[0]], len(methods))
             self.assertEqual(methods, re.findall(r'@Test\s+void\s+(\w+)\s*\(', source))
             self.assertEqual(methods, reports.expected_suites('postgres')[name])
             for mode in ('architecture', 'foundation'):

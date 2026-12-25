@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Reuses the genuine two-party Release fixture, including rollback, concurrency and replay.
  * This proves provider composition on isolated PG; it is not Mobile acceptance. */
-final class ReleaseFailureSourcePostgresCases implements ReleasedCompletionCohortConsumer {
+class ReleaseFailureSourcePostgresCases implements ReleasedCompletionCohortConsumer {
     private JdbcFailedDelivery failures;
 
     FailedDeliveryCommands install(AdminOnboardingPostgresFixture fixture, DataSource source) {
@@ -105,6 +105,8 @@ final class ReleaseFailureSourcePostgresCases implements ReleasedCompletionCohor
     void verifyRequestLookup(DataSource source,JdbcCourierAdmission issuer,JdbcStationDeliveryRelease released,
             StationDeliveryRelease.Reference reference,StationParcelReads.Label label) {
         var jdbc=new JdbcTemplate(source);
+        int attemptsBefore=jdbc.queryForObject("SELECT count(*) FROM orders.failed_delivery_attempt",Integer.class);
+        int requestsBefore=jdbc.queryForObject("SELECT count(*) FROM orders.handback_request",Integer.class);
         var binding=new StationParcelReads.Binding(label.parcelId(),label.shipmentId());
         var failureKey=java.util.UUID.randomUUID();var requestKey=java.util.UUID.randomUUID();
         class Read {
@@ -178,8 +180,8 @@ final class ReleaseFailureSourcePostgresCases implements ReleasedCompletionCohor
         assertEquals(saved,read.run((load,proof)->failures.receipt(proof,load,requestKey).orElseThrow()));
         assertEquals(input,read.run((load,proof)->failures.input(proof,load,requestKey)));
         assertThrows(IllegalStateException.class,()->read.run((load,proof)->failures.input(proof,load,java.util.UUID.randomUUID())));
-        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM orders.failed_delivery_attempt",Integer.class));
-        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM orders.handback_request",Integer.class));
+        assertEquals(attemptsBefore+1,jdbc.queryForObject("SELECT count(*) FROM orders.failed_delivery_attempt",Integer.class));
+        assertEquals(requestsBefore+1,jdbc.queryForObject("SELECT count(*) FROM orders.handback_request",Integer.class));
         assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM orders.delivery_attempt",Integer.class));
     }
 

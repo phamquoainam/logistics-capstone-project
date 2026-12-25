@@ -9186,3 +9186,42 @@ unchanged17/5 skips and310 suite capacity. Contract JSON/local refs/exact six
 controller mappings checked; strict external OpenAPI CLI was unavailable locally.
 These are isolated component checks; final Web consumer, positive physical
 Return/receipt and target activation remain unverified/not authorized.
+
+Reverse-leg composition now retains frozen DropOff code/Origin in BookedRoute and
+requires the metadata from its live issued PlanningAccess. Reuse Coverage.resolve
+for the separate reverse publication and Network.validate for its exact physical
+link; reject changed dataset/service, foreign Parcel/holder, different frozen
+Station/version or incomplete publication before producing Sorting facts. Quote,
+original DropOff metadata and fees remain unchanged; no duplicate routing engine.
+ReturnViews8 + CurrentEvidence9 + forwardRouting12 + handoverBoundary11 +
+CustomerReturnWorkflow9 + Architecture11 =60 PASS, zero fail/error/skip.
+Evidence: private/m52-return-reverse-leg-final.log. Finite counts include two new
+mandatory component cases. New fresh Business producer qualification is being
+added separately and remains unverified; none of these checks proves a physical
+reverse journey, final recipient Web or persistent activation.
+
+Fresh Business producer qualification now PASSes one real PG case (261s,
+zero failure/error/skip): freshBusinessReturnStartsFromCanonicalReleaseAndSeparateFailedAttempts.
+Reuses the existing isolated Network/Booking/Intake/two-party Release driver;
+a WebMvc interceptor captures exclusive V38 coverage before the real Booking
+command, checking the current original Facility and canonical Facility receipt.
+Facility itself is genuinely created in the Browser. The first fixture attempt
+omitted required Facility evidence and was correctly rejected; it was replaced
+with the existing Web create flow, without fabricated Facility receipt/audit or
+weakened DB constraints. An earlier Java lambda-capture compile error and finite
+inventory declaration-order mismatch were corrected before this runtime run.
+
+The same two Business Parcels then traverse genuine owning physical workflow
+commands to Release. Each records its own REFUSED/RECIPIENT_REFUSED attempt and
+Handback Request using real release/source/custody bindings. Read-back proves
+exact original Booking key/Facility, two failed attempts/two request items,
+zero successful delivery attempts/POD and unchanged Courier possession. These
+are Source/Test command evidence; only Facility/Booking/Intake use Browser here.
+No actual Station Handback, reverse transport, recipient mandate or final Return
+receipt is claimed by this case. No target changes. Evidence:
+private/m52-return-fresh-release-browser.log and its owned disposable lifecycle.
+TypeScript noEmit PASS for the affected existing Browser operator. Four focused
+CI inventory checks PASS; required totals H22425/primaryPG3142, unchanged17/5
+skips and310 suite capacity. Existing release/reattempt/POD case is retained;
+its per-operation count assertions now assert exact +1, allowing the same owning
+failure helper for the second independent Parcel without weakening old results.

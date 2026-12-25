@@ -3138,7 +3138,9 @@ CUS07_RUNTIME_COMPOSITION_REQUIRED = {
         "reversePlanningUsesTheSameBookedServiceAndExactCommittedHandbacks",
         "reversePlanningRejectsMissingProofOrAnotherBookedSelectionBeforeWork",
         "reversePlanningRechecksSourceAfterConsumerAndRejectsForeignTransactions",
-        "reversePlanningAccessCannotEscapeOrSwitchThreadParcelOrTransaction"
+        "reversePlanningAccessCannotEscapeOrSwitchThreadParcelOrTransaction",
+        "reverseRoutingRequiresSeparatePublicationAndKeepsOriginalBookingFacts",
+        "reverseRoutingDeniesWrongPublicationFrozenPointAndParcelBeforeWrite"
     ],
     "com.elogistic.backend.workflow.internal.DispatcherFirstFailureTests": [
         "firstAttemptUsesOnlyResolvedEvidenceAndClosesTheCallback",
@@ -3258,7 +3260,7 @@ HANDBACK_REQUEST_INGRESS_REQUIRED = {
 for _suite, _methods in HANDBACK_REQUEST_INGRESS_REQUIRED.items():
     REQUIRED.setdefault(_suite, []).extend(_methods)
 
-RETURN_ELIGIBILITY_PG_REQUIRED = ['freshBusinessReturnSerializesWithClaimAndRequesterRevocation']
+RETURN_ELIGIBILITY_PG_REQUIRED = ['freshBusinessReturnSerializesWithClaimAndRequesterRevocation', 'freshBusinessReturnStartsFromCanonicalReleaseAndSeparateFailedAttempts']
 REQUIRED[IDENTITY_GRANTS] += RETURN_ELIGIBILITY_PG_REQUIRED
 
 if __name__ == '__main__':

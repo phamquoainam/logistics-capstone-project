@@ -62,7 +62,13 @@ Booking snapshot để trả service/dataset/hai vùng gốc; không lấy biể
 adapter sẵn có trong callback Orders hiện hành, cùng planner/physical transaction
 và exact committed Handback set. Access hết hiệu lực khi callback trả về, không
 được chuyển thread/transaction/Parcel. Network vẫn phải công bố và kiểm tuyến
-ngược riêng; DTO booked route không tự cấp quyền lập chuyến. Provider chỉ được
+ngược riêng; DTO booked route không tự cấp quyền lập chuyến. BookedRoute giữ
+original DropOff code và exact frozen Origin revision. CurrentReturnEvidence.reverseLeg
+chỉ nhận chính metadata từ live PlanningAccess; lấy publication chiều về bằng
+Coverage.resolve, so service/dataset/current holder/frozen destination, rồi dùng
+Network.validate cho exact link. Không đảo Quote, suy route từ custody hoặc
+repricing. Facts vẫn giữ bookingDatasetVersion/dropOffCode lịch sử; chỉ physical
+route đi theo tuyến ngược riêng. Provider chỉ được
 ghép rõ ràng trong TEST, chưa có bean hoặc HTTP activation mới.
 `JdbcBusinessReturnEligibility` và `JdbcBusinessReturnHandoverReads` tái sử dụng
 predicate T14-ELIGIBILITY-1339 trong Orders. Issuer phải sở hữu cohort TEST mới,

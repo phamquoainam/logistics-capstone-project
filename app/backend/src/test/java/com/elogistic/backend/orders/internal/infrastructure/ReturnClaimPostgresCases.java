@@ -31,6 +31,12 @@ public final class ReturnClaimPostgresCases {
         assertEquals(0,schema.migrate().migrationsExecuted);
     }
 
+    public static void requireFresh(DataSource source,JdbcBusinessReturnEligibility guard,UUID shipment,UUID requester) {
+        var tx=new TransactionTemplate(new DataSourceTransactionManager(source));
+        tx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        tx.executeWithoutResult(status->guard.guard((ConnectionHolder)TransactionSynchronizationManager.getResource(source),shipment,requester));
+    }
+
     public static void verify(DataSource source,JdbcBusinessReturnEligibility guard,
             JdbcBusinessReturnEligibility foreign,UUID shipment,UUID requester,
             java.util.concurrent.atomic.AtomicBoolean coverage,Callable<Boolean> revoke,

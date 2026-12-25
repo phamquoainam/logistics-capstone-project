@@ -128,7 +128,7 @@ class CurrentReturnEvidenceTests {
     private final ReturnRoutingReads.Route plannedRoute = new ReturnRoutingReads.Route(planned,
             new Revision(randomUUID(),1),randomUUID(),new DropOff(new Revision(randomUUID(),1)));
     private final ReturnRoutingReads.BookedRoute booked = new ReturnRoutingReads.BookedRoute(
-            planned,"ROAD_STANDARD","BOOKED-DATA","AREA-A","AREA-B");
+            planned,"ROAD_STANDARD","BOOKED-DATA","AREA-A","AREA-B","BOOKED-DROP",plannedRoute.origin());
     private final List<Handback> plannedRows=List.of(
             new Handback(first.parcel(),first.designation(),first.receiptId()),
             new Handback(second.parcel(),second.designation(),second.receiptId()));
@@ -183,7 +183,7 @@ class CurrentReturnEvidenceTests {
         assertThrows(IllegalStateException.class,()->CurrentReturnEvidence.plan(holder,planned,planner,physical,
                 service(new AtomicBoolean(true),false,booked),(b,p)->fail("No source proof")));
         var foreign=new ReturnRoutingReads.Selection(new Revision(randomUUID(),2),shipment,planned.parcels());
-        var wrong=new ReturnRoutingReads.BookedRoute(foreign,"ROAD_STANDARD","BOOKED-DATA","AREA-A","AREA-B");
+        var wrong=new ReturnRoutingReads.BookedRoute(foreign,"ROAD_STANDARD","BOOKED-DATA","AREA-A","AREA-B","BOOKED-DROP",plannedRoute.origin());
         assertThrows(IllegalStateException.class,()->CurrentReturnEvidence.plan(holder,planned,planner,physical,
                 service(new AtomicBoolean(true),true,wrong),(b,p)->fail("Wrong decision")));
     }
@@ -204,5 +204,85 @@ class CurrentReturnEvidenceTests {
             return true;
         });
         assertThrows(IllegalStateException.class,()->escaped.get().returnPlan(holder));
+    }
+
+    private final UUID reverseLink=randomUUID();
+    private final com.elogistic.backend.orders.api.StationParcelReads.Parcel returnParcel=
+            new com.elogistic.backend.orders.api.StationParcelReads.Parcel(low.parcel(),shipment,"AP-P-source",
+                    "AT_STATION","AT_STATION",1);
+    private com.elogistic.backend.merchant.api.NetworkCoverageReads.Availability reversePublication() {
+        return new com.elogistic.backend.merchant.api.NetworkCoverageReads.Availability(true,null,booked.datasetVersion(),
+                booked.serviceCode(),station,((DropOff)plannedRoute.origin()).originalStation().id(),reverseLink,3L);
+    }
+    private com.elogistic.backend.merchant.api.OperationsCoverageReads.Validity reverseWindow() {
+        return new com.elogistic.backend.merchant.api.OperationsCoverageReads.Validity(randomUUID(),2,Instant.EPOCH,null);
+    }
+    private com.elogistic.backend.dispatch.api.StationNetworkRoutes.Route reverseRoute(long originalStationVersion) {
+        return new com.elogistic.backend.dispatch.api.StationNetworkRoutes.Route(station,2,
+                ((DropOff)plannedRoute.origin()).originalStation().id(),"BOOKED-DROP",originalStationVersion,
+                reverseLink,3,booked.datasetVersion(),booked.serviceCode(),"AREA-B","AREA-A",Instant.EPOCH,null);
+    }
+    private com.elogistic.backend.dispatch.api.StationSorting.Facts reverse(
+            com.elogistic.backend.merchant.api.NetworkCoverageReads.Availability publication,
+            com.elogistic.backend.merchant.api.OperationsCoverageReads.Validity window,
+            com.elogistic.backend.dispatch.api.StationNetworkRoutes.Route route,
+            com.elogistic.backend.orders.api.StationParcelReads.Parcel parcel) {
+        var coverage=org.mockito.Mockito.mock(com.elogistic.backend.merchant.api.OperationsCoverageReads.class);
+        var network=org.mockito.Mockito.mock(com.elogistic.backend.dispatch.api.StationNetworkRoutes.class);
+        org.mockito.Mockito.when(coverage.resolve(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.eq("AREA-B"),
+                org.mockito.ArgumentMatchers.eq("AREA-A"),org.mockito.ArgumentMatchers.eq("ROAD_STANDARD")))
+                .thenAnswer(i->{i.<com.elogistic.backend.merchant.api.OperationsCoverageReads.Access>getArgument(0).requireCurrent(holder);
+                    return new com.elogistic.backend.merchant.api.OperationsCoverageReads.Resolution(publication,window);});
+        org.mockito.Mockito.when(network.validate(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any())).thenAnswer(i->{
+            var admitted=i.<com.elogistic.backend.dispatch.api.StationNetworkRoutes.Access>getArgument(0);
+            var candidate=i.<com.elogistic.backend.dispatch.api.StationNetworkRoutes.Candidate>getArgument(1);
+            admitted.requireCurrent(holder);admitted.requireHeld(parcel.parcelId(),parcel.shipmentId(),station);
+            assertEquals("AREA-B",candidate.originAreaCode());assertEquals("AREA-A",candidate.destinationAreaCode());
+            assertEquals("RETURN-SITE",candidate.dropOffCode());assertEquals(booked.serviceCode(),candidate.serviceCode());
+            assertEquals(reverseLink,candidate.linkId());
+            assertThrows(IllegalStateException.class,()->admitted.requireHeld(parcel.parcelId(),parcel.shipmentId(),randomUUID()));
+            return route;
+        });
+        return CurrentReturnEvidence.plan(holder,planned,planner,physical,service(new AtomicBoolean(true),true,booked),
+                (original,admitted)->CurrentReturnEvidence.reverseLeg(holder,original,admitted,station,"RETURN-SITE",parcel,coverage,network));
+    }
+    @Test void reverseRoutingRequiresSeparatePublicationAndKeepsOriginalBookingFacts() {
+        var result=reverse(reversePublication(),reverseWindow(),reverseRoute(1),returnParcel);
+        assertEquals(booked.datasetVersion(),result.bookingDatasetVersion());
+        assertEquals("BOOKED-DROP",result.dropOffCode());assertEquals(1,result.handlingVersion());
+        assertEquals("AREA-B",result.route().originAreaCode());assertEquals("AREA-A",result.route().destinationAreaCode());
+        assertEquals(((DropOff)booked.origin()).originalStation().id(),result.route().destinationSiteId());
+        assertNotEquals("RETURN-SITE",result.dropOffCode());
+    }
+    @Test void reverseRoutingDeniesWrongPublicationFrozenPointAndParcelBeforeWrite() {
+        var valid=reversePublication();
+        for(var unavailable:java.util.Arrays.asList(null,
+                new com.elogistic.backend.merchant.api.NetworkCoverageReads.Availability(false,"UNAVAILABLE",null,null,null,null,null,null),
+                new com.elogistic.backend.merchant.api.NetworkCoverageReads.Availability(true,null,"OTHER-DATA",valid.serviceCode(),station,valid.destinationSiteId(),reverseLink,3L),
+                new com.elogistic.backend.merchant.api.NetworkCoverageReads.Availability(true,null,valid.datasetVersion(),"OTHER_SERVICE",station,valid.destinationSiteId(),reverseLink,3L),
+                new com.elogistic.backend.merchant.api.NetworkCoverageReads.Availability(true,null,valid.datasetVersion(),valid.serviceCode(),randomUUID(),valid.destinationSiteId(),reverseLink,3L),
+                new com.elogistic.backend.merchant.api.NetworkCoverageReads.Availability(true,null,valid.datasetVersion(),valid.serviceCode(),station,randomUUID(),reverseLink,3L))) {
+            assertThrows(IllegalStateException.class,()->reverse(unavailable,reverseWindow(),reverseRoute(1),returnParcel));
+        }
+        assertThrows(IllegalStateException.class,()->reverse(valid,null,reverseRoute(1),returnParcel));
+        assertThrows(IllegalStateException.class,()->reverse(valid,new com.elogistic.backend.merchant.api.OperationsCoverageReads.Validity(
+                randomUUID(),1,Instant.EPOCH,null),reverseRoute(1),returnParcel));
+        assertThrows(IllegalStateException.class,()->reverse(valid,reverseWindow(),reverseRoute(2),returnParcel));
+        var another=new com.elogistic.backend.orders.api.StationParcelReads.Parcel(randomUUID(),shipment,"AP-P-foreign","AT_STATION","AT_STATION",1);
+        assertThrows(IllegalStateException.class,()->reverse(valid,reverseWindow(),reverseRoute(1),another));
+        var moved=new com.elogistic.backend.orders.api.StationParcelReads.Parcel(returnParcel.parcelId(),shipment,"AP-P-source","IN_TRANSIT","AT_STATION",1);
+        assertThrows(IllegalStateException.class,()->reverse(valid,reverseWindow(),reverseRoute(1),moved));
+        var forged=new ReturnRoutingReads.BookedRoute(planned,booked.serviceCode(),booked.datasetVersion(),booked.originCode(),
+                booked.destinationCode(),booked.dropOffCode(),new DropOff(new Revision(randomUUID(),1)));
+        assertThrows(IllegalStateException.class,()->CurrentReturnEvidence.plan(holder,planned,planner,physical,
+                service(new AtomicBoolean(true),true,forged),(b,a)->fail("Another original point escaped")));
+        var wrongData=new ReturnRoutingReads.BookedRoute(planned,booked.serviceCode(),"OTHER-DATA",booked.originCode(),
+                booked.destinationCode(),booked.dropOffCode(),booked.origin());
+        var coverage=org.mockito.Mockito.mock(com.elogistic.backend.merchant.api.OperationsCoverageReads.class);
+        var network=org.mockito.Mockito.mock(com.elogistic.backend.dispatch.api.StationNetworkRoutes.class);
+        assertThrows(IllegalStateException.class,()->CurrentReturnEvidence.plan(holder,planned,planner,physical,
+                service(new AtomicBoolean(true),true,booked),(b,a)->CurrentReturnEvidence.reverseLeg(
+                        holder,wrongData,a,station,"RETURN-SITE",returnParcel,coverage,network)));
+        org.mockito.Mockito.verifyNoInteractions(coverage,network);
     }
 }

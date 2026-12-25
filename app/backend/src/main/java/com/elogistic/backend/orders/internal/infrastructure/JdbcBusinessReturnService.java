@@ -86,7 +86,7 @@ public final class JdbcBusinessReturnService implements ReturnRoutingReads.Servi
         var snapshot = JdbcStationParcelRoutingReads.snapshot(route.quoteId(), raw);
         var service = resolve(tariffs, resource, source, snapshot.tariffVersion());
         return new Source(snapshot, new BookedRoute(selected, service.serviceCode(), snapshot.datasetVersion(),
-                snapshot.originCode(), snapshot.destinationCode()));
+                snapshot.originCode(), snapshot.destinationCode(), snapshot.dropOffCode(), route.origin()));
     }
 
     static HistoricalTariffServices.Service resolve(HistoricalTariffServices tariffs, Object resource,

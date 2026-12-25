@@ -5266,4 +5266,10 @@ class IdentityGrantApplicationTests {
             assertEquals(1,scalar("SELECT count(*) FROM finance.pilot_shipping_obligation WHERE state='UNPAID'"));
         }
     }
+    @Test void freshBusinessReturnStartsFromCanonicalReleaseAndSeparateFailedAttempts() throws Exception {
+        try(var returns=new ReturnCompletionPostgresCases()) {
+            new NetworkRegistryPostgresCases(POSTGRES,returns).genuineBusinessStationReleaseWorkflowFromFreshCleanReceiving();
+            returns.requireCompletedBasis();
+        }
+    }
 }

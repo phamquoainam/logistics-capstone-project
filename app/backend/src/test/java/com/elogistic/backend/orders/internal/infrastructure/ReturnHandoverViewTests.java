@@ -222,7 +222,7 @@ class ReturnHandoverViewTests {
             });
             var issued = reader.project(resource, route, raw);
             assertEquals(new ReturnRoutingReads.BookedRoute(selection, "BOOKED_SERVICE",
-                    "DATA-V3","AREA-A","AREA-B"), issued.booked());
+                    "DATA-V3","AREA-A","AREA-B","ST-A",route.origin()), issued.booked());
             assertNotEquals(issued, reader.project(resource, route, raw.replace("DATA-V3", "DATA-V4")));
             assertNotEquals(issued, reader.project(resource, route, raw.replace("AREA-A", "AREA-C")));
             assertFalse(issued.booked().toString().contains("AREA-A"));

@@ -50,14 +50,16 @@ public interface ReturnRoutingReads {
     /** Immutable booked metadata for validating an independently published reverse Network leg.
      * This does not reverse a Quote, reprice freight or select a destination/route. */
     record BookedRoute(Selection selection, String serviceCode, String datasetVersion,
-                       String originCode, String destinationCode) {
+                       String originCode, String destinationCode, String dropOffCode, Origin origin) {
         public BookedRoute {
             Objects.requireNonNull(selection);
             if (selection.authorization().version()!=2 || serviceCode==null
                     || !serviceCode.matches("[A-Z][A-Z0-9_]{0,31}")
                     || datasetVersion==null || datasetVersion.isBlank()
                     || originCode==null || originCode.isBlank()
-                    || destinationCode==null || destinationCode.isBlank()) throw invalid();
+                    || destinationCode==null || destinationCode.isBlank()
+                    || dropOffCode==null || !dropOffCode.matches("[A-Z0-9][A-Z0-9-]{0,31}")
+                    || origin==null) throw invalid();
         }
         @Override public String toString() { return "ReturnBookedRoute[redacted]"; }
     }
