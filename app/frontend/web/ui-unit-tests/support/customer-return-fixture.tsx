@@ -1,3 +1,6 @@
+import StationReturnHandover from '../../src/customer/StationReturnHandover';
+import { operationsClient } from '../../src/customer/operations-client';
+import type { StationReturnCommand } from '../../src/customer/return-handover';
 import { createRoot } from 'react-dom/client';
 import { ShipmentReturn } from '../../src/customer/ShipmentReturn';
 import { customerClient, CustomerApiError, type ReturnCommand } from '../../src/customer/client';
@@ -59,4 +62,38 @@ customerClient.returnHandoverReceipt = async command => {
   physicalPending = undefined; return physicalReceipt;
 };
 const context = { ...toolsContext, permissions: scenario === 'readonly' ? ['shipment.draft.read'] : [...toolsContext.permissions, 'shipment.actions.manage'] };
-createRoot(document.getElementById('probe')!).render(<div className="pw-shell"><section className="sd-page"><ShipmentReturn shipment={shipment} context={context} /></section></div>);
+const stationId = '10000000-0000-4000-8000-000000000127';
+let stationPending: StationReturnCommand | undefined, stationWrites = 0;
+operationsClient.getSnapshot = () => ({ status: 'authenticated', error: null, subject: { accountId: shipment.creatorAccountId,
+  environment: 'TEST', displayName: 'Synthetic Operations', principalType: 'STAFF', purpose: 'OPERATIONS' } });
+operationsClient.listAssignmentSites = async () => [{ id: stationId, code: 'SIM-A1' }];
+operationsClient.lookupStationParcel = async () => ({ policyVersion: 'BR13-BUSINESS-INTAKE-01', paymentState: 'UNPAID', simulation: true, scans: [],
+  cargo: { shipmentId: shipment.id, shipmentCode: shipment.code, ownerType: 'BUSINESS', accountId: null,
+    organizationId: shipment.organizationId, facilityId: shipment.facilityId, quoteId: shipment.quote.id,
+    totalVnd: shipment.totalVnd, createdAt: shipment.createdAt, input: shipment.input, route: shipment.quote.route,
+    parcels: shipment.parcels, handling: { shipmentId: shipment.id, state: 'AT_STATION', version: 1,
+      parcels: shipment.parcels.map(p => ({ parcelId: p.id, parcelNumber: p.parcelNumber, barcode: 'AP-P-' + p.id.replaceAll('-', ''), state: 'AT_STATION' })),
+      events: [], labelAvailable: true, simulation: true } } });
+operationsClient.returnHandoverPending = () => stationPending && structuredClone(stationPending);
+operationsClient.returnHandoverCurrent = async (_code, owner) => {
+  if (scenario === 'station-denied') throw new CustomerApiError('RESOURCE_NOT_FOUND', 404);
+  return { returnId: owner.returnId, returnVersion: 2, shipmentId: owner.shipmentId, stationId, stationVersion: 1,
+    parcelIds: [...owner.parcelIds], sourceDigest: 'a'.repeat(64), confirmationId: scenario === 'station-waiting' ? null : '10000000-0000-4000-8000-000000000128',
+    handoverReceiptId: null, stage: scenario === 'station-waiting' ? 'AVAILABLE' : 'RECIPIENT_CONFIRMED',
+    canConfirmRecipient: false, canCompleteHandover: scenario !== 'station-waiting' };
+};
+function completed(command: StationReturnCommand): ReturnHandoverReceipt {
+  return { ...command.selected, confirmationId: command.confirmationId, confirmedAt: '2026-12-25T05:00:00Z',
+    handedOverAt: '2026-12-25T05:00:01Z', handoverReceiptId: '10000000-0000-4000-8000-000000000129', stage: 'RETURNED' };
+}
+operationsClient.returnHandoverComplete = async command => {
+  if (++stationWrites !== 1) throw Error('DUPLICATE_STATION_RETURN_WRITE');
+  stationPending = structuredClone(command);
+  if (scenario === 'station-unknown') throw new CustomerApiError('OUTCOME_UNKNOWN');
+  stationPending = undefined; return completed(command);
+};
+operationsClient.returnHandoverReceipt = async command => {
+  if (!stationPending || stationPending.key !== command.key) throw Error('ORIGINAL_STATION_COMMAND_REQUIRED');
+  stationPending = undefined; return completed(command);
+};
+createRoot(document.getElementById('probe')!).render(<div className="pw-shell"><section className="sd-page">{scenario?.startsWith('station-') ? <StationReturnHandover /> : <ShipmentReturn shipment={shipment} context={context} />}</section></div>);

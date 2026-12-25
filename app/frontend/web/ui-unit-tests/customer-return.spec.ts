@@ -82,3 +82,35 @@ test('physical Return unknown only permits original receipt recovery and unavail
   await expect(receiving.getByRole('alert')).toContainText('Chưa xác minh được điều kiện');
   await expect(receiving.getByRole('button')).toHaveText(['Kiểm tra nhận hoàn']); await expect(receiving.getByRole('checkbox')).toHaveCount(0);
 });
+
+async function stationLookup(page: Page, scenario: string) {
+  await open(page, scenario);
+  await page.getByLabel('Mã yêu cầu hoàn', { exact: true }).fill('10000000-0000-4000-8000-000000000125');
+  await page.getByLabel('Mã nhãn một kiện trong lô', { exact: true }).fill('AP-P-10000000000040008000000000000080');
+  await page.getByRole('button', { name: 'Kiểm tra bàn giao hoàn', exact: true }).click();
+}
+for (const width of [360, 1280]) test('Station physical Return requires independent explicit ACK at ' + width, async ({ page }) => {
+  await page.setViewportSize({ width, height: 900 }); await stationLookup(page, 'station-ready');
+  await expect(page.getByRole('heading', { name: 'Đối chiếu 2 kiện hoàn', exact: true })).toBeVisible();
+  const complete = page.getByRole('button', { name: 'Hoàn tất bàn giao hoàn', exact: true });
+  await expect(complete).toBeDisabled(); await page.getByRole('checkbox').check();
+  if (!process.env.CI) await page.screenshot({ path: test.info().outputPath('return-station-' + width + '.png'), fullPage: true });
+  await complete.click(); await expect(page.getByRole('status')).toContainText('Đã hoàn tất bàn giao 2 kiện hoàn');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+test('Station Return waits for recipient and never writes on denied scope', async ({ page }) => {
+  await stationLookup(page, 'station-waiting');
+  await expect(page.getByText('Đang chờ người nhận được ủy quyền xác nhận. Chưa được hoàn tất bàn giao.')).toBeVisible();
+  await expect(page.getByRole('checkbox')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Hoàn tất bàn giao hoàn', exact: true })).toHaveCount(0);
+  await stationLookup(page, 'station-denied'); await expect(page.getByRole('alert')).toContainText('Không xác minh được quyền');
+  await expect(page.getByRole('checkbox')).toHaveCount(0);
+});
+test('Station Return unknown outcome offers original lookup and does not repeat completion', async ({ page }) => {
+  await stationLookup(page, 'station-unknown'); await page.getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'Hoàn tất bàn giao hoàn', exact: true }).click();
+  await expect(page.getByText('Chưa xác định kết quả. Chỉ tra biên nhận gốc, không tạo lệnh bàn giao khác.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Hoàn tất bàn giao hoàn', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Tra biên nhận bàn giao hoàn', exact: true }).click();
+  await expect(page.getByRole('status')).toContainText('Đã hoàn tất bàn giao 2 kiện hoàn');
+});

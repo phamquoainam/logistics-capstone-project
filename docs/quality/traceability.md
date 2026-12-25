@@ -9254,3 +9254,33 @@ plus source/catalog identity check PASS7; no production behavior or required
 case removed. Full required CI on the next published source remains mandatory.
 Positive reverse transport/final recipient receipt, separately authorized target
 activation, protected merge and affected post-merge verification remain open.
+
+
+Operations final Return consumer follow-up (same isolated source scope):
+StationReturnHandover resolves the existing Parcel label at the selected Station,
+then uses the existing current endpoint to bind the Return action/Shipment/exact
+set. Current real recipient confirmation and server canCompleteHandover are
+required before explicit independent Ops ACK. Existing Staff session/CSRF and
+closed decoder are reused. No query-key transport, recipient impersonation,
+new endpoint or mutation retry. Unknown results retain the exact original key,
+confirmation and payload;204 is unresolved. Logout clears pending state. The new
+menu/route is default OFF, loopback HTTPS and TEST Operations only. Styles are
+scoped under so-return; Public Website is unaffected.
+
+14 affected client/session tests PASS (four new receipt-boundary cases plus ten
+existing operator/purpose cases), tsc/affected ESLint PASS. All11 Return
+presentation UI cases PASS, including four new Operations cases:360/1280 explicit
+ACK, waiting/denial and unknown original receipt lookup. Actual360px local
+screenshot inspected without horizontal overflow. Tests also execute the existing
+customer bundle build, with its existing >500KiB warning. These presentation and
+transport fixtures do not prove actual Return/custody or grant any authority.
+
+Hosted exact347dfbb1 confirms the prior CI fix: evidence guard, Mobile, Portable
+Compose, Architecture and H2 SUCCESS; primary/identity PostgreSQL still running
+at observation. No workflow rerun/cancellation, target change or merge performed.
+The later Operations consumer is local WIP until the next qualified publication;
+exact-source CI remains required. Final physical Return is still unverified.
+
+Final affected client batch including the unchanged Customer Return contract:
+22 PASS, zero failure/skip. No source/test/target authority is inferred from this
+result; current physical Return positive qualification is still pending.

@@ -1,3 +1,4 @@
+import { stationReturnsEnabled, type ReturnLookup } from './return-handover';
 import { createPickupDispatch } from './pickup-dispatch';
 import { createPickupClient } from './pickup-receiving';
 import { shiftHistory, shiftPage, shiftPeople, shiftReceipt, type Row, type Order } from './cashier-assignment-data';
@@ -30,7 +31,7 @@ import type { SortingRoute } from './station-sorting';
 import { manifestReference, manifestSelection, parseManifestPage, parseManifestDetail, parseManifestRoutes, parseManifestEligible, parseManifestResult } from './station-manifest';
 import type { ManifestFilters, ManifestCommand, ManifestOperation } from './station-manifest';
 
-const session = createStaffClient({ fetch: (...args) => fetch(...args), now: () => Date.now(), lock: work => navigator.locks ? navigator.locks.request('argopost.ops.session', work) : Promise.reject(new CustomerApiError('UNSUPPORTED_BROWSER')) }, 'OPERATIONS');
+const session = createStaffClient({ fetch: (...args) => fetch(...args), now: () => Date.now(), lock: work => navigator.locks ? navigator.locks.request('argopost.ops.session', work) : Promise.reject(new CustomerApiError('UNSUPPORTED_BROWSER')), physicalReturnsTest: stationReturnsEnabled }, 'OPERATIONS');
 const sites = new Map<string, string>();
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const uuid = (v: unknown): v is string => typeof v === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(v) && v !== '00000000-0000-0000-0000-000000000000';
@@ -79,6 +80,15 @@ const station: StationOperationsClient = {
 };
 session.subscribe(() => { if (session.getSnapshot().status !== 'authenticated') sites.clear(); });
 export const operationsClient = {
+  physicalReturnsEnabled: stationReturnsEnabled,
+  returnHandoverPending: session.returnHandoverPending,
+  returnHandoverCurrent: (code: string, owner: ReturnLookup) => {
+    const site = sites.get(code);
+    if (!site) return Promise.reject(new CustomerApiError('AUTHORITY_REQUIRED'));
+    return session.returnHandoverCurrent(owner, site);
+  },
+  returnHandoverComplete: session.returnHandoverComplete,
+  returnHandoverReceipt: session.returnHandoverReceipt,
   pickupDispatch: createPickupDispatch(session, code => sites.get(code)),
   listPickupDispatchStations: async () => (await siteDirectory())
     .filter(site => site.type === 'STATION' && site.capabilities.includes('SITE_READ'))

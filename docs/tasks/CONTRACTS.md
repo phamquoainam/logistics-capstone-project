@@ -113,6 +113,15 @@ tra original receipt với đúng input/key trong current-session memory. Logout
 pending state; sau reload phải đọc current state, không tự gửi lại mutation.
 Chưa có provider bean/target activation hoặc positive physical Return acceptance.
 
+Operations `/ops/returns` tái sử dụng mã yêu cầu và đọc nhãn kiện để đối chiếu đúng
+Shipment/exact Parcel set; current read vẫn qua cùng ba API Operations đã chốt.
+Không nhận identity người nhận hoặc mandate từ UI. Chỉ server-confirmed recipient
+và canCompleteHandover mới mở explicit physical handover ACK của Ops độc lập.
+Session-purpose TEST, exact Station, no-store, original key/content/confirmation,
+unknown204 recovery-only và xóa pending khi logout đều bắt buộc. Panel/menu mặc
+định OFF qua cùng VITE_RETURN_HANDOVER_ENABLED, chỉ loopback HTTPS; cờ UI không
+cấp IAM hoặc kích hoạt Backend. Không thêm API/schema/ACL hoặc target authority.
+
 
 
 ## Ranh giới contract tối thiểu

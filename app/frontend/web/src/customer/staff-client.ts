@@ -1,3 +1,4 @@
+import { parseReturnHandover, validReturnCommand, validReturnLookup, type ReturnLookup, type ReturnHandoverReceipt, type StationReturnCommand } from './return-handover';
 import { settlementReceipt, settlementHistory, settlementPreview, type SettlementCommand, type Settlement, type SettlementPreview } from './settlement-history';
 import { reviewInstruction, reviewReceipt, type ReviewInstruction } from './finance-review-data';
 import { businessDate, previewSummary, closeReceipt, type ReconciliationPreview, historyBody, historyPage, type HistoryCursor, type HistoryQuery, type HistoryView, type Period } from './reconciliation-data';
@@ -21,7 +22,7 @@ export type PricingSubject = { accountId: string; principalType: 'STAFF'; purpos
 export type FinanceSubject = { accountId: string; realmId: string; principalType: 'STAFF'; purpose: 'FINANCE'; environment: 'LOCAL' | 'TEST'; permissionVersion: string; permissions: { scope: { kind: 'ORGANIZATION' | 'FACILITY' | 'PERSONAL_OBLIGATION' | 'BUSINESS_OBLIGATION'; id: string; organizationId: string | null }; permission: 'FINANCE_CHARGES_READ'; version: number }[] };
 type PurposeSubject<P> = P extends 'PRICING' ? PricingSubject : P extends 'FINANCE' ? FinanceSubject : Omit<StaffSubject, 'purpose'> & { purpose: P };
 type State<P = 'SUPPORT'> = Readonly<{ status: 'loading' | 'guest' | 'authenticated'; subject: PurposeSubject<P> | null; error: string | null }>;
-type Ports = { fetch: typeof fetch; lock: <T>(work: () => Promise<T>) => Promise<T>; now: () => number };
+type Ports = { fetch: typeof fetch; lock: <T>(work: () => Promise<T>) => Promise<T>; now: () => number; physicalReturnsTest?: boolean };
 const id = (v: unknown): v is string => typeof v === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(v) && v !== '00000000-0000-0000-0000-000000000000';
 const object = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
 const invalid = () => new CustomerApiError('RESPONSE_INVALID');
@@ -33,13 +34,15 @@ function staffTransport(ports: Ports, purpose: string, prefix: string, forget: (
     try { response = await ports.fetch('/api/v1/' + path, { method, headers: body === undefined ? headers : { ...headers, 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body), credentials: 'same-origin', mode: 'same-origin', redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(30000) }); }
     catch { throw new CustomerApiError(method === 'GET' ? 'NETWORK_UNAVAILABLE' : 'OUTCOME_UNKNOWN'); }
     const handback = purpose === 'OPERATIONS' && /^ops\/sites\/[^/]+\/handbacks(?:[/?]|$)/.test(path);
+    const physicalReturn = purpose === 'OPERATIONS' && /^ops\/sites\/[^/]+\/returns\/[^/]+\/(?:current|complete|receipt)$/.test(path);
     const settlement = purpose === 'FINANCE' && (path.endsWith('/settlements/history') || path.endsWith('/settlements/receipt'));
     const protectedRead = purpose === 'FINANCE' && (path.includes('/reconciliation/') || path.includes('/settlements/')
       || path.startsWith('finance-operations/freight/'));
     const cashier = (purpose === 'OPERATIONS' && path.includes('/cashier-shifts/'))
       || (purpose === 'FINANCE' && path.includes('/remittances/'));
-    if ((protectedRead || cashier || handback) && response.ok
+    if ((protectedRead || cashier || handback || physicalReturn) && response.ok
         && ((protectedRead && response.status !== 200 && !(settlement && response.status === 204))
+          || physicalReturn && response.status !== 200 && !(path.endsWith('/receipt') && response.status === 204)
           || !response.headers.get('Cache-Control')?.split(',').some(item => item.trim().toLowerCase() === 'no-store')))
       throw invalid();
     let value: unknown;
@@ -72,7 +75,9 @@ export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING'
   let state: State<P> = Object.freeze({ status: 'loading', subject: null, error: null });
   const listeners = new Set<() => void>(); let initialization: Promise<void> | undefined;
   const publish = (next: State<P>) => { state = Object.freeze(next); listeners.forEach(f => f()); };
-  const forget = (error: string | null = null) => { access = undefined; publish({ status: 'guest', subject: null, error }); };
+  const returnCommands = new Map<string, StationReturnCommand>();
+  let epoch = 0;
+  const forget = (error: string | null = null) => { access = undefined; epoch++; returnCommands.clear(); publish({ status: 'guest', subject: null, error }); };
   const { request, csrf, session } = staffTransport(ports, purpose, prefix, forget);
   async function me() {
     if (!access) throw new CustomerApiError('SESSION_INVALID');
@@ -158,6 +163,47 @@ export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING'
       throw invalid();
     }
   }
+  function requireReturn(operator: State<P>['subject'], owner: ReturnLookup) {
+    if (ports.physicalReturnsTest !== true || purpose !== 'OPERATIONS' || operator?.environment !== 'TEST'
+        || operator.accountId !== owner.accountId) throw new CustomerApiError('AUTHORITY_REQUIRED');
+    if (!validReturnLookup(owner)) throw new CustomerApiError('VALIDATION_FAILED');
+    requireOperator(operator);
+  }
+  function completeReturn(input: StationReturnCommand, lookup: boolean): Promise<ReturnHandoverReceipt | undefined> {
+    const command = structuredClone(input), started = epoch;
+    return operationsLock(async operator => {
+      requireReturn(operator, command.owner);
+      if (!validReturnCommand(command) || !id(command.confirmationId)) throw new CustomerApiError('VALIDATION_FAILED');
+      const previous = returnCommands.get(command.owner.returnId);
+      if (previous && (!lookup || JSON.stringify(previous) !== JSON.stringify(command)) || lookup && !previous)
+        throw new CustomerApiError('LOOKUP_REQUIRED');
+      const current = await currentAccess(operator), proof = await csrf();
+      requireReturn(operator, command.owner);
+      if (started !== epoch) throw new CustomerApiError('SESSION_INVALID', 401);
+      const { selected, sourceDigest, confirmationId } = command;
+      const body = { returnVersion: selected.returnVersion, shipmentId: selected.shipmentId,
+        stationVersion: selected.stationVersion, parcelIds: [...selected.parcelIds].sort(), sourceDigest,
+        confirmationId, acknowledged: true };
+      if (!lookup) returnCommands.set(command.owner.returnId, command);
+      try {
+        const value = await request('ops/sites/' + selected.stationId + '/returns/' + selected.returnId
+          + (lookup ? '/receipt' : '/complete'), 'POST', body,
+          { Authorization: 'Bearer ' + current.token, 'X-CSRF-Token': proof, 'Idempotency-Key': command.key });
+        requireReturn(operator, command.owner);
+        if (started !== epoch) throw new CustomerApiError('SESSION_INVALID', 401);
+        if (lookup && value === undefined) return undefined;
+        const receipt = parseReturnHandover(value, command.owner, true);
+        if (receipt.stage !== 'RETURNED' || receipt.stationId !== selected.stationId
+            || receipt.stationVersion !== selected.stationVersion || receipt.confirmationId !== confirmationId) throw invalid();
+        returnCommands.delete(command.owner.returnId);
+        return receipt;
+      } catch (error) {
+        if (started === epoch && error instanceof CustomerApiError && [400,403,404].includes(error.status))
+          returnCommands.delete(command.owner.returnId);
+        throw error;
+      }
+    });
+  }
   return {
     subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; }, getSnapshot: () => state,
     initialize: () => initialization ??= ports.lock(async () => { try { await refresh(); } catch (e) { forget(e instanceof CustomerApiError ? e.code : 'STAFF_UNAVAILABLE'); } }),
@@ -172,6 +218,30 @@ export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING'
       if (purpose !== 'PRICING' || !/^pricing-operations\/(?:tariffs(?:\/[a-f0-9-]{36}(?:\/(?:publication|preview))?)?(?:\?page=\d+)?|tariff-receipts\/[a-f0-9-]{36}\?operation=(?:CREATE|UPDATE|PUBLISH))$/.test(path)) throw new CustomerApiError('AUTHORITY_REQUIRED');
       return authorized(path, parse, method, body, key, version);
     }),
+    returnHandoverPending: (action: string) => {
+      const command = returnCommands.get(action);
+      return command?.owner.accountId === state.subject?.accountId ? structuredClone(command) : undefined;
+    },
+    returnHandoverCurrent: (input: ReturnLookup, site: string) => {
+      const owner = structuredClone(input), started = epoch;
+      return operationsLock(async operator => {
+        requireReturn(operator, owner);
+        if (!id(site)) throw new CustomerApiError('VALIDATION_FAILED');
+        if (returnCommands.has(owner.returnId)) throw new CustomerApiError('LOOKUP_REQUIRED');
+        const current = await currentAccess(operator), proof = await csrf();
+        requireReturn(operator, owner);
+        if (started !== epoch) throw new CustomerApiError('SESSION_INVALID', 401);
+        const value = await request('ops/sites/' + site + '/returns/' + owner.returnId + '/current',
+          'POST', { shipmentId: owner.shipmentId }, { Authorization: 'Bearer ' + current.token, 'X-CSRF-Token': proof });
+        requireReturn(operator, owner);
+        if (started !== epoch) throw new CustomerApiError('SESSION_INVALID', 401);
+        const result = parseReturnHandover(value, owner, false);
+        if (result.stationId !== site || result.canConfirmRecipient) throw invalid();
+        return result;
+      });
+    },
+    returnHandoverComplete: (input: StationReturnCommand) => completeReturn(input, false),
+    returnHandoverReceipt: (input: StationReturnCommand) => completeReturn(input, true),
     operationsRequest: <T>(path: string, parse: (v: unknown) => T, method = 'GET', body?: unknown, key?: string, version?: number) => operationsLock(operator => {
       if (purpose !== 'OPERATIONS' || !/^ops\/sites(?:\/[a-f0-9-]{36}(?:\/.*)?)?$/.test(path)) throw new CustomerApiError('AUTHORITY_REQUIRED');
       return authorized(path, parse, method, body, key, version, true, false, operator);
