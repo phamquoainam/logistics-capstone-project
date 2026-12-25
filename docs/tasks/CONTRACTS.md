@@ -56,6 +56,14 @@ Orders. Adapter gắn sidecar riêng cho COMMAND/REPLAY và Sorting/Manifest/Tri
 giữ nguyên command/digest của tuyến đi; không nhận metadata này từ HTTP. Admission
 công khai hết hiệu lực khi callback kết thúc: commit guard phải dùng IDs/SQL và
 khóa private đã giữ, không gọi lại public Access đã đóng.
+`ReturnRoutingReads.Services` dùng historical tariff đúng version trong immutable
+Booking snapshot để trả service/dataset/hai vùng gốc; không lấy biểu phí hiện tại,
+đảo Quote hoặc tính lại tiền. `CurrentReturnEvidence.plan` chỉ cấp Access cho ba
+adapter sẵn có trong callback Orders hiện hành, cùng planner/physical transaction
+và exact committed Handback set. Access hết hiệu lực khi callback trả về, không
+được chuyển thread/transaction/Parcel. Network vẫn phải công bố và kiểm tuyến
+ngược riêng; DTO booked route không tự cấp quyền lập chuyến. Provider chỉ được
+ghép rõ ràng trong TEST, chưa có bean hoặc HTTP activation mới.
 
 ## Ranh giới contract tối thiểu
 

@@ -12,6 +12,12 @@ import com.elogistic.backend.orders.api.StationParcelReads.Binding;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import com.elogistic.backend.pricing.api.HistoricalTariffServices;
+import com.elogistic.backend.pricing.api.HistoricalTariffServices.Service;
+import org.h2.jdbcx.JdbcDataSource;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.junit.jupiter.api.Test;
 import static java.util.UUID.randomUUID;
 import static org.junit.jupiter.api.Assertions.*;
@@ -68,7 +74,7 @@ class ReturnHandoverViewTests {
             var escaped=JdbcReturnRoutingReads.project(tx,exact,planning,assignedPlanner,proof,()->{},view -> {
                 assertEquals(route,view.requireCurrent(tx,exact));
                 assertThrows(IllegalStateException.class,()->view.requireCurrent(new Object(),exact));
-                CompletableFuture.runAsync(()->assertThrows(IllegalStateException.class,()->view.requireCurrent(tx,exact))).join();
+                java.util.concurrent.CompletableFuture.runAsync(()->assertThrows(IllegalStateException.class,()->view.requireCurrent(tx,exact))).join();
                 return view;
             });
             assertThrows(IllegalStateException.class,()->escaped.requireCurrent(tx,exact));
@@ -180,7 +186,7 @@ class ReturnHandoverViewTests {
         assertThrows(SecurityException.class, () -> ReturnHandoverView.project(tx, authorization,
                 access, current, () -> {}, view -> {
                     assertThrows(IllegalStateException.class, () -> view.requireCurrent(new Object()));
-                    CompletableFuture.runAsync(() -> assertThrows(IllegalStateException.class, view::result)).join();
+                    java.util.concurrent.CompletableFuture.runAsync(() -> assertThrows(IllegalStateException.class, view::result)).join();
                     view.requireExact(tx, original, account, List.of(a, b));
                     membership = false;
                     return null;
@@ -191,5 +197,80 @@ class ReturnHandoverViewTests {
         hold = false;
         source = false;
         assertThrows(IllegalStateException.class, () -> verify(current));
+    }
+    private final JdbcDataSource returnServiceSource = returnServiceDataSource();
+    private final String bookedTariffVersion = "BOOKED-V1";
+    private static JdbcDataSource returnServiceDataSource() {
+        var data=new JdbcDataSource(); data.setURL("jdbc:h2:mem:"+UUID.randomUUID()); return data;
+    }
+    @Test void outboundAreasAndServiceStayBoundToTheApprovedSelection() {
+        var shipment = UUID.randomUUID();
+        var items = java.util.List.of(new Binding(UUID.randomUUID(), shipment), new Binding(UUID.randomUUID(), shipment));
+        var selection = new Selection(new Revision(UUID.randomUUID(), 2), shipment, items);
+        var route = new Route(selection, new Revision(UUID.randomUUID(), 1), UUID.randomUUID(),
+                new DropOff(new Revision(UUID.randomUUID(), 1)));
+        var raw = """
+                {"id":"%s","tariffVersion":"BOOKED-V1","route":{"originCode":"AREA-A","destinationCode":"AREA-B",
+                "datasetVersion":"DATA-V3","classification":"INTER","dropOffCode":"ST-A"}}
+                """.formatted(route.quoteId());
+        new TransactionTemplate(new DataSourceTransactionManager(returnServiceSource)).executeWithoutResult(status -> {
+            var resource = TransactionSynchronizationManager.getResource(returnServiceSource);
+            var reader = new JdbcBusinessReturnService(returnServiceSource,"TEST",()->true,(proof, requested) -> {
+                proof.requireCurrent(resource);
+                assertEquals(bookedTariffVersion, requested);
+                return new Service(requested, "BOOKED_SERVICE");
+            });
+            var issued = reader.project(resource, route, raw);
+            assertEquals(new ReturnRoutingReads.BookedRoute(selection, "BOOKED_SERVICE",
+                    "DATA-V3","AREA-A","AREA-B"), issued.booked());
+            assertNotEquals(issued, reader.project(resource, route, raw.replace("DATA-V3", "DATA-V4")));
+            assertNotEquals(issued, reader.project(resource, route, raw.replace("AREA-A", "AREA-C")));
+            assertFalse(issued.booked().toString().contains("AREA-A"));
+            for (String bad : new String[]{raw.replace("DATA-V3",""), raw.replace("originCode","returnServiceSource"),
+                    raw.replace("\"AREA-B\"","null"), raw.replace(route.quoteId().toString(),UUID.randomUUID().toString())}) {
+                assertThrows(IllegalStateException.class, () -> reader.project(resource, route, bad));
+            }
+            var stale = new Selection(new Revision(selection.authorization().id(), 3), shipment, items);
+            var other = new Route(stale, route.preparation(), route.quoteId(), route.origin());
+            assertThrows(IllegalStateException.class, () -> reader.project(resource, other, raw));
+        });
+    }
+
+    @Test void originalVersionOnlyOnTheIssuedThreadAndResource() {
+        var escaped = new java.util.concurrent.atomic.AtomicReference<HistoricalTariffServices.Access>();
+        var tx = new TransactionTemplate(new DataSourceTransactionManager(returnServiceSource));
+        tx.executeWithoutResult(status -> {
+            var resource = TransactionSynchronizationManager.getResource(returnServiceSource);
+            var service = JdbcBusinessReturnService.resolve((proof, requested) -> {
+                assertEquals(bookedTariffVersion, requested);
+                proof.requireCurrent(resource);
+                escaped.set(proof);
+                assertThrows(IllegalStateException.class, () -> proof.requireCurrent(new Object()));
+                java.util.concurrent.CompletableFuture.runAsync(() -> assertThrows(IllegalStateException.class,
+                        () -> proof.requireCurrent(resource))).join();
+                return new Service(requested, "ORIGINAL_SERVICE");
+            }, resource, returnServiceSource, bookedTariffVersion);
+            assertEquals("ORIGINAL_SERVICE", service.serviceCode());
+            assertThrows(IllegalStateException.class, () -> escaped.get().requireCurrent(resource));
+        });
+    }
+
+    @Test void missingOrIncompatibleSourcesNeverSelectADefaultService() {
+        assertThrows(IllegalStateException.class, () ->
+                new JdbcBusinessReturnService(returnServiceSource, "LOCAL", () -> true, (a,v) -> fail()));
+        assertThrows(IllegalStateException.class, () ->
+                JdbcBusinessReturnService.resolve((a,v) -> fail(), new Object(), returnServiceSource, bookedTariffVersion));
+        new TransactionTemplate(new DataSourceTransactionManager(returnServiceSource)).executeWithoutResult(status -> {
+            var resource = TransactionSynchronizationManager.getResource(returnServiceSource);
+            for (var bad : new Service[]{null, new Service("LATEST","ROAD"), new Service(bookedTariffVersion,null),
+                    new Service(bookedTariffVersion,""), new Service(bookedTariffVersion,"bad service")}) {
+                assertThrows(IllegalStateException.class, () ->
+                        JdbcBusinessReturnService.resolve((a,v) -> bad, resource, returnServiceSource, bookedTariffVersion));
+            }
+            for (String invalid : new String[]{null, "", "  ", "A".repeat(65)}) {
+                assertThrows(IllegalStateException.class, () ->
+                        JdbcBusinessReturnService.resolve((a,v) -> fail(), resource, returnServiceSource, invalid));
+            }
+        });
     }
 }

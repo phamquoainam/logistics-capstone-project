@@ -442,8 +442,8 @@ class ReportGuardTests(unittest.TestCase):
         # Two reviewed persistent Cashier roster cases are additive in both DB modes.
         # CUS-07 adds267unit cases; the existing PG Release case now also verifies exact failure roots.
         # Seven dedicated Return recipient cases add one suite; inherited skips stay unchanged.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 2409, 17),
-                                      ('postgres', 3124, 5), ('foundation', 5, 0)]:
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 2416, 17),
+                                      ('postgres', 3131, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
@@ -3318,12 +3318,14 @@ class PersistentCashierRosterInventoryTests(unittest.TestCase):
 class ReturnRecipientInventoryTests(unittest.TestCase):
     def test_recipient_cases_match_source_and_remain_required(self):
         for suffix in ('merchant.internal.infrastructure.ReturnRecipientMandateTests',
-                       'dispatch.internal.infrastructure.ReturnHandoverBoundaryTests'):
+                       'dispatch.internal.infrastructure.ReturnHandoverBoundaryTests',
+                       'orders.internal.infrastructure.ReturnHandoverViewTests',
+                       'workflow.internal.CurrentReturnEvidenceTests'):
             name = reports.BASE + suffix
             methods = reports.expected_suites('h2')[name]
             root = Path(__file__).resolve().parents[2] / 'app/backend/src/test/java'
             source = (root / (name.replace('.', '/') + '.java')).read_text(encoding='utf-8')
-            self.assertEqual(11 if suffix.startswith('dispatch.') else 7, len(methods))
+            self.assertEqual({'merchant':7, 'dispatch':11, 'orders':8, 'workflow':7}[suffix.split('.')[0]], len(methods))
             self.assertEqual(methods, re.findall(r'@Test\s+void\s+(\w+)\s*\(', source))
             self.assertEqual(methods, reports.expected_suites('postgres')[name])
             for mode in ('architecture', 'foundation'):
@@ -3331,7 +3333,9 @@ class ReturnRecipientInventoryTests(unittest.TestCase):
 
     def test_recipient_report_cannot_omit_skip_rename_or_fail_cases(self):
         for suffix in ('merchant.internal.infrastructure.ReturnRecipientMandateTests',
-                       'dispatch.internal.infrastructure.ReturnHandoverBoundaryTests'):
+                       'dispatch.internal.infrastructure.ReturnHandoverBoundaryTests',
+                       'orders.internal.infrastructure.ReturnHandoverViewTests',
+                       'workflow.internal.CurrentReturnEvidenceTests'):
             name = reports.BASE + suffix
             methods = reports.expected_suites('h2')[name]
             with tempfile.TemporaryDirectory() as directory:

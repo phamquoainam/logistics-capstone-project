@@ -47,6 +47,27 @@ public interface ReturnRoutingReads {
         @Override public String toString() { return "ReturnRoute[redacted]"; }
     }
 
+    /** Immutable booked metadata for validating an independently published reverse Network leg.
+     * This does not reverse a Quote, reprice freight or select a destination/route. */
+    record BookedRoute(Selection selection, String serviceCode, String datasetVersion,
+                       String originCode, String destinationCode) {
+        public BookedRoute {
+            Objects.requireNonNull(selection);
+            if (selection.authorization().version()!=2 || serviceCode==null
+                    || !serviceCode.matches("[A-Z][A-Z0-9_]{0,31}")
+                    || datasetVersion==null || datasetVersion.isBlank()
+                    || originCode==null || originCode.isBlank()
+                    || destinationCode==null || destinationCode.isBlank()) throw invalid();
+        }
+        @Override public String toString() { return "ReturnBookedRoute[redacted]"; }
+    }
+    interface Services {
+        /** Same admitted Orders view. Pricing resolves only the exact historical tariff version;
+         * no fee, current tariff or customer address is disclosed. Missing source denies. */
+        <T> T withBookedRoute(Access access, Selection selection,
+                              java.util.function.BiFunction<View,BookedRoute,T> work);
+    }
+
     /** For the physical owner's private comparison only. Not part of the public planning result. */
     record Handback(Binding parcel, Revision designation, UUID receiptId) {
         public Handback {

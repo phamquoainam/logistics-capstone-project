@@ -3084,7 +3084,10 @@ CUS07_RUNTIME_COMPOSITION_REQUIRED = {
         "routingRejectsUnverifiedUseAndLateHoldRevocationOrChangedSource",
         "requiresVerifiedOwnerOrExactOrganizationAndFacility",
         "rejectsWrongOriginRecipientAndAnyMismatchInAuthorizedSet",
-        "staleSourceHoldRevocationAndEscapedViewsFailClosed"
+        "staleSourceHoldRevocationAndEscapedViewsFailClosed",
+        "outboundAreasAndServiceStayBoundToTheApprovedSelection",
+        "originalVersionOnlyOnTheIssuedThreadAndResource",
+        "missingOrIncompatibleSourcesNeverSelectADefaultService"
     ],
     "com.elogistic.backend.workflow.internal.CourierFailureCommandsTests": [
         "bookingRequiresExplicitNonCodAndAnAuthorizedRelease",
@@ -3131,7 +3134,11 @@ CUS07_RUNTIME_COMPOSITION_REQUIRED = {
     "com.elogistic.backend.workflow.internal.CurrentReturnEvidenceTests": [
         "preservesParcelDesignationsAcrossUnsignedDatabaseAndJavaOrdering",
         "rejectsMissingDuplicateForeignOrMisboundProofBeforeWork",
-        "lostOrChangedStationProofInvalidatesTheResult"
+        "lostOrChangedStationProofInvalidatesTheResult",
+        "reversePlanningUsesTheSameBookedServiceAndExactCommittedHandbacks",
+        "reversePlanningRejectsMissingProofOrAnotherBookedSelectionBeforeWork",
+        "reversePlanningRechecksSourceAfterConsumerAndRejectsForeignTransactions",
+        "reversePlanningAccessCannotEscapeOrSwitchThreadParcelOrTransaction"
     ],
     "com.elogistic.backend.workflow.internal.DispatcherFirstFailureTests": [
         "firstAttemptUsesOnlyResolvedEvidenceAndClosesTheCallback",

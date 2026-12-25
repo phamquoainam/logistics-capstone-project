@@ -5,6 +5,10 @@ import com.elogistic.backend.dispatch.api.StationHandbackReads.Received;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.Revision;
 import com.elogistic.backend.orders.api.RequestedReturns;
 import com.elogistic.backend.orders.api.ReturnApprovals;
+import com.elogistic.backend.orders.api.ReturnRoutingReads;
+import com.elogistic.backend.orders.api.ReturnHandoverReads.DropOff;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BiFunction;
 import com.elogistic.backend.orders.api.ReturnRoutingReads.Handback;
 import com.elogistic.backend.orders.api.StationParcelReads.Binding;
 import java.time.Instant;
@@ -118,5 +122,87 @@ class CurrentReturnEvidenceTests {
         assertEquals(2,count.get());
         assertThrows(IllegalStateException.class,() -> CurrentReturnEvidence.review(holder,action,
                 (r,a) -> actor,orders,site -> null,facts -> fail("No provider")));
+    }
+    private final ReturnRoutingReads.Selection planned = new ReturnRoutingReads.Selection(
+            new Revision(action.id(),2),shipment,List.of(first.parcel(),second.parcel()));
+    private final ReturnRoutingReads.Route plannedRoute = new ReturnRoutingReads.Route(planned,
+            new Revision(randomUUID(),1),randomUUID(),new DropOff(new Revision(randomUUID(),1)));
+    private final ReturnRoutingReads.BookedRoute booked = new ReturnRoutingReads.BookedRoute(
+            planned,"ROAD_STANDARD","BOOKED-DATA","AREA-A","AREA-B");
+    private final List<Handback> plannedRows=List.of(
+            new Handback(first.parcel(),first.designation(),first.receiptId()),
+            new Handback(second.parcel(),second.designation(),second.receiptId()));
+    private final ReturnRoutingReads.Access planner=new ReturnRoutingReads.Access() {
+        public void requireCurrent(Object resource,ReturnRoutingReads.Selection selection) {
+            assertSame(holder,resource);assertEquals(planned,selection);
+        }
+        public UUID plannerId(Object resource,ReturnRoutingReads.Selection selection) {
+            requireCurrent(resource,selection);return actor;
+        }
+        public void requirePlanning(Object resource,ReturnRoutingReads.Route route,List<Handback> rows) {
+            requireCurrent(resource,route.selection());assertEquals(plannedRoute,route);
+            assertEquals(plannedRows,rows);
+        }
+    };
+    private final com.elogistic.backend.dispatch.api.StationSorting.Access physical =
+            new com.elogistic.backend.dispatch.api.StationSorting.Access() {
+        public UUID accountId(){return actor;}
+        public UUID sessionId(){return actor;}
+        public UUID requestId(){return actor;}
+        public long securityVersion(){return 1;}
+        public void requireCurrent(Object resource){assertSame(holder,resource);}
+        public void requireHeld(UUID parcel,UUID selectedShipment){assertEquals(shipment,selectedShipment);}
+    };
+    private ReturnRoutingReads.Services service(AtomicBoolean current,boolean issuePlan,
+                                                ReturnRoutingReads.BookedRoute result) {
+        return new ReturnRoutingReads.Services() {
+            public <T> T withBookedRoute(ReturnRoutingReads.Access access,ReturnRoutingReads.Selection selected,
+                    BiFunction<ReturnRoutingReads.View,ReturnRoutingReads.BookedRoute,T> work) {
+                access.requireCurrent(holder,selected);
+                ReturnRoutingReads.View view=(resource,expected)->{
+                    if(!current.get())throw new IllegalStateException("SOURCE_CHANGED");
+                    access.requireCurrent(resource,expected);
+                    if(issuePlan)access.requirePlanning(resource,plannedRoute,plannedRows);
+                    return plannedRoute;
+                };
+                return work.apply(view,result);
+            }
+        };
+    }
+    @Test void reversePlanningUsesTheSameBookedServiceAndExactCommittedHandbacks() {
+        var value=CurrentReturnEvidence.plan(holder,planned,planner,physical,service(new AtomicBoolean(true),true,booked),
+                (original,plan)->{
+                    assertSame(booked,original);assertEquals(planned,plan.returnPlan(holder).selected());
+                    assertEquals(planned.parcels(),plan.returnPlan(holder).handbacks().stream().map(Handback::parcel).toList());
+                    assertEquals(actor,plan.accountId());plan.requireHeld(low.parcel(),shipment);
+                    return "PLANNED_USING_EXISTING_ADAPTERS";
+                });
+        assertEquals("PLANNED_USING_EXISTING_ADAPTERS",value);
+    }
+    @Test void reversePlanningRejectsMissingProofOrAnotherBookedSelectionBeforeWork() {
+        assertThrows(IllegalStateException.class,()->CurrentReturnEvidence.plan(holder,planned,planner,physical,
+                service(new AtomicBoolean(true),false,booked),(b,p)->fail("No source proof")));
+        var foreign=new ReturnRoutingReads.Selection(new Revision(randomUUID(),2),shipment,planned.parcels());
+        var wrong=new ReturnRoutingReads.BookedRoute(foreign,"ROAD_STANDARD","BOOKED-DATA","AREA-A","AREA-B");
+        assertThrows(IllegalStateException.class,()->CurrentReturnEvidence.plan(holder,planned,planner,physical,
+                service(new AtomicBoolean(true),true,wrong),(b,p)->fail("Wrong decision")));
+    }
+    @Test void reversePlanningRechecksSourceAfterConsumerAndRejectsForeignTransactions() {
+        var current=new AtomicBoolean(true);
+        assertThrows(IllegalStateException.class,()->CurrentReturnEvidence.plan(holder,planned,planner,physical,
+                service(current,true,booked),(b,p)->{current.set(false);return true;}));
+        assertThrows(IllegalStateException.class,()->CurrentReturnEvidence.plan(new Object(),planned,planner,physical,
+                service(new AtomicBoolean(true),true,booked),(b,p)->fail("Foreign transaction")));
+    }
+    @Test void reversePlanningAccessCannotEscapeOrSwitchThreadParcelOrTransaction() {
+        var escaped=new java.util.concurrent.atomic.AtomicReference<CurrentReturnEvidence.PlanningAccess>();
+        CurrentReturnEvidence.plan(holder,planned,planner,physical,service(new AtomicBoolean(true),true,booked),(b,a)->{
+            escaped.set(a);
+            assertThrows(IllegalStateException.class,()->a.requireCurrent(new Object()));
+            assertThrows(IllegalStateException.class,()->a.requireHeld(randomUUID(),shipment));
+            java.util.concurrent.CompletableFuture.runAsync(()->assertThrows(IllegalStateException.class,a::accountId)).join();
+            return true;
+        });
+        assertThrows(IllegalStateException.class,()->escaped.get().returnPlan(holder));
     }
 }

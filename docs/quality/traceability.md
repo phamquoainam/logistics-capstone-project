@@ -9120,3 +9120,20 @@ m52-reattempt-customer-safe.json and associated Native/Customer screenshots.
 No Booking/Assignment/Release or previously accepted COD workflow was replayed.
 The isolated Return component delta also passes66 report/inventory guard checks.
 No physical Return or Essential Release completion is claimed.
+
+The next SOURCE/TEST increment reuses the reviewed historical-service reader as
+JdbcBusinessReturnService, implementing the internal ReturnRoutingReads.Services
+port. It shares the existing strict Booking snapshot parser within Orders and
+resolves only the exact original HistoricalTariffServices version. No new pricing,
+routing, persistence, grant or endpoint is introduced. CurrentReturnEvidence.plan
+binds that source and exact committed Handbacks to the existing Sorting, Manifest
+and Trip Access interfaces for one planner/physical callback; wrong Parcel,
+transaction/thread and escaped Access are denied.
+Affected verification: ReturnHandoverViewTests8, CurrentReturnEvidenceTests7,
+StationParcelRoutingReadsTests12, ReturnHandoverBoundaryTests11 and Architecture11
+PASS (49, zero skip). Three focused finite-inventory/count checks PASS; all seven
+new cases are mandatory in H2/primary PG (2416/3131, unchanged17/5 skips and310
+suite capacity). Log: private/m52-return-service-planning-final.log in the persistent
+workspace. This proves component/source composition, not an approved physical
+reverse trip or a final recipient receipt. Positive owning eligibility, Network
+publication/physical transitions and final Web acceptance remain required.
