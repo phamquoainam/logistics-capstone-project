@@ -4,6 +4,10 @@ import com.elogistic.backend.identity.api.customer.CustomerAdmission;
 import com.elogistic.backend.identity.api.customer.CustomerRequestContext;
 import com.elogistic.backend.merchant.api.customer.BusinessWorkspaces;
 import com.elogistic.backend.orders.api.CustomerReturnRequests;
+import com.elogistic.backend.dispatch.api.ReturnHandovers;
+import com.elogistic.backend.orders.api.ReturnHandoverReads;
+import com.elogistic.backend.identity.api.staff.OperationalStaffAdmission;
+import com.elogistic.backend.identity.api.staff.StaffRequestContext;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.Revision;
 import java.time.Instant;
 import java.util.*;
@@ -128,5 +132,77 @@ class CustomerReturnWorkflowTests {
         verifyNoInteractions(merchants);
         verify(orders,never()).request(any(),any());
         verify(admission,never()).meaningfulAction(any());
+    }
+    private final ReturnHandovers physicalReturns=mock(ReturnHandovers.class);
+    private final ReturnHandoverReads.Approval currentReturn=mock(ReturnHandoverReads.Approval.class);
+    private final OperationalStaffAdmission operations=mock(OperationalStaffAdmission.class);
+    private final ReturnHandoverWorkflow physical=new ReturnHandoverWorkflow(source,admission,operations,currentReturn,physicalReturns);
+    private final ReturnHandovers.Selection returnSelection=new ReturnHandovers.Selection(UUID.randomUUID(),2,
+            command.shipment(),UUID.randomUUID(),1,command.parcels());
+    private final ReturnHandovers.Command recipientCommand=new ReturnHandovers.Command(UUID.randomUUID(),returnSelection,
+            "a".repeat(64),true,null);
+    private final UUID confirmation=UUID.randomUUID();
+    private final ReturnHandovers.Receipt recipientReceipt=new ReturnHandovers.Receipt(returnSelection,confirmation,
+            Instant.EPOCH,null,null,ReturnHandovers.Stage.RECIPIENT_CONFIRMED);
+    private final StaffRequestContext.Request stationRequest=new StaffRequestContext.Request(UUID.randomUUID(),"ops-test");
+    private final OperationalStaffAdmission.Context stationActor=new OperationalStaffAdmission.Context(stationRequest.requestId(),
+            UUID.randomUUID(),new OperationalStaffAdmission.Subject(UUID.randomUUID(),"",3));
+    private ReturnHandovers.Command stationCommand() {
+        return new ReturnHandovers.Command(UUID.randomUUID(),returnSelection,"a".repeat(64),true,confirmation);
+    }
+    private void stationAdmission() {
+        doAnswer(i->i.<Function<OperationalStaffAdmission.Context,Object>>getArgument(2).apply(stationActor))
+                .when(operations).execute(eq("ops-test"),eq(stationRequest.requestId()),any());
+    }
+    @Test void recipientConfirmationUsesCurrentCustomerAndRecoversBeforeWriting() {
+        var escaped=new java.util.concurrent.atomic.AtomicReference<ReturnHandovers.Access>();
+        when(physicalReturns.recipientReceipt(any(),eq(recipientCommand))).thenAnswer(i->{
+            ReturnHandovers.Access access=i.getArgument(0);escaped.set(access);
+            assertEquals(new ReturnHandovers.Subject(actor,context.sessionId(),1),access.requireCurrent(resource,returnSelection));
+            assertThrows(IllegalStateException.class,()->access.requireCurrent(new Object(),returnSelection));
+            return Optional.empty();
+        }).thenReturn(Optional.of(recipientReceipt));
+        when(physicalReturns.confirmRecipient(any(),eq(recipientCommand))).thenAnswer(i->{
+            ReturnHandovers.Access access=i.getArgument(0);access.requireCurrentReturn(resource,returnSelection);return recipientReceipt;
+        });
+        assertEquals(recipientReceipt,physical.confirmRecipient(session,recipientCommand));
+        assertThrows(IllegalStateException.class,()->escaped.get().requireCurrent(resource,returnSelection));
+        assertEquals(recipientReceipt,physical.confirmRecipient(session,recipientCommand));
+        verify(physicalReturns).confirmRecipient(any(),eq(recipientCommand));
+        verify(currentReturn).requireApproved(resource,new Revision(returnSelection.action(),2),returnSelection.shipment(),returnSelection.parcels());
+        verifyNoInteractions(operations);
+    }
+    @Test void stationCompletionUsesIndependentOpsAndOriginalConfirmationBinding() {
+        stationAdmission();var command=stationCommand();
+        var saved=new ReturnHandovers.Receipt(returnSelection,confirmation,Instant.EPOCH,UUID.randomUUID(),
+                Instant.EPOCH.plusSeconds(1),ReturnHandovers.Stage.RETURNED);
+        when(physicalReturns.handoverReceipt(any(),eq(command))).thenReturn(Optional.empty(),Optional.of(saved));
+        when(physicalReturns.completeHandover(any(),eq(command))).thenAnswer(i->{
+            ReturnHandovers.Access access=i.getArgument(0);
+            var subject=access.requireCurrent(resource,returnSelection);
+            assertEquals(stationActor.actor().accountId(),subject.account());assertNotEquals(actor,subject.account());
+            access.requireCurrentReturn(resource,returnSelection);return saved;
+        });
+        assertEquals(saved,physical.completeHandover(stationRequest,command));
+        assertEquals(saved,physical.completeHandover(stationRequest,command));
+        verify(physicalReturns).completeHandover(any(),eq(command));
+        assertThrows(IllegalStateException.class,()->physical.completeHandover(stationRequest,recipientCommand));
+        assertThrows(IllegalStateException.class,()->physical.confirmRecipient(session,command));
+        verify(admission,never()).execute(anyString(),any(),anySet(),any());
+    }
+    @Test void physicalReceiptLookupNeverWritesOnMissAndRevocationStillDenies() {
+        stationAdmission();var command=stationCommand();
+        when(physicalReturns.recipientReceipt(any(),eq(recipientCommand))).thenReturn(Optional.empty());
+        when(physicalReturns.handoverReceipt(any(),eq(command))).thenReturn(Optional.empty());
+        assertTrue(physical.recipientReceipt(session,recipientCommand).isEmpty());
+        assertTrue(physical.handoverReceipt(stationRequest,command).isEmpty());
+        verify(physicalReturns,never()).confirmRecipient(any(),any());
+        verify(physicalReturns,never()).completeHandover(any(),any());
+        verifyNoInteractions(currentReturn);
+        when(physicalReturns.recipientReceipt(any(),eq(recipientCommand))).thenAnswer(i->{
+            doThrow(new SecurityException("REVOKED")).when(admission).requireCurrent(context);
+            return Optional.of(recipientReceipt);
+        });
+        assertThrows(SecurityException.class,()->physical.recipientReceipt(session,recipientCommand));
     }
 }

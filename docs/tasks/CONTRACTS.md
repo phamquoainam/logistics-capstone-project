@@ -64,6 +64,24 @@ và exact committed Handback set. Access hết hiệu lực khi callback trả v
 được chuyển thread/transaction/Parcel. Network vẫn phải công bố và kiểm tuyến
 ngược riêng; DTO booked route không tự cấp quyền lập chuyến. Provider chỉ được
 ghép rõ ràng trong TEST, chưa có bean hoặc HTTP activation mới.
+`JdbcBusinessReturnEligibility` và `JdbcBusinessReturnHandoverReads` tái sử dụng
+predicate T14-ELIGIBILITY-1339 trong Orders. Issuer phải sở hữu cohort TEST mới,
+khai báo nguồn tranh chấp V38 đầy đủ và capture boundary trước Booking; không
+phục hồi coverage bằng kết quả SELECT rỗng hoặc tạo lại boundary sau Booking.
+`BusinessReturnRequester` ở workflow phối hợp owning Identity/Merchant ports,
+kiểm người yêu cầu gốc, Organization/Facility và shipment.actions.manage đến
+commit. Orders chỉ gọi contract RequesterAccess của chính nó, không gọi thẳng
+Identity. Bất kỳ V38 row nào cũng chặn, kể cả CLOSED_WITHOUT_DECISION; writer Claim
+và revoke phải serialize qua khóa hiện hữu. Không tự tạo Return approval hoặc
+ủy quyền người nhận từ các predicate này.
+
+`ReturnHandoverWorkflow` ghép genuine Customer recipient session hoặc independent
+Operations session với Orders Approval và hai closed Dispatch ABI. Tra biên nhận
+gốc trước mutation; receipt-only miss không ghi mới. Subject, resource, Parcel set,
+thread và session phải khớp; callback hết hiệu lực sau admission, owning providers
+giữ private checks đến commit. Chưa có bean/HTTP activation; không suy SOURCE/TEST
+thành quyền chạy physical Return trên Compose lưu bền.
+
 
 ## Ranh giới contract tối thiểu
 

@@ -9137,3 +9137,36 @@ suite capacity). Log: private/m52-return-service-planning-final.log in the persi
 workspace. This proves component/source composition, not an approved physical
 reverse trip or a final recipient receipt. Positive owning eligibility, Network
 publication/physical transitions and final Web acceptance remain required.
+
+T14 original-requester/coverage producer: reuse JdbcBusinessReturnEligibility and
+JdbcBusinessReturnHandoverReads from the existing reviewed source. Identity and
+Merchant orchestration is in workflow.BusinessReturnRequester through owning
+public APIs; Orders receives only its OriginalRequester/RequesterAccess contract.
+No new migration, table, privilege, bean or HTTP activation. The first Main-copy
+attempt was rejected by Architecture for Orders->Identity coupling; that evidence
+is retained, and the corrected composition passes the unchanged architecture gate.
+
+Current qualification: 50 checks PASS, zero failures/errors/skips, including real
+PG18 fresh Business Quote/Booking, pre-Booking coverage boundary, wrong Facility,
+missing approval/foreign transaction, source-coverage loss, concurrent requester
+revoke, concurrent V38 Claim, rollback and CLOSED_WITHOUT_DECISION denial.
+The Quote/Booking/Claim commands use the existing authenticated MockMVC host and
+canonical PostgreSQL writes, not SQL-seeded approvals. This is source/transaction
+qualification, not genuine Browser/Mobile physical Return acceptance. Evidence:
+private/m52-return-current-source-qualified.log in the persistent workspace.
+Four finite inventory tests PASS; the new PG case is mandatory, with primary-PG
+expected3132/H22416, unchanged5/17 skips and310 suites. Persistent schema100,
+12accounts, cap62 and existing expiry/flags are unaffected.
+
+The same owning source now implements ReturnHandoverReads.Approval and feeds the
+minimal two-party ReturnHandoverWorkflow. Current Customer/Operations admission
+is retained independently from Orders eligibility. Recipient confirmation must
+precede Station completion; original actor/key/content receipt recovery precedes
+any write, and a receipt-only miss never creates a confirmation or movement.
+Escaped/wrong-resource Access and authority revoked during recovery are denied.
+Current combined qualification: 59 PASS, zero failures/errors/skips, including
+Architecture11 and the genuine PostgreSQL Booking/Claim/requester-revoke case.
+Log: private/m52-return-owning-workflow-final.log. Four affected finite inventory
+tests PASS; all new workflow methods remain required (H22419/primaryPG3135,
+unchanged17/5 skips and310 suite capacity). These are component/source transaction
+checks, not positive physical Return, Browser/Native acceptance or target authority.

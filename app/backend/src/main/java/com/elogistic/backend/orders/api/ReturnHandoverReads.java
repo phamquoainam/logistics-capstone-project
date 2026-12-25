@@ -74,6 +74,23 @@ public interface ReturnHandoverReads {
         @Override public String toString() { return "CurrentReturn[redacted]"; }
     }
 
+    /** Current original-requester admission, issued by workflow using owning Identity/Merchant ports.
+     * The issuer retains private subject/membership/permission checks through commit;
+     * this never creates a session, role, mandate or Return decision. */
+    record OriginalRequester(UUID accountId, UUID organizationId, UUID facilityId) {
+        public OriginalRequester { id(accountId);id(organizationId);id(facilityId); }
+        @Override public String toString(){return "OriginalReturnRequester[redacted]";}
+    }
+    interface RequesterAccess {
+        void requireCurrent(Object resource, OriginalRequester requester);
+    }
+
+    /** Current approved disposition and complete owning source coverage, not physical custody.
+     * The owning source retains private locks/checks after admission callbacks expire. */
+    interface Approval {
+        void requireApproved(Object resource, Revision action, UUID shipmentId, List<UUID> parcels);
+    }
+
     interface Access {
         /** Trusted workflow only. Verify actor, operation, exact scope and authority before lookup. */
         void requireCurrent(Object resource, Revision authorization);

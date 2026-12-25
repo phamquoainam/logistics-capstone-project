@@ -3222,7 +3222,10 @@ CUSTOMER_RETURN_INGRESS_REQUIRED = {
         "businessRequestUsesIdentityScopeAndRecordsActivityOnlyOnFreshWrite",
         "partialScopeWrongFacilityAndMissingPermissionCannotReadOrCreate",
         "revokedDuringRecoveryDeniesEvenAnExistingReceipt",
-        "personalReceiptNeverBorrowsMerchantAuthorityOrCreatesOnMiss"
+        "personalReceiptNeverBorrowsMerchantAuthorityOrCreatesOnMiss",
+        "recipientConfirmationUsesCurrentCustomerAndRecoversBeforeWriting",
+        "stationCompletionUsesIndependentOpsAndOriginalConfirmationBinding",
+        "physicalReceiptLookupNeverWritesOnMissAndRevocationStillDenies"
     ],
     "com.elogistic.backend.orders.internal.FailedDeliveryConfigurationTests": [
         "returnFlagCannotInventAnOriginalDropOffSource"
@@ -3250,6 +3253,9 @@ HANDBACK_REQUEST_INGRESS_REQUIRED = {
 }
 for _suite, _methods in HANDBACK_REQUEST_INGRESS_REQUIRED.items():
     REQUIRED.setdefault(_suite, []).extend(_methods)
+
+RETURN_ELIGIBILITY_PG_REQUIRED = ['freshBusinessReturnSerializesWithClaimAndRequesterRevocation']
+REQUIRED[IDENTITY_GRANTS] += RETURN_ELIGIBILITY_PG_REQUIRED
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
