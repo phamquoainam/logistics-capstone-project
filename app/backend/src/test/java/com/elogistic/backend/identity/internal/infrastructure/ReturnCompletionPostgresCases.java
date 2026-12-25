@@ -28,6 +28,9 @@ final class ReturnCompletionPostgresCases extends ReleaseFailureSourcePostgresCa
     private JdbcBusinessReturnEligibility eligibility;
     private final String priorMode=System.getProperty("test.return-source");
     private boolean completedBasis;
+    private record HandbackInput(com.elogistic.backend.dispatch.api.CourierHandbacks.Selection selected,
+                                  UUID confirmationKey,UUID stationScanKey,UUID stationReceiptKey) {}
+    private List<HandbackInput> handbacks=List.of();
 
     ReturnCompletionPostgresCases(){System.setProperty("test.return-source","true");}
     static SiteConfiguration origin(SiteConfiguration current) {
@@ -97,7 +100,66 @@ final class ReturnCompletionPostgresCases extends ReleaseFailureSourcePostgresCa
         assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM orders.delivery_attempt WHERE shipment_id=?",Integer.class,second.shipmentId()));
         assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM orders.delivery_pod_evidence WHERE shipment_id=?",Integer.class,second.shipmentId()));
         assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM dispatch.pilot_custody WHERE shipment_id=? AND current_holder_kind='COURIER'",Integer.class,second.shipmentId()));
+        prepareHandbacks(source,courier,released,site,original,second.shipmentId());
         completedBasis=true;
+    }
+    /** Read-only preparation before any new physical-operation grants or clock. */
+    private void prepareHandbacks(DataSource source,JdbcCourierAdmission courier,JdbcStationDeliveryRelease released,
+            UUID station,StationDeliveryRelease.Reference original,UUID shipment) {
+        var jdbc=new JdbcTemplate(source);
+        record Locator(UUID request,long revision,UUID parcel) {}
+        var locators=jdbc.query("""
+                SELECT h.id,h.revision,i.parcel_id FROM orders.handback_request h
+                JOIN orders.handback_request_item i ON i.request_id=h.id
+                WHERE i.shipment_id=? ORDER BY h.id,i.parcel_id
+                """,(r,n)->new Locator(r.getObject(1,UUID.class),r.getLong(2),r.getObject(3,UUID.class)),shipment);
+        assertEquals(2,locators.size());
+        var requests=new com.elogistic.backend.orders.internal.infrastructure.JdbcFailedDelivery(source,"TEST",ownedV38::get);
+        var prepared=new ArrayList<HandbackInput>();
+        for(var locator:locators) {
+            var selected=courier.execute("assignment-courier",UUID.randomUUID(),actor->released.withCurrent(
+                    DeliveryAssignmentNativePostgresCases.releasedCourier(courier,actor),original,
+                    new StationParcelReads.Binding(locator.parcel(),shipment),physical->{
+                var resource=org.springframework.transaction.support.TransactionSynchronizationManager.getResource(source);
+                var revision=new com.elogistic.backend.orders.api.FailedDeliveryReads.Revision(locator.request(),locator.revision());
+                var access=new com.elogistic.backend.orders.api.HandbackRequestReads.Access() {
+                    public void requireCurrent(Object actual,com.elogistic.backend.orders.api.FailedDeliveryReads.Revision expected) {
+                        assertSame(resource,actual);assertEquals(revision,expected);
+                        courier.requireCurrent(actor,actual);physical.requireCurrent(actual);
+                        physical.requireReleased(new StationParcelReads.Binding(locator.parcel(),shipment));
+                    }
+                    public void requireDesignation(Object actual,com.elogistic.backend.orders.api.HandbackRequestReads.Designation designated) {
+                        requireCurrent(actual,designated.request());
+                        assertEquals(station,designated.station().id());assertEquals(shipment,designated.shipmentId());
+                        assertEquals(actor.actor().accountId(),designated.courierId());assertEquals(1,designated.items().size());
+                        var item=designated.items().getFirst();assertEquals(locator.parcel(),item.release().binding().parcelId());
+                        assertEquals(original.assignmentId(),item.release().assignment().id());
+                        assertEquals(original.assignmentVersion(),item.release().assignment().version());
+                    }
+                };
+                return requests.read(access,revision,view->{
+                    view.requireCurrent(resource);
+                    var current=assertInstanceOf(com.elogistic.backend.orders.api.HandbackRequestReads.Current.class,view.result());
+                    var designated=current.designation();
+                    assertEquals(revision,designated.request());assertEquals(station,designated.station().id());
+                    assertEquals(shipment,designated.shipmentId());assertEquals(actor.actor().accountId(),designated.courierId());
+                    assertEquals(1,designated.items().size());
+                    var item=designated.items().getFirst();assertEquals(locator.parcel(),item.release().binding().parcelId());
+                    assertEquals(original.assignmentId(),item.release().assignment().id());
+                    assertEquals(original.assignmentVersion(),item.release().assignment().version());
+                    assertEquals(3,item.history().version());
+                    return new com.elogistic.backend.dispatch.api.CourierHandbacks.Selection(station,designated.station().version(),
+                            revision.id(),revision.version(),List.of(new com.elogistic.backend.dispatch.api.CourierHandbacks.Parcel(
+                            locator.parcel(),original.assignmentId(),original.assignmentVersion())));
+                });
+            }));
+            prepared.add(new HandbackInput(selected,UUID.randomUUID(),UUID.randomUUID(),UUID.randomUUID()));
+        }
+        handbacks=List.copyOf(prepared);
+        assertEquals(2,handbacks.stream().map(h->h.selected().requestId()).distinct().count());
+        assertEquals(6,handbacks.stream().flatMap(h->java.util.stream.Stream.of(h.confirmationKey(),h.stationScanKey(),h.stationReceiptKey())).distinct().count());
+        assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM dispatch.pilot_custody WHERE shipment_id=? AND current_holder_kind='COURIER'",Integer.class,shipment));
+        // This preparation creates no Courier confirmation, Station receipt, grant or physical movement.
     }
     void requireCompletedBasis(){assertTrue(completedBasis,"Genuine pre-Booking coverage, Release and both independent failures/Handback Requests are required");}
     @Override public void close(){ownedV38.set(false);if(priorMode==null)System.clearProperty("test.return-source");else System.setProperty("test.return-source",priorMode);}

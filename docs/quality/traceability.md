@@ -9309,3 +9309,24 @@ evidence guard PASS; do not rerun unchanged full local guard solely for this old
 process. Positive physical Return and isolated grant decision23e966b7 remain
 pending. Persistent runtime config validates and all five existing services are
 healthy, without restart, grant or data change.
+
+
+Return physical-fixture preflight follow-up: the existing genuine fresh Business
+PG case now prepares two closed Courier Handback selections from current Orders
+views inside real Courier/Release admission. Before disclosure it matches each
+request/version, designated Station, Shipment, Courier, original Assignment and
+single Parcel. It generates six distinct original keys for the two later Courier
+confirmations, scans and Station receipts before any added physical-operation
+authority. Read-back retains two Courier holders; preparation cannot confirm,
+scan, receive, grant or move custody. No new test suite or test identity added.
+
+Initial test compilation rejected a lambda because HandbackRequestReads.Access
+has two mandatory checks. Both current and designation checks are now supplied;
+no guard was omitted or weakened. That attempt stopped before JUnit/PG and its
+private failure log is retained. Affected original PG case then PASS1,0fail/error/
+skip; log private/m52-return-handback-preflight-r2-final.log. Its exact isolated
+lifecycle has all five stages, including stopped/verified; read-only Docker audit
+finds0 owned containers remaining. Neither audit nor preflight touched persistent
+data/volumes or applied the pending four grants. The positive physical Return
+chain still awaits actual authority and execution; SOURCE preflight is not PASS
+for Station receiving or final recipient Return.
