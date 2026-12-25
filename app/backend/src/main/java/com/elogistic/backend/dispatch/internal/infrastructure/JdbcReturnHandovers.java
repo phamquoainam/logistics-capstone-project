@@ -74,7 +74,12 @@ public final class JdbcReturnHandovers implements ReturnHandovers {
             var input=Map.of("originalKey",command.originalKey(),"command",input(command));
             var row=read(subject,command.selected(),mode,input);
             check.run();return new Observed<>(row==null?Optional.empty():Optional.of(receipt(command.selected(),row)),
-                    ()->same(row,read(subject,command.selected(),mode,input)));
+                    ()->{
+                        var recorded=read(subject,command.selected(),mode,input);
+                        // A miss is unresolved, not immutable absence: the same transaction may
+                        // record this original command next. SQL still checks authority/binding.
+                        if(row!=null)same(row,recorded);
+                    });
         });
     }
     private record Observed<T>(T value,Runnable requireUnchanged) {}

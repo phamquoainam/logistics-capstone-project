@@ -6,6 +6,7 @@ import com.elogistic.backend.orders.api.ReturnRoutingReads;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.Revision;
 import com.elogistic.backend.orders.api.StationParcelReads.Binding;
 import java.sql.*;
+import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 import javax.sql.DataSource;
@@ -95,6 +96,18 @@ class ReturnHandoverBoundaryTests {
         assertTrue(adapter.recipientReceipt(access,command).isEmpty());
         verify(connection).prepareStatement(startsWith("SELECT dispatch.return_handover_read("));
         verify(query,never()).executeUpdate();assertFalse(holder.isRollbackOnly());
+        // A later canonical write can resolve this miss; it does not invalidate the read.
+        response=JsonMapper.builder().build().writeValueAsString(Map.ofEntries(
+                Map.entry("returnId",selected.action()),Map.entry("returnVersion",2),
+                Map.entry("shipmentId",selected.shipment()),Map.entry("stationId",selected.station()),
+                Map.entry("stationVersion",1),Map.entry("parcelIds",selected.parcels()),
+                Map.entry("confirmationId",UUID.randomUUID()),Map.entry("confirmedAt",Instant.now().toString()),
+                Map.entry("stage","RECIPIENT_CONFIRMED")));
+        response=response.substring(0,response.length()-1)+",\"handoverReceiptId\":null,\"handedOverAt\":null}";
+        for(var sync:TransactionSynchronizationManager.getSynchronizations())sync.beforeCommit(false);
+        when(query.executeQuery()).thenThrow(new SQLException("RETURN_AUTHORITY_REQUIRED","42501"));
+        for(var sync:TransactionSynchronizationManager.getSynchronizations())
+            assertThrows(org.springframework.dao.DataAccessException.class,()->sync.beforeCommit(false));
     }
     @Test void wrongResponseResourceFailsClosed() {
         response=response.replace(selected.shipment().toString(),UUID.randomUUID().toString());
@@ -174,7 +187,7 @@ class ReturnHandoverBoundaryTests {
         var wrong=new ReturnRoutingReads.Handback(new Binding(first.parcel().parcelId(),UUID.randomUUID()),first.designation(),first.receiptId());
         assertThrows(IllegalArgumentException.class,()->new StationSorting.ReturnPlan(plan.selected(),List.of(wrong,plan.handbacks().getLast())));
     }
-    @Test void returnPlanningMetadataIsTestOnlyAndAbsentFromOrdinaryReads() {
+    @Test void returnPlanningMetadataIsTestOnlyAndAbsentFromOrdinaryReads() throws Exception {
         var access=mock(StationSorting.Access.class);when(access.returnPlan(holder)).thenReturn(planning());
         var input=Map.of("key",UUID.randomUUID());
         assertSame(input,ReturnPlanningInput.read(access,holder,"TEST","DETAIL",input));
@@ -182,5 +195,14 @@ class ReturnHandoverBoundaryTests {
         assertThrows(SecurityException.class,()->ReturnPlanningInput.bind(access,holder,"LOCAL",input));
         assertThrows(SecurityException.class,()->ReturnPlanningInput.bind(access,holder,"TEST",Map.of("returnPlan",Map.of())));
         assertTrue(holder.isRollbackOnly());
+
+        TransactionSynchronizationManager.setCurrentTransactionIsolationLevel(Connection.TRANSACTION_READ_COMMITTED);
+        when(access.accountId()).thenReturn(subject.account());when(access.sessionId()).thenReturn(subject.session());
+        when(access.securityVersion()).thenReturn(subject.securityVersion());when(access.requestId()).thenReturn(UUID.randomUUID());
+        var privateFailure=new SQLException("PRIVATE_SOURCE_DIAGNOSTIC","XX000");
+        when(query.executeQuery()).thenThrow(privateFailure);
+        var result=assertThrows(StationSorting.Failure.class,()->new JdbcStationSorting(source,true,"TEST").current(access,selected.station(),parcel));
+        assertEquals(StationSorting.Code.SORTING_UNAVAILABLE,result.code());assertEquals("SORTING_UNAVAILABLE",result.getMessage());
+        assertSame(privateFailure,result.getCause().getCause());
     }
 }

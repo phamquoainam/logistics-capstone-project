@@ -199,7 +199,83 @@ final class ReturnRecipientSchemaPostgresCases {
             assertEquals("true",ownerRead(db,"SELECT (position('PERFORM dispatch.require_return_handover(t,p_environment)' IN prosrc)>0)::text FROM pg_proc WHERE oid='"+helper+"'::regprocedure"));
         }
         assertEquals("0",ownerRead(db,"SELECT count(*)::text FROM dispatch.operational_site_assignment WHERE permission='RETURN_HANDOVER_CONFIRM'"));
+        originCall(db,forward);
         // Empty-source/ACL/DDL checks only. Positive business execution remains unqualified.
+    }
+
+    /**95904d64: exactly one existing NOLOGIN caller, never runtime or PUBLIC expansion. */
+    static void originCall(Database db,Flyway previous)throws Exception {
+        var source=new DriverManagerDataSource(db.url(),db.runtime(),db.runtimePassword());
+        var jdbc=new JdbcTemplate(source);
+        var locations=new ArrayList<>(Arrays.stream(previous.getConfiguration().getLocations())
+                .map(org.flywaydb.core.api.Location::getDescriptor).toList());
+        locations.add("classpath:return-origin-call-compatibility");
+        var inherited=Arrays.stream(previous.info().applied()).map(m->m.getChecksum()).toList();
+        String metadata="""
+                SELECT md5(jsonb_build_array(
+                  (SELECT jsonb_agg(jsonb_build_array(oid,proowner,prosecdef,provolatile,proconfig,prosrc,
+                    CASE WHEN oid='merchant.application_origin_admitted(uuid)'::regprocedure THEN NULL ELSE proacl END) ORDER BY oid)
+                   FROM pg_proc WHERE pronamespace IN(SELECT oid FROM pg_namespace WHERE nspname IN('identity','merchant','orders','dispatch'))),
+                  (SELECT jsonb_agg(to_jsonb(r) ORDER BY oid) FROM pg_roles r),
+                  (SELECT jsonb_agg(to_jsonb(r) ORDER BY roleid,member,grantor) FROM pg_auth_members r))::text)
+                """;
+        String before=jdbc.queryForObject(metadata,String.class);
+        String aclSql="""
+                SELECT grantee||':'||grantor||':'||privilege_type||':'||is_grantable FROM pg_proc p
+                CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+                WHERE p.oid='merchant.application_origin_admitted(uuid)'::regprocedure
+                ORDER BY grantee,grantor,privilege_type,is_grantable
+                """;
+        var oldAcl=jdbc.queryForList(aclSql,String.class);
+        assertFalse(jdbc.queryForObject("SELECT has_function_privilege(?,'merchant.application_origin_admitted(uuid)','EXECUTE')",Boolean.class,db.owner()));
+        assertTrue(jdbc.queryForObject("SELECT has_function_privilege('merchant.application_origin_admitted(uuid)','EXECUTE')",Boolean.class));
+        var bad=new HashMap<>(previous.getConfiguration().getPlaceholders());bad.put("persistentTestDatabase","argopost_admin_uat_000000000000");
+        assertThrows(org.flywaydb.core.api.FlywayException.class,()->Flyway.configure().configuration(previous.getConfiguration())
+                .locations(locations.toArray(String[]::new)).placeholders(bad).target("104").load().migrate());
+        assertEquals(oldAcl,jdbc.queryForList(aclSql,String.class));
+        String input;
+        try(var resource=ReturnRecipientSchemaPostgresCases.class.getResourceAsStream(
+                "/return-origin-call-compatibility/V104__return_owner_merchant_origin_execute.sql")) {
+            assertNotNull(resource);input=new String(resource.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8);
+        }
+        for(var item:previous.getConfiguration().getPlaceholders().entrySet())
+            input=input.replace("${"+item.getKey()+"}",item.getValue());
+        db.ownerExecute("BEGIN;"+input+";ROLLBACK;");
+        assertEquals(oldAcl,jdbc.queryForList(aclSql,String.class));
+        assertEquals(before,jdbc.queryForObject(metadata,String.class));
+        var forward=Flyway.configure().configuration(previous.getConfiguration())
+                .locations(locations.toArray(String[]::new)).target("104").load();
+        assertEquals(1,forward.migrate().migrationsExecuted);forward.validate();assertEquals(0,forward.migrate().migrationsExecuted);
+        assertEquals(inherited,Arrays.stream(forward.info().applied()).filter(m->!"104".equals(m.getVersion().toString())).map(m->m.getChecksum()).toList());
+        assertEquals(before,jdbc.queryForObject(metadata,String.class));
+        var newAcl=new HashSet<>(jdbc.queryForList(aclSql,String.class));assertEquals(oldAcl.size()+1,newAcl.size());
+        assertTrue(newAcl.removeAll(oldAcl));assertEquals(1,newAcl.size());
+        var expected=jdbc.queryForObject("SELECT r.oid||':'||p.proowner||':EXECUTE:false' FROM pg_roles r CROSS JOIN pg_proc p WHERE r.rolname=? AND p.oid='merchant.application_origin_admitted(uuid)'::regprocedure",
+                String.class,db.owner());
+        assertEquals(Set.of(expected),newAcl);
+        assertTrue(jdbc.queryForObject("SELECT has_function_privilege(?,'merchant.application_origin_admitted(uuid)','EXECUTE')",Boolean.class,db.owner()));
+        assertFalse(jdbc.queryForObject("SELECT merchant.application_origin_admitted(?)",Boolean.class,UUID.randomUUID()));
+        reverseFacts(db,forward);
+    }
+
+    private static void reverseFacts(Database db,Flyway previous)throws Exception {
+        var jdbc=new JdbcTemplate(new DriverManagerDataSource(db.url(),db.runtime(),db.runtimePassword()));
+        var locations=new ArrayList<>(Arrays.stream(previous.getConfiguration().getLocations()).map(org.flywaydb.core.api.Location::getDescriptor).toList());
+        locations.add("classpath:return-reverse-facts-compatibility");
+        String metadata="SELECT jsonb_build_array(proowner,prosecdef,proconfig,proacl)::text FROM pg_proc WHERE oid='dispatch.station_require_sort_facts(uuid,text,jsonb)'::regprocedure";
+        String before=jdbc.queryForObject(metadata,String.class);
+        String body=jdbc.queryForObject("SELECT md5(replace(prosrc,E'\\r','')) FROM pg_proc WHERE oid='dispatch.station_require_sort_facts(uuid,text,jsonb)'::regprocedure",String.class);
+        assertEquals("83dc57e8f1ef0d9c63499a0596225fa1",body);
+        var bad=new HashMap<>(previous.getConfiguration().getPlaceholders());bad.put("persistentTestDatabase","argopost_admin_uat_000000000000");
+        assertThrows(org.flywaydb.core.api.FlywayException.class,()->Flyway.configure().configuration(previous.getConfiguration())
+                .locations(locations.toArray(String[]::new)).placeholders(bad).target("105").load().migrate());
+        assertEquals(before,jdbc.queryForObject(metadata,String.class));
+        var forward=Flyway.configure().configuration(previous.getConfiguration()).locations(locations.toArray(String[]::new)).target("105").load();
+        assertEquals(1,forward.migrate().migrationsExecuted);forward.validate();assertEquals(0,forward.migrate().migrationsExecuted);
+        assertEquals(before,jdbc.queryForObject(metadata,String.class));
+        assertFalse(jdbc.queryForObject("SELECT has_function_privilege('dispatch.station_require_sort_facts(uuid,text,jsonb)','EXECUTE')",Boolean.class));
+        assertEquals(Arrays.stream(previous.info().applied()).filter(m->!"105".equals(m.getVersion().toString())).map(m->m.getChecksum()).toList(),
+                Arrays.stream(forward.info().applied()).filter(m->!"105".equals(m.getVersion().toString())).map(m->m.getChecksum()).toList());
     }
 
     private static String ownerRead(Database db,String sql) throws java.sql.SQLException {

@@ -49,7 +49,10 @@ chưa có bean/HTTP activation. Owning workflow bắt buộc cung cấp bằng c
 Orders của cohort và current authorization đến commit; adapter không tự suy từ
 truy vấn rỗng. V103 nối lại predicate nguồn vào resolvers Transport/Receiving và
 các deferred receipt checks hiện có. Storage/ACL/rollback, adapter và Architecture
-đã kiểm; positive reverse transit, hai bên nhận hoàn và Web chưa nghiệm thu.
+đã kiểm. Ca SOURCE PostgreSQL đã đi từ Booking thật qua hai Handback, duyệt độc lập,
+tuyến ngược, Receiving tại điểm gửi gốc và nhận hoàn hai bên; đối chiếu đúng hai
+kiện, một receipt, custody và cước UNPAID. Đây chưa phải nghiệm thu Web/Native
+hoặc kích hoạt Return trên Compose lưu bền.
 Không coi SOURCE/TEST này là runtime Return READY hoặc quyền apply lên target.
 `StationSorting.Access.returnPlan` chỉ nhận selection/Handback từ owning callback
 Orders. Adapter gắn sidecar riêng cho COMMAND/REPLAY và Sorting/Manifest/Trip write,
@@ -81,10 +84,27 @@ Identity. Bất kỳ V38 row nào cũng chặn, kể cả CLOSED_WITHOUT_DECISIO
 và revoke phải serialize qua khóa hiện hữu. Không tự tạo Return approval hoặc
 ủy quyền người nhận từ các predicate này.
 
+`StationReturnApprovalWorkflow` giữ đúng Station của request, current case duty
+và biên nhận gốc kể cả sau APPROVED; không mở lại writer REQUESTED để recovery.
+`JdbcStationHandbackRecovery.requireReturnPlanning` dùng đúng mode `T14_PLAN`
+hiện hữu với decision v2, exact Parcel/designation/receipt set và planner độc lập;
+Dispatch chỉ trả boolean, giữ private SQL checks đến commit, không cấp quyền tác nghiệp.
+V104 trong `return-origin-call-compatibility` là forward SOURCE/TEST opt-in theo
+`95904d64`: chỉ cho existing Dispatch NOLOGIN owner gọi predicate Merchant
+`application_origin_admitted(uuid)` hiện hữu. Không đổi body/owner/search_path,
+runtime/PUBLIC ACL, role/membership hoặc tự kích hoạt Compose lưu bền.
+V105 `return-reverse-facts-compatibility` giữ original booked DropOff trong facts,
+phân biệt với DropOff ở đầu Link chiều về. Nhánh TEST bổ sung chỉ nhận current
+Station Handback đã commit, APPROVED v2 trỏ đúng original Station/version và duty
+planner còn hiệu lực. Closed command/receipt vẫn bắt buộc exact `returnPlan` và
+nguồn tuyến đã công bố; thiếu plan hoặc sai đích không tạo decision/receipt.
+
 `ReturnHandoverWorkflow` ghép genuine Customer recipient session hoặc independent
 Operations session với Orders Approval và hai closed Dispatch ABI. Tra biên nhận
-gốc trước mutation; receipt-only miss không ghi mới. Subject, resource, Parcel set,
-thread và session phải khớp; callback hết hiệu lực sau admission, owning providers
+gốc trước mutation; receipt-only miss không ghi mới. Biên nhận đã có phải giữ nguyên
+đến commit; kết quả tra chưa có là unresolved, không khóa thành absence vì cùng
+transaction có thể ghi chính lệnh gốc đó. Subject, resource, Parcel set, thread và
+session phải khớp; callback hết hiệu lực sau admission, owning providers
 giữ private checks đến commit. Default-off Spring wiring ghép đúng owning Orders Approval, current Identity
 admissions và closed Dispatch adapter; thiếu Approval thì startup fail closed.
 Wiring không tạo coverage, mandate, grant hoặc target activation; không suy
@@ -113,8 +133,8 @@ qua `VITE_RETURN_HANDOVER_ENABLED`, mặc định OFF. Chỉ current server resu
 explicit ACK; recipient confirmation chưa đồng nghĩa RETURNED. Mất phản hồi chỉ
 tra original receipt với đúng input/key trong current-session memory. Logout xóa
 pending state; sau reload phải đọc current state, không tự gửi lại mutation.
-Spring wiring vẫn mặc định OFF, chưa có target activation hoặc positive physical
-Return acceptance. Host phải cung cấp genuine Orders Approval trước khi bật.
+Spring wiring vẫn mặc định OFF, chưa có target activation hoặc genuine Web Return
+acceptance. Host phải cung cấp genuine Orders Approval trước khi bật.
 
 Operations `/ops/returns` tái sử dụng mã yêu cầu và đọc nhãn kiện để đối chiếu đúng
 Shipment/exact Parcel set; current read vẫn qua cùng ba API Operations đã chốt.

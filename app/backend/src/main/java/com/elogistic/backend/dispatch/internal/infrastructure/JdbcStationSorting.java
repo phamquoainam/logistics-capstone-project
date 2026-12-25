@@ -154,6 +154,6 @@ public final class JdbcStationSorting implements StationSorting {
             current=current.getCause();
         }
         if(state!=null&&state.startsWith("22"))return fail(VALIDATION_FAILED);
-        return fail(SORTING_UNAVAILABLE);
+        Failure unavailable=fail(SORTING_UNAVAILABLE);unavailable.initCause(failure);return unavailable;
     }
 }

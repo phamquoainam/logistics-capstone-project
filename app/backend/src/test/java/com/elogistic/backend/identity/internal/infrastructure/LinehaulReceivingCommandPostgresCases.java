@@ -491,16 +491,19 @@ final class LinehaulReceivingCommandPostgresCases {
     /** Registry commands only, after actual component Receiving; no fabricated
      * customer coverage, handling version, custody or another physical event. */
     private record PhysicalLeg(UUID destination,UUID link,Instant effectiveFrom){}
-    private static PhysicalLeg physicalNextLegRegistry(AdminOnboardingPostgresFixture fixture,UUID hub,
+    private PhysicalLeg physicalNextLegRegistry(AdminOnboardingPostgresFixture fixture,UUID hub,
         AdminCommandAdmission network,CarrierNetworkCommands registry,UUID request,boolean freshRestrictions)throws Exception{
         var realm=network.executeNetwork(request,c->{c.requireCurrent();return c.realmId();});
         if(!freshRestrictions)LinehaulReceivingSchemaPostgresCases.installNextLeg67(fixture.database(),realm);
         var before=immutable(fixture);var held=holders(fixture);Instant starts=Instant.now().plusSeconds(2);
         var config=new CarrierNetworkCommands.SiteConfiguration("Destination Station","Synthetic destination","SIM-A2",
             new java.math.BigDecimal("10.8"),new java.math.BigDecimal("106.7"),"Asia/Ho_Chi_Minh",Map.of(),
-            List.of("SITE_READ","LINEHAUL_RECEIVING"),"ACTIVE",starts,null);
+            completionConsumer instanceof ReturnCompletionPostgresCases
+                    ?List.of("SITE_READ","LINEHAUL_RECEIVING","STATION_INTAKE")
+                    :List.of("SITE_READ","LINEHAUL_RECEIVING"),"ACTIVE",starts,null);
         var site=network.executeNetwork(request,c->registry.createSite(c,UUID.randomUUID(),
-            new CarrierNetworkCommands.SiteInput("DEST-STATION-A2","STATION",config),"Owned physical final-Station prerequisite"));
+            new CarrierNetworkCommands.SiteInput(completionConsumer instanceof ReturnCompletionPostgresCases
+                    ?"SIM-DROP-A2":"DEST-STATION-A2","STATION",config),"Owned physical final-Station prerequisite"));
         UUID key=UUID.randomUUID();var input=new CarrierNetworkCommands.LinkInput(hub,site.targetId(),
             "ROAD_STANDARD","ARGO-SIM-COVERAGE-1","SIM-A1","SIM-DROP-A1",starts.plusSeconds(1),null);
         var link=network.executeNetwork(request,c->registry.createLink(c,key,input,"Owned physical Hub to final-Station leg"));

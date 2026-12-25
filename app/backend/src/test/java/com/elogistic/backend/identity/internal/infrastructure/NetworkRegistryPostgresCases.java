@@ -494,6 +494,8 @@ final class NetworkRegistryPostgresCases {
                 assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM dispatch.carrier_site_version WHERE site_id=?",Integer.class,station.targetId()));
                 assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM dispatch.carrier_site_link WHERE link_id=?",Integer.class,link.targetId()));
                 var coverage=new JdbcCoverageAdministration(source,authority,true);
+                if(completionConsumer instanceof ReturnCompletionPostgresCases returns)
+                    returns.bindNetwork(authority,registry,coverage,request);
                 Instant coverageStarts=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS).plusSeconds(4),coverageEnds=coverageStarts.plusSeconds(60);
                 var coverageInput=new CoverageAdministration.Configuration("ARGO-SIM-COVERAGE-1","ROAD_STANDARD","SIM-A1","SIM-A2",station.targetId(),hub.targetId(),link.targetId(),coverageStarts,coverageEnds);
                 var coverageDraft=authority.executeNetwork(request,c->coverage.create(c,UUID.randomUUID(),coverageInput,"Owned Sorting current route prerequisite"));

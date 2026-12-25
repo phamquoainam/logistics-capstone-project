@@ -34,8 +34,34 @@ final class ReturnCompletionPostgresCases extends ReleaseFailureSourcePostgresCa
     private boolean completedHandbacks;
     private com.elogistic.backend.orders.api.CustomerReturnRequests.Receipt requested;
     private com.elogistic.backend.orders.api.ReturnApprovals.Receipt approved;
+    private java.util.function.Consumer<ReturnReversePostgresCases.Publication> publishReverse;
+    private boolean returned;
 
     ReturnCompletionPostgresCases(){System.setProperty("test.return-source","true");}
+    void bindNetwork(com.elogistic.backend.identity.api.admin.AdminCommandAdmission authority,
+            com.elogistic.backend.dispatch.api.CarrierNetworkCommands registry,
+            com.elogistic.backend.merchant.api.CoverageAdministration coverage,UUID request) {
+        assertNull(publishReverse);
+        publishReverse=p->{
+            var booked=p.booked();
+            var original=(com.elogistic.backend.orders.api.ReturnHandoverReads.DropOff)booked.origin();
+            var start=java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS).plusSeconds(1);
+            var link=authority.executeNetwork(request,c->registry.createLink(c,p.linkKey(),
+                    new com.elogistic.backend.dispatch.api.CarrierNetworkCommands.LinkInput(p.station(),
+                            original.originalStation().id(),booked.serviceCode(),booked.datasetVersion(),
+                            booked.destinationCode(),p.stationCode(),start,null),"Owned separately published Return leg"));
+            var input=new com.elogistic.backend.merchant.api.CoverageAdministration.Configuration(booked.datasetVersion(),
+                    booked.serviceCode(),booked.destinationCode(),booked.originCode(),p.station(),
+                    original.originalStation().id(),link.targetId(),start,null);
+            var draft=authority.executeNetwork(request,c->coverage.create(c,p.coverageKey(),input,"Owned reverse service coverage"));
+            authority.executeNetwork(request,c->coverage.publish(c,p.publishKey(),draft.targetId(),1,"Owned reverse coverage publication"));
+            long end=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(3);
+            while(java.time.Instant.now().isBefore(start)) {
+                assertTrue(System.nanoTime()<end,"RETURN_NETWORK_EFFECTIVE_DEADLINE");
+                java.util.concurrent.locks.LockSupport.parkNanos(java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(25));
+            }
+        };
+    }
     static SiteConfiguration origin(SiteConfiguration current) {
         var capabilities=new ArrayList<>(current.capabilities());
         if(!capabilities.contains("LINEHAUL_RECEIVING"))capabilities.add("LINEHAUL_RECEIVING");
@@ -282,6 +308,9 @@ final class ReturnCompletionPostgresCases extends ReleaseFailureSourcePostgresCa
                     }
                 } finally {enabled.set(false);}
             }
+            returned=ReturnReversePostgresCases.complete(fixture,source,scope,current,until,journal,
+                    clerk,clerkLogin,driver,driverLogin,password,station,labels,approved,eligibility,
+                    organization,facility,owner,Objects.requireNonNull(publishReverse));
         } finally {
             var checks=new ArrayList<org.junit.jupiter.api.function.Executable>();
             for(var grant:added) checks.add(()->{
@@ -296,7 +325,7 @@ final class ReturnCompletionPostgresCases extends ReleaseFailureSourcePostgresCa
             assertAll(checks);
         }
     }
-    private void migrateReturn(AdminOnboardingPostgresFixture fixture) {
+    private void migrateReturn(AdminOnboardingPostgresFixture fixture) throws Exception {
         var db=fixture.database();
         var base=db.flyway("latest").getConfiguration();
         var placeholders=new HashMap<>(base.getPlaceholders());placeholders.put("persistentTestDatabase",db.name());
@@ -307,6 +336,12 @@ final class ReturnCompletionPostgresCases extends ReleaseFailureSourcePostgresCa
                         "classpath:return-reverse-compatibility","classpath:return-handover-compatibility")
                 .target("103").load();
         assertEquals(3,schema.migrate().migrationsExecuted);schema.validate();
+        ReturnRecipientSchemaPostgresCases.originCall(db,schema);
+        assertTrue(Boolean.TRUE.equals(new JdbcTemplate(source).queryForObject("""
+                SELECT has_function_privilege(pg_get_userbyid(nspowner),
+                  'merchant.application_origin_admitted(uuid)','EXECUTE')
+                FROM pg_namespace WHERE nspname='dispatch'
+                """,Boolean.class)),"RETURN_MERCHANT_ORIGIN_PREDICATE_ACL_REQUIRED");
     }
     private void approveReturn(AdminOnboardingPostgresFixture fixture,java.nio.file.Path journal,Runnable current,
             java.time.Instant until,UUID planner,UUID station,List<StationParcelReads.Label> labels)throws Exception {
@@ -426,14 +461,14 @@ final class ReturnCompletionPostgresCases extends ReleaseFailureSourcePostgresCa
             }
         }
     }
-    private static void logout(com.elogistic.backend.identity.api.IdentitySessionCommands sessions,
+    static void logout(com.elogistic.backend.identity.api.IdentitySessionCommands sessions,
             com.elogistic.backend.identity.api.IdentitySessionCommands.Result login) {
         byte[] refresh=login.refreshToken();
         try(var token=new com.elogistic.backend.identity.api.IdentitySessionCommands.Token(refresh,UUID.randomUUID())) {
             sessions.logoutIdentity(token);
         } finally {Arrays.fill(refresh,(byte)0);}
     }
-    private static void journal(java.nio.file.Path path,Map<String,?> record,boolean create)throws Exception {
+    static void journal(java.nio.file.Path path,Map<String,?> record,boolean create)throws Exception {
         var options=create?new java.nio.file.StandardOpenOption[]{java.nio.file.StandardOpenOption.CREATE_NEW,java.nio.file.StandardOpenOption.WRITE}
                 :new java.nio.file.StandardOpenOption[]{java.nio.file.StandardOpenOption.APPEND,java.nio.file.StandardOpenOption.WRITE};
         byte[] bytes=(tools.jackson.databind.json.JsonMapper.builder().build().writeValueAsString(record)+"\n").getBytes(java.nio.charset.StandardCharsets.UTF_8);
@@ -441,6 +476,6 @@ final class ReturnCompletionPostgresCases extends ReleaseFailureSourcePostgresCa
             var buffer=java.nio.ByteBuffer.wrap(bytes);while(buffer.hasRemaining())file.write(buffer);file.force(true);
         }
     }
-    void requireCompletedBasis(){assertTrue(completedBasis,"Genuine pre-Booking coverage, Release and both independent failures/Handback Requests are required");assertTrue(completedHandbacks,"Genuine Courier confirmation and Station receipts required");assertNotNull(requested,"Current authorized Customer must request Return; no seeded decision");assertNotNull(approved,"Independent current case duty and genuine approval required");}
+    void requireCompletedBasis(){assertTrue(completedBasis,"Genuine pre-Booking coverage, Release and both independent failures/Handback Requests are required");assertTrue(completedHandbacks,"Genuine Courier confirmation and Station receipts required");assertNotNull(requested,"Current authorized Customer must request Return; no seeded decision");assertNotNull(approved,"Independent current case duty and genuine approval required");assertTrue(returned,"Genuine reverse transport and two-party Return receipt required");}
     @Override public void close(){ownedV38.set(false);if(priorMode==null)System.clearProperty("test.return-source");else System.setProperty("test.return-source",priorMode);}
 }
