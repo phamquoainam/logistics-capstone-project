@@ -108,7 +108,7 @@ final class ProductionOperationalGuardTests {
         }
     }
     private void returnRoutesKeepTheirOwnLiveTestSwitch()throws Exception {
-        for(String operation:List.of("current","complete","receipt","approval-current","approve","approval-receipt"))for(boolean active:new boolean[]{false,true}) {
+        for(String operation:List.of("current","complete","receipt","approval-current","approve","approval-receipt","planning/current","planning/command","planning/receipt"))for(boolean active:new boolean[]{false,true}) {
             var enabled=new java.util.concurrent.atomic.AtomicBoolean(active);
             var f=new Fixture(true,()->true,()->true,enabled::get);
             var response=new MockHttpServletResponse();var calls=new java.util.concurrent.atomic.AtomicInteger();

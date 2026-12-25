@@ -115,7 +115,7 @@ final class ReturnReversePostgresCases {
                     var publication=new Publication(booked,station,code,UUID.randomUUID(),UUID.randomUUID(),UUID.randomUUID());
                     ReturnCompletionPostgresCases.journal(journal,Map.of("operation","REVERSE_NETWORK_PREPARED","publication",publication),false);
                     current.run();publish.accept(publication);
-                    var trip=test.plan(fixture,ops,driver,code);
+                    var trip=test.plan(fixture,ops,driver,code,eligibility);
                     test.transport(ops,courier,trip,origin);
                     current.run();
                     mandate=test.mandate(fixture,organization,facility,recipient,until);
@@ -206,7 +206,14 @@ final class ReturnReversePostgresCases {
     private static StationSorting.RouteReference reference(StationNetworkRoutes.Route route) {
         return new StationSorting.RouteReference(route.destinationSiteId(),route.linkId(),route.linkVersion(),route.originSiteVersion(),route.destinationSiteVersion());
     }
-    private LinehaulPlanning.Trip plan(AdminOnboardingPostgresFixture fixture,JdbcOperationalStaffAdmission ops,UUID driver,String code)throws Exception {
+    private LinehaulPlanning.Trip plan(AdminOnboardingPostgresFixture fixture,JdbcOperationalStaffAdmission ops,UUID driver,String code,
+            JdbcBusinessReturnEligibility eligibility)throws Exception {
+        var workflow=new StationReturnPlanningWorkflow(source,ops,eligibility,services,inventory,parcels,
+                new com.elogistic.backend.merchant.internal.infrastructure.JdbcOperationsCoverageReads(source,true,"TEST"),
+                new JdbcStationNetworkRoutes(source,Clock.systemUTC(),true,"TEST"),sorting,manifests,planning,
+                (actor,site)->JdbcStationHandbackRecovery.currentReturns(source,()->true,actor,site));
+        var request=new com.elogistic.backend.identity.api.staff.StaffRequestContext.Request(UUID.randomUUID(),"scoped-issued-ops");
+        var selection=new StationReturnPlanningWorkflow.Selection(selected.authorization(),selected.shipmentId());
         UUID noPlan=key("RETURN_REJECT_MISSING_PLAN_PREPARED",labels.getFirst().parcelId());
         var commandCount=StationReleaseNativePostgresCases.scalar(fixture,"SELECT count(*) FROM dispatch.station_command_receipt");
         assertThrows(StationSorting.Failure.class,()->withPlan(ops,(booked,actor)->{
@@ -233,30 +240,35 @@ final class ReturnReversePostgresCases {
         var decisions=new ArrayList<StationManifest.Selection>();
         for(var label:labels) {
             UUID key=key("RETURN_SORT_PREPARED",label.parcelId());
-            var result=withPlan(ops,(booked,actor)->{
-                var fact=facts(actor,booked,code).stream().filter(f->f.parcelId().equals(label.parcelId())).findFirst().orElseThrow();
-                var state=sorting.currentLeg(actor,station,label.parcelId());
-                return sorting.confirm(actor,station,key,new StationSorting.Command(label.parcelId(),1,reference(fact.route()),
-                        state.expectedDecisionVersion(),"Approved Return to original DropOff"),()->fact);
-            });
+            var workspace=workflow.current(request,station,selection,null,null);
+            int index=java.util.stream.IntStream.range(0,workspace.facts().size())
+                    .filter(i->workspace.facts().get(i).parcelId().equals(label.parcelId())).findFirst().orElseThrow();
+            var command=new StationSorting.Command(label.parcelId(),1,reference(workspace.facts().get(index).route()),
+                    workspace.sorting().get(index).expectedDecisionVersion(),"Approved Return to original DropOff");
+            var result=workflow.sort(request,station,selection,key,command);
+            assertEquals(result.decision(),workflow.sortReceipt(request,station,selection,key,command).decision());
+            assertThrows(RuntimeException.class,()->workflow.sortReceipt(request,station,selection,key,
+                    new StationSorting.Command(command.parcelId(),1,command.route(),command.expectedDecisionVersion(),"Changed original content")));
             decisions.add(new StationManifest.Selection(label.parcelId(),result.decision().id(),result.decision().version(),1));
         }
         UUID create=key("RETURN_MANIFEST_PREPARED",decisions);
-        var created=withPlan(ops,(booked,actor)->{
-            var facts=facts(actor,booked,code);var first=facts.getFirst();
-            return manifests.command(actor,station,create,"CREATE",new StationManifest.Command(null,0,reference(first.route()),decisions),
-                    ()->new StationManifest.Facts(first.route(),first.coverage(),facts));
-        });
+        var beforeCreate=workflow.current(request,station,selection,null,null);
+        var createInput=new StationManifest.Command(null,0,reference(beforeCreate.facts().getFirst().route()),decisions);
+        var created=workflow.manifest(request,station,selection,create,"CREATE",createInput);
+        assertEquals(created.manifest(),workflow.manifestReceipt(request,station,selection,create,"CREATE",createInput).manifest());
+        assertThrows(RuntimeException.class,()->workflow.manifestReceipt(request,station,selection,create,"SEAL",createInput));
+        assertEquals(created.manifest().id(),workflow.current(request,station,selection,created.manifest().id(),null).manifest().manifest().id());
         UUID seal=key("RETURN_SEAL_PREPARED",created.manifest().id());
-        var sealed=withPlan(ops,(booked,actor)->{
-            var facts=facts(actor,booked,code);var first=facts.getFirst();
-            return manifests.command(actor,station,seal,"SEAL",new StationManifest.Command(created.manifest().id(),created.manifest().version(),reference(first.route()),decisions),
-                    ()->new StationManifest.Facts(first.route(),first.coverage(),facts));
-        });
+        var sealInput=new StationManifest.Command(created.manifest().id(),created.manifest().version(),createInput.route(),decisions);
+        var sealed=workflow.manifest(request,station,selection,seal,"SEAL",sealInput);
+        assertEquals(sealed.manifest(),workflow.manifestReceipt(request,station,selection,seal,"SEAL",sealInput).manifest());
+        var ready=workflow.current(request,station,selection,sealed.manifest().id(),null);
+        assertNull(ready.trip());assertTrue(ready.drivers().items().stream().anyMatch(d->d.accountId().equals(driver)));
         UUID tripKey=key("RETURN_TRIP_PREPARED",sealed.manifest().id());
-        var trip=withPlan(ops,(booked,actor)->planning.command(actor,station,tripKey,"CREATE",
-                new LinehaulPlanning.Command(null,0,sealed.manifest().id(),sealed.manifest().version(),sealed.manifest().seal().id(),driver),
-                route->{var facts=facts(actor,booked,code);assertEquals(route,facts.getFirst().route());return facts.getFirst().coverage();}));
+        var tripInput=new LinehaulPlanning.Command(null,0,sealed.manifest().id(),sealed.manifest().version(),sealed.manifest().seal().id(),driver);
+        var trip=workflow.trip(request,station,selection,tripKey,tripInput);
+        assertEquals(trip.trip().id(),workflow.tripReceipt(request,station,selection,tripKey,tripInput).trip().id());
+        assertEquals(trip.trip().id(),workflow.current(request,station,selection,sealed.manifest().id(),null).trip().id());
         assertEquals("ASSIGNED",trip.trip().state());assertEquals(2,trip.trip().items().size());
         ReturnCompletionPostgresCases.journal(journal,Map.of("operation","RETURN_ASSIGNED","trip",trip.trip().id(),"manifest",sealed.manifest().id(),"seal",sealed.manifest().seal().id()),false);
         return trip.trip();

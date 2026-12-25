@@ -3,7 +3,7 @@ export type ReturnLookup = { accountId: string; returnId: string; shipmentId: st
 export type ReturnHandoverCommand = { owner: ReturnLookup; selected: ReturnSelection; key: string; sourceDigest: string };
 export type StationReturnCommand = ReturnHandoverCommand & { confirmationId: string };
 export const stationReturnsEnabled = import.meta.env?.VITE_RETURN_HANDOVER_ENABLED === 'true'
-  && import.meta.env?.VITE_PORTAL_MODE !== 'customer' && typeof window !== 'undefined'
+  && import.meta.env?.VITE_PORTAL_MODE === 'customer' && typeof window !== 'undefined'
   && window.location.protocol === 'https:' && ['127.0.0.1', 'localhost'].includes(window.location.hostname);
 export type ReturnStage = 'AVAILABLE' | 'RECIPIENT_CONFIRMED' | 'RETURNED';
 export type ReturnApprovalSelection = { accountId: string; stationId: string; returnId: string };

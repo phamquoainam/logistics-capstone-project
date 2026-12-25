@@ -6,6 +6,7 @@ import react from '@vitejs/plugin-react';
 const files = new Map<string, { body: string | Buffer; contentType: string }>();
 test.beforeAll(async () => {
   const result = await build({ configFile: false, root: process.cwd(), logLevel: 'error', plugins: [react()],
+    define: { 'import.meta.env.VITE_RETURN_HANDOVER_ENABLED': JSON.stringify('true'), 'import.meta.env.VITE_PORTAL_MODE': JSON.stringify('customer') },
     build: { write: false, minify: false, cssCodeSplit: false, rolldownOptions: {
       input: resolve('ui-unit-tests/support/customer-return-fixture.tsx'), output: { entryFileNames: 'probe.mjs' },
     } } });
@@ -143,4 +144,54 @@ test('Return approval restores committed status and hides writes on denied scope
   await expect(page.getByRole('checkbox')).toHaveCount(0);
   await approvalLookup(page, 'approval-denied'); await expect(page.getByRole('alert')).toContainText('Không xác minh được quyền');
   await expect(page.getByRole('button', { name: 'Xác nhận duyệt hoàn', exact: true })).toHaveCount(0);
+});
+
+async function planningLookup(page: Page, scenario: string) {
+  await open(page, scenario);
+  await page.getByLabel('Mã yêu cầu hoàn', { exact: true }).fill('20000000-0000-4000-8000-000000000001');
+  await page.getByLabel('Mã vận đơn nội bộ', { exact: true }).fill('20000000-0000-4000-8000-000000000002');
+  await page.getByRole('button', { name: 'Tải trạng thái chuyến hoàn', exact: true }).click();
+}
+for (const width of [360, 1280]) test('Return planning performs separate acknowledged stages without automatic replay at ' + width, async ({ page }) => {
+  await page.setViewportSize({ width, height: 900 }); await planningLookup(page, 'planning-valid');
+  const acknowledge = page.getByRole('checkbox');
+  await expect(page.getByRole('button', { name: 'Tạo Manifest hoàn', exact: true })).toBeDisabled();
+  for (let i = 0; i < 2; i++) {
+    await acknowledge.check(); await page.getByRole('button', { name: 'Phân loại hoàn', exact: true }).first().click();
+    await expect(acknowledge).not.toBeChecked();
+  }
+  await acknowledge.check(); await page.getByRole('button', { name: 'Tạo Manifest hoàn', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Niêm phong Manifest hoàn', exact: true })).toBeDisabled();
+  await acknowledge.check(); await page.getByRole('button', { name: 'Niêm phong Manifest hoàn', exact: true }).click();
+  await page.getByLabel('Tài xế đủ điều kiện').selectOption('20000000-0000-4000-8000-000000000022');
+  await acknowledge.check(); await page.getByRole('button', { name: 'Lập chuyến hoàn', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Chuyến hoàn đã được lập' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Đến bàn giao chuyến' })).toHaveAttribute('href', '/ops/handovers');
+  await expect(page.getByRole('button', { name: 'Lập chuyến hoàn', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('status')).toContainText('Chưa xác nhận người gửi đã nhận lại hàng');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.screenshot({ path: test.info().outputPath('return-planning-' + width + '.png'), fullPage: true });
+});
+test('Return planning response loss allows only original receipt lookup; denial cannot write', async ({ page }) => {
+  await planningLookup(page, 'planning-unknown'); await page.getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'Phân loại hoàn', exact: true }).first().click();
+  await expect(page.getByText(/Chưa xác định kết quả thao tác/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Tạo Manifest hoàn', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Tra biên nhận chuẩn bị chuyến hoàn', exact: true }).click();
+  await expect(page.getByText('Đã có phân loại', { exact: true })).toHaveCount(1);
+  await planningLookup(page, 'planning-denied');
+  await expect(page.getByRole('alert')).toContainText('Không xác minh được quyền');
+  await expect(page.getByRole('checkbox')).toHaveCount(0);
+});
+
+test('compiled normal Web bundle enables Return only on explicitly opted-in loopback HTTPS', async ({ page }) => {
+  for (const [origin, expected] of [['https://localhost','enabled'], ['http://127.0.0.1:5181','disabled'], ['https://example.invalid','disabled']]) {
+    await page.route('**/__return/**', route => {
+      const file = new URL(route.request().url()).pathname.slice('/__return/'.length);
+      if (file) return files.has(file) ? route.fulfill(files.get(file)!) : route.abort();
+      return route.fulfill({ contentType: 'text/html', body: '<!doctype html><html><body><div id="probe"></div><script type="module" src="./probe.mjs"></script></body></html>' });
+    });
+    await page.goto(origin + '/__return/?case=bundle-switch');
+    await expect(page.getByLabel('Return installation switch')).toHaveText(expected);
+  }
 });

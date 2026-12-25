@@ -27,4 +27,14 @@ public class ReturnSourceWorkflowConfiguration {
             BiFunction<OpsAccess,UUID,StationHandbackReads> returnStationReads) {
         return new StationReturnApprovalWorkflow(source,operations,requests,approvals,eligibility,returnStationReads);
     }
+    @Bean StationReturnPlanningWorkflow stationReturnPlanningWorkflow(DataSource source,OperationalStaffAdmission operations,
+            ReturnHandoverReads.Approval approvals,ReturnRoutingReads.Services services,
+            com.elogistic.backend.dispatch.api.StationInventory inventory,com.elogistic.backend.orders.api.StationParcelReads parcels,
+            com.elogistic.backend.merchant.api.OperationsCoverageReads coverage,
+            com.elogistic.backend.dispatch.api.StationNetworkRoutes network,com.elogistic.backend.dispatch.api.StationSorting sorting,
+            com.elogistic.backend.dispatch.api.StationManifest manifests,com.elogistic.backend.dispatch.api.LinehaulPlanning planning,
+            BiFunction<OpsAccess,UUID,StationHandbackReads> returnStationReads) {
+        return new StationReturnPlanningWorkflow(source,operations,approvals,services,inventory,parcels,coverage,network,
+                sorting,manifests,planning,returnStationReads);
+    }
 }

@@ -1,3 +1,7 @@
+import { stationReturnsEnabled } from '../../src/customer/return-handover';
+import { BrowserRouter } from 'react-router-dom';
+import StationReturnPlanning from '../../src/customer/StationReturnPlanning';
+import type { ReturnPlanView, ReturnPlanCommand, ReturnPlanReceipt } from '../../src/customer/return-planning';
 import StationReturnHandover from '../../src/customer/StationReturnHandover';
 import StationReturnApproval from '../../src/customer/StationReturnApproval';
 import { operationsClient } from '../../src/customer/operations-client';
@@ -119,4 +123,54 @@ const approvalClient = {
     approvalPending = undefined; return approvalResult(command.returnId);
   },
 };
-createRoot(document.getElementById('probe')!).render(<div className="pw-shell"><section className="sd-page">{scenario?.startsWith('approval-') ? <StationReturnApproval client={approvalClient} /> : scenario?.startsWith('station-') ? <StationReturnHandover /> : <ShipmentReturn shipment={shipment} context={context} />}</section></div>);
+const planId = (n: number) => '20000000-0000-4000-8000-' + String(n).padStart(12, '0');
+let planPending: ReturnPlanCommand | undefined;
+const planView: ReturnPlanView = { returnId: planId(1), returnVersion: 2, shipmentId: planId(2), stationCode: 'SIM-A2',
+  route: { reference: { destinationSiteId: planId(3), linkId: planId(4), linkVersion: 1, originSiteVersion: 1, destinationSiteVersion: 1 }, destinationCode: 'SIM-A1', serviceCode: 'STANDARD' },
+  parcels: [5,6].map(n => ({ parcelId: planId(n), handlingVersion: 1, expectedVersion: 1, decisionId: null, decisionVersion: null, allocated: false, canWrite: true })),
+  manifests: [], nextAfter: null, canCreateManifest: true, manifest: null, trip: null, drivers: [] };
+function planApply(command: ReturnPlanCommand): ReturnPlanReceipt {
+  let targetId: string;
+  switch (command.command.operation) {
+    case 'SORT': {
+      const row = planView.parcels.find(p => p.parcelId === command.command.input.parcelId)!;
+      if (row.decisionId) throw Error('DUPLICATE_SORT');
+      row.decisionId = planId(Number(row.parcelId.slice(-2)) + 10); row.expectedVersion++; row.decisionVersion = row.expectedVersion; targetId = row.decisionId; break;
+    }
+    case 'MANIFEST_CREATE': {
+      if (planView.manifest) throw Error('DUPLICATE_MANIFEST');
+      targetId = planId(20); planView.manifest = { id: targetId, code: 'AP-M-' + 'a'.repeat(32), version: 1, state: 'DRAFT',
+        items: command.command.input.items, sealId: null, canSeal: true };
+      planView.parcels.forEach(p => { p.allocated = true; }); break;
+    }
+    case 'MANIFEST_SEAL': {
+      if (!planView.manifest || planView.manifest.state === 'SEALED') throw Error('DUPLICATE_SEAL');
+      planView.manifest.state = 'SEALED'; planView.manifest.version = 2; planView.manifest.sealId = planId(21); planView.manifest.canSeal = false;
+      planView.drivers = [{ id: planId(22), displayName: 'Tài xế kiểm thử' }]; targetId = planView.manifest.id; break;
+    }
+    case 'TRIP_CREATE': {
+      if (planView.trip) throw Error('DUPLICATE_TRIP');
+      targetId = planId(23); planView.trip = { id: targetId, code: 'AP-T-' + 'b'.repeat(32), version: 1, state: 'ASSIGNED' }; break;
+    }
+  }
+  return { returnId: command.returnId, returnVersion: 2, shipmentId: command.shipmentId, operation: command.command.operation,
+    targetId, targetVersion: command.version + 1, state: ({ SORT: 'SORTED', MANIFEST_CREATE: 'DRAFT', MANIFEST_SEAL: 'SEALED', TRIP_CREATE: 'ASSIGNED' })[command.command.operation] };
+}
+const planningClient = {
+  listAssignmentSites: async () => [{ id: stationId, code: 'SIM-A2' }],
+  returnPlanningPending: () => planPending && structuredClone(planPending),
+  returnPlanning: async () => {
+    if (scenario === 'planning-denied') throw new CustomerApiError('RESOURCE_NOT_FOUND', 404);
+    return structuredClone(planView);
+  },
+  returnPlanningSubmit: async (_code: string, returnId: string, shipmentId: string, command: ReturnPlanCommand['command'], version: number) => {
+    planPending = { accountId: planId(24), stationId, returnId, shipmentId, key: planId(25), command, version };
+    if (scenario === 'planning-unknown') throw new CustomerApiError('OUTCOME_UNKNOWN');
+    const result = planApply(planPending); planPending = undefined; return result;
+  },
+  returnPlanningReceipt: async (command: ReturnPlanCommand) => {
+    if (!planPending || JSON.stringify(command) !== JSON.stringify(planPending)) throw Error('ORIGINAL_PLAN_REQUIRED');
+    const result = planApply(command); planPending = undefined; return result;
+  },
+};
+createRoot(document.getElementById('probe')!).render(<div className="pw-shell"><section className="sd-page">{scenario === 'bundle-switch' ? <output aria-label="Return installation switch">{stationReturnsEnabled ? 'enabled' : 'disabled'}</output> : scenario?.startsWith('planning-') ? <BrowserRouter><StationReturnPlanning client={planningClient} /></BrowserRouter> : scenario?.startsWith('approval-') ? <StationReturnApproval client={approvalClient} /> : scenario?.startsWith('station-') ? <StationReturnHandover /> : <ShipmentReturn shipment={shipment} context={context} />}</section></div>);

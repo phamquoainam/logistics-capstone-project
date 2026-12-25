@@ -3361,5 +3361,35 @@ class ReturnRecipientInventoryTests(unittest.TestCase):
                     self.assertEqual(state == 'passed', ok, state)
 
 
+class ReturnPreparationInventoryTests(unittest.TestCase):
+    def test_return_source_review_and_planning_cases_cannot_be_omitted_or_skipped(self):
+        for suffix in ('orders.internal.ReturnSourceConfigurationTests',
+                       'workflow.internal.web.StationReturnApprovalHttpTests',
+                       'workflow.internal.web.StationReturnPlanningHttpTests'):
+            name = reports.BASE + suffix
+            methods = reports.expected_suites('h2')[name]
+            source_file = Path(__file__).resolve().parents[2] / 'app/backend/src/test/java' / (name.replace('.', '/') + '.java')
+            self.assertEqual(methods, re.findall(r'@Test\s+void\s+(\w+)\s*\(', source_file.read_text(encoding='utf-8')))
+            self.assertGreater(len(methods), 0)
+            for state in ('passed', 'missing', 'skipped'):
+                with self.subTest(suite=name, state=state), tempfile.TemporaryDirectory() as directory:
+                    source = Path(directory) / 'reports'
+                    source.mkdir()
+                    suite = ET.Element('testsuite', name=name, tests=str(len(methods)), failures='0', errors='0', skipped='0')
+                    for method in methods:
+                        ET.SubElement(suite, 'testcase', name=method, classname=name)
+                    case = suite.find('testcase')
+                    if state == 'missing':
+                        suite.remove(case)
+                        suite.set('tests', str(len(methods)-1))
+                    elif state == 'skipped':
+                        ET.SubElement(case, 'skipped')
+                        suite.set('skipped', '1')
+                    ET.ElementTree(suite).write(source / ('TEST-' + name + '.xml'), encoding='utf-8')
+                    with patch.object(reports, 'expected_suites', return_value={name: methods}), contextlib.redirect_stdout(io.StringIO()):
+                        ok = reports.verify(source, Path(directory) / 'safe', 'h2', 0)
+                    self.assertEqual(state == 'passed', ok)
+
+
 if __name__ == '__main__':
     unittest.main()

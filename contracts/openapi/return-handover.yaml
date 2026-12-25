@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "ArgoPost isolated TEST Return review and two-party handover",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "description": "Approved a71542d5 SOURCE/TEST only. Default OFF shipping.pilot.return-handover-enabled. No shared or persistent target activation. Reuses Customer and Operations authentication, separate exact-case recipient mandate, existing Orders disposition and closed Dispatch read/command ABI. Genuine integrated physical/Web acceptance and a separately approved target activation are still required."
   },
   "servers": [
@@ -660,6 +660,270 @@
           }
         }
       }
+    },
+    "/api/v1/ops/sites/{siteId}/returns/{returnId}/planning/current": {
+      "post": {
+        "operationId": "stationReturnPlanningCurrent",
+        "tags": [
+          "Physical Return"
+        ],
+        "summary": "Return reverse preparation current",
+        "description": "a71542d5 isolated SOURCE/TEST only; default OFF. Current OPERATIONS session, independent T14_PLAN duty, exact APPROVED v2 case, committed Handbacks, present Station custody and separately published reverse route are resolved through owning providers and retained through commit. No source proofs, actor or authority fields accepted. SORT uses the explicit approved-Return reason derived by the server. CREATE/SEAL/TRIP_CREATE only; no Reassignment, custody or Finance mutation. Current reads and original-content receipt lookup never issue commands. Public results omit original keys, internal actors, source witnesses and raw evidence. Manifest list is a paged route-filtered selection, not a proof of absence; selected Manifest must match the complete approved cargo. Drivers are up to 50 current eligible candidates; empty is not a global absence statement.",
+        "security": [
+          {
+            "operationsBearer": [],
+            "operationsCsrfCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/SiteId"
+          },
+          {
+            "$ref": "#/components/parameters/ReturnId"
+          },
+          {
+            "$ref": "#/components/parameters/Origin"
+          },
+          {
+            "$ref": "#/components/parameters/Csrf"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanningCurrentRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Verified current metadata; no-store.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanningWorkspace"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "412": {
+            "$ref": "#/components/responses/Error"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/v1/ops/sites/{siteId}/returns/{returnId}/planning/command": {
+      "post": {
+        "operationId": "stationReturnPlanningCommand",
+        "tags": [
+          "Physical Return"
+        ],
+        "summary": "Return reverse preparation command",
+        "description": "a71542d5 isolated SOURCE/TEST only; default OFF. Current OPERATIONS session, independent T14_PLAN duty, exact APPROVED v2 case, committed Handbacks, present Station custody and separately published reverse route are resolved through owning providers and retained through commit. No source proofs, actor or authority fields accepted. SORT uses the explicit approved-Return reason derived by the server. CREATE/SEAL/TRIP_CREATE only; no Reassignment, custody or Finance mutation. Current reads and original-content receipt lookup never issue commands. Public results omit original keys, internal actors, source witnesses and raw evidence. Manifest list is a paged route-filtered selection, not a proof of absence; selected Manifest must match the complete approved cargo. Drivers are up to 50 current eligible candidates; empty is not a global absence statement.",
+        "security": [
+          {
+            "operationsBearer": [],
+            "operationsCsrfCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/SiteId"
+          },
+          {
+            "$ref": "#/components/parameters/ReturnId"
+          },
+          {
+            "$ref": "#/components/parameters/Origin"
+          },
+          {
+            "$ref": "#/components/parameters/Csrf"
+          },
+          {
+            "$ref": "#/components/parameters/OriginalKey"
+          },
+          {
+            "$ref": "#/components/parameters/PlanningVersion"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanningCommand"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Verified current metadata; no-store.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanningReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "412": {
+            "$ref": "#/components/responses/Error"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/v1/ops/sites/{siteId}/returns/{returnId}/planning/receipt": {
+      "post": {
+        "operationId": "stationReturnPlanningReceipt",
+        "tags": [
+          "Physical Return"
+        ],
+        "summary": "Return reverse preparation receipt",
+        "description": "a71542d5 isolated SOURCE/TEST only; default OFF. Current OPERATIONS session, independent T14_PLAN duty, exact APPROVED v2 case, committed Handbacks, present Station custody and separately published reverse route are resolved through owning providers and retained through commit. No source proofs, actor or authority fields accepted. SORT uses the explicit approved-Return reason derived by the server. CREATE/SEAL/TRIP_CREATE only; no Reassignment, custody or Finance mutation. Current reads and original-content receipt lookup never issue commands. Public results omit original keys, internal actors, source witnesses and raw evidence. Manifest list is a paged route-filtered selection, not a proof of absence; selected Manifest must match the complete approved cargo. Drivers are up to 50 current eligible candidates; empty is not a global absence statement.",
+        "security": [
+          {
+            "operationsBearer": [],
+            "operationsCsrfCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/SiteId"
+          },
+          {
+            "$ref": "#/components/parameters/ReturnId"
+          },
+          {
+            "$ref": "#/components/parameters/Origin"
+          },
+          {
+            "$ref": "#/components/parameters/Csrf"
+          },
+          {
+            "$ref": "#/components/parameters/OriginalKey"
+          },
+          {
+            "$ref": "#/components/parameters/PlanningVersion"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanningCommand"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Verified current metadata; no-store.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanningReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "412": {
+            "$ref": "#/components/responses/Error"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1140,6 +1404,666 @@
             }
           }
         ]
+      },
+      "PlanningRoute": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "destinationSiteId",
+          "linkId",
+          "linkVersion",
+          "originSiteVersion",
+          "destinationSiteVersion"
+        ],
+        "properties": {
+          "destinationSiteId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "linkId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "linkVersion": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "originSiteVersion": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "destinationSiteVersion": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          }
+        }
+      },
+      "PlanningItem": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "parcelId",
+          "decisionId",
+          "decisionVersion",
+          "handlingVersion"
+        ],
+        "properties": {
+          "parcelId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "decisionId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "decisionVersion": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "handlingVersion": {
+            "type": "integer",
+            "const": 1
+          }
+        }
+      },
+      "PlanningCurrentRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "returnVersion",
+          "shipmentId",
+          "manifestId",
+          "afterManifest"
+        ],
+        "properties": {
+          "returnVersion": {
+            "type": "integer",
+            "const": 2
+          },
+          "shipmentId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "manifestId": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "afterManifest": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "PlanningCommand": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "returnVersion",
+              "shipmentId",
+              "operation",
+              "input",
+              "acknowledged"
+            ],
+            "properties": {
+              "returnVersion": {
+                "type": "integer",
+                "const": 2
+              },
+              "shipmentId": {
+                "$ref": "#/components/schemas/Uuid"
+              },
+              "operation": {
+                "type": "string",
+                "const": "SORT"
+              },
+              "input": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "parcelId",
+                  "handlingVersion",
+                  "route"
+                ],
+                "properties": {
+                  "parcelId": {
+                    "$ref": "#/components/schemas/Uuid"
+                  },
+                  "handlingVersion": {
+                    "type": "integer",
+                    "const": 1
+                  },
+                  "route": {
+                    "$ref": "#/components/schemas/PlanningRoute"
+                  }
+                }
+              },
+              "acknowledged": {
+                "type": "boolean",
+                "const": true
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "returnVersion",
+              "shipmentId",
+              "operation",
+              "input",
+              "acknowledged"
+            ],
+            "properties": {
+              "returnVersion": {
+                "type": "integer",
+                "const": 2
+              },
+              "shipmentId": {
+                "$ref": "#/components/schemas/Uuid"
+              },
+              "operation": {
+                "type": "string",
+                "const": "MANIFEST_CREATE"
+              },
+              "input": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "manifestId",
+                  "route",
+                  "items"
+                ],
+                "properties": {
+                  "manifestId": {
+                    "type": "null"
+                  },
+                  "route": {
+                    "$ref": "#/components/schemas/PlanningRoute"
+                  },
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/PlanningItem"
+                    },
+                    "minItems": 1,
+                    "maxItems": 200
+                  }
+                }
+              },
+              "acknowledged": {
+                "type": "boolean",
+                "const": true
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "returnVersion",
+              "shipmentId",
+              "operation",
+              "input",
+              "acknowledged"
+            ],
+            "properties": {
+              "returnVersion": {
+                "type": "integer",
+                "const": 2
+              },
+              "shipmentId": {
+                "$ref": "#/components/schemas/Uuid"
+              },
+              "operation": {
+                "type": "string",
+                "const": "MANIFEST_SEAL"
+              },
+              "input": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "manifestId",
+                  "route",
+                  "items"
+                ],
+                "properties": {
+                  "manifestId": {
+                    "$ref": "#/components/schemas/Uuid"
+                  },
+                  "route": {
+                    "$ref": "#/components/schemas/PlanningRoute"
+                  },
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/PlanningItem"
+                    },
+                    "minItems": 1,
+                    "maxItems": 200
+                  }
+                }
+              },
+              "acknowledged": {
+                "type": "boolean",
+                "const": true
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "returnVersion",
+              "shipmentId",
+              "operation",
+              "input",
+              "acknowledged"
+            ],
+            "properties": {
+              "returnVersion": {
+                "type": "integer",
+                "const": 2
+              },
+              "shipmentId": {
+                "$ref": "#/components/schemas/Uuid"
+              },
+              "operation": {
+                "type": "string",
+                "const": "TRIP_CREATE"
+              },
+              "input": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "manifestId",
+                  "manifestVersion",
+                  "sealId",
+                  "driverId"
+                ],
+                "properties": {
+                  "manifestId": {
+                    "$ref": "#/components/schemas/Uuid"
+                  },
+                  "manifestVersion": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "sealId": {
+                    "$ref": "#/components/schemas/Uuid"
+                  },
+                  "driverId": {
+                    "$ref": "#/components/schemas/Uuid"
+                  }
+                }
+              },
+              "acknowledged": {
+                "type": "boolean",
+                "const": true
+              }
+            }
+          }
+        ]
+      },
+      "PlanningReceipt": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "returnId",
+          "returnVersion",
+          "shipmentId",
+          "operation",
+          "targetId",
+          "targetVersion",
+          "state"
+        ],
+        "properties": {
+          "returnId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "returnVersion": {
+            "type": "integer",
+            "const": 2
+          },
+          "shipmentId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "operation": {
+            "type": "string",
+            "enum": [
+              "SORT",
+              "MANIFEST_CREATE",
+              "MANIFEST_SEAL",
+              "TRIP_CREATE"
+            ]
+          },
+          "targetId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "targetVersion": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "SORTED",
+              "DRAFT",
+              "SEALED",
+              "ASSIGNED"
+            ]
+          }
+        }
+      },
+      "PlanningWorkspace": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "returnId",
+          "returnVersion",
+          "shipmentId",
+          "stationCode",
+          "route",
+          "parcels",
+          "manifests",
+          "nextAfter",
+          "canCreateManifest",
+          "manifest",
+          "trip",
+          "drivers"
+        ],
+        "properties": {
+          "returnId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "returnVersion": {
+            "type": "integer",
+            "const": 2
+          },
+          "shipmentId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "stationCode": {
+            "type": "string",
+            "pattern": "^[A-Z0-9-]{1,32}$"
+          },
+          "route": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "reference",
+              "destinationCode",
+              "serviceCode"
+            ],
+            "properties": {
+              "reference": {
+                "$ref": "#/components/schemas/PlanningRoute"
+              },
+              "destinationCode": {
+                "type": "string"
+              },
+              "serviceCode": {
+                "type": "string"
+              }
+            }
+          },
+          "parcels": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "parcelId",
+                "handlingVersion",
+                "expectedVersion",
+                "decisionId",
+                "decisionVersion",
+                "allocated",
+                "canWrite"
+              ],
+              "properties": {
+                "parcelId": {
+                  "$ref": "#/components/schemas/Uuid"
+                },
+                "handlingVersion": {
+                  "type": "integer",
+                  "const": 1
+                },
+                "expectedVersion": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740990
+                },
+                "decisionId": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Uuid"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "decisionVersion": {
+                  "oneOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "allocated": {
+                  "type": "boolean"
+                },
+                "canWrite": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "minItems": 1,
+            "maxItems": 200
+          },
+          "manifests": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "code",
+                "version",
+                "state",
+                "itemCount"
+              ],
+              "properties": {
+                "id": {
+                  "$ref": "#/components/schemas/Uuid"
+                },
+                "code": {
+                  "type": "string",
+                  "pattern": "^AP-M-[a-f0-9]{32}$"
+                },
+                "version": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                },
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "DRAFT",
+                    "SEALED"
+                  ]
+                },
+                "itemCount": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                }
+              }
+            },
+            "minItems": 0,
+            "maxItems": 50
+          },
+          "nextAfter": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "canCreateManifest": {
+            "type": "boolean"
+          },
+          "manifest": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "code",
+                  "version",
+                  "state",
+                  "items",
+                  "sealId",
+                  "canSeal"
+                ],
+                "properties": {
+                  "id": {
+                    "$ref": "#/components/schemas/Uuid"
+                  },
+                  "code": {
+                    "type": "string",
+                    "pattern": "^AP-M-[a-f0-9]{32}$"
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "DRAFT",
+                      "SEALED"
+                    ]
+                  },
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/PlanningItem"
+                    },
+                    "minItems": 1,
+                    "maxItems": 200
+                  },
+                  "sealId": {
+                    "oneOf": [
+                      {
+                        "$ref": "#/components/schemas/Uuid"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "canSeal": {
+                    "type": "boolean"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "trip": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "code",
+                  "version",
+                  "state"
+                ],
+                "properties": {
+                  "id": {
+                    "$ref": "#/components/schemas/Uuid"
+                  },
+                  "code": {
+                    "type": "string",
+                    "pattern": "^AP-T-[a-f0-9]{32}$"
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "ASSIGNED",
+                      "HANDOVER_CONFIRMED",
+                      "IN_TRANSIT",
+                      "ARRIVED",
+                      "RECEIVING",
+                      "RECEIVED"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "drivers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "displayName"
+              ],
+              "properties": {
+                "id": {
+                  "$ref": "#/components/schemas/Uuid"
+                },
+                "displayName": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                }
+              }
+            },
+            "minItems": 0,
+            "maxItems": 50
+          }
+        }
       }
     },
     "parameters": {
@@ -1156,7 +2080,7 @@
         "name": "siteId",
         "in": "path",
         "required": true,
-        "description": "Exact original Station; never inferred from current client location.",
+        "description": "Exact Station for this operation: current holding Station for review/planning, original return Station for recipient handover. Never inferred from client location.",
         "schema": {
           "$ref": "#/components/schemas/Uuid"
         }
@@ -1188,6 +2112,16 @@
         "description": "Original command key, bound to the same actor and canonical complete payload. No query parameters.",
         "schema": {
           "$ref": "#/components/schemas/Uuid"
+        }
+      },
+      "PlanningVersion": {
+        "name": "If-Match",
+        "in": "header",
+        "required": true,
+        "description": "Original expected version, including on receipt lookup. i0 for CREATE, current global decision counter for SORT, current Manifest version for SEAL.",
+        "schema": {
+          "type": "string",
+          "pattern": "^\"i(?:0|[1-9][0-9]{0,15})\"$"
         }
       }
     },

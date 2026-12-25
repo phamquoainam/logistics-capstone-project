@@ -223,6 +223,10 @@ final class JdbcStationHandbackJournal {
         Objects.requireNonNull(actor);
         Objects.requireNonNull(station);
         return new StationHandbackReads() {
+            @Override public void requireReturnPlanning(Object resource,com.elogistic.backend.dispatch.api.StationSorting.ReturnPlan plan) {
+                if(resource!=TransactionSynchronizationManager.getResource(source))throw unavailable();
+                JdbcStationHandbackJournal.this.requireReturnPlanning(actor,station,plan);
+            }
             @Override public com.elogistic.backend.orders.api.ReturnApprovals.Duty requireDecisionDuty(Object resource,Revision action) {
                 if(!(resource instanceof ConnectionHolder holder) || resource!=TransactionSynchronizationManager.getResource(source)
                         || action==null || action.version()!=1)throw unavailable();

@@ -1,3 +1,4 @@
+import { parseReturnPlan, parseReturnPlanReceipt, validReturnPlanSelection, validReturnPlanCommand, type ReturnPlanSelection, type ReturnPlanCommand } from './return-planning';
 import { parseReturnApproval, parseReturnHandover, validReturnCommand, validReturnLookup, type ReturnApprovalSelection, type ReturnApprovalCommand, type ReturnLookup, type ReturnHandoverReceipt, type StationReturnCommand } from './return-handover';
 import { settlementReceipt, settlementHistory, settlementPreview, type SettlementCommand, type Settlement, type SettlementPreview } from './settlement-history';
 import { reviewInstruction, reviewReceipt, type ReviewInstruction } from './finance-review-data';
@@ -34,7 +35,7 @@ function staffTransport(ports: Ports, purpose: string, prefix: string, forget: (
     try { response = await ports.fetch('/api/v1/' + path, { method, headers: body === undefined ? headers : { ...headers, 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body), credentials: 'same-origin', mode: 'same-origin', redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(30000) }); }
     catch { throw new CustomerApiError(method === 'GET' ? 'NETWORK_UNAVAILABLE' : 'OUTCOME_UNKNOWN'); }
     const handback = purpose === 'OPERATIONS' && /^ops\/sites\/[^/]+\/handbacks(?:[/?]|$)/.test(path);
-    const physicalReturn = purpose === 'OPERATIONS' && /^ops\/sites\/[^/]+\/returns\/[^/]+\/(?:current|complete|receipt|approval-current|approve|approval-receipt)$/.test(path);
+    const physicalReturn = purpose === 'OPERATIONS' && /^ops\/sites\/[^/]+\/returns\/[^/]+\/(?:current|complete|receipt|approval-current|approve|approval-receipt|planning\/(?:current|command|receipt))$/.test(path);
     const settlement = purpose === 'FINANCE' && (path.endsWith('/settlements/history') || path.endsWith('/settlements/receipt'));
     const protectedRead = purpose === 'FINANCE' && (path.includes('/reconciliation/') || path.includes('/settlements/')
       || path.startsWith('finance-operations/freight/'));
@@ -77,8 +78,9 @@ export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING'
   const publish = (next: State<P>) => { state = Object.freeze(next); listeners.forEach(f => f()); };
   const returnCommands = new Map<string, StationReturnCommand>();
   const returnApprovals = new Map<string, ReturnApprovalCommand>();
+  const returnPlans = new Map<string, ReturnPlanCommand>();
   let epoch = 0;
-  const forget = (error: string | null = null) => { access = undefined; epoch++; returnCommands.clear(); returnApprovals.clear(); publish({ status: 'guest', subject: null, error }); };
+  const forget = (error: string | null = null) => { access = undefined; epoch++; returnCommands.clear(); returnApprovals.clear(); returnPlans.clear(); publish({ status: 'guest', subject: null, error }); };
   const { request, csrf, session } = staffTransport(ports, purpose, prefix, forget);
   async function me() {
     if (!access) throw new CustomerApiError('SESSION_INVALID');
@@ -219,6 +221,53 @@ export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING'
       if (purpose !== 'PRICING' || !/^pricing-operations\/(?:tariffs(?:\/[a-f0-9-]{36}(?:\/(?:publication|preview))?)?(?:\?page=\d+)?|tariff-receipts\/[a-f0-9-]{36}\?operation=(?:CREATE|UPDATE|PUBLISH))$/.test(path)) throw new CustomerApiError('AUTHORITY_REQUIRED');
       return authorized(path, parse, method, body, key, version);
     }),
+    returnPlanningPending: (action: string) => {
+      const command = returnPlans.get(action);
+      return command?.accountId === state.subject?.accountId ? structuredClone(command) : undefined;
+    },
+    returnPlanning: (input: ReturnPlanSelection, selection: { manifestId: string | null; afterManifest: string | null }) => {
+      const owner = structuredClone(input), selected = structuredClone(selection), started = epoch;
+      return operationsLock(async operator => {
+        function current() {
+          if (ports.physicalReturnsTest !== true || purpose !== 'OPERATIONS' || operator?.environment !== 'TEST'
+              || operator.accountId !== owner.accountId) throw new CustomerApiError('AUTHORITY_REQUIRED');
+          if (!validReturnPlanSelection(owner) || selected.manifestId !== null && !id(selected.manifestId)
+              || selected.afterManifest !== null && !id(selected.afterManifest)) throw new CustomerApiError('VALIDATION_FAILED');
+          requireOperator(operator); if (started !== epoch) throw new CustomerApiError('SESSION_INVALID', 401);
+        }
+        current(); if (returnPlans.has(owner.returnId)) throw new CustomerApiError('LOOKUP_REQUIRED');
+        const access = await currentAccess(operator), proof = await csrf(); current();
+        const value = await request('ops/sites/' + owner.stationId + '/returns/' + owner.returnId + '/planning/current', 'POST',
+          { returnVersion: 2, shipmentId: owner.shipmentId, ...selected }, { Authorization: 'Bearer ' + access.token, 'X-CSRF-Token': proof });
+        current(); return parseReturnPlan(value, owner);
+      });
+    },
+    returnPlanningCommand: (input: ReturnPlanCommand, lookup = false) => {
+      const command = structuredClone(input), started = epoch;
+      return operationsLock(async operator => {
+        function current() {
+          if (ports.physicalReturnsTest !== true || purpose !== 'OPERATIONS' || operator?.environment !== 'TEST'
+              || operator.accountId !== command.accountId) throw new CustomerApiError('AUTHORITY_REQUIRED');
+          if (!validReturnPlanCommand(command)) throw new CustomerApiError('VALIDATION_FAILED');
+          requireOperator(operator); if (started !== epoch) throw new CustomerApiError('SESSION_INVALID', 401);
+        }
+        current(); const previous = returnPlans.get(command.returnId);
+        if (previous && (!lookup || JSON.stringify(previous) !== JSON.stringify(command)) || lookup && !previous)
+          throw new CustomerApiError('LOOKUP_REQUIRED');
+        const access = await currentAccess(operator), proof = await csrf(); current();
+        if (!lookup) returnPlans.set(command.returnId, command);
+        try {
+          const value = await request('ops/sites/' + command.stationId + '/returns/' + command.returnId + '/planning/' + (lookup ? 'receipt' : 'command'), 'POST',
+            { returnVersion: 2, shipmentId: command.shipmentId, ...command.command, acknowledged: true },
+            { Authorization: 'Bearer ' + access.token, 'X-CSRF-Token': proof, 'Idempotency-Key': command.key, 'If-Match': '"i' + command.version + '"' });
+          current(); if (lookup && value === undefined) return undefined;
+          const saved = parseReturnPlanReceipt(value, command); returnPlans.delete(command.returnId); return saved;
+        } catch (error) {
+          if (started === epoch && error instanceof CustomerApiError && [400,403,404,409,412].includes(error.status)) returnPlans.delete(command.returnId);
+          throw error;
+        }
+      });
+    },
     returnApprovalPending: (action: string) => {
       const command = returnApprovals.get(action);
       return command?.accountId === state.subject?.accountId ? structuredClone(command) : undefined;

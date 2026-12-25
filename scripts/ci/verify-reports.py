@@ -3265,6 +3265,27 @@ for _suite, _methods in HANDBACK_REQUEST_INGRESS_REQUIRED.items():
 RETURN_ELIGIBILITY_PG_REQUIRED = ['freshBusinessReturnSerializesWithClaimAndRequesterRevocation', 'freshBusinessReturnStartsFromCanonicalReleaseAndSeparateFailedAttempts']
 REQUIRED[IDENTITY_GRANTS] += RETURN_ELIGIBILITY_PG_REQUIRED
 
+# Isolated Return source, independent review and reverse preparation stay mandatory.
+REQUIRED[BASE + 'orders.internal.ReturnSourceConfigurationTests'] = [
+    'owningCoverageAndIsolatedEnvironmentRemainRequired',
+    'fileMustMatchPinnedDigestAndExactCheckpointSchema',
+    'configurationIsDefaultOffAndNeverCreatesFallbackCoverage',
+]
+REQUIRED[BASE + 'workflow.internal.web.StationReturnApprovalHttpTests'] = [
+    'currentSupportsReloadAndReceiptMissNeverApproves',
+    'approvalUsesOnlyCurrentSessionAndCanonicalCaseCommand',
+    'rejectsUntrustedTransportPayloadAndMissingAcknowledgementBeforeWorkflow',
+    'switchRevocationAndInternalErrorsFailClosedWithFiniteDisclosure',
+]
+REQUIRED[BASE + 'workflow.internal.web.StationReturnPlanningHttpTests'] = [
+    'workspaceProjectsOnlySelectedRouteParcelAndPlanningMetadata',
+    'commandAndReceiptBindOriginalContentButNeverDiscloseTheCommandKey',
+    'rejectsExtraFactsInvalidTransportMissingAcknowledgementAndUnapprovedOperations',
+    'manifestAndTripCommandsUseTheOriginalVersionAndRecoveryNeverDispatchesAWrite',
+    'defaultOffAndSourceErrorsDoNotBecomePermissionOrStateFallbacks',
+
+]
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source', required=True)

@@ -71,6 +71,10 @@ public interface StationHandbackReads {
     default com.elogistic.backend.orders.api.ReturnApprovals.Duty requireDecisionDuty(Object resource,Revision action) {
         throw new IllegalStateException("RETURN_AUTHORITY_REQUIRED");
     }
+    /** Existing T14_PLAN proof for the admitted planner, without issuing an operation permission. */
+    default void requireReturnPlanning(Object resource,StationSorting.ReturnPlan plan) {
+        throw new IllegalStateException("RETURN_AUTHORITY_REQUIRED");
+    }
 
     private static void id(UUID id) {
         if (id == null || id.equals(new UUID(0, 0))) throw invalid();

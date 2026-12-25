@@ -9383,3 +9383,40 @@ and one independent count receipt. This proves preserved existing data, not new
 Return activation or post-merge Stop/Start acceptance. Remaining: Web reverse
 planning, exact target authority, genuine installed Return workflow, final CI,
 normal protected merge and affected actual-develop/Stop-Start verification.
+
+
+CUS-07 reverse preparation, same isolated approvals, 25/12/2026: the normal
+`StationReturnPlanningWorkflow` now composes existing exact T14_PLAN/Orders,
+Sorting, Manifest CREATE/SEAL and Trip CREATE in one owning transaction per step.
+The existing full Return PostgreSQL case uses this coordinator and recovers every
+original receipt; altered content/operation is rejected. Batch32PASS including
+one full physical Source case (`private/m52-return-planning-workflow-pg-r1.log`,
+363.8s),0failure/error/skip. Cleanup15/15 grants, all5 lifecycle stages,
+actualTaskRun3fbabe94-8167-4321-9bf2-ffab5a91d6e0 and0ownedcontainers verified.
+No accepted persistent Booking/POD/COD or target authority was changed.
+
+Three closed default-off `planning/current|command|receipt` POSTs and the existing
+`/ops/returns` screen expose the separate preparation stages and original-key-only
+recovery. Source facts/duty/route stay server-derived; HTTP projections omit domain
+receipt operationIds (original keys), actors and private source proof. Current
+supports selecting an existing exact-set Manifest and restoring its Trip without
+reissuing a command. HTTP/source config/guard/Architecture26PASS; Return client12
+PASS; presentation18PASS including mobile/desktop and recovery. These are Source/
+component results, not genuine installed Web/Native Return acceptance.
+
+PR238 d62ef3e1 H2 reports2427passed,0failure/error, but report guard rejects the two
+new Source configuration/approval HTTP test classes missing from the explicit
+inventory. Register both and the new planning HTTP tests; source-method matching
+and omission/skip-denial verification PASS. Keep the required gate; do not classify
+this as a business failure or bypass it. Portable attempt1 failed Maven-wrapper
+HTTP429; one bounded failed-job-only retry attempt2PASS. Both Backend PG partitions
+were still running at this checkpoint; no CI cancellation or claim of all-green.
+
+Normal Compose packaging check found the Station Return switch tested the opposite
+Web mode: actual Customer/Internal routes share the `customer` bundle. Align it
+with the existing Customer Return gate (`customer`, explicit flag, loopback HTTPS),
+keep the flag default OFF in Dockerfile/Compose, and verify the compiled fixture
+accepts loopback HTTPS but denies HTTP/foreign hosts. Presentation batch19PASS;
+final small/large table visual review and command recovery remain PASS. Compose
+config confirms the existing argopost-submission-test project and Return OFF; no
+container, flag, user, grant, migration or business mutation was activated.

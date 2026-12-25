@@ -81,6 +81,12 @@ const station: StationOperationsClient = {
 session.subscribe(() => { if (session.getSnapshot().status !== 'authenticated') sites.clear(); });
 export const operationsClient = {
   physicalReturnsEnabled: stationReturnsEnabled,
+  returnPlanningPending: session.returnPlanningPending,
+  returnPlanning: (code: string, returnId: string, shipmentId: string, manifestId: string | null = null, afterManifest: string | null = null) => session.returnPlanning({
+    accountId: session.getSnapshot().subject?.accountId ?? '', stationId: sites.get(code) ?? '', returnId, shipmentId }, { manifestId, afterManifest }),
+  returnPlanningSubmit: (code: string, returnId: string, shipmentId: string, command: import('./return-planning').ReturnPlanInput, version: number) => session.returnPlanningCommand({
+    accountId: session.getSnapshot().subject?.accountId ?? '', stationId: sites.get(code) ?? '', returnId, shipmentId, command, version, key: crypto.randomUUID() }),
+  returnPlanningReceipt: (command: import('./return-planning').ReturnPlanCommand) => session.returnPlanningCommand(command, true),
   returnApprovalPending: session.returnApprovalPending,
   returnApprovalCurrent: (code: string, returnId: string) => session.returnApproval({
     accountId: session.getSnapshot().subject?.accountId ?? '', stationId: sites.get(code) ?? '', returnId }, 'current'),

@@ -107,9 +107,21 @@ ACK và original key trong header. Response chỉ gồm returnId/version, status
 receiptId và UTC decidedAt; không key, actor, raw evidence hoặc PII. Cả ba giữ
 Origin/CSRF/current OPS session, exact case/Station, body đóng 512 byte, no query,
 no-store và live switch đến commit. Không cấp duty, chuyển custody hoặc lập chuyến.
-Web `/ops/returns` tách duyệt và bàn giao thành hai bước, giữ pending command khi
+Web `/ops/returns` tách duyệt, chuẩn bị chuyến và bàn giao thành ba bước, giữ pending command khi
 đổi bước; mất phản hồi chỉ mở lookup gốc. Logout xóa pending; reload đọc current
 case state từ server. UI unit/client/HTTP PASS chưa thay genuine target acceptance.
+`StationReturnPlanningWorkflow` nối đúng Sorting, Manifest CREATE/SEAL và Trip CREATE
+hiện có với T14_PLAN, không thêm bảng/engine/quyền. Ba POST `planning/current`,
+`planning/command`, `planning/receipt` tại cùng case/Station đều SOURCE/TEST,
+default-off theo a71542d5; profile TEST, Origin/CSRF/session, no query và no-store.
+Server lấy exact APPROVED v2, complete Handback/custody, booked service và published
+reverse route trong cùng transaction; client chỉ gửi resource references/version.
+Command/receipt giữ original key và If-Match i-counter; lookup chỉ recover, không
+mutation khi miss. DTO đóng loại bỏ original operationId, Seal key và actor metadata.
+Web giữ lệnh đang chờ trong phiên, chỉ cho tra biên nhận khi mất phản hồi; sau từng
+receipt tải current để không chạy lặp bước đã commit. Manifest phân trang theo tuyến
+cần chọn đúng tập kiện; không suy absence từ trang đầu. Sau ASSIGNED dùng Handover/
+Transport/Receiving hiện hữu. Chưa có target activation hoặc installed acceptance.
 `JdbcStationHandbackRecovery.requireReturnPlanning` dùng đúng mode `T14_PLAN`
 hiện hữu với decision v2, exact Parcel/designation/receipt set và planner độc lập;
 Dispatch chỉ trả boolean, giữ private SQL checks đến commit, không cấp quyền tác nghiệp.

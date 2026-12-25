@@ -188,6 +188,8 @@ class ReturnHandoverBoundaryTests {
         assertThrows(IllegalArgumentException.class,()->new StationSorting.ReturnPlan(plan.selected(),List.of(wrong,plan.handbacks().getLast())));
     }
     @Test void returnPlanningMetadataIsTestOnlyAndAbsentFromOrdinaryReads() throws Exception {
+        var legacy=mock(com.elogistic.backend.dispatch.api.StationHandbackReads.class,CALLS_REAL_METHODS);
+        assertThrows(IllegalStateException.class,()->legacy.requireReturnPlanning(holder,planning()));
         var access=mock(StationSorting.Access.class);when(access.returnPlan(holder)).thenReturn(planning());
         var input=Map.of("key",UUID.randomUUID());
         assertSame(input,ReturnPlanningInput.read(access,holder,"TEST","DETAIL",input));
