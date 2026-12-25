@@ -9051,3 +9051,14 @@ No Return approval/receipt was seeded. This qualifies the scoped provider and
 storage increment; final Dispatch writer, positive physical Return integration
 and target activation remain outstanding. It is not PRODUCER_READY for the full
 Return workflow or integrated Return acceptance.
+
+
+V102 now composes the existing approved reverse-planning SQL from Ops49ead839
+and the prior Orders V95.23 binding into an explicit isolated TEST location. The
+PG18 case verifies wrong-target rollback, unchanged inherited checksums/runtime
+EXECUTE ABI, private planner data, revoked temporary schema CREATE, and no seeded
+plan or business receipt. It retains the inherited physical-source denial until
+the current-source lifecycle extension and final recipient writer are complete.
+The current persistent target stays at100. Scanner was recreated against the
+refreshed Backend network namespace after Docker restart; Backend-local ClamAV
+PING returns PONG. Both runtime data and exact M52 checkpoints survived restart.

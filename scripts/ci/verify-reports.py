@@ -3057,6 +3057,15 @@ CUS07_RUNTIME_COMPOSITION_REQUIRED = {
         "readAccessMissingEvidenceAndStaleRequestNeverPermitScan",
         "checksThreadTransactionLifetimeAndRevocation"
     ],
+    "com.elogistic.backend.merchant.internal.infrastructure.ReturnRecipientMandateTests": [
+        "currentExactMandateHasNoRoleFallbackAndViewExpires",
+        "currentAuthorizationRemainsRequiredAtCommit",
+        "disabledProviderFailsBeforeLookup",
+        "wrongAuthenticatedAccountCannotSelectAnotherRecipient",
+        "callerCannotSubstituteTransactionOrEscapeWithAuthority",
+        "currentMandateChangeBeforeCommitFailsClosed",
+        "nonTestAndUnapprovedDecisionAreRejected"
+    ],
     "com.elogistic.backend.orders.internal.infrastructure.ReturnHandoverViewTests": [
         "routingUsesOnlyTheDecidedSetAndTheOriginalBookingWithoutSenderData",
         "routingRejectsUnverifiedUseAndLateHoldRevocationOrChangedSource",

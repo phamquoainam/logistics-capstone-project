@@ -29,6 +29,12 @@ View chỉ sống trong callback của cùng transaction; owning workflow vẫn 
 Identity và quyết định Orders hiện hành. Đây chưa phải biên nhận hoàn hoặc chuyển
 custody. Approval `a71542d5` chỉ SOURCE/TEST cô lập, chưa kích hoạt Compose lưu bền.
 
+Forward TEST `return-reverse-compatibility` (V102) ghép các input lập chuyến hoàn
+đã có: duty planner, quyết định Orders, tuyến ngược công bố riêng, route proof và
+receipt binding. Không thêm runtime ABI hoặc quyền đọc bảng planner. Guard physical
+Handover/transit kế thừa vẫn fail-closed khi thiếu kiểm chứng nguồn hiện hành;
+nghiệm thu migration không thay cho DEPART/ARRIVE/Receiving hoặc nhận hoàn thực tế.
+
 ## Ranh giới contract tối thiểu
 
 | Contract | Producer | Consumer | Nội dung cần chốt |

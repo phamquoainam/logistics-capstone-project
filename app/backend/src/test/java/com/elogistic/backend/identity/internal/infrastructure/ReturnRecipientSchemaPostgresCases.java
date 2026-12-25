@@ -72,6 +72,56 @@ final class ReturnRecipientSchemaPostgresCases {
             }
         },selected,view->view.requireCurrent(TransactionSynchronizationManager.getResource(source)))));
         assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM merchant.return_recipient_mandate",Integer.class));
+        reverseWorkflow(db,forward,inputs,placeholders);
+    }
+
+    private static void reverseWorkflow(Database db,Flyway previous,List<String> locations,Map<String,String> placeholders) throws Exception {
+        var source=new DriverManagerDataSource(db.url(),db.runtime(),db.runtimePassword());
+        var jdbc=new JdbcTemplate(source);
+        String runtimeAbiSql="""
+                SELECT jsonb_agg(jsonb_build_array(p.oid::regprocedure::text,p.proowner,p.prosecdef,p.proconfig,p.proacl)
+                       ORDER BY p.oid)::text FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+                WHERE n.nspname IN('dispatch','orders','identity','merchant')
+                  AND has_function_privilege(current_user,p.oid,'EXECUTE')
+                """;
+        String abi=jdbc.queryForObject(runtimeAbiSql,String.class);
+        var inherited=Arrays.stream(previous.info().applied()).map(m->m.getChecksum()).toList();
+        var inputs=new ArrayList<>(locations);inputs.add("classpath:return-reverse-compatibility");
+        var bad=new HashMap<>(placeholders);bad.put("persistentTestDatabase","argopost_admin_uat_000000000000");
+        assertThrows(org.flywaydb.core.api.FlywayException.class,()->Flyway.configure()
+                .configuration(previous.getConfiguration()).locations(inputs.toArray(String[]::new))
+                .placeholders(bad).target("102").load().migrate());
+        assertNull(jdbc.queryForObject("SELECT to_regclass('dispatch.return_planning_assignment')",String.class));
+        var forward=Flyway.configure().configuration(previous.getConfiguration()).locations(inputs.toArray(String[]::new))
+                .placeholders(placeholders).target("102").load();
+        db.ownerExecute("ALTER TABLE dispatch.station_command_receipt ADD COLUMN return_plan jsonb");
+        try { assertThrows(org.flywaydb.core.api.FlywayException.class,forward::migrate); }
+        finally { db.ownerExecute("ALTER TABLE dispatch.station_command_receipt DROP COLUMN return_plan"); }
+        assertNull(jdbc.queryForObject("SELECT to_regclass('dispatch.return_planning_assignment')",String.class));
+        assertNull(jdbc.queryForObject("SELECT to_regprocedure('orders.require_current_return_leg(uuid,bigint,uuid,uuid,jsonb,jsonb)')",String.class));
+        assertNull(jdbc.queryForObject("SELECT to_regprocedure('merchant.require_published_return_leg(jsonb,jsonb)')",String.class));
+        assertEquals(abi,jdbc.queryForObject(runtimeAbiSql,String.class));
+        assertFalse(jdbc.queryForObject("SELECT has_schema_privilege('merchant_coverage_reader','merchant','CREATE')",Boolean.class));
+        assertEquals(1,forward.migrate().migrationsExecuted);forward.validate();
+        assertEquals(0,forward.migrate().migrationsExecuted);
+        assertEquals(inherited,Arrays.stream(forward.info().applied()).filter(m->!"102".equals(m.getVersion().toString()))
+                .map(m->m.getChecksum()).toList());
+        assertEquals(abi,jdbc.queryForObject(runtimeAbiSql,String.class));
+        assertFalse(jdbc.queryForObject("SELECT has_schema_privilege('merchant_coverage_reader','merchant','CREATE')",Boolean.class));
+        assertFalse(jdbc.queryForObject("SELECT has_table_privilege('dispatch.return_planning_assignment','SELECT,INSERT,UPDATE,DELETE,TRUNCATE')",Boolean.class));
+        for(String helper:List.of("orders.require_current_return_leg(uuid,bigint,uuid,uuid,jsonb,jsonb)",
+                "merchant.require_published_return_leg(jsonb,jsonb)",
+                "dispatch.return_handover_pair_matches(dispatch.linehaul_trip,jsonb,uuid)",
+                "dispatch.require_return_handover(dispatch.linehaul_trip,text)"))
+            assertFalse(jdbc.queryForObject("SELECT has_function_privilege(?,'EXECUTE')",Boolean.class,helper));
+        assertEquals("0",ownerRead(db,"SELECT count(*)::text FROM dispatch.return_planning_assignment"));
+        assertEquals("0",ownerRead(db,"SELECT count(*)::text FROM dispatch.station_command_receipt WHERE return_plan IS NOT NULL"));
+        assertEquals("true",ownerRead(db,"""
+                SELECT (position('RETURN_HANDOVER_SOURCE_UNAVAILABLE' IN prosrc)>0)::text
+                FROM pg_proc WHERE oid='dispatch.require_return_handover(dispatch.linehaul_trip,text)'::regprocedure
+                """));
+        // The inherited transit guard remains closed until the approved current-source extension exists.
+        // Installing planning metadata is never evidence of Handover, transport or final Return.
     }
 
     private static String ownerRead(Database db,String sql) throws java.sql.SQLException {
