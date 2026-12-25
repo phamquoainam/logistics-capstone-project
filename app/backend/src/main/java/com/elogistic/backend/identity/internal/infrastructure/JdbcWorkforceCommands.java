@@ -64,6 +64,13 @@ public final class JdbcWorkforceCommands implements WorkforceCommands {
                 Set.of("DELIVERY_HANDBACK_CONFIRM", "STATION_HANDBACK_READ", "STATION_HANDBACK_CONFIRM"));
     }
 
+    /** a71542d5/23e966b7 isolated catalog only; normal application wiring stays unchanged. */
+    public static JdbcWorkforceCommands forReturnHandover(DataSource source,
+            StaffAdministration administration, InvitationProtection protection) {
+        return new JdbcWorkforceCommands(source, administration, protection, () -> false, false, false, false,
+                Set.of("RETURN_HANDOVER_CONFIRM"));
+    }
+
     private static final Set<String> CASHIER = Set.of("COD_CASHIER_READ", "COD_CASHIER_COUNT", "COD_CASHIER_CLOSE");
     private static final Set<String> REMITTANCE = Set.of("COD_REMITTANCE_READ", "COD_REMITTANCE_SUBMIT");
 
@@ -194,6 +201,7 @@ public final class JdbcWorkforceCommands implements WorkforceCommands {
                 throw new StaffAdministration.Failure(INVALID_ACCOUNT_STATE);
             if (grant && ((PICKUP_PERMISSIONS.contains(input.permission()) || PICKUP_DISPATCH.contains(input.permission())
                     || HANDBACK_OPERATIONS.contains(input.permission())
+                    || "RETURN_HANDOVER_CONFIRM".equals(input.permission())
                     || "COD_CASHIER_ASSIGN".equals(input.permission()))
                     && plan.purpose() != Purpose.OPERATIONS
                     || (PICKUP_COURIER.contains(input.permission()) || COD_COURIER.contains(input.permission())

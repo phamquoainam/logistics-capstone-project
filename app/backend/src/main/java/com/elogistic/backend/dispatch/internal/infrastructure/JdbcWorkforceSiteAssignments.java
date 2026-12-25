@@ -104,6 +104,11 @@ public final class JdbcWorkforceSiteAssignments implements WorkforceSiteAssignme
                 Set.of("DELIVERY_HANDBACK_CONFIRM", "STATION_HANDBACK_READ", "STATION_HANDBACK_CONFIRM"));
     }
 
+    /** Explicit isolated Return issuer; no Spring flag enables it. */
+    public static JdbcWorkforceSiteAssignments forReturnHandover(DataSource source) {
+        return new JdbcWorkforceSiteAssignments(source,false,false,false,Set.of("RETURN_HANDOVER_CONFIRM"));
+    }
+
     /** Explicit isolated wiring. No collection, failure or handback permissions. */
     public static JdbcWorkforceSiteAssignments forRemittance(DataSource source) {
         return remittance(source, false);
@@ -150,6 +155,8 @@ public final class JdbcWorkforceSiteAssignments implements WorkforceSiteAssignme
             case "DELIVERY_HANDBACK_CONFIRM", "STATION_HANDBACK_READ", "STATION_HANDBACK_CONFIRM" ->
                     isolatedPermissions.contains(permission) && "TEST".equals(access.environment())
                     && ("DELIVERY_HANDBACK_CONFIRM".equals(permission) ? "COURIER" : "OPERATIONS").equals(access.purpose());
+            case "RETURN_HANDOVER_CONFIRM" -> isolatedPermissions.contains(permission)
+                    && "TEST".equals(access.environment()) && "OPERATIONS".equals(access.purpose());
             default -> codCollection && WorkforceSiteAssignments.codPermission(permission)
                     && "COURIER".equals(access.purpose());
         };
@@ -166,7 +173,7 @@ public final class JdbcWorkforceSiteAssignments implements WorkforceSiteAssignme
         if (input == null || input.siteId() == null || input.permission() == null
                 || !sitePermission(access, input.permission()) || input.effectiveFrom() == null
                 || input.effectiveTo() == null || !input.effectiveTo().isAfter(input.effectiveFrom())
-                || WorkforceSiteAssignments.receivingStationRequired(input.permission())
+                || (WorkforceSiteAssignments.receivingStationRequired(input.permission()) || "RETURN_HANDOVER_CONFIRM".equals(input.permission()))
                 && (java.time.Instant.MIN.equals(input.effectiveFrom()) || java.time.Instant.MAX.equals(input.effectiveTo())))
             throw new Failure(VALIDATION_FAILED);
     }
