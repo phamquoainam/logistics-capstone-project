@@ -9426,3 +9426,11 @@ ApprovalView as two complete closed object variants. The same five fields and
 REQUESTED/APPROVED correlations remain unchanged; both valid variants and four
 mismatched/null/extra-disclosure variants are checked with the existing AJV2020.
 No contract rule disabled, HTTP behavior/permission changed, or runtime activated.
+
+CI9eed guard fails before PostgreSQL: three new reviewed suites require updated
+exact aggregate expectations (H2 2439PASS+17catalog skips, PG3156PASS+5catalog skips)
+and the bounded observer catalog capacity313 instead of310. Register only those
+three existing Source suites; keep all older cases, skip rules,16pending names,
+8192output bytes and other privacy/file limits unchanged. The three affected guard
+tests PASS; the full339-case local suite is still running, not claimed PASS.
+Mobile and Portable9eedPASS; final source still requires all mandatory CI gates.
