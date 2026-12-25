@@ -198,6 +198,26 @@ final class JdbcStationHandbackJournal {
         }
     }
 
+    void requireReturnPlanning(OpsAccess actor,UUID station,
+            com.elogistic.backend.dispatch.api.StationSorting.ReturnPlan plan) {
+        if (!(TransactionSynchronizationManager.getResource(source) instanceof ConnectionHolder holder))
+            throw unavailable();
+        try {
+            if(actor==null || station==null || plan==null)throw unavailable();
+            var tx=new Physical(holder,holder.getConnection(),Thread.currentThread());
+            verify(tx);actor.requireCurrent(holder);
+            var request=new Request(tx,actor.accountId(),actor.sessionId(),actor.securityVersion(),actor.requestId(),
+                    station,"T14_PLAN",JSON.writeValueAsString(ReturnPlanningInput.proof(plan)));
+            var proof=read(request);
+            if(!proof.isBoolean() || !proof.asBoolean())throw unavailable();
+            actor.requireCurrent(holder);
+            if(!request.clerk().equals(actor.accountId()) || !request.session().equals(actor.sessionId())
+                    || request.version()!=actor.securityVersion() || !request.correlation().equals(actor.requestId()))
+                throw unavailable();
+            retain(request,proof);
+        } catch(RuntimeException|Error failure){holder.setRollbackOnly();throw failure;}
+    }
+
     /** Scope the reader to the live OPS invocation. Its proof cannot outlive the callback. */
     StationHandbackReads currentReturns(OpsAccess actor, UUID station) {
         Objects.requireNonNull(actor);

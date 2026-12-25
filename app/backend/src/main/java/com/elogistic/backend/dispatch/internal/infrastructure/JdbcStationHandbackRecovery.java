@@ -34,6 +34,13 @@ public final class JdbcStationHandbackRecovery {
         return new JdbcStationHandbackJournal(source, enabled).currentReturns(actor, station);
     }
 
+    /** Existing T14_PLAN read: exact approved case, independent planner and committed receipts.
+     * A successful read grants no Sorting, Manifest, transport or custody authority. */
+    public static void requireReturnPlanning(DataSource source, BooleanSupplier enabled, OpsAccess actor,
+            UUID station, com.elogistic.backend.dispatch.api.StationSorting.ReturnPlan plan) {
+        new JdbcStationHandbackJournal(source,enabled).requireReturnPlanning(actor,station,plan);
+    }
+
     public record Acknowledged(UUID id, UUID movementId, Instant confirmedAt, int count) {
         @Override public String toString() { return "StationHandbackAcknowledged[redacted]"; }
     }

@@ -21,15 +21,19 @@ final class ReturnPlanningInput {
             if(!"TEST".equals(environment)) throw new SecurityException("RETURN_TEST_SCOPE_REQUIRED");
             tools.jackson.databind.JsonNode tree=JSON.valueToTree(input);
             if(!(tree instanceof ObjectNode payload) || payload.has("returnPlan")) throw new SecurityException("RETURN_PRIVATE_BINDING_REQUIRED");
-            var selected=plan.selected();
-            var expected=plan.handbacks().stream().map(row->Map.of(
-                    "parcelId",row.parcel().parcelId(),"designationId",row.designation().id(),
-                    "designationVersion",row.designation().version(),"receiptId",row.receiptId())).toList();
-            payload.set("returnPlan",JSON.valueToTree(Map.of("actionId",selected.authorization().id(),
-                    "revision",selected.authorization().version(),"shipmentId",selected.shipmentId(),"expected",expected)));
+            payload.set("returnPlan",JSON.valueToTree(proof(plan)));
             return payload;
         } catch(RuntimeException|Error failure) {
             if(resource instanceof ConnectionHolder holder) holder.setRollbackOnly();throw failure;
         }
+    }
+
+    static Map<String,Object> proof(StationSorting.ReturnPlan plan) {
+        var selected=plan.selected();
+        var expected=plan.handbacks().stream().map(row->Map.of(
+                "parcelId",row.parcel().parcelId(),"designationId",row.designation().id(),
+                "designationVersion",row.designation().version(),"receiptId",row.receiptId())).toList();
+        return Map.of("actionId",selected.authorization().id(),"revision",selected.authorization().version(),
+                "shipmentId",selected.shipmentId(),"expected",expected);
     }
 }

@@ -127,7 +127,7 @@ class ReturnHandoverBoundaryTests {
         assertSame(original,ReturnPlanningInput.bind(access,holder,"TEST",original));
         assertSame(original,ReturnPlanningInput.read(access,holder,"LOCAL","COMMAND",original));
     }
-    @Test void reversePlanningBindsOnlyTheApprovedExactSetInCanonicalOrder() {
+    @Test void reversePlanningBindsOnlyTheApprovedExactSetInCanonicalOrder() throws Exception {
         var access=mock(StationSorting.Access.class);var plan=planning();
         when(access.returnPlan(holder)).thenReturn(plan);
         var original=Map.of("key",UUID.randomUUID());
@@ -143,6 +143,29 @@ class ReturnHandoverBoundaryTests {
             assertEquals(expected.receiptId().toString(),row.path("receiptId").asString());
         }
         assertFalse(original.containsKey("returnPlan"));assertFalse(holder.isRollbackOnly());
+
+        var planner=mock(com.elogistic.backend.dispatch.api.LinehaulHandover.OpsAccess.class);
+        when(planner.accountId()).thenReturn(subject.account());
+        when(planner.sessionId()).thenReturn(subject.session());
+        when(planner.securityVersion()).thenReturn(subject.securityVersion());
+        when(planner.requestId()).thenReturn(UUID.randomUUID());
+        response="true";
+        JdbcStationHandbackRecovery.requireReturnPlanning(source,enabled::get,planner,selected.station(),plan);
+        verify(query).setString(5,"T14_PLAN");
+        var input=org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(query).setString(eq(6),input.capture());
+        var json=JsonMapper.builder().build();
+        assertEquals(json.readTree(stored.toString()),json.readTree(input.getValue()));
+        // SQL owns the retained duty/session check after the public admission expires.
+        doThrow(new SecurityException("EXPIRED_CALLBACK")).when(planner).requireCurrent(any());
+        for(var sync:TransactionSynchronizationManager.getSynchronizations())sync.beforeCommit(false);
+        response="false";
+        for(var sync:TransactionSynchronizationManager.getSynchronizations())
+            assertThrows(IllegalStateException.class,()->sync.beforeCommit(false));
+        clearInvocations(query);enabled.set(false);
+        assertThrows(IllegalStateException.class,()->JdbcStationHandbackRecovery.requireReturnPlanning(
+                source,enabled::get,planner,selected.station(),plan));
+        verifyNoInteractions(query);assertTrue(holder.isRollbackOnly());
     }
     @Test void reversePlanningRejectsIncompleteDuplicateAndWrongShipmentProofs() {
         var plan=planning();var first=plan.handbacks().getFirst();
