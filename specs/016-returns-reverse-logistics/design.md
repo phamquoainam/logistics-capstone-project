@@ -119,3 +119,24 @@ mandatory. Personal ownership or current Business `shipment.actions.manage` at
 the immutable Booking Facility is rechecked through commit. Missing source
 returns unavailable; a request never approves Return, changes custody, records
 RETURNED, expands Tracking/Notice or creates a refund.
+
+### Essential physical receipt ingress — isolated SOURCE/TEST
+
+Approved a71542d5 binds the final two-party receipt to
+[the exact six-operation HTTP contract](../../contracts/openapi/return-handover.yaml).
+`ReturnHandoverWorkflow` composes current Customer or independent Operations
+admission with Orders Approval and the existing closed Dispatch functions.
+Customer confirmation is distinct from Station completion. `current` reads no
+receipt as eligibility; `receipt` recovers only the original key/body and never
+creates a new operation. No actor, mandate, permission or recipient identity is
+accepted in JSON or returned as internal evidence. The source digest is opaque
+command-binding metadata, not authorization.
+
+`shipping.pilot.return-handover-enabled` defaults OFF. TEST/SANDBOX/profile,
+HTTPS/Origin/current same-purpose session/CSRF, strict 16KiB JSON, no query,
+current resource versions, exact parcels, dedicated Business mandate and
+independent Station authority remain required through commit. Operations binds
+its exact method/path/key headers and live switch through current admission.
+This ingress does not provision a mandate, approve a Return, choose a reverse
+route or authorize persistent/shared-target activation. Source/component HTTP
+checks do not prove genuine Web/Native physical Return acceptance.

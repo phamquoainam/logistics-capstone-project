@@ -14,7 +14,7 @@ class ProductionOperationsConfigurationTests {
         assertThrows(IllegalStateException.class,()->ProductionOperationsConfiguration.enabled(valid().withProperty("customer.rollout","PUBLIC")));
         assertThrows(IllegalStateException.class,()->ProductionOperationsConfiguration.enabled(valid().withProperty("server.forward-headers-strategy","NATIVE")));
         assertTrue(ProductionOperationsConfiguration.enabled(valid()));
-        for(var flag:new String[]{"shipping.pilot.dispatcher-reattempt-enabled","shipping.pilot.station-handback-enabled"}){
+        for(var flag:new String[]{"shipping.pilot.dispatcher-reattempt-enabled","shipping.pilot.station-handback-enabled","shipping.pilot.return-handover-enabled"}){
             assertFalse(ProductionOperationsConfiguration.deliveryException(valid(),flag).getAsBoolean());
             assertThrows(IllegalStateException.class,()->ProductionOperationsConfiguration.deliveryException(valid().withProperty(flag,"TRUE"),flag));
             var e=valid().withProperty(flag,"true").withProperty("shipping.pilot.environment","TEST")

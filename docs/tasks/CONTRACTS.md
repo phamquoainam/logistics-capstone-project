@@ -79,8 +79,21 @@ và revoke phải serialize qua khóa hiện hữu. Không tự tạo Return app
 Operations session với Orders Approval và hai closed Dispatch ABI. Tra biên nhận
 gốc trước mutation; receipt-only miss không ghi mới. Subject, resource, Parcel set,
 thread và session phải khớp; callback hết hiệu lực sau admission, owning providers
-giữ private checks đến commit. Chưa có bean/HTTP activation; không suy SOURCE/TEST
-thành quyền chạy physical Return trên Compose lưu bền.
+giữ private checks đến commit. Chưa có provider bean hoặc target activation; không suy SOURCE/TEST thành quyền
+chạy physical Return trên Compose lưu bền.
+
+[HTTP hai bên nhận hoàn](../../contracts/openapi/return-handover.yaml) chốt đúng
+sáu POST: Customer `/api/v1/customer/returns/{returnId}/{current|confirm|receipt}`;
+Operations `/api/v1/ops/sites/{siteId}/returns/{returnId}/{current|complete|receipt}`.
+Cờ `shipping.pilot.return-handover-enabled` mặc định OFF. Controller chỉ nhận
+exact resource/version/Parcel selection, opaque source digest và explicit ACK;
+actor và dedicated mandate luôn lấy từ current server sources. Response chỉ có
+resource references, allowed action flags, receipt và UTC timestamps; không
+original key, danh tính người nhận/nhân viên hoặc evidence nội bộ. HTTPS/Origin,
+no query, same-purpose session/CSRF, strict16KiB JSON và no-store bắt buộc.
+Ops guard giữ method/path/key và live switch qua admission; các cờ Handback hoặc
+Reattempt không mở được nhận hoàn. Physical receipt lookup không tạo mutation.
+
 
 
 ## Ranh giới contract tối thiểu

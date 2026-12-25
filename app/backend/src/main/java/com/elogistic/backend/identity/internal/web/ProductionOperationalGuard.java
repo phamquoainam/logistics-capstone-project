@@ -33,7 +33,7 @@ public final class ProductionOperationalGuard extends OncePerRequestFilter {
     private final String origin,environment;
     private final BooleanSupplier available;
     private final BooleanSupplier cashierAssignment;
-    private final BooleanSupplier reattempt, handback;
+    private final BooleanSupplier reattempt, handback, returnHandover;
     private static final String CASHIER_SHIFTS = SITE_PATH + "/cashier-shifts/(?:candidates|list|history|confirm|receipt)";
     private final boolean pickupReceiving;
     private final BooleanSupplier pickupAssignment;
@@ -41,7 +41,7 @@ public final class ProductionOperationalGuard extends OncePerRequestFilter {
     private static final String PICKUP_REQUESTS = SITE_PATH + "/pickup-requests";
     private static final String PICKUP_ASSIGNMENT = PICKUP_REQUESTS + "/" + PATH_UUID + "/assignments";
     private static final String PICKUP = SITE_PATH + "/pickup-receiving";
-    private ProductionOperationalGuard(){tokens=null;requests=null;staff=null;authentication=null;activation=null;browser=null;limiter=null;origin=null;environment=null;cashierAssignment=()->false;reattempt=()->false;handback=()->false;pickupReceiving=false;pickupAssignment=()->false;pickupReassignment=()->false;available=()->false;}
+    private ProductionOperationalGuard(){tokens=null;requests=null;staff=null;authentication=null;activation=null;browser=null;limiter=null;origin=null;environment=null;cashierAssignment=()->false;reattempt=()->false;handback=()->false;returnHandover=()->false;pickupReceiving=false;pickupAssignment=()->false;pickupReassignment=()->false;available=()->false;}
     public static ProductionOperationalGuard disabled(){return new ProductionOperationalGuard();}
     public ProductionOperationalGuard(ProductionAccessTokens tokens,ProductionStaffRequestAdmission requests,OperationalStaffAdmission staff,
         ProductionAuthenticationHttp authentication,StaffInvitationActivation activation,IdentityBrowserState browser,
@@ -78,6 +78,15 @@ public final class ProductionOperationalGuard extends OncePerRequestFilter {
         IdentityRateLimiter limiter,String origin,String environment,BooleanSupplier available,boolean pickupReceiving,
         BooleanSupplier pickupAssignment,BooleanSupplier pickupReassignment,BooleanSupplier cashierAssignment,
         BooleanSupplier reattempt,BooleanSupplier handback){
+        this(tokens,requests,staff,authentication,activation,browser,limiter,origin,environment,available,
+                pickupReceiving,pickupAssignment,pickupReassignment,cashierAssignment,reattempt,handback,()->false);
+    }
+    public ProductionOperationalGuard(ProductionAccessTokens tokens,ProductionStaffRequestAdmission requests,OperationalStaffAdmission staff,
+        ProductionAuthenticationHttp authentication,StaffInvitationActivation activation,IdentityBrowserState browser,
+        IdentityRateLimiter limiter,String origin,String environment,BooleanSupplier available,boolean pickupReceiving,
+        BooleanSupplier pickupAssignment,BooleanSupplier pickupReassignment,BooleanSupplier cashierAssignment,
+        BooleanSupplier reattempt,BooleanSupplier handback,BooleanSupplier returnHandover){
+        this.returnHandover=Objects.requireNonNull(returnHandover);
         this.reattempt=Objects.requireNonNull(reattempt);this.handback=Objects.requireNonNull(handback);
         this.cashierAssignment=Objects.requireNonNull(cashierAssignment);
         this.pickupReassignment=Objects.requireNonNull(pickupReassignment);
@@ -111,6 +120,10 @@ public final class ProductionOperationalGuard extends OncePerRequestFilter {
                     response.setStatus(200);response.setContentType("application/json;charset=UTF-8");response.getWriter().write(JSON.writeValueAsString(result));return;
                 }
                 if ("TEST".equals(environment) && "POST".equals(request.getMethod())
+                        && request.getQueryString()==null && returnHandover.getAsBoolean()
+                        && path.matches(SITE_PATH+"/returns/"+PATH_UUID+"/(?:current|complete|receipt)")) {
+                    requests.bindDeliveryException(path,returnHandover);
+                } else if ("TEST".equals(environment) && "POST".equals(request.getMethod())
                         && request.getQueryString()==null && path.matches(REATTEMPT) && reattempt.getAsBoolean()) {
                     requests.bindDeliveryException(path, reattempt);
                 } else if ("TEST".equals(environment) && handback.getAsBoolean()

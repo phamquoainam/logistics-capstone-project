@@ -3214,7 +3214,11 @@ CUSTOMER_RETURN_INGRESS_REQUIRED = {
         "duplicateUnknownAndAuthorityFieldsAreRejectedBeforeProviderUse",
         "tlsOriginSizeAndLiveFlagRemainRequired",
         "businessContextIsAnExactPairAndNeverSuppliesActorAuthority",
-        "sourceErrorsAndWrongOwnershipDoNotLeakPrivateMessages"
+        "sourceErrorsAndWrongOwnershipDoNotLeakPrivateMessages",
+        "twoPartyReturnHttpOnlyReturnsBoundMetadataAndUsesSeparateSessions",
+        "physicalReturnHttpReceiptMissNeverWritesAndConflictsAreRedacted",
+        "physicalReturnHttpRejectsExtraAuthorityMalformedBodiesAndTransport",
+        "physicalReturnHttpDefaultOffAndScopesFailClosed"
     ],
     "com.elogistic.backend.workflow.internal.CustomerReturnWorkflowTests": [
         "historyUsesCurrentPersonalOwnerAndNeverWritesOrRecordsActivity",

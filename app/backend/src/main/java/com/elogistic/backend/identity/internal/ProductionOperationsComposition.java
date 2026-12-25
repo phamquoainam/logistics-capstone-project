@@ -21,6 +21,13 @@ public final class ProductionOperationsComposition {
         IdentityRateLimiter limiter,SmtpCustomerDelivery transport,String origin,String environment,Clock clock,
         BooleanSupplier available,boolean pickupReceiving,BooleanSupplier pickupAssignment,BooleanSupplier pickupReassignment,
         BooleanSupplier cashierAssignment,BooleanSupplier reattempt,BooleanSupplier handback){
+        return create(source,tokens,protection,limiter,transport,origin,environment,clock,available,pickupReceiving,
+                pickupAssignment,pickupReassignment,cashierAssignment,reattempt,handback,()->false);
+    }
+    static Services create(DataSource source,ProductionAccessTokens tokens,InvitationProtection protection,
+        IdentityRateLimiter limiter,SmtpCustomerDelivery transport,String origin,String environment,Clock clock,
+        BooleanSupplier available,boolean pickupReceiving,BooleanSupplier pickupAssignment,BooleanSupplier pickupReassignment,
+        BooleanSupplier cashierAssignment,BooleanSupplier reattempt,BooleanSupplier handback,BooleanSupplier returnHandover){
         var browser=new JdbcIdentityBrowserState(source,IdentitySessionStorage.OPS);
         var sessionAdmission=new ProductionSessionAdmission(browser,limiter,false,"OPS:");
         var sessions=IdentitySessions.staff(new JdbcIdentitySessionStore(source,IdentitySessionStorage.OPS),new ProtectedSessionCredentials(),sessionAdmission,clock);
@@ -30,6 +37,6 @@ public final class ProductionOperationsComposition {
         var auth=new ProductionAuthenticationHttp(sessions,sessionAdmission,browser,limiter,tokens,origin,clock,ProductionAuthenticationHttp.Transport.OPS);
         var activation=new JdbcStaffInvitationActivation(source,protection,clock,true);
         var outbox=JdbcInvitationOutbox.operations(source,protection,new JdbcInvitationOutbox.Policy(3,java.time.Duration.ofSeconds(30),java.time.Duration.ofSeconds(30)),clock);
-        return new Services(admission,requestAdmission,new ProductionOperationalGuard(tokens,requestAdmission,admission,auth,activation,browser,limiter,origin,environment,available,pickupReceiving,pickupAssignment,pickupReassignment,cashierAssignment,reattempt,handback),new StaffInvitationDeliveryWorker(outbox,transport,available,true));
+        return new Services(admission,requestAdmission,new ProductionOperationalGuard(tokens,requestAdmission,admission,auth,activation,browser,limiter,origin,environment,available,pickupReceiving,pickupAssignment,pickupReassignment,cashierAssignment,reattempt,handback,returnHandover),new StaffInvitationDeliveryWorker(outbox,transport,available,true));
     }
 }

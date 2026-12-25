@@ -73,7 +73,7 @@ public class ProductionOperationsConfiguration {
                 && "TEST".equals(env.getProperty("identity.operations.environment")) && enabled(env);
     }
     static java.util.function.BooleanSupplier deliveryException(Environment env,String flag) {
-        if(!Set.of("shipping.pilot.dispatcher-reattempt-enabled","shipping.pilot.station-handback-enabled").contains(flag))
+        if(!Set.of("shipping.pilot.dispatcher-reattempt-enabled","shipping.pilot.station-handback-enabled","shipping.pilot.return-handover-enabled").contains(flag))
             throw new IllegalArgumentException("DELIVERY_EXCEPTION_CONFIGURATION_INVALID");
         String raw=env.getProperty(flag,"false");
         if("false".equals(raw))return ()->false;
@@ -114,7 +114,8 @@ public class ProductionOperationsConfiguration {
             var protection=new InvitationProtection(verifiers,environment.getRequiredProperty("customer.security.current-proof-key"),encryptors,environment.getRequiredProperty("customer.security.current-encryption-key"));
             return ProductionOperationsComposition.create(source,tokens,protection,new JdbcIdentityRateLimiter(source,limiter),ProductionCustomerConfiguration.customerTransport(environment,clock),environment.getRequiredProperty("customer.security.origin"),current,clock,available,receiving,assignment,reassignment,cashierAssignment(environment),
                     deliveryException(environment,"shipping.pilot.dispatcher-reattempt-enabled"),
-                    deliveryException(environment,"shipping.pilot.station-handback-enabled"));
+                    deliveryException(environment,"shipping.pilot.station-handback-enabled"),
+                    deliveryException(environment,"shipping.pilot.return-handover-enabled"));
         }catch(Exception unavailable){throw new IllegalStateException("STAFF_RUNTIME_CONFIGURATION_INVALID");}
         finally{verifiers.values().forEach(k->Arrays.fill(k,(byte)0));encryptors.values().forEach(k->Arrays.fill(k,(byte)0));if(limiter!=null)Arrays.fill(limiter,(byte)0);}
     }

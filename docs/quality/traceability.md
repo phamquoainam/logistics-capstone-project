@@ -9170,3 +9170,19 @@ Log: private/m52-return-owning-workflow-final.log. Four affected finite inventor
 tests PASS; all new workflow methods remain required (H22419/primaryPG3135,
 unchanged17/5 skips and310 suite capacity). These are component/source transaction
 checks, not positive physical Return, Browser/Native acceptance or target authority.
+
+Final recipient/Station HTTP source: six POSTs in ReturnHandoverHttp and
+contracts/openapi/return-handover.yaml. No workflow/provider bean or activation
+is issued. The existing Operations filter originally rejected these new paths;
+its exact default-off TEST switch now binds method/path/key to existing current
+native session and CSRF admission. Existing callers retain switch=false.
+CustomerReturnHttpTests12 + CustomerReturnWorkflowTests9 + OperationsGuard3 +
+OperationsConfiguration1 + Architecture11 =36 PASS, zero skip/fail/error.
+The first HTTP run had one Mockito restubbing error (the previous denial fired
+while replacing the stub); corrected with doReturn, with no production guard or
+assertion weakened. Final log: private/m52-return-http-filter-final.log.
+Four affected CI finite-inventory tests PASS; required totals H22423/PG3139,
+unchanged17/5 skips and310 suite capacity. Contract JSON/local refs/exact six
+controller mappings checked; strict external OpenAPI CLI was unavailable locally.
+These are isolated component checks; final Web consumer, positive physical
+Return/receipt and target activation remain unverified/not authorized.

@@ -88,3 +88,12 @@ unfinished integrated runtime, feature CI, merge or full M1 DONE.
 ## Linehaul incident reports — accepted source/test increment
 
 [linehaul-incident-reports.yaml](linehaul-incident-reports.yaml) describes the five native Courier/Ops HTTP operations and references the closed [versioned wire schema](../linehaul-transfer/incident-report.schema.json). The [accepted contract](../linehaul-transfer/incident-report.md) binds V75 source-only reservation, exactly two finite actions, one private table and three closed Runtime EXECUTEs. This default-OFF Driver declaration increment has no authority to activate a target/window, change custody or claim full CUR-06 escalation/SLA/reroute completion.
+
+## Physical Return — isolated SOURCE/TEST
+
+[return-handover.yaml](return-handover.yaml) records the six default-off recipient
+and Operations POSTs under approved a71542d5. Current selection and original-receipt
+lookups are read-only; recipient confirmation precedes independent Station
+completion. Existing current session/CSRF, dedicated recipient mandate, Orders
+coverage/decision and exact physical resource checks remain mandatory. This
+contract adds no target activation, grants or Production authority.

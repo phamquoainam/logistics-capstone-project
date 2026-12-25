@@ -28,9 +28,13 @@ final class ProductionOperationalGuardTests {
         final ProductionOperationalGuard guard;
         Fixture(boolean available){this(available,()->false,()->false);}
         Fixture(boolean available,java.util.function.BooleanSupplier reattempt,java.util.function.BooleanSupplier handback){
+            this(available,reattempt,handback,()->false);
+        }
+        Fixture(boolean available,java.util.function.BooleanSupplier reattempt,java.util.function.BooleanSupplier handback,
+                java.util.function.BooleanSupplier returnHandover){
             SecurityContextHolder.clearContext();
             var now=Instant.now();when(tokens.verify(TOKEN)).thenReturn(new CurrentSessionAdmission.Context(session,UUID.randomUUID(),1,now,now.plusSeconds(300)));
-            guard=new ProductionOperationalGuard(tokens,requests,staff,mock(ProductionAuthenticationHttp.class),mock(StaffInvitationActivation.class),browser,mock(IdentityRateLimiter.class),ORIGIN,"TEST",()->available,false,()->false,()->false,()->false,reattempt,handback);
+            guard=new ProductionOperationalGuard(tokens,requests,staff,mock(ProductionAuthenticationHttp.class),mock(StaffInvitationActivation.class),browser,mock(IdentityRateLimiter.class),ORIGIN,"TEST",()->available,false,()->false,()->false,()->false,reattempt,handback,returnHandover);
         }
         MockHttpServletRequest request(String method,String path){
             var r=new MockHttpServletRequest(method,path);r.setSecure(true);r.setScheme("https");r.addHeader("Authorization","Bearer "+TOKEN);
@@ -40,6 +44,7 @@ final class ProductionOperationalGuardTests {
     }
     @Test void acceptedPlanningRoutesUseNativeAdmissionAndClearRequestAndSecurityContext()throws Exception{
         exceptionRoutesRequireTheirOwnSwitchAndRetainBrowserAdmission();
+        returnRoutesKeepTheirOwnLiveTestSwitch();
         for(var route:List.of(new String[]{"GET",BASE+"/linehaul-incidents"},new String[]{"GET",BASE+"/linehaul-incidents/"+TRIP},new String[]{"GET",BASE+"/transfers"},new String[]{"GET",BASE+"/transfers/eligible-manifests"},
             new String[]{"GET",BASE+"/transfers/drivers"},new String[]{"GET",BASE+"/transfers/"+TRIP},
             new String[]{"GET",BASE+"/transfer-commands/"+TRIP},new String[]{"POST",BASE+"/transfers"},new String[]{"POST",BASE+"/transfers/"+TRIP+"/assignment"},
@@ -101,6 +106,37 @@ final class ProductionOperationalGuardTests {
             f.guard.doFilter(f.request(route[0],route[1]),response,chain);
             assertEquals(403,response.getStatus());assertNull(chain.getRequest());verifyNoInteractions(f.staff);
         }
+    }
+    private void returnRoutesKeepTheirOwnLiveTestSwitch()throws Exception {
+        for(String operation:List.of("current","complete","receipt"))for(boolean active:new boolean[]{false,true}) {
+            var enabled=new java.util.concurrent.atomic.AtomicBoolean(active);
+            var f=new Fixture(true,()->true,()->true,enabled::get);
+            var response=new MockHttpServletResponse();var calls=new java.util.concurrent.atomic.AtomicInteger();
+            var request=f.request("POST",BASE+"/returns/"+TRIP+"/"+operation);
+            if(!operation.equals("current"))request.addHeader("Idempotency-Key",UUID.randomUUID());
+            f.guard.doFilter(request,response,(q,r)->{
+                calls.incrementAndGet();var admitted=f.requests.current();
+                assertEquals(TOKEN,admitted.encodedAccess());
+                enabled.set(false);
+                assertThrows(IdentityCommandFailure.class,()->f.requests.authorize(admitted.requestId(),f.session));
+            });
+            assertEquals(active?1:0,calls.get());assertEquals(active?200:403,response.getStatus());
+            verify(f.browser).verify("synthetic-cookie","synthetic-challenge",f.session,false);
+            assertThrows(IdentityCommandFailure.class,f.requests::current);assertNull(SecurityContextHolder.getContext().getAuthentication());
+        }
+        for(String path:List.of(BASE+"/returns/"+TRIP+"/override",BASE+"/returns/unknown/complete")) {
+            var f=new Fixture(true,()->true,()->true,()->true);var response=new MockHttpServletResponse();var chain=new MockFilterChain();
+            f.guard.doFilter(f.request("POST",path),response,chain);assertEquals(403,response.getStatus());assertNull(chain.getRequest());
+        }
+        var f=new Fixture(true,()->true,()->true,()->true);
+        for(String verb:List.of("GET","PUT","DELETE")) {
+            var response=new MockHttpServletResponse();var chain=new MockFilterChain();
+            f.guard.doFilter(f.request(verb,BASE+"/returns/"+TRIP+"/current"),response,chain);
+            assertEquals(403,response.getStatus());assertNull(chain.getRequest());
+        }
+        var request=f.request("POST",BASE+"/returns/"+TRIP+"/current");request.setQueryString("actorId="+SITE);
+        var response=new MockHttpServletResponse();var chain=new MockFilterChain();f.guard.doFilter(request,response,chain);
+        assertEquals(403,response.getStatus());assertNull(chain.getRequest());
     }
     @Test void unapprovedTransportOtherPortalAndUnsupportedVerbsCannotReachController()throws Exception{
         for(var route:List.of(new String[]{"POST",BASE+"/linehaul-incidents"},new String[]{"POST",BASE+"/linehaul-incidents/"+TRIP},new String[]{"PUT",BASE+"/linehaul-incidents/"+TRIP},new String[]{"DELETE",BASE+"/linehaul-incidents/"+TRIP},new String[]{"GET",BASE+"/linehaul-incidents/"+TRIP+"/acknowledge"},new String[]{"GET","/api/v1/courier/trips/"+TRIP+"/incidents"},new String[]{"POST",BASE+"/transfers/"+TRIP+"/handover"},new String[]{"POST",BASE+"/transfers/"+TRIP+"/depart"},
