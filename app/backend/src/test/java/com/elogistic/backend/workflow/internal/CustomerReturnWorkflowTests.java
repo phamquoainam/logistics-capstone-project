@@ -227,4 +227,31 @@ class CustomerReturnWorkflowTests {
         });
         assertThrows(SecurityException.class,()->physical.recipientReceipt(session,recipientCommand));
     }
+    @Test void physicalReturnBindingIsDefaultOffAndCannotReplaceOwningApproval() {
+        for(int mode=0;mode<3;mode++) {
+            try(var app=new org.springframework.context.annotation.AnnotationConfigApplicationContext()) {
+                var env=new org.springframework.mock.env.MockEnvironment()
+                        .withProperty("identity.operations.enabled","true")
+                        .withProperty("identity.operations.environment","TEST")
+                        .withProperty("shipping.pilot.environment","TEST")
+                        .withProperty("customer.rollout","SANDBOX");
+                env.setActiveProfiles("customer","identity","postgres","test");
+                if(mode>0)env.setProperty("shipping.pilot.return-handover-enabled","true");
+                app.setEnvironment(env);
+                app.register(ReturnHandoverWorkflowConfiguration.class,
+                        com.elogistic.backend.dispatch.internal.ReturnHandoverConfiguration.class);
+                app.registerBean(DataSource.class,()->source);
+                app.registerBean(CustomerAdmission.class,()->admission);
+                app.registerBean(OperationalStaffAdmission.class,()->operations);
+                if(mode==2)app.registerBean(ReturnHandoverReads.Approval.class,()->currentReturn);
+                if(mode==1)assertThrows(org.springframework.beans.factory.UnsatisfiedDependencyException.class,app::refresh);
+                else {
+                    app.refresh();
+                    assertEquals(mode==2?1:0,app.getBeansOfType(ReturnHandoverWorkflow.class).size());
+                    assertEquals(mode==2?1:0,app.getBeansOfType(ReturnHandovers.class).size());
+                }
+            }
+        }
+        verifyNoInteractions(source,physicalReturns,currentReturn);
+    }
 }

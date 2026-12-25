@@ -85,8 +85,10 @@ và revoke phải serialize qua khóa hiện hữu. Không tự tạo Return app
 Operations session với Orders Approval và hai closed Dispatch ABI. Tra biên nhận
 gốc trước mutation; receipt-only miss không ghi mới. Subject, resource, Parcel set,
 thread và session phải khớp; callback hết hiệu lực sau admission, owning providers
-giữ private checks đến commit. Chưa có provider bean hoặc target activation; không suy SOURCE/TEST thành quyền
-chạy physical Return trên Compose lưu bền.
+giữ private checks đến commit. Default-off Spring wiring ghép đúng owning Orders Approval, current Identity
+admissions và closed Dispatch adapter; thiếu Approval thì startup fail closed.
+Wiring không tạo coverage, mandate, grant hoặc target activation; không suy
+SOURCE/TEST thành quyền chạy physical Return trên Compose lưu bền.
 
 [HTTP hai bên nhận hoàn](../../contracts/openapi/return-handover.yaml) chốt đúng
 sáu POST: Customer `/api/v1/customer/returns/{returnId}/{current|confirm|receipt}`;
@@ -111,7 +113,8 @@ qua `VITE_RETURN_HANDOVER_ENABLED`, mặc định OFF. Chỉ current server resu
 explicit ACK; recipient confirmation chưa đồng nghĩa RETURNED. Mất phản hồi chỉ
 tra original receipt với đúng input/key trong current-session memory. Logout xóa
 pending state; sau reload phải đọc current state, không tự gửi lại mutation.
-Chưa có provider bean/target activation hoặc positive physical Return acceptance.
+Spring wiring vẫn mặc định OFF, chưa có target activation hoặc positive physical
+Return acceptance. Host phải cung cấp genuine Orders Approval trước khi bật.
 
 Operations `/ops/returns` tái sử dụng mã yêu cầu và đọc nhãn kiện để đối chiếu đúng
 Shipment/exact Parcel set; current read vẫn qua cùng ba API Operations đã chốt.

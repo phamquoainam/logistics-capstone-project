@@ -9284,3 +9284,28 @@ exact-source CI remains required. Final physical Return is still unverified.
 Final affected client batch including the unchanged Customer Return contract:
 22 PASS, zero failure/skip. No source/test/target authority is inferred from this
 result; current physical Return positive qualification is still pending.
+
+
+Default-off Return Spring composition follow-up: Dispatch binds the existing
+JdbcReturnHandovers with a live supplier requiring explicit TEST/SANDBOX,
+Operations enabled and isolated profiles. Workflow uses only owning public ports
+and requires the genuine Orders Approval bean; missing Approval fails startup,
+with no fallback/coverage issuer. Off mode creates neither workflow nor adapter;
+construction opens no DB connection and performs no migration/grant/mandate write.
+No target property was changed. Existing HTTP six-path contract is retained.
+
+50 affected Java/HTTP/Architecture checks PASS, zero failure/error/skip, including
+two additive configuration cases;3 affected finite-inventory/source checks PASS.
+Log: private/m52-return-spring-wiring-final.log. Required exact totals now
+H22427/primaryPG3144, unchanged17/5 skips,600 Identity grant cases and310 suite
+capacity. Source classes added no new test suite. Local initial test launch was
+blocked by private-directory ACL before Maven executed; the approved normal
+execution path then completed successfully, with no security/ACL bypass.
+
+Collected obsolete local report-guard process1923:204 tests,198 PASS and six stale
+598-vs600 assertions from its pre-fix in-memory module, matching the earlier
+hosted failure exactly. Seven corrected targeted checks and current hosted full
+evidence guard PASS; do not rerun unchanged full local guard solely for this old
+process. Positive physical Return and isolated grant decision23e966b7 remain
+pending. Persistent runtime config validates and all five existing services are
+healthy, without restart, grant or data change.

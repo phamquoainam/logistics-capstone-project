@@ -442,8 +442,8 @@ class ReportGuardTests(unittest.TestCase):
         # Two reviewed persistent Cashier roster cases are additive in both DB modes.
         # CUS-07 adds267unit cases; the existing PG Release case now also verifies exact failure roots.
         # Seven dedicated Return recipient cases add one suite; inherited skips stay unchanged.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 2425, 17),
-                                      ('postgres', 3142, 5), ('foundation', 5, 0)]:
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 2427, 17),
+                                      ('postgres', 3144, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))

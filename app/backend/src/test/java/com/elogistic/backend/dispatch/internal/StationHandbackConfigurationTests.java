@@ -4,6 +4,7 @@ import com.elogistic.backend.dispatch.api.StationHandbackInbox;
 import com.elogistic.backend.dispatch.internal.infrastructure.JdbcStationHandbackQueue;
 import com.elogistic.backend.orders.api.HandbackRequestReads;
 import javax.sql.DataSource;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.UnsatisfiedDependencyException;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
@@ -59,5 +60,22 @@ class StationHandbackConfigurationTests {
             env.setActiveProfiles("customer", "identity", "postgres", "test", profile);
             assertFalse(StationHandbackConfiguration.current(env));
         }
+    }
+    @Test void returnReceiptBindingRequiresExplicitLiveTestPolicy() {
+        var env=isolated();
+        assertFalse(ReturnHandoverConfiguration.current(env));
+        env.setProperty("shipping.pilot.return-handover-enabled","true");
+        assertTrue(ReturnHandoverConfiguration.current(env));
+        for(var key:List.of("identity.operations.enabled","identity.operations.environment",
+                "shipping.pilot.environment","customer.rollout","shipping.pilot.return-handover-enabled")) {
+            var value=env.getProperty(key);env.setProperty(key,"LOCAL");
+            assertFalse(ReturnHandoverConfiguration.current(env));env.setProperty(key,value);
+        }
+        for(var profile:List.of("prod","PRODUCTION","demo","migration")) {
+            env.setActiveProfiles("customer","identity","postgres","test",profile);
+            assertFalse(ReturnHandoverConfiguration.current(env));
+        }
+        env.setActiveProfiles("customer","identity","test");
+        assertFalse(ReturnHandoverConfiguration.current(env));
     }
 }

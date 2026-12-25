@@ -12,7 +12,7 @@ import org.springframework.transaction.support.*;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Explicit isolated TEST composition only; no bean, flag activation or target migration.
+/** Isolated TEST adapter; its default-off binding performs no activation or target migration.
  * V103 owns atomic receipt/custody writes. No direct private-table access or blind retry. */
 public final class JdbcReturnHandovers implements ReturnHandovers {
     private final DataSource source;

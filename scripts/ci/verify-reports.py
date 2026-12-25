@@ -2895,7 +2895,8 @@ CUS07_RUNTIME_COMPOSITION_REQUIRED = {
     ],
     "com.elogistic.backend.dispatch.internal.StationHandbackConfigurationTests": [
         "noDefaultBeanAndNoFallbackWhenOrdersIsMissing",
-        "bothTestBindingsAndLiveSandboxAreRequired"
+        "bothTestBindingsAndLiveSandboxAreRequired",
+        "returnReceiptBindingRequiresExplicitLiveTestPolicy"
     ],
     "com.elogistic.backend.dispatch.internal.application.CourierHandbackTests": [
         "expiredSuccessorReadsOriginalFailureAndConfirmsEffectiveAssignmentOnlyOnce",
@@ -3231,7 +3232,8 @@ CUSTOMER_RETURN_INGRESS_REQUIRED = {
         "personalReceiptNeverBorrowsMerchantAuthorityOrCreatesOnMiss",
         "recipientConfirmationUsesCurrentCustomerAndRecoversBeforeWriting",
         "stationCompletionUsesIndependentOpsAndOriginalConfirmationBinding",
-        "physicalReceiptLookupNeverWritesOnMissAndRevocationStillDenies"
+        "physicalReceiptLookupNeverWritesOnMissAndRevocationStillDenies",
+        "physicalReturnBindingIsDefaultOffAndCannotReplaceOwningApproval"
     ],
     "com.elogistic.backend.orders.internal.FailedDeliveryConfigurationTests": [
         "returnFlagCannotInventAnOriginalDropOffSource"

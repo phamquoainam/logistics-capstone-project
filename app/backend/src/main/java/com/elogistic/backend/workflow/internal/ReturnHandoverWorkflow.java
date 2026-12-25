@@ -19,7 +19,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 /** Explicit TEST composition. Recipient confirms first; independent Station completes later.
  * Identity owns admission, Orders owns approval/coverage, Dispatch owns exact custody/mandate/SoD.
- * No default bean or activation is provided here. Original receipt lookup always precedes a write. */
+ * Explicit default-off configuration requires a genuine Orders issuer. Receipt lookup precedes a write. */
 public final class ReturnHandoverWorkflow {
     private final DataSource source;
     private final CustomerAdmission customers;
