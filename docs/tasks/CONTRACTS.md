@@ -82,8 +82,13 @@ trong cấu hình TEST do cùng fixture owner quản lý, giữ nguyên database
 Organization, Facility và Booking key. Restore chỉ tái sử dụng khai báo gốc, kiểm
 database/transaction/trigger hiện hành; vẫn kiểm Booking, nguồn V38 và quyền đến
 commit. Không nhận checkpoint từ HTTP, seed hoặc dùng nó để tự chứng minh coverage
-lịch sử. Component PG đã kiểm ghi/đọc và tái tạo provider; chưa ghép host hoặc
-chứng minh Stop/Start Compose bằng component test này.
+lịch sử. Cấu hình Orders TEST dùng `shipping.pilot.return-source-checkpoint`,
+`shipping.pilot.return-source-sha256` và khai báo `return-source-exclusive-v38`;
+chỉ bật cùng `return-handover-enabled`. File đóng đúng năm trường, tối đa 4 KiB,
+ghim digest và kiểm lại đến commit; không có bootstrap capture hoặc fallback.
+Khi kích hoạt phải mount cấu hình owner theo chế độ read-only. Component Spring/PG
+đã kiểm ghi/đọc, tái tạo provider và chặn file bị đổi; đây chưa phải ghép hoặc
+chứng minh Stop/Start Compose lưu bền.
 `BusinessReturnRequester` ở workflow phối hợp owning Identity/Merchant ports,
 kiểm người yêu cầu gốc, Organization/Facility và shipment.actions.manage đến
 commit. Orders chỉ gọi contract RequesterAccess của chính nó, không gọi thẳng

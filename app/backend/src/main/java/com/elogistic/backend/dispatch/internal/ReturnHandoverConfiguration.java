@@ -16,6 +16,13 @@ import org.springframework.core.env.Environment;
 @Profile("customer & identity & postgres & test & !prod & !production & !demo & !migration")
 @ConditionalOnProperty(name="shipping.pilot.return-handover-enabled",havingValue="true")
 public class ReturnHandoverConfiguration {
+    @Bean java.util.function.BiFunction<com.elogistic.backend.dispatch.api.LinehaulHandover.OpsAccess,
+            java.util.UUID,com.elogistic.backend.dispatch.api.StationHandbackReads> returnStationReads(
+                    DataSource source,Environment environment) {
+        if(!current(environment))throw new IllegalStateException("RETURN_HANDOVER_CONFIGURATION_INVALID");
+        return (actor,site)->com.elogistic.backend.dispatch.internal.infrastructure.JdbcStationHandbackRecovery
+                .currentReturns(source,()->current(environment),actor,site);
+    }
     @Bean ReturnHandovers returnHandovers(DataSource source,Environment environment) {
         if(!current(environment))throw new IllegalStateException("RETURN_HANDOVER_CONFIGURATION_INVALID");
         return new JdbcReturnHandovers(source,"TEST",()->current(environment));

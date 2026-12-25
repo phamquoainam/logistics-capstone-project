@@ -5258,6 +5258,31 @@ class IdentityGrantApplicationTests {
                             checkpoint.database(),4294967295L,org,site,key),coverage::get));
             assertThrows(IllegalStateException.class,()->com.elogistic.backend.orders.internal.infrastructure.JdbcBusinessReturnEligibility.restore(
                     source,requesters,savedCheckpoint,()->false));
+            try(var returnSource=new org.springframework.context.annotation.AnnotationConfigApplicationContext()) {
+                var config=new org.springframework.mock.env.MockEnvironment()
+                        .withProperty("identity.operations.enabled","true").withProperty("identity.operations.environment","TEST")
+                        .withProperty("shipping.pilot.environment","TEST").withProperty("customer.rollout","SANDBOX")
+                        .withProperty("shipping.pilot.return-handover-enabled","true")
+                        .withProperty("shipping.pilot.return-source-exclusive-v38","true")
+                        .withProperty("shipping.pilot.return-source-checkpoint",checkpointFile.toString());
+                byte[] originalCheckpoint=java.nio.file.Files.readAllBytes(checkpointFile);
+                config.setProperty("shipping.pilot.return-source-sha256",java.util.HexFormat.of().formatHex(
+                        java.security.MessageDigest.getInstance("SHA-256").digest(originalCheckpoint)));
+                config.setActiveProfiles("customer","identity","postgres","test");returnSource.setEnvironment(config);
+                returnSource.register(com.elogistic.backend.orders.internal.ReturnSourceConfiguration.class);
+                returnSource.registerBean(javax.sql.DataSource.class,()->source);
+                returnSource.registerBean(com.elogistic.backend.orders.api.ReturnHandoverReads.RequesterAccess.class,()->requesters);
+                returnSource.registerBean(com.elogistic.backend.pricing.api.HistoricalTariffServices.class,
+                        ()->new com.elogistic.backend.pricing.internal.infrastructure.JdbcHistoricalTariffServices(source,true));
+                returnSource.refresh();
+                var configured=returnSource.getBean(com.elogistic.backend.orders.internal.infrastructure.JdbcBusinessReturnEligibility.class);
+                com.elogistic.backend.orders.internal.infrastructure.ReturnClaimPostgresCases.requireFresh(source,configured,UUID.fromString(shipment),A);
+                java.nio.file.Files.writeString(checkpointFile,"{}",java.nio.file.StandardOpenOption.TRUNCATE_EXISTING);
+                assertThrows(IllegalStateException.class,()->com.elogistic.backend.orders.internal.infrastructure.ReturnClaimPostgresCases
+                        .requireFresh(source,configured,UUID.fromString(shipment),A));
+                java.nio.file.Files.write(checkpointFile,originalCheckpoint,java.nio.file.StandardOpenOption.TRUNCATE_EXISTING);
+                com.elogistic.backend.orders.internal.infrastructure.ReturnClaimPostgresCases.requireFresh(source,configured,UUID.fromString(shipment),A);
+            }
             String root=businessShippingBase(org);
             var ticketInput=new HashMap<>(organizationSupportInput());
             ticketInput.put("kind","SHIPMENT");
