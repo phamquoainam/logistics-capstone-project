@@ -70,8 +70,14 @@ public final class JdbcPreIntakeCancellations implements PreIntakeCancellations,
                   AND NOT EXISTS (SELECT FROM orders.pilot_parcel x WHERE x.shipment_id=s.id AND NOT EXISTS (
                     SELECT FROM orders.delivery_restriction_revision r
                     WHERE r.shipment_id=x.shipment_id AND r.parcel_id=x.id AND r.revision=1
-                      AND r.source_kind='BOOKING_BASELINE' AND r.policy_reference='M3-OPS09A-LOCAL-20261204'
-                      AND r.policy_version='1'))
+                      AND r.source_kind='BOOKING_BASELINE' AND r.policy_version='1'
+                      AND r.policy_reference=CASE
+                        WHEN to_jsonb(q)->>'cod_selection' IS NULL AND s.quote_snapshot->'codSelection' IS NULL
+                          THEN 'M3-OPS09A-LOCAL-20261204'
+                        WHEN s.owner_type='BUSINESS' AND s.quote_snapshot->'codSelection'=to_jsonb(q)->'cod_selection'
+                          AND s.quote_snapshot->'codSelection'->>'policyVersion'='BUSINESS_COD_CASH_V1'
+                          THEN 'BUSINESS_COD_CASH_V1'
+                      END))
                 ORDER BY p.id
                 """,(rs,n)->Map.entry(rs.getObject(1,UUID.class),rs.getBoolean(2)),shipment,databaseBinding);
         if (!parcels.equals(rows.stream().map(Map.Entry::getKey).toList())) throw unavailable();
