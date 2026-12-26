@@ -276,6 +276,16 @@ final class ReturnRecipientSchemaPostgresCases {
         assertFalse(jdbc.queryForObject("SELECT has_function_privilege('dispatch.station_require_sort_facts(uuid,text,jsonb)','EXECUTE')",Boolean.class));
         assertEquals(Arrays.stream(previous.info().applied()).filter(m->!"105".equals(m.getVersion().toString())).map(m->m.getChecksum()).toList(),
                 Arrays.stream(forward.info().applied()).filter(m->!"105".equals(m.getVersion().toString())).map(m->m.getChecksum()).toList());
+        locations.add("classpath:return-delivery-read-compatibility");
+        String reader=metadata.replace("station_require_sort_facts(uuid,text,jsonb)",
+                "destination_delivery_read(uuid,uuid,bigint,text,uuid,text,jsonb)");
+        String authority=jdbc.queryForObject(reader,String.class);
+        assertThrows(org.flywaydb.core.api.FlywayException.class,()->Flyway.configure().configuration(forward.getConfiguration())
+                .locations(locations.toArray(String[]::new)).placeholders(bad).target("106").load().migrate());
+        assertEquals(authority,jdbc.queryForObject(reader,String.class));
+        var mixed=Flyway.configure().configuration(forward.getConfiguration()).locations(locations.toArray(String[]::new)).target("106").load();
+        assertEquals(1,mixed.migrate().migrationsExecuted);mixed.validate();assertEquals(0,mixed.migrate().migrationsExecuted);
+        assertEquals(authority,jdbc.queryForObject(reader,String.class));
     }
 
     private static String ownerRead(Database db,String sql) throws java.sql.SQLException {

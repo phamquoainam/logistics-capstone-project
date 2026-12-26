@@ -298,6 +298,15 @@ final class ReturnCompletionPostgresCases extends ReleaseFailureSourcePostgresCa
                             journal(journal,Map.of("operation","STATION_RECEIPT","receipt",receipt.receipt(),"parcel",label.parcelId()),false);
                         }
                         assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM dispatch.pilot_custody WHERE shipment_id=? AND current_holder_kind='SITE'",Integer.class,labels.getFirst().shipmentId()));
+                        var physical=new com.elogistic.backend.dispatch.internal.infrastructure.JdbcDestinationDeliveryFacts(source,true,"TEST");
+                        var held=opsAdmission.execute("scoped-issued-ops",UUID.randomUUID(),actor->physical.list(
+                                DeliveryAssignmentNativePostgresCases.ops(opsAdmission,actor),station,null,null,50,
+                                view->view.page().items()));
+                        for(var label:labels) {
+                            var row=held.stream().filter(item->item.parcelId().equals(label.parcelId())).findFirst().orElseThrow();
+                            assertTrue(row.nonDeliveryReceipt());assertNull(row.receiving());
+                            assertEquals(beforeVersions.get(label.parcelId())+1,row.custodyVersion());
+                        }
                         completedHandbacks=true;
                         requestReturn(journal,current,labels);
                         approveReturn(fixture,journal,current,until,clerk,station,labels);

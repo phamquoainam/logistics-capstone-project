@@ -46,6 +46,12 @@ class DestinationPhysicalChecksTests {
     }
     @Test void intakeWithoutReceivingCannotProveFinalDestination(){
         page=page("STATION","FINAL",false,List.of());assertEquals(List.of(Blocker.NOT_RECEIVED),verified(read()).blockers());
+        for(long version:List.of(2L,5L,7L)) {
+            var row=new DestinationDeliveryFacts.Held(parcel,shipment,version,UUID.randomUUID(),null,
+                    version==2?0:(version-3)/2,"a".repeat(64),List.of());
+            page=new DestinationDeliveryFacts.Page(page.schemaVersion(),page.site(),List.of(row),1,null);
+            assertEquals(List.of(Blocker.NOT_RECEIVED),verified(read()).blockers());
+        }
     }
     @Test void wrongAreaAndRouteKeepEveryBlocker(){
         page=page("HUB","OTHER",true,List.of());

@@ -76,6 +76,19 @@ class DestinationDeliveryFactsTests {
             assertEquals(page,p.detail(access,site,parcel,v->{v.requireHeld(parcel,shipment);return v.page();}));
             assertEquals(received,page.items().getFirst().receiving()!=null);
         }
+        var inbound=page(true);
+        var rows=new ArrayList<>(inbound.items());
+        for(long version:List.of(2L,5L,7L)) {
+            rows.add(new DestinationDeliveryFacts.Held(UUID.randomUUID(),UUID.randomUUID(),version,UUID.randomUUID(),
+                    null,version==2?0:(version-3)/2,"a".repeat(64),List.of()));
+        }
+        rows.sort(Comparator.comparing(row->row.parcelId().toString()));
+        var mixed=new DestinationDeliveryFacts.Page(inbound.schemaVersion(),inbound.site(),rows,4,null);
+        owner(c,()->raw(mixed));
+        assertEquals(mixed,p.list(access,site,null,null,25,DestinationDeliveryFacts.View::page));
+        assertEquals(3,mixed.items().stream().filter(DestinationDeliveryFacts.Held::nonDeliveryReceipt).count());
+        var local=new JdbcDestinationDeliveryFacts(source,true,"LOCAL");
+        rejects(ELIGIBILITY_UNAVAILABLE,()->local.list(access,site,null,null,25,DestinationDeliveryFacts.View::page));
         assertEquals(Set.of("parcelId","shipmentId","custodyVersion","currentMovementId","receiving","completedLegs","physicalRevision","discrepancies"),
             Arrays.stream(DestinationDeliveryFacts.Held.class.getRecordComponents()).map(java.lang.reflect.RecordComponent::getName).collect(java.util.stream.Collectors.toSet()));
         verify(c,never()).createStatement();

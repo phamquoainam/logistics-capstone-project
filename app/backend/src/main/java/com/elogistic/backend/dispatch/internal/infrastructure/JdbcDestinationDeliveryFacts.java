@@ -72,7 +72,7 @@ public final class JdbcDestinationDeliveryFacts implements DestinationDeliveryFa
         same(resource);access.requireCurrent(resource.holder());return raw;
     }
     private static Page parse(String raw){try{return Objects.requireNonNull(JSON.readValue(Objects.requireNonNull(raw),Page.class));}catch(RuntimeException error){throw fail(ELIGIBILITY_UNAVAILABLE);}}
-    private static void validate(Page page,UUID site,UUID exact,UUID after,int limit,boolean detail){
+    private void validate(Page page,UUID site,UUID exact,UUID after,int limit,boolean detail){
         if(!SCHEMA.equals(page.schemaVersion())||page.site()==null||!site.equals(page.site().id())||!text(page.site().code())
             ||!Set.of("STATION","HUB").contains(Objects.toString(page.site().type(),""))||!text(page.site().areaCode())||!version(page.site().version())
             ||page.total()>MAX||!page.matchesWindow(exact,after,limit)
@@ -81,10 +81,14 @@ public final class JdbcDestinationDeliveryFacts implements DestinationDeliveryFa
         for(var item:page.items()){
             if(item==null||!id(item.parcelId())||!id(item.shipmentId())||!seen.add(item.parcelId())
                 ||exact!=null&&!exact.equals(item.parcelId())||previous!=null&&item.parcelId().toString().compareTo(previous.toString())<=0
-                ||!version(item.custodyVersion())||item.custodyVersion()%2!=1||item.completedLegs()!=(item.custodyVersion()-1)/2
+                ||!version(item.custodyVersion())
                 ||item.physicalRevision()==null||!item.physicalRevision().matches("[0-9a-f]{64}"))throw fail(ELIGIBILITY_UNAVAILABLE);
             previous=item.parcelId();var r=item.receiving();
-            if(item.custodyVersion()==1){if(item.currentMovementId()!=null||r!=null)throw fail(ELIGIBILITY_UNAVAILABLE);}
+            if(item.nonDeliveryReceipt()){
+                if(!"TEST".equals(environment)||!"STATION".equals(page.site().type()))throw fail(ELIGIBILITY_UNAVAILABLE);
+            }
+            else if(item.custodyVersion()%2!=1||item.completedLegs()!=(item.custodyVersion()-1)/2)throw fail(ELIGIBILITY_UNAVAILABLE);
+            else if(item.custodyVersion()==1){if(item.currentMovementId()!=null||r!=null)throw fail(ELIGIBILITY_UNAVAILABLE);}
             else{
                 if(!id(item.currentMovementId())||r==null||!id(r.receiptId())||!item.currentMovementId().equals(r.movementId())
                     ||!id(r.tripId())||!version(r.tripVersion())||!id(r.arrivalId())||r.confirmedAt()==null||r.route()==null)throw fail(ELIGIBILITY_UNAVAILABLE);
