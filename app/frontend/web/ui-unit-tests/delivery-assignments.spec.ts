@@ -8,7 +8,7 @@ import type { DeliveryAssignment } from '../src/customer/delivery-assignments';
 async function fixture(page: Page, multipleSites = false) {
   const initial = assignmentFixture();
   const state = { reattemptStatus: 200, loseReattempt: false, actor: shipment, directoryId: String(site), denialBody: undefined as string | undefined, waitForWrite: undefined as Promise<void> | undefined, expiry: new Date(Date.now()+900000).toISOString(), assignment: undefined as DeliveryAssignment | undefined, count: 2, candidateStatus: 200, writeStatus: 200, listStatus: 200, partialResponse: false,
-    assignmentLists: [] as string[], writes: [] as { path: string; body: Record<string, unknown>; headers: Record<string,string> }[], poolRequests: 0 };
+    assignmentLists: [] as string[], writes: [] as { path: string; body: Record<string, unknown>; headers: Record<string,string> }[], poolRequests: 0, poolUnavailable: false };
   let stored: { assignment: DeliveryAssignment; receipt: { operationKey: string } } | undefined;
   await page.route('**/api/v1/**', async route => {
     const request = route.request(), path = new URL(request.url()).pathname;
@@ -24,7 +24,10 @@ async function fixture(page: Page, multipleSites = false) {
       state.poolRequests++;
       const items = initial.labels.map(label => ({ ...label, custodyVersion: 5, route: { serviceCode: 'STANDARD', datasetVersion: 'SIM-1', destinationAreaCode: 'A2' }, status: 'ELIGIBLE', reasons: [] as string[] }));
       const unknown = { ...items[0], parcelId: '00000000-0000-4000-8000-000000000003', barcode: 'AP-P-00000000000040008000000000000003', status: 'UNKNOWN', reasons: ['RESTRICTION_SOURCE_INCOMPLETE'] };
-      return reply({ schemaVersion: 'DESTINATION_DELIVERY_ELIGIBILITY_1', site: { id: site, code: 'TEST-DEST', type: 'STATION', areaCode: 'A2', version: 1 }, items: [...items, unknown], totalHeld: 3, nextAfter: null });
+      const exact = new URL(request.url()).searchParams.get('parcelId');
+      if (!exact && state.poolUnavailable) return reply({ code: 'ELIGIBILITY_UNAVAILABLE' }, 503);
+      const held = [...items, unknown].filter(item => !exact || item.parcelId === exact);
+      return reply({ schemaVersion: 'DESTINATION_DELIVERY_ELIGIBILITY_1', site: { id: site, code: 'TEST-DEST', type: 'STATION', areaCode: 'A2', version: 1 }, items: held, totalHeld: held.length, nextAfter: null });
     }
     if (path.endsWith('/reattempt') || path.endsWith('/reattempt/receipt')) {
       state.writes.push({ path, body: request.postDataJSON(), headers: request.headers() });
@@ -83,6 +86,43 @@ test('Dispatcher creates the exact selected set using actual candidate IDs and k
   expect(state.writes[0].headers['if-match']).toBeUndefined(); expect(state.writes[0].headers['idempotency-key']).toMatch(/^[a-f0-9-]{36}$/);
   await page.getByRole('button', { name: 'Xem '+id.slice(-8), exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Toàn bộ 2 kiện · phiên bản 1', exact: true })).toBeVisible();
+});
+test('Dispatcher checks individual barcodes when the full pool is unavailable', async ({ page }) => {
+  const state = await fixture(page);
+  state.poolUnavailable = true;
+  await page.getByRole('button', { name: 'Phân công mới', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('Chưa thể đọc nguồn');
+  const barcode = page.getByLabel('Mã kiện cần phân công');
+  const find = page.getByRole('button', { name: 'Kiểm tra mã kiện', exact: true });
+  await barcode.fill(assignmentFixture().labels[0].barcode + '0');
+  await find.click();
+  expect(state.poolRequests).toBe(1);
+  await barcode.fill('AP-P-00000000000040008000000000000003');
+  await find.click();
+  await expect(page.getByLabel('Chọn AP-P-00000000000040008000000000000003')).toBeDisabled();
+  for (const label of assignmentFixture().labels) {
+    await barcode.fill(label.barcode);
+    await find.click();
+    await page.getByLabel('Chọn ' + label.barcode, { exact: true }).check();
+  }
+  await expect(page.getByText('Xem toàn bộ 2 kiện đã chọn', { exact: true })).toBeVisible();
+  expect(state.writes).toHaveLength(0);
+  await page.getByLabel('Courier đủ quyền', { exact: true }).selectOption(courier);
+  await page.getByLabel('Tôi đã kiểm tra Courier và toàn bộ danh sách kiện.', { exact: true }).check();
+  await page.getByRole('button', { name: 'Xác nhận phân công', exact: true }).click();
+  await expect(page.getByText(/Đã lưu phân công phiên bản 1/)).toBeVisible();
+  expect(state.writes).toHaveLength(1);
+  expect(state.writes[0].body.items).toEqual(assignmentFixture().assignment.items.map(item => ({ ...item.binding, custodyVersion: 5 })));
+});
+test('an unavailable exact read clears the earlier selection without writing', async ({ page }) => {
+  const state = await fixture(page);
+  await selectTwo(page);
+  await page.route('**/delivery-eligibility?**', route => route.fulfill({ status: 503, json: { code: 'ELIGIBILITY_UNAVAILABLE' } }));
+  await page.getByLabel('Mã kiện cần phân công').fill(assignmentFixture().labels[0].barcode);
+  await page.getByRole('button', { name: 'Kiểm tra mã kiện' }).click();
+  await expect(page.getByRole('alert')).toContainText('Chưa thể đọc nguồn');
+  await expect(page.getByRole('button', { name: 'Xác nhận phân công' })).toHaveCount(0);
+  expect(state.writes).toHaveLength(0);
 });
 test('ambiguous assignment preserves the same immutable request and idempotency key for explicit retry', async ({ page }) => {
   const state = await fixture(page); await selectTwo(page); state.writeStatus = 503;

@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useLinehaulSites } from './useLinehaulSites';
 import { operationsClient } from './operations-client';
 import { CustomerApiError } from './client';
-import { eligibilityReasons } from './destination-delivery-eligibility';
+import { eligibilityParcelId, eligibilityReasons } from './destination-delivery-eligibility';
 import type { EligibilityItem, EligibilityPage, EligibilityDetail } from './destination-delivery-eligibility';
 import './station-inventory.css';
 
@@ -85,9 +85,8 @@ export default function StationDeliveryEligibility() {
     const turn = ++generation.current;
     setPage(undefined); setDetail(undefined); setError(''); setCanReloadAfterMissingDetail(false); setBusy(true);
     try {
-      if (query && !/^AP-P-[0-9a-f]{32}$/.test(query)) throw new CustomerApiError('VALIDATION_FAILED');
       // A barcode is only a locator. All labels, custody and decisions come from the server.
-      const raw = query.slice(5), parcel = query ? [raw.slice(0, 8), raw.slice(8, 12), raw.slice(12, 16), raw.slice(16, 20), raw.slice(20)].join('-') : undefined;
+      const parcel = query ? eligibilityParcelId(query) : undefined;
       const result = await operationsClient.listEligibility(code, parcel, history[position], 25);
       if (turn === generation.current) { setPage(result); setCursors(history); setIndex(position); setSearch(query); }
     } catch (e) { if (turn === generation.current) report(e); }
