@@ -13,5 +13,6 @@ public interface PublicPilotEstimates {
     PilotQuotes.Rules rules();
     /** Owner read at the server-captured instant; default unavailable for adapters without this capability. */
     default PilotQuotes.Rules rules(Instant capturedAt){throw new PilotQuoteFailure(PilotQuoteFailure.Code.PILOT_DISABLED);}
-    Estimate estimate(String classification, List<PilotQuotes.Parcel> parcels);
+    List<String> comparisonServices(PilotQuotes.Rules current);
+    Estimate estimate(String serviceCode, String classification, List<PilotQuotes.Parcel> parcels);
 }

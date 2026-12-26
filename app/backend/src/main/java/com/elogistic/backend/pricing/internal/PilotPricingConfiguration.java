@@ -1,5 +1,7 @@
 package com.elogistic.backend.pricing.internal;
 import com.elogistic.backend.pricing.api.PilotQuotes;
+import com.elogistic.backend.pricing.api.PublicPilotEstimates;
+import com.elogistic.backend.pricing.internal.application.PilotEstimateApplication;
 import com.elogistic.backend.pricing.api.BusinessQuotes;
 import com.elogistic.backend.pricing.api.PickupPolicy;
 import com.elogistic.backend.pricing.internal.domain.PickupPricing;
@@ -63,5 +65,14 @@ public class PilotPricingConfiguration {
                                        ObjectProvider<BusinessQuotes.CodPolicy> cod) {
         return new JdbcBusinessQuotes(source,store,clock,enabled(env),pricing(policy.getIfAvailable()),cod.getIfAvailable());
     }
-    @Bean com.elogistic.backend.pricing.api.PublicPilotEstimates publicPilotEstimates(JdbcPilotQuoteStore store,Environment env,@Qualifier("identityHttpClock")Clock clock){return new com.elogistic.backend.pricing.internal.application.PilotEstimateApplication(store,clock,enabled(env));}
+    @Bean PublicPilotEstimates publicPilotEstimates(JdbcPilotQuoteStore store, Environment env,
+                                                   @Qualifier("identityHttpClock") Clock clock) {
+        // Estimate-only price cards. Neither authenticated quote writer receives these rates.
+        boolean pilot = enabled(env);
+        var comparisons = pilot && env.getProperty("shipping.pilot.comparison-enabled", Boolean.class, false)
+            ? List.of(new PilotEstimateApplication.Rate("ROAD_ECO", "ARGO-ROAD-ECO-1", 20000, 2500, 30000, 4000),
+                      new PilotEstimateApplication.Rate("ROAD_EXPRESS", "ARGO-ROAD-EXPRESS-1", 33000, 4000, 50000, 6500))
+            : List.<PilotEstimateApplication.Rate>of();
+        return new PilotEstimateApplication(store, clock, pilot, comparisons);
+    }
 }

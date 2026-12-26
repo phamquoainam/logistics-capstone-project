@@ -18,6 +18,27 @@ async function fill(page: Page) {
   for (const [field, value] of Object.entries({ weightGrams: '700', lengthMm: '100', widthMm: '100', heightMm: '100' })) await page.locator('#estimate-0-' + field).fill(value);
   await page.getByRole('checkbox').check();
 }
+test('Comparison uses only advertised services and clears stale or mismatched prices', async ({ page, context }) => {
+  await fixture(context);
+  await context.route('**/shipping/catalog', route => route.fulfill({ json: { ...catalog, comparisonServices: ['ROAD_ECO', 'ROAD_EXPRESS'] } }));
+  await context.route('**/shipping/estimates', route => {
+    const service = route.request().postDataJSON().serviceCode;
+    return route.fulfill({ json: service === 'ROAD_ECO' ? { ...estimate(), serviceCode: service, totalVnd: 22500,
+      feeLines: [{ ...estimate().feeLines[0], feeVnd: 22500 }] } : estimate() });
+  });
+  await fill(page);
+  const select = page.locator('#estimate-service');
+  await expect(select).toHaveValue('ROAD_STANDARD');
+  await select.selectOption('ROAD_ECO');
+  const calculate = page.getByRole('button', { name: 'Tính cước mô phỏng' });
+  await calculate.click();
+  await expect(page.locator('.pe-result')).toContainText('22.500');
+  await select.selectOption('ROAD_EXPRESS');
+  await expect(page.locator('.pe-result')).toHaveCount(0);
+  await calculate.click();
+  await expect(page.getByRole('alert')).toContainText('Kết quả ước tính chưa hợp lệ');
+  await expect(page.locator('.pe-result')).toHaveCount(0);
+});
 test('Public estimate recovers from unavailable catalog without inventing zero prices', async ({ page, context }) => {
   await fixture(context); let attempts = 0;
   await context.route('**/api/v1/public/shipping/catalog', route => {
@@ -27,6 +48,7 @@ test('Public estimate recovers from unavailable catalog without inventing zero p
   await page.goto('/quote'); await expect(page.getByRole('alert')).toContainText('Chưa lấy được');
   await expect(page.getByRole('button', { name: 'Tính cước mô phỏng' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Tải lại bảng giá' }).click(); await expect(page.locator('#estimate-origin')).toBeEnabled();
+  await expect(page.locator('#estimate-service')).toHaveCount(0);
   expect(attempts).toBe(2); await expect(page.getByRole('alert')).toHaveCount(0);
 });
 test('Public estimate preserves input after errors and rejects a malformed money response', async ({ page, context }) => {

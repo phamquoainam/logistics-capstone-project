@@ -37,6 +37,27 @@ export async function runPublicEstimateAcceptance({ browser, origin, evidenceDir
       expect(shippingWrites).toEqual([]);
       if(evidenceDirectory){await mkdir(evidenceDirectory,{recursive:true});await page.evaluate(()=>{if(document.activeElement instanceof HTMLElement)document.activeElement.blur();window.scrollTo(0,0);});await page.screenshot({path:resolve(evidenceDirectory,'public-estimate-'+name+'.png'),fullPage:true});}
       passed('PRC-02-UI01-'+name.toUpperCase());
+      const services = page.locator('#estimate-service');
+      if (await services.count()) {
+        stage = 'COMPARE_' + name.toUpperCase();
+        await expect(services).toHaveValue('ROAD_STANDARD');
+        for (const [destination, code, total] of [
+          ['SIM-A2', 'ROAD_ECO', 47500], ['SIM-A2', 'ROAD_EXPRESS', 78000],
+          ['SIM-B1', 'ROAD_ECO', 72000], ['SIM-B1', 'ROAD_EXPRESS', 119500],
+        ]) {
+          await page.locator('#estimate-destination').selectOption(destination);
+          await services.selectOption(code);
+          await expect(page.locator('.pe-result')).toHaveCount(0);
+          const pending = page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/public/shipping/estimates');
+          await page.getByRole('button',{name:'Tính cước mô phỏng',exact:true}).click();
+          const result = await pending;
+          expect(result.status()).toBe(200);
+          expect(await result.json()).toMatchObject({ serviceCode: code, totalVnd: total, bookingAllowed: false });
+          await expect(page.locator('.pe-result')).toContainText(total.toLocaleString('vi-VN'));
+        }
+        expect(shippingWrites).toEqual([]);
+        passed('PRC-02-COMPARISON-' + name.toUpperCase());
+      }
       await page.locator('#estimate-1-weightGrams').fill('1200');await expect(page.getByRole('region',{name:'Kết quả ước tính'})).toHaveCount(0);passed('PRC-02-NO-STALE-RESULT-'+name.toUpperCase());
       await page.reload();await expect(page.locator('#estimate-origin')).toHaveValue('');await expect(page.locator('#estimate-0-weightGrams')).toHaveValue('');passed('PRC-02-R01-'+name.toUpperCase());
       if(name==='desktop'){

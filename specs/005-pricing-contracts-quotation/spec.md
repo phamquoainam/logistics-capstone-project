@@ -12,6 +12,17 @@ Hard minimum contracts: L004. Consumer/soft: none. Hard là dependency chức n�
 
 Blockers của full target: DEC-07; DEC-08; D-V3-04. [Decision register](../../docs/reconciliation/v3/decisions.md). Bounded M0 exception: [Owner-approved pricing amendment 2026-12-01](../../docs/decisions/shipping-policy-v1-owner-packet.md#m0-pricing-amendment--owner-nam-accepted-2026-12-01) cho LOCAL/TEST D1/D3, R28 scoped draft/publish, R29 proposal-only, immutable unexpired Quote snapshot và Guest public estimate. Không cần duyệt lại bốn quyết định này; current capability, security, runtime và CI vẫn phải được chứng minh. Không tuyên bố full spec accepted.
 
+### PRC-02 — So sánh dịch vụ trên LOCAL/TEST
+
+Trên `/quote`, cờ `shipping.pilot.comparison-enabled=true` trong cấu hình Backend LOCAL/TEST cho phép so sánh cước hàng thông thường trên các tuyến mô phỏng hiện hành. Mặc định tắt. [Hợp đồng ước tính](../../contracts/openapi/public-shipping-estimates.yaml) giữ `ROAD_STANDARD` khi bỏ qua mã dịch vụ. Chỉ hiển thị dịch vụ bổ sung do máy chủ công bố. Từ chối mã không khả dụng, không thay bằng STANDARD.
+
+| Biểu phí ước tính | Nội vùng, VND | Liên vùng, VND |
+|---|---:|---:|
+| ROAD_ECO · ARGO-ROAD-ECO-1 | 20.000 + 2.500 | 30.000 + 4.000 |
+| ROAD_EXPRESS · ARGO-ROAD-EXPRESS-1 | 33.000 + 4.000 | 50.000 + 6.500 |
+
+Số đầu áp dụng cho 500 g đầu tiên của từng kiện. Mỗi 500 g tiếp theo làm tròn lên và cộng số thứ hai. Dùng mức lớn hơn giữa khối lượng thực và thể tích (cm³) chia 5.000 để quy ra kg. Hai biểu phí dùng giới hạn kiện và thời hạn của `ARGO-ROAD-TARIFF-1` khi phiên bản này đang có hiệu lực. Kết quả chỉ dùng để so sánh, không cam kết thời gian giao, tạo Quote, đặt đơn hoặc thu tiền.
+
 ## Requirements và acceptance từng BC
 
 ### REQ-V3-BC-002 — Ước tính cước vận chuyển
