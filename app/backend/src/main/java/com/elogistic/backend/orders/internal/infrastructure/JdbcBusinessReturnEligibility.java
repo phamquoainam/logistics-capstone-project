@@ -2,6 +2,8 @@ package com.elogistic.backend.orders.internal.infrastructure;
 
 import com.elogistic.backend.orders.api.ReturnHandoverReads.OriginalRequester;
 import com.elogistic.backend.orders.api.ReturnHandoverReads.RequesterAccess;
+import com.elogistic.backend.orders.api.ReturnHandoverReads.DropOff;
+import com.elogistic.backend.orders.api.StationParcelReads;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.Revision;
 import com.elogistic.backend.orders.api.ReturnRoutingReads.Handback;
 import java.sql.Connection;
@@ -125,6 +127,27 @@ public final class JdbcBusinessReturnEligibility implements com.elogistic.backen
 
     /** TEST C only. Call inside the issued trip transaction with the committed TRIP_CREATE binding.
      * Dispatch separately verifies V95.23, routing, live duties, scans and the custody chain. */
+    @Override public boolean approvedDropOffLeg(StationParcelReads.Access access,
+            List<StationParcelReads.Binding> load, Revision destination) {
+        if (!(TransactionSynchronizationManager.getResource(source) instanceof ConnectionHolder holder)
+                || !TransactionSynchronizationManager.isActualTransactionActive() || holder.isRollbackOnly()) throw blocked();
+        access.requireCurrent(holder);
+        if (load.size()!=2 || !load.getFirst().shipmentId().equals(load.getLast().shipmentId())) return false;
+        load.forEach(access::requireHeld);
+        UUID shipment=load.getFirst().shipmentId();
+        var actions=jdbc.query("""
+                SELECT action_id,revision FROM orders.shipment_action_revision
+                 WHERE shipment_id=? AND kind='RETURN' AND decision='APPROVED'
+                """,(r,n)->new Revision(r.getObject(1,UUID.class),r.getLong(2)),shipment);
+        if (actions.isEmpty()) return false;
+        if (actions.size()!=1) throw blocked();
+        var decision=approved(holder,actions.getFirst(),shipment,
+                load.stream().map(StationParcelReads.Binding::parcelId).toList());
+        if (!new DropOff(destination).equals(decision.booking().origin())) throw blocked();
+        access.requireCurrent(holder);
+        return true;
+    }
+
     @Override public void requireApproved(Object resource, Revision action, UUID shipment, List<UUID> parcels) {
         if(parcels==null) {
             if(TransactionSynchronizationManager.getResource(source) instanceof ConnectionHolder holder)holder.setRollbackOnly();

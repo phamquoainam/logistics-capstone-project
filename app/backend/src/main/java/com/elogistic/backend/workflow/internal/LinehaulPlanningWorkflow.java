@@ -4,6 +4,8 @@ import com.elogistic.backend.dispatch.api.*;
 import com.elogistic.backend.identity.api.staff.*;
 import com.elogistic.backend.merchant.api.OperationsCoverageReads;
 import com.elogistic.backend.orders.api.StationParcelReads;
+import com.elogistic.backend.orders.api.FailedDeliveryReads.Revision;
+import com.elogistic.backend.orders.api.ReturnHandoverReads;
 import java.util.*;
 import java.util.function.*;
 import org.springframework.context.annotation.Profile;
@@ -17,6 +19,7 @@ public final class LinehaulPlanningWorkflow {
     private final LinehaulPlanning trips;private final StationParcelReads parcels;private final OperationsCoverageReads coverage;
     private final boolean courierLabelsEnabled;
     private final org.springframework.beans.factory.ObjectProvider<StationManifestWorkflow> manifestWorkflow;
+    private final Optional<ReturnHandoverReads.Approval> returns;
     public LinehaulPlanningWorkflow(OperationalStaffAdmission ops,CourierAdmission couriers,StationInventory inventory,
         LinehaulPlanning trips,StationParcelReads parcels,OperationsCoverageReads coverage){
         this(ops,couriers,inventory,trips,parcels,coverage,false);
@@ -26,11 +29,18 @@ public final class LinehaulPlanningWorkflow {
         @org.springframework.beans.factory.annotation.Value("${shipping.pilot.linehaul-courier-labels-enabled:false}") boolean courierLabelsEnabled){
         this(ops,couriers,inventory,trips,parcels,coverage,courierLabelsEnabled,null);
     }
+    public LinehaulPlanningWorkflow(OperationalStaffAdmission ops,CourierAdmission couriers,StationInventory inventory,
+        LinehaulPlanning trips,StationParcelReads parcels,OperationsCoverageReads coverage,
+        boolean courierLabelsEnabled,org.springframework.beans.factory.ObjectProvider<StationManifestWorkflow> manifestWorkflow){
+        this(ops,couriers,inventory,trips,parcels,coverage,courierLabelsEnabled,manifestWorkflow,Optional.empty());
+    }
     @org.springframework.beans.factory.annotation.Autowired
     public LinehaulPlanningWorkflow(OperationalStaffAdmission ops,CourierAdmission couriers,StationInventory inventory,
         LinehaulPlanning trips,StationParcelReads parcels,OperationsCoverageReads coverage,
         @org.springframework.beans.factory.annotation.Value("${shipping.pilot.linehaul-courier-labels-enabled:false}") boolean courierLabelsEnabled,
-        org.springframework.beans.factory.ObjectProvider<StationManifestWorkflow> manifestWorkflow){
+        org.springframework.beans.factory.ObjectProvider<StationManifestWorkflow> manifestWorkflow,
+        Optional<ReturnHandoverReads.Approval> returns){
+        this.returns=returns;
         this.ops=ops;this.couriers=couriers;this.inventory=inventory;this.trips=trips;this.parcels=parcels;this.coverage=coverage;
         this.courierLabelsEnabled=courierLabelsEnabled;
         this.manifestWorkflow=manifestWorkflow;
@@ -91,6 +101,12 @@ public final class LinehaulPlanningWorkflow {
         var producer=manifestWorkflow();if(producer==null)return currentCoverage(resource->ops.requireCurrent(context,resource),route);
         return within(context,site,(access,view)->{
             var bindings=trip.items().stream().map(i->new StationParcelReads.Binding(i.parcelId(),i.shipmentId())).toList();
+            // Only an approved return uses the independently published leg back to the frozen origin.
+            if(returns.isPresent() && returns.get().approvedDropOffLeg(new StationParcelReads.Access(){
+                public void requireCurrent(Object resource){access.requireCurrent(resource);}
+                public void requireHeld(StationParcelReads.Binding b){access.requireHeld(b.parcelId(),b.shipmentId());}
+            },bindings,new Revision(route.destinationSiteId(),route.destinationSiteVersion())))
+                return currentCoverage(view,route);
             return producer.currentLegCoverage(context,view,site,route,bindings);
         });
     }

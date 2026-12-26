@@ -117,7 +117,7 @@ final class ReturnReversePostgresCases {
                     ReturnCompletionPostgresCases.journal(journal,Map.of("operation","REVERSE_NETWORK_PREPARED","publication",publication),false);
                     current.run();publish.accept(publication);
                     var trip=test.plan(fixture,ops,driver,code,eligibility);
-                    test.transport(ops,courier,trip,origin);
+                    test.transport(ops,courier,trip,origin,eligibility);
                     current.run();
                     mandate=test.mandate(fixture,organization,facility,recipient,until);
                     test.handover(fixture,ops,eligibility,organization,facility,recipient,origin);
@@ -275,9 +275,14 @@ final class ReturnReversePostgresCases {
         return trip.trip();
     }
 
-    private void transport(JdbcOperationalStaffAdmission ops,JdbcCourierAdmission courier,LinehaulPlanning.Trip trip,UUID origin)throws Exception {
+    private void transport(JdbcOperationalStaffAdmission ops,JdbcCourierAdmission courier,LinehaulPlanning.Trip trip,UUID origin,
+            JdbcBusinessReturnEligibility eligibility)throws Exception {
         var coverage=new com.elogistic.backend.merchant.internal.infrastructure.JdbcOperationsCoverageReads(source,true,"TEST");
-        var tripReads=new LinehaulPlanningWorkflow(ops,courier,inventory,planning,parcels,coverage,true);
+        // Match the current-leg provider injected on Compose, including its forward-route checks.
+        var beans=new org.springframework.beans.factory.support.StaticListableBeanFactory();
+        beans.addBean("manifestWorkflow",StationManifestCommandPostgresCases.workflow(source,ops));
+        var tripReads=new LinehaulPlanningWorkflow(ops,courier,inventory,planning,parcels,coverage,true,
+                beans.getBeanProvider(StationManifestWorkflow.class),Optional.of(eligibility));
         var handovers=new LinehaulHandoverWorkflow(ops,courier,new JdbcLinehaulHandover(source,true,"TEST"),parcels,tripReads);
         var scans=new ArrayList<LinehaulHandover.Scan>();scans.add(new LinehaulHandover.Scan(LinehaulHandover.ScanKind.SEAL,trip.seal().id().toString()));
         labels.forEach(l->scans.add(new LinehaulHandover.Scan(LinehaulHandover.ScanKind.PARCEL,l.barcode())));
@@ -290,8 +295,9 @@ final class ReturnReversePostgresCases {
         courier.execute("assignment-courier",UUID.randomUUID(),c->handovers.courierCommand(c,acknowledge,LinehaulHandover.Operation.CONFIRM,
                 new LinehaulHandover.Command(trip.id(),trip.version(),null,new LinehaulHandover.Checklist(true,true))));
         UUID handover=key("RETURN_HANDOVER_PREPARED",trip.id());
-        var handed=ops.execute("scoped-issued-ops",UUID.randomUUID(),c->handovers.command(c,station,handover,LinehaulHandover.Operation.CONFIRM,
-                new LinehaulHandover.Command(trip.id(),trip.version(),null,null)));
+        var reference=new LinehaulHandover.RouteReference(0,null);
+        var handed=ops.execute("scoped-issued-ops",UUID.randomUUID(),c->handovers.routedCommand(c,station,handover,LinehaulHandover.Operation.CONFIRM,
+                new LinehaulHandover.RoutedCommand(trip.id(),trip.version(),null,null,reference)));
         assertEquals("HANDOVER_CONFIRMED",handed.workspace().trip().state());
         var receiving=new LinehaulReceivingWorkflow(ops,courier,new JdbcLinehaulTransport(source,true,"TEST"),new JdbcLinehaulReceiving(source,true,"TEST"),parcels);
         UUID depart=key("RETURN_DEPART_PREPARED",trip.id());

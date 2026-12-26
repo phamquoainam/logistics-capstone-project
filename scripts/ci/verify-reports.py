@@ -1201,7 +1201,8 @@ REQUIRED[BASE + 'workflow.internal.web.LinehaulHandoverHttpTests'] = [
     'ownOriginalKeyRecoveryAndNativeListsPreserveScope',
     'ownerAndDeferredFailuresStayFiniteAndUnavailableIsNotEmpty',
 ]
-REQUIRED[BASE + 'workflow.internal.LinehaulPlanningWorkflowTests'] = ['missingCourierLabelWiringCannotInvokeOperationsOnlyOrdersPort',
+REQUIRED[BASE + 'workflow.internal.LinehaulPlanningWorkflowTests'] = ['forwardLoadKeepsLegChecksAndUnavailableReturnProofDoesNotFallThrough',
+ 'missingCourierLabelWiringCannotInvokeOperationsOnlyOrdersPort',
     'routedCourierDetailUsesWholeExpectedSetInBoundedOrdersBatches',
     'routedCourierDisabledTruncatedAndForeignLabelsStayUnavailable']
 REQUIRED[BASE + 'identity.internal.web.ProductionOperationalGuardTests'] = [

@@ -443,8 +443,9 @@ class ReportGuardTests(unittest.TestCase):
         # CUS-07 adds267unit cases; the existing PG Release case now also verifies exact failure roots.
         # Seven dedicated Return recipient cases add one suite; inherited skips stay unchanged.
         # Three reviewed Return source/review/planning suites add12cases; no inherited test or skip is removed.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 2439, 17),
-                                      ('postgres', 3156, 5), ('foundation', 5, 0)]:
+        # One additional linehaul guard checks forward and unavailable return proofs.
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 2440, 17),
+                                      ('postgres', 3157, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))

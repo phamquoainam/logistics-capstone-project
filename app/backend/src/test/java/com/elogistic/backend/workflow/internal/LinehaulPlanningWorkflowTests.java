@@ -4,6 +4,8 @@ import com.elogistic.backend.dispatch.api.*;
 import com.elogistic.backend.identity.api.staff.*;
 import com.elogistic.backend.merchant.api.OperationsCoverageReads;
 import com.elogistic.backend.orders.api.StationParcelReads;
+import com.elogistic.backend.orders.api.ReturnHandoverReads;
+import com.elogistic.backend.orders.api.FailedDeliveryReads.Revision;
 import java.util.*;
 import java.time.Instant;
 import java.util.function.Function;
@@ -12,6 +14,32 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 final class LinehaulPlanningWorkflowTests {
+    @Test void forwardLoadKeepsLegChecksAndUnavailableReturnProofDoesNotFallThrough(){
+        var inventory=mock(StationInventory.class);
+        var held=mock(StationInventory.View.class);
+        var manifest=mock(StationManifestWorkflow.class);
+        var beans=new org.springframework.beans.factory.support.StaticListableBeanFactory();
+        beans.addBean("manifest",manifest);
+        var approval=mock(ReturnHandoverReads.Approval.class);
+        var coverage=mock(OperationsCoverageReads.class);
+        var flow=new LinehaulPlanningWorkflow(mock(OperationalStaffAdmission.class),mock(CourierAdmission.class),
+                inventory,mock(LinehaulPlanning.class),mock(StationParcelReads.class),coverage,true,
+                beans.getBeanProvider(StationManifestWorkflow.class),Optional.of(approval));
+        var context=mock(OperationalStaffAdmission.Context.class);
+        var trip=routed(2).trip();var route=trip.route();var site=route.originSiteId();
+        var items=trip.items().stream().map(i->new StationParcelReads.Binding(i.parcelId(),i.shipmentId())).toList();
+        doAnswer(call->call.<Function<StationInventory.View,Object>>getArgument(2).apply(held))
+                .when(inventory).read(any(),eq(site),any());
+        when(approval.approvedDropOffLeg(any(),eq(items),eq(new Revision(route.destinationSiteId(),route.destinationSiteVersion()))))
+                .thenReturn(false).thenThrow(new IllegalStateException("RETURN_SOURCE_UNAVAILABLE"));
+        var window=new StationSorting.CoverageWindow(UUID.randomUUID(),2,Instant.now(),null);
+        when(manifest.currentLegCoverage(context,held,site,route,items)).thenReturn(window);
+        assertSame(window,flow.currentCoverage(context,site,trip));
+        assertThrows(IllegalStateException.class,()->flow.currentCoverage(context,site,trip));
+        verify(manifest,times(1)).currentLegCoverage(context,held,site,route,items);
+        verifyNoInteractions(coverage);
+    }
+
     @Test void missingCourierLabelWiringCannotInvokeOperationsOnlyOrdersPort(){
         var ops=mock(OperationalStaffAdmission.class);var courier=mock(CourierAdmission.class);var inventory=mock(StationInventory.class);
         var trips=mock(LinehaulPlanning.class);var parcels=mock(StationParcelReads.class);var coverage=mock(OperationsCoverageReads.class);

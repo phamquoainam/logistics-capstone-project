@@ -89,6 +89,11 @@ public interface ReturnHandoverReads {
      * The owning source retains private locks/checks after admission callbacks expire. */
     interface Approval {
         void requireApproved(Object resource, Revision action, UUID shipmentId, List<UUID> parcels);
+        /** Select the reverse coverage reader only for an exact, currently approved Drop-off load.
+         * Dispatch independently verifies the committed Trip plan before releasing any parcel. */
+        default boolean approvedDropOffLeg(StationParcelReads.Access access, List<Binding> load, Revision destination) {
+            throw new IllegalStateException("RETURN_SOURCE_UNAVAILABLE");
+        }
         /** Internal discovery of immutable resources from the same current approved source.
          * Dispatch must still check the actual recipient/Station before HTTP disclosure. */
         default Decision approved(Object resource, Revision action, UUID shipmentId) {
