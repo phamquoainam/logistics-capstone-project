@@ -87,3 +87,24 @@ test('disabled transport, rejection, cacheable or excessive responses never conf
     expect(calls).toHaveLength(1);
   }
 });
+
+test('cancellation does not hide permitted Business detail from a member without action authority', async () => {
+  const { createElement } = await import('react');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { ShipmentCancellation } = await import('../src/customer/ShipmentCancellation');
+  const { customerClient } = await import('../src/customer/client');
+  const { toolsItem, toolsContext } = await import('../ui-unit-tests/support/business-tools-fixture');
+  const enabled = customerClient.preIntakeEnabled;
+  customerClient.preIntakeEnabled = true;
+  try {
+    const html = renderToStaticMarkup(createElement(ShipmentCancellation, {
+      shipment: toolsItem().record.shipment,
+      context: { ...toolsContext, permissions: ['shipment.draft.read'] },
+      children: createElement('h2', null, 'Permitted Business shipment detail'),
+    }));
+    expect(html).toContain('Permitted Business shipment detail');
+    expect(html).toContain('Quyền xem vận đơn không bao gồm hủy');
+    expect(html).not.toContain('Đang kiểm tra trạng thái hủy');
+    expect(html).not.toContain('<button');
+  } finally { customerClient.preIntakeEnabled = enabled; }
+});

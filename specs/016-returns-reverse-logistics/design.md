@@ -88,3 +88,55 @@ Các obligation ở spec phải có contract tests/DB assertions tương ứng; 
 ## DES-AB-RETURNS
 
 Trace REQ-AB-RETURNS. Personal/Merchant return visibility and authorized request; BE/application: After pickup use reverse logistics, never ordinary cancel; return authorization/source/evidence/status/custody visible by ownership. Data DML giữ domain owner theo từng BC và cross-module contract, không duplicate master/projection authority. Contract result/errors/paging/version/key/permission reviewed before implement; wire/DB names not invented. Tests assert Failure/return/retry request cannot silently set custody or refund; historical delivery attempts preserved; rejected request reason safe; current guard và failure/replay/recovery, no mock-only success.
+
+### Group E SOURCE/TEST Customer ingress
+
+Owner approval18/12/2026 group E and Standing Authorization permit the existing
+Customer Return workflow/provider binding. Default-off
+`shipping.pilot.customer-return-enabled`; TEST/SANDBOX only, excluding
+prod/production/demo/migration. No activation or additional DB/IAM authority.
+
+POST JSON under `/api/v1/customer/shipments/{shipmentId}/actions`:
+
+- `/preview`: exactly `kind: RETURN`, `parcelIds` and the paired Business
+  context when applicable, without an idempotency key. Reuse the owning current
+  Booking/origin/designation proofs; return only `shipmentId`, exact `parcelIds`
+  and `state: CAN_REQUEST`. This read writes no request or activity.
+- `/request` and `/receipt`: exactly `kind: RETURN`, `parcelIds`; Business also
+  supplies the paired `organizationId`/`facilityId`. Exactly one original
+  `Idempotency-Key` binds the operation and complete Parcel set. Recovery never
+  creates a request on a miss.
+- `/history`: exactly `kind: RETURN`, and the same paired Business context when
+  applicable. Return only the current caller's latest submitted request, enabling
+  reload without exposing an original key or repeating a write.
+
+Successful disclosure is limited to shipment/Parcel IDs, request ID/version,
+receipt ID and UTC timestamp. HTTP204 means no own original receipt/request was
+found after authorization; it is not proof of eligibility or absence of holds.
+All responses use no-store; HTTPS, exact Origin, current Customer session/CSRF,
+strict duplicate/unknown-field validation, a16KiB body bound and no query remain
+mandatory. Personal ownership or current Business `shipment.actions.manage` at
+the immutable Booking Facility is rechecked through commit. Missing source
+returns unavailable; a request never approves Return, changes custody, records
+RETURNED, expands Tracking/Notice or creates a refund.
+
+### Essential physical receipt ingress — isolated SOURCE/TEST
+
+Approved a71542d5 binds the final two-party receipt to
+[the exact six-operation HTTP contract](../../contracts/openapi/return-handover.yaml).
+`ReturnHandoverWorkflow` composes current Customer or independent Operations
+admission with Orders Approval and the existing closed Dispatch functions.
+Customer confirmation is distinct from Station completion. `current` reads no
+receipt as eligibility; `receipt` recovers only the original key/body and never
+creates a new operation. No actor, mandate, permission or recipient identity is
+accepted in JSON or returned as internal evidence. The source digest is opaque
+command-binding metadata, not authorization.
+
+`shipping.pilot.return-handover-enabled` defaults OFF. TEST/SANDBOX/profile,
+HTTPS/Origin/current same-purpose session/CSRF, strict 16KiB JSON, no query,
+current resource versions, exact parcels, dedicated Business mandate and
+independent Station authority remain required through commit. Operations binds
+its exact method/path/key headers and live switch through current admission.
+This ingress does not provision a mandate, approve a Return, choose a reverse
+route or authorize persistent/shared-target activation. Source/component HTTP
+checks do not prove genuine Web/Native physical Return acceptance.

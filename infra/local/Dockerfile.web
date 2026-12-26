@@ -6,6 +6,12 @@ COPY app/frontend/web/package.json app/frontend/web/package-lock.json app/fronte
 RUN npm --prefix app/frontend/web ci --ignore-scripts --no-audit --no-fund
 COPY app/frontend/web/ app/frontend/web/
 # Existing LOCAL/TEST UI switches only; none of these inputs grants authority.
+ARG VITE_DISPATCH_REATTEMPT_ENABLED=false
+ARG VITE_PRE_INTAKE_TEST=false
+ARG VITE_CUSTOMER_RETURN_ENABLED=false
+ARG VITE_RETURN_HANDOVER_ENABLED=false
+ARG VITE_STATION_HANDBACK_ENABLED=false
+ARG VITE_WORKFORCE_EXCEPTIONS_ENABLED=false
 ARG VITE_PICKUP_DISPATCH=0
 ARG VITE_PICKUP_REQUEST_SEARCH=0
 ARG VITE_PICKUP_RECEIVING_ENABLED=false

@@ -60,6 +60,8 @@ final class StationReleaseNativePostgresCases {
         var values=new TreeMap<String,String>();
         for(String table:List.of("dispatch.pilot_custody","dispatch.custody_movement","dispatch.custody_movement_item","dispatch.delivery_release_scan","dispatch.delivery_release_confirmation","dispatch.station_command_receipt","dispatch.station_command_audit"))
             values.put(table,scalar(fixture,"SELECT coalesce(md5(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text)::text),'EMPTY') FROM "+table+" t"));
+        if(!"".equals(scalar(fixture,"SELECT coalesce(to_regclass('orders.failed_delivery_source')::text,'')")))
+            values.put("orders.failed_delivery_source",scalar(fixture,"SELECT coalesce(md5(jsonb_agg(to_jsonb(t) ORDER BY id)::text),'EMPTY') FROM orders.failed_delivery_source t"));
         return values.toString();
     }
     static void verify(AdminOnboardingPostgresFixture fixture,JdbcTemplate jdbc,UUID assignment,UUID courier,List<StationParcelReads.Label> labels,Call ops,Call driver,Call foreign)throws Exception {

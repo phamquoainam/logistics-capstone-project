@@ -69,3 +69,41 @@ test('assignment responses reject coerced states and impossible calendar dates',
     expect(() => parseAssignmentLoad({ ...full, assignment: { ...full.assignment, ...change } }, site, id)).toThrow('RESPONSE_INVALID');
   }
 });
+
+test('reattempt receipt is a new one-item assignment with exact minimal disclosure', async () => {
+  const { parseReattemptReceipt } = await import('../src/customer/delivery-assignments');
+  const value = { assignmentId: site, assignmentVersion: 1, receiptId: courier, committedAt: time };
+  expect(parseReattemptReceipt(value, id)).toEqual(value);
+  for (const wrong of [{ ...value, assignmentId: id }, { ...value, assignmentVersion: 2 },
+    { ...value, receiptId: 'invalid' }, { ...value, committedAt: '2026-02-30T12:00:00Z' }, { ...value, courierId: courier }])
+    expect(() => parseReattemptReceipt(wrong, id)).toThrow('RESPONSE_INVALID');
+});
+
+test('reattempt transport binds TEST Operations site parcel version and original key without automatic retry', async () => {
+  const calls: { path: string; init: RequestInit }[] = [];
+  let lose = true;
+  const client = createStaffClient({ now: () => Date.parse(time), lock: async work => work(), fetch: async (url, init) => {
+    const path = String(url);
+    const body = path.endsWith('/csrf') ? { csrfToken: 'synthetic-csrf-token' }
+      : path.endsWith('/login') ? { accessToken: 'o'.repeat(128), accountId: courier, expiresAt: new Date(Date.parse(time)+900000).toISOString() }
+      : path.endsWith('/me') ? { accountId: courier, displayName: 'Synthetic Ops', principalType: 'STAFF', purpose: 'OPERATIONS', environment: 'TEST' } : {};
+    if (path.includes('/reattempt')) { calls.push({ path, init: init ?? {} }); if (lose) { lose = false; throw new Error('synthetic disconnected'); } }
+    return Response.json(body);
+  } }, 'OPERATIONS');
+  await client.login('ops@example.invalid', 'synthetic-password');
+  const parcel = assignmentFixture().assignment.items[0].binding;
+  await expect(client.deliveryReattemptRequest(site,id,1,courier,parcel,false,v=>v)).rejects.toBeInstanceOf(Error);
+  expect(calls).toHaveLength(1);
+  await client.deliveryReattemptRequest(site,id,1,courier,parcel,true,v=>v);
+  expect(calls).toHaveLength(2);
+  expect(calls[1].path).toBe('/api/v1/ops/sites/'+site+'/delivery-assignments/'+id+'/reattempt/receipt');
+  expect(calls[1].init.headers).toMatchObject({ 'If-Match': '"1"', 'Idempotency-Key': courier });
+  expect(calls[1].init.body).toBe(calls[0].init.body);
+  await expect(client.deliveryReattemptRequest(site,id,0,courier,parcel,false,v=>v)).rejects.toThrow();
+  await expect(client.deliveryReattemptRequest(site,id,1,courier,{...parcel, actorId: courier} as never,false,v=>v)).rejects.toThrow();
+  expect(calls).toHaveLength(2);
+  for (const purpose of ['SUPPORT','FINANCE','COURIER'] as const) {
+    const wrong = createStaffClient({ lock: async work => work(), fetch: async () => { throw new Error('NO_FETCH'); } }, purpose);
+    await expect(wrong.deliveryReattemptRequest(site,id,1,courier,parcel,false,v=>v)).rejects.toThrow();
+  }
+});

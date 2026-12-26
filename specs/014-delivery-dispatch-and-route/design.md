@@ -263,3 +263,21 @@ default OFF. It performs no assignment/custody writes or target activation and
 must not enter the independently approved V71-only19443 window. Triet remains
 the single coordinated V72 migration integrator; reuse existing V61 truth rather
 than exposing that private helper directly to runtime.
+
+### Existing non-COD reattempt HTTP consumer · Essential Compose
+
+The explicitly enabled TEST Operations panel in `/ops/delivery-assignments`
+consumes the existing `DispatcherReattemptHttp`; it adds no endpoint or authority.
+Select one exact Parcel from the current Assignment and explicitly confirm.
+POST `/api/v1/ops/sites/{siteId}/delivery-assignments/{assignmentId}/reattempt`
+contains only `parcelId` and `shipmentId`, quoted numeric `If-Match` and the original
+`Idempotency-Key`. The owning server derives failure/evidence, held Courier,
+current policy, less-than24h boundary and remaining attempt count through commit.
+It creates a one-item successor for that same Courier, never a custody movement.
+The receipt discloses exactly new Assignment ID/version, receipt ID and UTC time.
+
+On an uncertain response retain the same command in current-tab memory and use
+POST at the same path plus `/receipt`. No automatic retry or new key. Switching
+principal drops private pending state; unresolved work blocks another command
+until original receipt recovery. The UI stays off unless
+`VITE_DISPATCH_REATTEMPT_ENABLED=true`; this switch never grants authorization.

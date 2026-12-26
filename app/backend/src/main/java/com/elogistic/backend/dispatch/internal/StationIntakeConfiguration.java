@@ -18,5 +18,18 @@ public class StationIntakeConfiguration {
         return new com.elogistic.backend.dispatch.internal.infrastructure.JdbcStationInventory(source,clock,enabled,mode);
     }
     @Bean com.elogistic.backend.dispatch.api.OperationalStationIntake operationalStationIntake(StationIntake intake){return (com.elogistic.backend.dispatch.api.OperationalStationIntake)intake;}
-    @Bean @Primary StationIntake stationIntake(DataSource source,Environment env,@Qualifier("identityHttpClock")Clock clock,org.springframework.beans.factory.ObjectProvider<com.elogistic.backend.identity.api.staff.OperationalStaffAdmission> operations,com.elogistic.backend.orders.api.PilotHandling handling){String mode=env.getProperty("shipping.pilot.environment","DISABLED");boolean enabled=Set.of("LOCAL","TEST").contains(mode)&&"SANDBOX".equals(env.getProperty("customer.rollout"))&&!env.acceptsProfiles(Profiles.of("production","prod"));return new JdbcStationIntake(source,clock,enabled,mode,operations.getIfAvailable(),handling,enabled&&Boolean.parseBoolean(env.getProperty("shipping.pilot.business-intake-enabled","false")));}
+    @Bean @Primary StationIntake stationIntake(DataSource source,Environment env,@Qualifier("identityHttpClock")Clock clock,
+            org.springframework.beans.factory.ObjectProvider<com.elogistic.backend.identity.api.staff.OperationalStaffAdmission> operations,
+            com.elogistic.backend.orders.api.PilotHandling handling,
+            org.springframework.beans.factory.ObjectProvider<com.elogistic.backend.orders.api.PreIntakeCancellations> cancellations){
+        String mode=env.getProperty("shipping.pilot.environment","DISABLED");
+        boolean enabled=Set.of("LOCAL","TEST").contains(mode)&&"SANDBOX".equals(env.getProperty("customer.rollout"))
+            &&!env.acceptsProfiles(Profiles.of("production","prod"));
+        boolean business=enabled&&env.getProperty("shipping.pilot.business-intake-enabled",Boolean.class,false);
+        var cancellation=cancellations.getIfAvailable();
+        if(cancellation!=null)return new JdbcStationIntake(source,clock,enabled,mode,operations.getIfAvailable(),handling,business,
+            (shipment,parcels)->cancellation.requireNotCancelled(
+                org.springframework.transaction.support.TransactionSynchronizationManager.getResource(source),shipment,parcels));
+        return new JdbcStationIntake(source,clock,enabled,mode,operations.getIfAvailable(),handling,business);
+    }
 }

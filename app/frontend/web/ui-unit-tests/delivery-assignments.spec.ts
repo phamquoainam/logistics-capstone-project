@@ -7,8 +7,8 @@ import type { DeliveryAssignment } from '../src/customer/delivery-assignments';
 // Intercepted presentation fixtures, never genuine producer/runtime acceptance.
 async function fixture(page: Page, multipleSites = false) {
   const initial = assignmentFixture();
-  const state = { actor: shipment, directoryId: String(site), denialBody: undefined as string | undefined, waitForWrite: undefined as Promise<void> | undefined, expiry: new Date(Date.now()+900000).toISOString(), assignment: undefined as DeliveryAssignment | undefined, count: 2, candidateStatus: 200, writeStatus: 200, listStatus: 200, partialResponse: false,
-    assignmentLists: [] as string[], writes: [] as { path: string; body: Record<string, unknown>; headers: Record<string,string> }[], poolRequests: 0 };
+  const state = { reattemptStatus: 200, loseReattempt: false, actor: shipment, directoryId: String(site), denialBody: undefined as string | undefined, waitForWrite: undefined as Promise<void> | undefined, expiry: new Date(Date.now()+900000).toISOString(), assignment: undefined as DeliveryAssignment | undefined, count: 2, candidateStatus: 200, writeStatus: 200, listStatus: 200, partialResponse: false,
+    assignmentLists: [] as string[], writes: [] as { path: string; body: Record<string, unknown>; headers: Record<string,string> }[], poolRequests: 0, poolUnavailable: false };
   let stored: { assignment: DeliveryAssignment; receipt: { operationKey: string } } | undefined;
   await page.route('**/api/v1/**', async route => {
     const request = route.request(), path = new URL(request.url()).pathname;
@@ -24,7 +24,16 @@ async function fixture(page: Page, multipleSites = false) {
       state.poolRequests++;
       const items = initial.labels.map(label => ({ ...label, custodyVersion: 5, route: { serviceCode: 'STANDARD', datasetVersion: 'SIM-1', destinationAreaCode: 'A2' }, status: 'ELIGIBLE', reasons: [] as string[] }));
       const unknown = { ...items[0], parcelId: '00000000-0000-4000-8000-000000000003', barcode: 'AP-P-00000000000040008000000000000003', status: 'UNKNOWN', reasons: ['RESTRICTION_SOURCE_INCOMPLETE'] };
-      return reply({ schemaVersion: 'DESTINATION_DELIVERY_ELIGIBILITY_1', site: { id: site, code: 'TEST-DEST', type: 'STATION', areaCode: 'A2', version: 1 }, items: [...items, unknown], totalHeld: 3, nextAfter: null });
+      const exact = new URL(request.url()).searchParams.get('parcelId');
+      if (!exact && state.poolUnavailable) return reply({ code: 'ELIGIBILITY_UNAVAILABLE' }, 503);
+      const held = [...items, unknown].filter(item => !exact || item.parcelId === exact);
+      return reply({ schemaVersion: 'DESTINATION_DELIVERY_ELIGIBILITY_1', site: { id: site, code: 'TEST-DEST', type: 'STATION', areaCode: 'A2', version: 1 }, items: held, totalHeld: held.length, nextAfter: null });
+    }
+    if (path.endsWith('/reattempt') || path.endsWith('/reattempt/receipt')) {
+      state.writes.push({ path, body: request.postDataJSON(), headers: request.headers() });
+      if (state.loseReattempt) { state.loseReattempt = false; return route.abort('failed'); }
+      if (state.reattemptStatus !== 200) return reply({ code: 'STATE_CONFLICT' }, state.reattemptStatus);
+      return reply({ assignmentId: site, assignmentVersion: 1, receiptId: courier, committedAt: time });
     }
     if (request.method() === 'POST' && path.includes('/delivery-assignments')) {
       const body = request.postDataJSON(); state.writes.push({ path, body, headers: request.headers() });
@@ -78,6 +87,43 @@ test('Dispatcher creates the exact selected set using actual candidate IDs and k
   await page.getByRole('button', { name: 'Xem '+id.slice(-8), exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Toàn bộ 2 kiện · phiên bản 1', exact: true })).toBeVisible();
 });
+test('Dispatcher checks individual barcodes when the full pool is unavailable', async ({ page }) => {
+  const state = await fixture(page);
+  state.poolUnavailable = true;
+  await page.getByRole('button', { name: 'Phân công mới', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('Chưa thể đọc nguồn');
+  const barcode = page.getByLabel('Mã kiện cần phân công');
+  const find = page.getByRole('button', { name: 'Kiểm tra mã kiện', exact: true });
+  await barcode.fill(assignmentFixture().labels[0].barcode + '0');
+  await find.click();
+  expect(state.poolRequests).toBe(1);
+  await barcode.fill('AP-P-00000000000040008000000000000003');
+  await find.click();
+  await expect(page.getByLabel('Chọn AP-P-00000000000040008000000000000003')).toBeDisabled();
+  for (const label of assignmentFixture().labels) {
+    await barcode.fill(label.barcode);
+    await find.click();
+    await page.getByLabel('Chọn ' + label.barcode, { exact: true }).check();
+  }
+  await expect(page.getByText('Xem toàn bộ 2 kiện đã chọn', { exact: true })).toBeVisible();
+  expect(state.writes).toHaveLength(0);
+  await page.getByLabel('Courier đủ quyền', { exact: true }).selectOption(courier);
+  await page.getByLabel('Tôi đã kiểm tra Courier và toàn bộ danh sách kiện.', { exact: true }).check();
+  await page.getByRole('button', { name: 'Xác nhận phân công', exact: true }).click();
+  await expect(page.getByText(/Đã lưu phân công phiên bản 1/)).toBeVisible();
+  expect(state.writes).toHaveLength(1);
+  expect(state.writes[0].body.items).toEqual(assignmentFixture().assignment.items.map(item => ({ ...item.binding, custodyVersion: 5 })));
+});
+test('an unavailable exact read clears the earlier selection without writing', async ({ page }) => {
+  const state = await fixture(page);
+  await selectTwo(page);
+  await page.route('**/delivery-eligibility?**', route => route.fulfill({ status: 503, json: { code: 'ELIGIBILITY_UNAVAILABLE' } }));
+  await page.getByLabel('Mã kiện cần phân công').fill(assignmentFixture().labels[0].barcode);
+  await page.getByRole('button', { name: 'Kiểm tra mã kiện' }).click();
+  await expect(page.getByRole('alert')).toContainText('Chưa thể đọc nguồn');
+  await expect(page.getByRole('button', { name: 'Xác nhận phân công' })).toHaveCount(0);
+  expect(state.writes).toHaveLength(0);
+});
 test('ambiguous assignment preserves the same immutable request and idempotency key for explicit retry', async ({ page }) => {
   const state = await fixture(page); await selectTwo(page); state.writeStatus = 503;
   await page.getByRole('button', { name: 'Xác nhận phân công', exact: true }).click();
@@ -110,7 +156,7 @@ test('complete assignment detail renders all201 labels at desktop and narrow vie
   const state = await fixture(page); state.count = 201; state.assignment = assignmentFixture(201).assignment;
   await page.getByRole('button', { name: 'Tải lại', exact: true }).click(); await page.getByRole('button', { name: 'Xem '+id.slice(-8), exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Toàn bộ 201 kiện · phiên bản 1', exact: true })).toBeVisible();
-  await expect(page.getByText(assignmentFixture(201).labels[200].barcode, { exact: true })).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Toàn bộ mã kiện trong phân công' }).getByText(assignmentFixture(201).labels[200].barcode, { exact: true })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('assignment-desktop-fixture.png'), fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath('assignment-narrow-fixture.png'), fullPage: true }); expect(state.writes).toEqual([]);
@@ -416,4 +462,48 @@ test('fresh directory after a site denial allows choosing another site without r
   await expect(page.getByRole('alert')).toHaveCount(0);
   expect(state.assignmentLists).toHaveLength(2);
   expect(state.writes).toEqual([]);
+});
+
+test.describe('explicit TEST reattempt panel', () => {
+  test.skip(process.env.VITE_DISPATCH_REATTEMPT_ENABLED !== 'true', 'Explicit TEST UI feature is off');
+  async function open(page: Page) {
+    const state = await fixture(page); state.assignment = assignmentFixture().assignment;
+    await page.getByRole('button', { name: 'Tải lại', exact: true }).click();
+    await page.getByRole('button', { name: 'Xem '+id.slice(-8), exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Xét giao lại từng kiện' })).toBeVisible();
+    return state;
+  }
+  test('requires explicit parcel confirmation and returns the new receipt without changing other parcels', async ({ page }) => {
+    const state = await open(page);
+    const submit = page.getByRole('button', { name: 'Duyệt giao lại', exact: true });
+    await expect(submit).toBeDisabled();
+    await page.getByLabel('Tôi xác nhận xét giao lại cho đúng Courier đang giữ kiện.').check();
+    await submit.click();
+    await expect(page.getByText('Đã duyệt giao lại · phiên bản 1.')).toBeVisible();
+    expect(state.writes).toHaveLength(1);
+    expect(state.writes[0].body).toEqual(assignmentFixture().assignment.items[0].binding);
+    expect(state.writes[0].headers['if-match']).toBe('"1"');
+  });
+  test('lost response only looks up the same original key and body', async ({ page }) => {
+    const state = await open(page);state.loseReattempt = true;
+    await page.getByLabel('Tôi xác nhận xét giao lại cho đúng Courier đang giữ kiện.').check();
+    await page.getByRole('button', { name: 'Duyệt giao lại', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Tra cứu biên nhận giao lại' })).toBeVisible();
+    expect(state.writes).toHaveLength(1);
+    await expect(page.getByRole('button', { name: 'Tải lại', exact: true })).toBeDisabled();
+    await page.getByRole('button', { name: 'Tra cứu biên nhận giao lại' }).click();
+    await expect(page.getByText('Đã duyệt giao lại · phiên bản 1.')).toBeVisible();
+    expect(state.writes).toHaveLength(2);
+    expect(state.writes[1].path).toBe(state.writes[0].path+'/receipt');
+    expect(state.writes[1].headers['idempotency-key']).toBe(state.writes[0].headers['idempotency-key']);
+    expect(state.writes[1].body).toEqual(state.writes[0].body);
+  });
+  test('policy or permission rejection never reports success', async ({ page }) => {
+    const state = await open(page);state.reattemptStatus = 409;
+    await page.getByLabel('Tôi xác nhận xét giao lại cho đúng Courier đang giữ kiện.').check();
+    await page.getByRole('button', { name: 'Duyệt giao lại', exact: true }).click();
+    await expect(page.getByText('Chưa đủ điều kiện hoặc quyền đã thay đổi. Không tạo giao lại; tải lại phân công để kiểm tra.')).toBeVisible();
+    await expect(page.getByText('Đã duyệt giao lại · phiên bản 1.')).toHaveCount(0);
+    expect(state.writes).toHaveLength(1);
+  });
 });

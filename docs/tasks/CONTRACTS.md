@@ -15,6 +15,174 @@
 
 Các interface ở mức logic, cần bind OpenAPI/schema thật trước khi triển khai. Một nguồn sự thật cho Shipment, Custody, Assignment, Tracking, Ledger; không tự nhân bản engine. Dependency là output kỹ thuật/nghiệp vụ, không phải approval chain.
 
+### Người nhận hoàn Business — SOURCE/TEST
+
+`ReturnRecipientMandates` cung cấp riêng quyền nhận hoàn, gắn account, membership,
+Organization, Facility gốc, Shipment và đúng quyết định hoàn APPROVED v2. Provider
+TEST dùng lại storage C-T14-RECIPIENT-TEST-1 qua forward location
+`return-recipient-migration` (V101), không tự nạp từ Main. Giữ event cấp/thu hồi,
+`authority_version` của membership và khóa Merchant `(730023,1)` đến commit;
+membership đổi version, hết hiệu lực, thu hồi hoặc thiếu nguồn đều chặn. Không dùng
+`shipment.handover.manage`, role hoặc quyền quản lý đơn để thay thế. Runtime chỉ
+SELECT bảng mandate; không có endpoint cấp quyền, không tự chỉ định theo Booking.
+View chỉ sống trong callback của cùng transaction; owning workflow vẫn phải kiểm
+Identity và quyết định Orders hiện hành. Đây chưa phải biên nhận hoàn hoặc chuyển
+custody. Approval `a71542d5` chỉ SOURCE/TEST cô lập, chưa kích hoạt Compose lưu bền.
+
+Forward TEST `return-reverse-compatibility` (V102) ghép các input lập chuyến hoàn
+đã có: duty planner, quyết định Orders, tuyến ngược công bố riêng, route proof và
+receipt binding. Không thêm runtime ABI hoặc quyền đọc bảng planner. Guard physical
+Handover/transit kế thừa vẫn fail-closed khi thiếu kiểm chứng nguồn hiện hành;
+nghiệm thu migration không thay cho DEPART/ARRIVE/Receiving hoặc nhận hoàn thực tế.
+
+Forward TEST `return-handover-compatibility` (V103) thêm đúng ba bảng append-only
+`return_recipient_confirmation`, `return_handover_receipt`, `return_handover_item`,
+hai cột custody đã duyệt và holder `RECIPIENT`/movement `RETURN_TO_SENDER`.
+Runtime chỉ có hai EXECUTE đóng: `dispatch.return_handover_read(UUID,UUID,BIGINT,TEXT,UUID,TEXT,JSONB)`
+và `dispatch.return_handover_command(UUID,UUID,BIGINT,TEXT,UUID,UUID,TEXT,JSONB)`;
+không đọc/ghi trực tiếp ba bảng. Định nghĩa `RETURN_HANDOVER_CONFIRM` không tự cấp grant.
+Người nhận xác nhận trước bằng phiên Customer và mandate riêng; nhân viên trạm độc
+lập hoàn tất ở transaction sau, cùng movement/items/custody và deferred completeness
+check. Khóa gốc/nội dung gốc dùng để tra receipt trước recovery; không tự retry.
+`ReturnHandovers`/`JdbcReturnHandovers` chỉ là port/adapter TEST được ghép rõ ràng,
+chưa có bean/HTTP activation. Owning workflow bắt buộc cung cấp bằng chứng coverage
+Orders của cohort và current authorization đến commit; adapter không tự suy từ
+truy vấn rỗng. V103 nối lại predicate nguồn vào resolvers Transport/Receiving và
+các deferred receipt checks hiện có. Storage/ACL/rollback, adapter và Architecture
+đã kiểm. Ca SOURCE PostgreSQL đã đi từ Booking thật qua hai Handback, duyệt độc lập,
+tuyến ngược, Receiving tại điểm gửi gốc và nhận hoàn hai bên; đối chiếu đúng hai
+kiện, một receipt, custody và cước UNPAID. Đây chưa phải nghiệm thu Web/Native
+hoặc kích hoạt Return trên Compose lưu bền.
+Không coi SOURCE/TEST này là runtime Return READY hoặc quyền apply lên target.
+`StationSorting.Access.returnPlan` chỉ nhận selection/Handback từ owning callback
+Orders. Adapter gắn sidecar riêng cho COMMAND/REPLAY và Sorting/Manifest/Trip write,
+giữ nguyên command/digest của tuyến đi; không nhận metadata này từ HTTP. Admission
+công khai hết hiệu lực khi callback kết thúc: commit guard phải dùng IDs/SQL và
+khóa private đã giữ, không gọi lại public Access đã đóng.
+`ReturnRoutingReads.Services` dùng historical tariff đúng version trong immutable
+Booking snapshot để trả service/dataset/hai vùng gốc; không lấy biểu phí hiện tại,
+đảo Quote hoặc tính lại tiền. `CurrentReturnEvidence.plan` chỉ cấp Access cho ba
+adapter sẵn có trong callback Orders hiện hành, cùng planner/physical transaction
+và exact committed Handback set. Access hết hiệu lực khi callback trả về, không
+được chuyển thread/transaction/Parcel. Network vẫn phải công bố và kiểm tuyến
+ngược riêng; DTO booked route không tự cấp quyền lập chuyến. BookedRoute giữ
+original DropOff code và exact frozen Origin revision. CurrentReturnEvidence.reverseLeg
+chỉ nhận chính metadata từ live PlanningAccess; lấy publication chiều về bằng
+Coverage.resolve, so service/dataset/current holder/frozen destination, rồi dùng
+Network.validate cho exact link. Không đảo Quote, suy route từ custody hoặc
+repricing. Facts vẫn giữ bookingDatasetVersion/dropOffCode lịch sử; chỉ physical
+route đi theo tuyến ngược riêng. Provider chỉ được
+ghép rõ ràng trong TEST, chưa có bean hoặc HTTP activation mới.
+`JdbcBusinessReturnEligibility` và `JdbcBusinessReturnHandoverReads` tái sử dụng
+predicate T14-ELIGIBILITY-1339 trong Orders. Issuer phải sở hữu cohort TEST mới,
+khai báo nguồn tranh chấp V38 đầy đủ và capture boundary trước Booking; không
+phục hồi coverage bằng kết quả SELECT rỗng hoặc tạo lại boundary sau Booking.
+Boundary đã capture có thể lưu thành `JdbcBusinessReturnEligibility.Checkpoint`
+trong cấu hình TEST do cùng fixture owner quản lý, giữ nguyên database, transaction,
+Organization, Facility và Booking key. Restore chỉ tái sử dụng khai báo gốc, kiểm
+database/transaction/trigger hiện hành; vẫn kiểm Booking, nguồn V38 và quyền đến
+commit. Không nhận checkpoint từ HTTP, seed hoặc dùng nó để tự chứng minh coverage
+lịch sử. Cấu hình Orders TEST dùng `shipping.pilot.return-source-checkpoint`,
+`shipping.pilot.return-source-sha256` và khai báo `return-source-exclusive-v38`;
+chỉ bật cùng `return-handover-enabled`. File đóng đúng năm trường, tối đa 4 KiB,
+ghim digest và kiểm lại đến commit; không có bootstrap capture hoặc fallback.
+Khi kích hoạt phải mount cấu hình owner theo chế độ read-only. Component Spring/PG
+đã kiểm ghi/đọc, tái tạo provider và chặn file bị đổi; đây chưa phải ghép hoặc
+chứng minh Stop/Start Compose lưu bền.
+`BusinessReturnRequester` ở workflow phối hợp owning Identity/Merchant ports,
+kiểm người yêu cầu gốc, Organization/Facility và shipment.actions.manage đến
+commit. Orders chỉ gọi contract RequesterAccess của chính nó, không gọi thẳng
+Identity. Bất kỳ V38 row nào cũng chặn, kể cả CLOSED_WITHOUT_DECISION; writer Claim
+và revoke phải serialize qua khóa hiện hữu. Không tự tạo Return approval hoặc
+ủy quyền người nhận từ các predicate này.
+
+`StationReturnApprovalWorkflow` giữ đúng Station của request, current case duty
+và biên nhận gốc kể cả sau APPROVED; không mở lại writer REQUESTED để recovery.
+Operations dùng ba POST cùng hồ sơ `/api/v1/ops/sites/{siteId}/returns/{returnId}/`
+`approval-current`, `approve`, `approval-receipt` trong SOURCE/TEST default-off
+theo a71542d5. Current chỉ trả REQUESTED sau khi kiểm đầy đủ nguồn, physical receipts
+và eligibility; sau duyệt trả đúng receipt APPROVED của current independent decider
+để reload không gửi lại lệnh. Request version luôn 1; approve/receipt cần explicit
+ACK và original key trong header. Response chỉ gồm returnId/version, status,
+receiptId và UTC decidedAt; không key, actor, raw evidence hoặc PII. Cả ba giữ
+Origin/CSRF/current OPS session, exact case/Station, body đóng 512 byte, no query,
+no-store và live switch đến commit. Không cấp duty, chuyển custody hoặc lập chuyến.
+Web `/ops/returns` tách duyệt, chuẩn bị chuyến và bàn giao thành ba bước, giữ pending command khi
+đổi bước; mất phản hồi chỉ mở lookup gốc. Logout xóa pending; reload đọc current
+case state từ server. UI unit/client/HTTP PASS chưa thay genuine target acceptance.
+`StationReturnPlanningWorkflow` nối đúng Sorting, Manifest CREATE/SEAL và Trip CREATE
+hiện có với T14_PLAN, không thêm bảng/engine/quyền. Ba POST `planning/current`,
+`planning/command`, `planning/receipt` tại cùng case/Station đều SOURCE/TEST,
+default-off theo a71542d5; profile TEST, Origin/CSRF/session, no query và no-store.
+Server lấy exact APPROVED v2, complete Handback/custody, booked service và published
+reverse route trong cùng transaction; client chỉ gửi resource references/version.
+Command/receipt giữ original key và If-Match i-counter; lookup chỉ recover, không
+mutation khi miss. DTO đóng loại bỏ original operationId, Seal key và actor metadata.
+Web giữ lệnh đang chờ trong phiên, chỉ cho tra biên nhận khi mất phản hồi; sau từng
+receipt tải current để không chạy lặp bước đã commit. Manifest phân trang theo tuyến
+cần chọn đúng tập kiện; không suy absence từ trang đầu. Sau ASSIGNED dùng Handover/
+Transport/Receiving hiện hữu. Chưa có target activation hoặc installed acceptance.
+`JdbcStationHandbackRecovery.requireReturnPlanning` dùng đúng mode `T14_PLAN`
+hiện hữu với decision v2, exact Parcel/designation/receipt set và planner độc lập;
+Dispatch chỉ trả boolean, giữ private SQL checks đến commit, không cấp quyền tác nghiệp.
+V104 trong `return-origin-call-compatibility` là forward SOURCE/TEST opt-in theo
+`95904d64`: chỉ cho existing Dispatch NOLOGIN owner gọi predicate Merchant
+`application_origin_admitted(uuid)` hiện hữu. Không đổi body/owner/search_path,
+runtime/PUBLIC ACL, role/membership hoặc tự kích hoạt Compose lưu bền.
+V105 `return-reverse-facts-compatibility` giữ original booked DropOff trong facts,
+phân biệt với DropOff ở đầu Link chiều về. Nhánh TEST bổ sung chỉ nhận current
+Station Handback đã commit, APPROVED v2 trỏ đúng original Station/version và duty
+planner còn hiệu lực. Closed command/receipt vẫn bắt buộc exact `returnPlan` và
+nguồn tuyến đã công bố; thiếu plan hoặc sai đích không tạo decision/receipt.
+
+`ReturnHandoverWorkflow` ghép genuine Customer recipient session hoặc independent
+Operations session với Orders Approval và hai closed Dispatch ABI. Tra biên nhận
+gốc trước mutation; receipt-only miss không ghi mới. Biên nhận đã có phải giữ nguyên
+đến commit; kết quả tra chưa có là unresolved, không khóa thành absence vì cùng
+transaction có thể ghi chính lệnh gốc đó. Subject, resource, Parcel set, thread và
+session phải khớp; callback hết hiệu lực sau admission, owning providers
+giữ private checks đến commit. Default-off Spring wiring ghép đúng owning Orders Approval, current Identity
+admissions và closed Dispatch adapter; thiếu Approval thì startup fail closed.
+Wiring không tạo coverage, mandate, grant hoặc target activation; không suy
+SOURCE/TEST thành quyền chạy physical Return trên Compose lưu bền.
+
+[HTTP hai bên nhận hoàn](../../contracts/openapi/return-handover.yaml) chốt đúng
+sáu POST: Customer `/api/v1/customer/returns/{returnId}/{current|confirm|receipt}`;
+Operations `/api/v1/ops/sites/{siteId}/returns/{returnId}/{current|complete|receipt}`.
+Cờ `shipping.pilot.return-handover-enabled` mặc định OFF. Controller chỉ nhận
+exact resource/version/Parcel selection, opaque source digest và explicit ACK;
+actor và dedicated mandate luôn lấy từ current server sources. Response chỉ có
+resource references, allowed action flags, receipt và UTC timestamps; không
+original key, danh tính người nhận/nhân viên hoặc evidence nội bộ. HTTPS/Origin,
+no query, same-purpose session/CSRF, strict16KiB JSON và no-store bắt buộc.
+Ops guard giữ method/path/key và live switch qua admission; các cờ Handback hoặc
+Reattempt không mở được nhận hoàn. Physical receipt lookup không tạo mutation.
+
+Cùng hai route `/current` chấp nhận thêm body đóng `{shipmentId}` để màn hình
+đọc current Orders decision theo returnId; server tự xác minh action/version2,
+Shipment, exact Parcel set và original DropOff Station trước Dispatch admission.
+Không thêm route, quyền hoặc trường disclosure. Đầu vào null của strict approval
+không mở discovery fallback; phải rollback giao dịch và từ chối.
+
+Customer nhận hoàn nằm trong lịch sử yêu cầu hiện hữu, chỉ bật trên loopback HTTPS
+qua `VITE_RETURN_HANDOVER_ENABLED`, mặc định OFF. Chỉ current server result mở
+explicit ACK; recipient confirmation chưa đồng nghĩa RETURNED. Mất phản hồi chỉ
+tra original receipt với đúng input/key trong current-session memory. Logout xóa
+pending state; sau reload phải đọc current state, không tự gửi lại mutation.
+Spring wiring vẫn mặc định OFF, chưa có target activation hoặc genuine Web Return
+acceptance. Host phải cung cấp genuine Orders Approval trước khi bật.
+
+Operations `/ops/returns` tái sử dụng mã yêu cầu và đọc nhãn kiện để đối chiếu đúng
+Shipment/exact Parcel set; current read vẫn qua cùng ba API Operations đã chốt.
+Không nhận identity người nhận hoặc mandate từ UI. Chỉ server-confirmed recipient
+và canCompleteHandover mới mở explicit physical handover ACK của Ops độc lập.
+Session-purpose TEST, exact Station, no-store, original key/content/confirmation,
+unknown204 recovery-only và xóa pending khi logout đều bắt buộc. Panel/menu mặc
+định OFF qua cùng VITE_RETURN_HANDOVER_ENABLED, chỉ loopback HTTPS; cờ UI không
+cấp IAM hoặc kích hoạt Backend. Không thêm API/schema/ACL hoặc target authority.
+
+
+
 ## Ranh giới contract tối thiểu
 
 | Contract | Producer | Consumer | Nội dung cần chốt |

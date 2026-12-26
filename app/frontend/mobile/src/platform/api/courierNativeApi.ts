@@ -3,6 +3,7 @@ import { selectionRequest, type RemittancePage, type SelectionQuery } from '../.
 import { lookupRemittanceReceipt, type ReceiptLookup } from '../../features/delivery/courierRemittanceHistory';
 import { remittanceCommands } from '../../features/delivery/courierRemittanceSubmission';
 import { handbackPage, handbackEnvelope, handbackConfirmation, type HandbackPage,
+  handbackRequestEnvelope, handbackRequested, type HandbackRequestCommand, type HandbackSelection,
   type HandbackCommand, type HandbackConfirmation } from '../../features/returns/courierHandbacks';
 import { failureEnvelope, failureResult, type FailureCommand, type FailureResult } from '../../features/delivery/courierFailureReport';
 import { codWireBinding, parseOriginalCodReceipt, originalCodRequest, parseCourierCodDetail, type parseCourierCodReceipt, type CourierCodLookup } from '../../features/delivery/courierCodCollection';
@@ -300,6 +301,8 @@ export interface CourierNativeApiClient {
   recoverRemittanceReceipt?(token: string, lookup: ReceiptLookup): ReturnType<typeof lookupRemittanceReceipt>;
   pendingHandbacks?(token: string, station: CourierSite, after: string | null): Promise<HandbackPage>;
   courierHandback?(token: string, original: HandbackCommand, action: 'confirm' | 'receipt'): Promise<HandbackConfirmation>;
+  courierHandbackRequest?(token: string, original: HandbackRequestCommand, stationVersion: number,
+    action: 'request' | 'receipt'): Promise<HandbackSelection>;
   courierFailure?(token: string, original: FailureCommand, action: 'report' | 'receipt'): Promise<FailureResult>;
   getCourierCollectionMode?(accessToken: string, selected: CourierCompletionReference): Promise<'COD' | 'NON_COD'>;
   getCourierCodDetail?(accessToken: string, query: CourierCodQuery, actor: string, station: string):
@@ -827,6 +830,20 @@ export function createCourierNativeApiClient(config: {
       try { return handbackConfirmation(body, original); }
       catch { throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' }); }
     } : undefined,
+    courierHandbackRequest: config.handbackRouting === true && config.failureRouting === true && config.collectionRouting === true
+      ? async (token, original, stationVersion, action) => {
+        if (original.origin !== baseUrl || (action !== 'request' && action !== 'receipt'))
+          throw new CourierApiError({ status: 403, code: 'HANDBACK_CONTEXT_CHANGED' });
+        let wire: ReturnType<typeof handbackRequestEnvelope>;
+        try { wire = handbackRequestEnvelope(original); }
+        catch { throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' }); }
+        const { body } = await protectedResponse(baseUrl + wire.path + (action === 'receipt' ? '/receipt' : ''), {
+          method: 'POST', headers: { ...wire.headers, Authorization: `Bearer ${token}`, Accept: 'application/json',
+            'Content-Type': 'application/json', 'Cache-Control': 'no-store' }, body: wire.body,
+        }, 'handback');
+        try { return handbackRequested(body, original, stationVersion); }
+        catch { throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' }); }
+      } : undefined,
     courierFailure: config.failureRouting === true && config.collectionRouting === true ? async (token, original, action) => {
       if (original.origin !== baseUrl || (action !== 'report' && action !== 'receipt'))
         throw new CourierApiError({ status: 403, code: 'FAILURE_CONTEXT_CHANGED' });

@@ -57,7 +57,8 @@ public final class JdbcStationSorting implements StationSorting {
         Object resource=physical(access,site);
         try {
             String result=jdbc.queryForObject("SELECT CAST(dispatch.station_sort_read(?,?,?,?,?,?,?::jsonb) AS TEXT)",String.class,
-                access.accountId(),access.sessionId(),access.securityVersion(),environment,site,operation,JSON.writeValueAsString(input));
+                access.accountId(),access.sessionId(),access.securityVersion(),environment,site,operation,
+                JSON.writeValueAsString(ReturnPlanningInput.read(access,resource,environment,operation,input)));
             access.requireCurrent(resource);return result;
         }catch(DataAccessException denied){throw classify(denied);}
     }
@@ -133,7 +134,7 @@ public final class JdbcStationSorting implements StationSorting {
         try {
             String raw=jdbc.queryForObject("SELECT CAST(dispatch.station_sort_confirm(?,?,?,?,?,?,?,?::jsonb,?::jsonb) AS TEXT)",String.class,
                 access.accountId(),access.sessionId(),access.securityVersion(),environment,site,key,access.requestId(),
-                JSON.writeValueAsString(command),JSON.writeValueAsString(facts));
+                JSON.writeValueAsString(command),JSON.writeValueAsString(ReturnPlanningInput.bind(access,resource,environment,facts)));
             access.requireCurrent(resource);Result value=result(raw,access,site,key);
             if(!command.parcelId().equals(value.decision().parcelId())||value.decision().version()!=command.expectedDecisionVersion()+1)throw fail(SORTING_UNAVAILABLE);
             return value;
@@ -153,6 +154,6 @@ public final class JdbcStationSorting implements StationSorting {
             current=current.getCause();
         }
         if(state!=null&&state.startsWith("22"))return fail(VALIDATION_FAILED);
-        return fail(SORTING_UNAVAILABLE);
+        Failure unavailable=fail(SORTING_UNAVAILABLE);unavailable.initCause(failure);return unavailable;
     }
 }

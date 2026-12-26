@@ -21,6 +21,13 @@ public interface DestinationDeliveryFacts {
                 Receiving receiving,long completedLegs,String physicalRevision,
                 List<Discrepancy> discrepancies) {
         public Held { discrepancies=List.copyOf(discrepancies); }
+        /** TEST V106 retains the current movement, but never offers Pickup intake,
+         * Handback or reverse Receiving as a last-mile delivery receipt. */
+        public boolean nonDeliveryReceipt() {
+            return receiving==null && currentMovementId!=null && !currentMovementId.equals(new UUID(0,0))
+                && (custodyVersion==2 && completedLegs==0
+                    || custodyVersion>=5 && custodyVersion%2==1 && completedLegs==(custodyVersion-3)/2);
+        }
     }
     record Page(String schemaVersion,Site site,List<Held> items,long total,UUID nextAfter) {
         public Page { items=List.copyOf(items); }

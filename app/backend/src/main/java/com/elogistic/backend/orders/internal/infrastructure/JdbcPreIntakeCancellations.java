@@ -15,14 +15,22 @@ import org.springframework.jdbc.datasource.ConnectionHolder;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-/** D only. Construct explicitly on the isolated V95.21 pilot. No money movement. */
+/** Explicit TEST cancellation composition. Existing physical/financial owners remain authoritative. */
 public final class JdbcPreIntakeCancellations implements PreIntakeCancellations, CustomerCancellations {
     private final DataSource source;
     private final JdbcTemplate jdbc;
     private final BooleanSupplier enabled;
+    private final String databaseBinding;
 
     public JdbcPreIntakeCancellations(DataSource source, String environment, BooleanSupplier enabled) {
-        if (!"TEST".equals(environment)) throw unavailable();
+        this(source,environment,enabled,null);
+    }
+
+    public JdbcPreIntakeCancellations(DataSource source, String environment, BooleanSupplier enabled,
+                                      String databaseBinding) {
+        if (!"TEST".equals(environment) || (databaseBinding!=null
+                && !databaseBinding.matches("argopost_admin_uat_[a-f0-9]{12}"))) throw unavailable();
+        this.databaseBinding=databaseBinding;
         this.source=Objects.requireNonNull(source);
         this.enabled=Objects.requireNonNull(enabled);
         jdbc=new JdbcTemplate(source);
@@ -37,22 +45,25 @@ public final class JdbcPreIntakeCancellations implements PreIntakeCancellations,
         requireTransaction(resource);
     }
 
-    private void lockAndCheck(UUID shipment, List<UUID> parcels) {
+    private boolean lockAndCheck(UUID shipment, List<UUID> parcels) {
         jdbc.execute("SELECT pg_advisory_xact_lock(730021,1)");
-        // A missing row alone cannot prove currentness. Require the isolated writer guard
-        // on a fresh, committed Booking with a complete initial V69 source for every parcel.
-        var actual=jdbc.queryForList("""
-                SELECT p.id FROM orders.pilot_shipment s
+        // The closed writer excludes historical/COD/Pickup Bookings from cancellation.
+        // Prove that exclusion without blocking their ordinary Intake or status read.
+        var rows=jdbc.query("""
+                SELECT p.id, (s.xmin::text::bigint>g.xmin::text::bigint
+                    AND s.xmin<>pg_current_xact_id()::xid
+                    AND to_jsonb(q)->>'cod_selection' IS NULL
+                    AND to_jsonb(q)->>'pickup_selection' IS NULL
+                    AND nullif(btrim(q.drop_off_code),'') IS NOT NULL) AS eligible
+                FROM orders.pilot_shipment s
                 JOIN pricing.pilot_quote q ON q.id=s.quote_id AND q.consumed_by=s.id
                 JOIN orders.pilot_parcel p ON p.shipment_id=s.id
                 JOIN pg_proc g ON g.oid='orders.guard_shipment_action()'::regprocedure
-                WHERE s.id=? AND s.booking_state='CONFIRMED' AND nullif(btrim(q.drop_off_code),'') IS NOT NULL
-                  AND to_jsonb(q)->>'cod_selection' IS NULL AND to_jsonb(q)->>'pickup_selection' IS NULL
-                  AND current_database() ~ '^task_c_[a-f0-9]{32}$'
+                WHERE s.id=? AND s.booking_state='CONFIRMED' AND s.xmin<>pg_current_xact_id()::xid
+                  AND (current_database() ~ '^task_c_[a-f0-9]{32}$' OR current_database()=?)
                   AND pg_current_xact_id()::text::bigint<4294967296 AND g.xmin::text::bigint>2
                   AND obj_description(g.oid,'pg_proc')='V95.21 PRE_INTAKE_CANCEL_TEST'
                   AND NOT g.prosecdef AND NOT has_function_privilege(g.oid,'EXECUTE')
-                  AND s.xmin::text::bigint>g.xmin::text::bigint AND s.xmin<>pg_current_xact_id()::xid
                   AND (SELECT count(*) FROM pg_trigger t WHERE t.tgfoid=g.oid AND t.tgenabled='O'
                         AND t.tgname IN ('action_request','action_item','action_complete',
                                          'immutable_action','immutable_action_item'))=5
@@ -62,8 +73,9 @@ public final class JdbcPreIntakeCancellations implements PreIntakeCancellations,
                       AND r.source_kind='BOOKING_BASELINE' AND r.policy_reference='M3-OPS09A-LOCAL-20261204'
                       AND r.policy_version='1'))
                 ORDER BY p.id
-                """,UUID.class,shipment);
-        if (!parcels.equals(actual)) throw unavailable();
+                """,(rs,n)->Map.entry(rs.getObject(1,UUID.class),rs.getBoolean(2)),shipment,databaseBinding);
+        if (!parcels.equals(rows.stream().map(Map.Entry::getKey).toList())) throw unavailable();
+        return rows.stream().allMatch(Map.Entry::getValue);
     }
 
     private boolean cancelled(UUID shipment) {
@@ -151,7 +163,7 @@ public final class JdbcPreIntakeCancellations implements PreIntakeCancellations,
                     OR (s.owner_type='BUSINESS' AND s.organization_id=? AND s.facility_id=?)))
                 """,Boolean.class,command.shipment(),who.organization()==null,who.account(),
                 who.organization(),who.facility()))) throw new NotVisible();
-        lockAndCheck(command.shipment(),command.parcels());
+        boolean eligible=lockAndCheck(command.shipment(),command.parcels());
         var digest=digest(who,command);
         var prior=jdbc.query("""
                 SELECT revision_id,recorded_at,kind,decision,shipment_id,content_digest,
@@ -175,6 +187,7 @@ public final class JdbcPreIntakeCancellations implements PreIntakeCancellations,
             return prior;
         }
         if (!create) return null;
+        if (!eligible) throw new Ineligible(new IllegalStateException("CANCEL_COHORT_EXCLUDED"));
         if (cancelled(command.shipment())) throw new IllegalStateException("SHIPMENT_CANCELLED");
         jdbc.queryForObject("SELECT set_config('argopost.cancel_session',?,true)",String.class,who.session().toString());
         var receipt=jdbc.queryForObject("""

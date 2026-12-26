@@ -1,6 +1,7 @@
 package com.elogistic.backend.orders.internal.infrastructure;
 
 import com.elogistic.backend.orders.api.CourierDeliveryCompletions;
+import com.elogistic.backend.orders.api.FailedDeliveryReads;
 import com.elogistic.backend.orders.api.StationParcelReads;
 import com.elogistic.backend.orders.api.TerminalDeliveryFacts;
 import java.sql.*;
@@ -25,6 +26,8 @@ public final class JdbcCourierDeliveryCompletions implements CourierDeliveryComp
     private static final Object DISCOVERY_MARKER=new Object();
     private final DataSource source;private final JdbcTemplate jdbc;private final String environment;
     private final BooleanSupplier ready;private final Clock clock;private final long reservationMillis;
+    private final JdbcFailedDelivery failures;
+    private final JdbcDeliveryRestrictionReads bookingModes;
     private record Physical(ConnectionHolder holder,Connection connection,Thread thread){}
     private record Native(UUID actor,UUID session,long security,UUID request,String environment){}
     private record NativeState(String full,UUID site,UUID actor,UUID movement,long custody){}
@@ -34,6 +37,12 @@ public final class JdbcCourierDeliveryCompletions implements CourierDeliveryComp
     private record Accepted(UUID id,Instant accepted,Instant retained,Receipt receipt,String digest){}
     private record Attempt(UUID id,UUID pod,Receipt receipt,String digest){}
     public JdbcCourierDeliveryCompletions(DataSource source,String environment,BooleanSupplier ready,Clock clock,Duration reservationTtl){
+        this(source,environment,ready,clock,reservationTtl,null);
+    }
+    public JdbcCourierDeliveryCompletions(DataSource source,String environment,BooleanSupplier ready,Clock clock,Duration reservationTtl,
+            JdbcFailedDelivery failures){
+        this.failures=failures;
+        this.bookingModes=failures==null?null:new JdbcDeliveryRestrictionReads(source,true,Optional::empty);
         this.source=Objects.requireNonNull(source);jdbc=new JdbcTemplate(source);jdbc.setQueryTimeout(5);
         this.environment=Objects.requireNonNull(environment);this.ready=Objects.requireNonNull(ready);this.clock=Objects.requireNonNull(clock);
         if(reservationTtl==null||reservationTtl.toMillis()<1000||reservationTtl.toMillis()>300000)throw new IllegalArgumentException("POD_RESERVATION_TTL_INVALID");
@@ -190,7 +199,12 @@ public final class JdbcCourierDeliveryCompletions implements CourierDeliveryComp
                 public void requireCurrent(Object actual){if(!live[0]||actual!=resource.holder())throw fail(AUTHORITY_REQUIRED);same(resource);access.requireCurrent(actual);privateCheck.run();}
                 private void proof(ReleasedProof released){requireCurrent(resource.holder());Objects.requireNonNull(released).requireCurrent(resource.holder());released.requireExact(ref,binding);
                     if(!actor.actor().equals(released.courierId())||!admitted.site().equals(released.siteId())||!admitted.movement().equals(released.releaseMovementId())||admitted.custody()!=released.currentCustodyVersion())throw fail(AUTHORITY_REQUIRED);}
-                private void newWrite(){if(mutated[0]||header(binding).version()!=version||version!=1)throw fail(PRECONDITION_STALE);}
+                private void newWrite(ReleasedProof released){
+                    if(mutated[0]||header(binding).version()!=version||version!=1)throw fail(PRECONDITION_STALE);
+                    if(failures!=null&&bookingModes.bookingGroup(binding).isEmpty()&&!failures.completionOpen(resource.holder(),new FailedDeliveryReads.Release(
+                            binding,new FailedDeliveryReads.Revision(ref.assignmentId(),ref.assignmentVersion()),
+                            actor.actor(),admitted.movement(),admitted.custody()),released))throw fail(STATE_CONFLICT);
+                }
                 private void changed(){mutated[0]=true;expected[0]=ownState(binding);privateCheck.run();}
                 public Detail detail(){requireCurrent(resource.holder());return detailValue(ref,binding);}
                 @Override public Optional<DeliveryAddress> deliveryAddress(ReleasedProof released) {
@@ -212,7 +226,7 @@ public final class JdbcCourierDeliveryCompletions implements CourierDeliveryComp
                     id(key);Objects.requireNonNull(content);proof(released);String hash=digest(Operation.RESERVE,actor,ref,binding,version,content.mime(),content.bytes(),content.sha256());
                     var prior=reservationKey(actor,key);
                     if(prior.isPresent()){var r=prior.get();if(!hash.equals(r.digest()))throw fail(IDEMPOTENCY_CONFLICT);return new Reservation(r.id(),r.object(),r.content(),r.expires(),replay(r.receipt()));}
-                    newWrite();String sql="INSERT INTO orders.delivery_pod_reservation(original_key,actor_id,session_id,security_version,request_id,environment,site_id,assignment_id,assignment_version,parcel_id,shipment_id,release_movement_id,custody_version,expected_version,declared_mime,declared_bytes,declared_sha256,expires_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,clock_timestamp()+?*INTERVAL '1 millisecond') RETURNING *";
+                    newWrite(released);String sql="INSERT INTO orders.delivery_pod_reservation(original_key,actor_id,session_id,security_version,request_id,environment,site_id,assignment_id,assignment_version,parcel_id,shipment_id,release_movement_id,custody_version,expected_version,declared_mime,declared_bytes,declared_sha256,expires_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,clock_timestamp()+?*INTERVAL '1 millisecond') RETURNING *";
                     var rows=jdbc.query(sql,(r,n)->reserved(r),key,actor.actor(),actor.session(),actor.security(),actor.request(),environment,admitted.site(),ref.assignmentId(),ref.assignmentVersion(),binding.parcelId(),binding.shipmentId(),admitted.movement(),admitted.custody(),version,content.mime(),content.bytes(),content.sha256(),reservationMillis);
                     if(rows.size()!=1)throw fail(SOURCE_UNAVAILABLE);changed();var r=rows.getFirst();return new Reservation(r.id(),r.object(),r.content(),r.expires(),r.receipt());
                 }
@@ -227,7 +241,7 @@ public final class JdbcCourierDeliveryCompletions implements CourierDeliveryComp
                     if(!metadata.serverObjectId().equals(permit.row.object())||!metadata.actualContent().equals(permit.row.content()))throw fail(VALIDATION_FAILED);
                     String hash=digest(Operation.ACCEPT,actor,ref,binding,version,permit.row.id(),metadata.actualContent().mime(),metadata.actualContent().bytes(),metadata.actualContent().sha256());
                     var prior=acceptedKey(actor,key);if(prior.isPresent()){if(!hash.equals(prior.get().digest()))throw fail(IDEMPOTENCY_CONFLICT);return replay(prior.get().receipt());}
-                    newWrite();currentReservation(permit.row);
+                    newWrite(released);currentReservation(permit.row);
                     var rows=jdbc.query("INSERT INTO orders.delivery_pod_evidence(id,reservation_id,server_object_id,original_key,actor_id,session_id,security_version,request_id,environment,site_id,assignment_id,assignment_version,parcel_id,shipment_id,release_movement_id,custody_version,expected_version,actual_mime,actual_bytes,actual_sha256,screening_status,screened_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'CLEAN',?) RETURNING operation_id,created_at",(r,n)->receipt(r,permit.row.id(),1,false),
                         permit.row.id(),permit.row.id(),permit.row.object(),key,actor.actor(),actor.session(),actor.security(),actor.request(),environment,admitted.site(),ref.assignmentId(),ref.assignmentVersion(),binding.parcelId(),binding.shipmentId(),admitted.movement(),admitted.custody(),version,metadata.actualContent().mime(),metadata.actualContent().bytes(),metadata.actualContent().sha256(),Timestamp.from(metadata.screenedAt()));
                     if(rows.size()!=1)throw fail(SOURCE_UNAVAILABLE);changed();return rows.getFirst();
@@ -235,7 +249,7 @@ public final class JdbcCourierDeliveryCompletions implements CourierDeliveryComp
                 public Receipt complete(UUID key,UUID pod,boolean delivered,ReleasedProof released){
                     id(key);id(pod);if(!delivered)throw fail(VALIDATION_FAILED);proof(released);String hash=digest(Operation.COMPLETE,actor,ref,binding,version,pod,true);
                     var prior=attemptKey(actor,key);if(prior.isPresent()){if(!hash.equals(prior.get().digest()))throw fail(IDEMPOTENCY_CONFLICT);return replay(prior.get().receipt());}
-                    newWrite();Header baseline=header(binding);
+                    newWrite(released);Header baseline=header(binding);
                     // A caller-selected UUID is not an accepted proof. Reject it
                     // before SQL; immutable DB guards remain the final backstop.
                     if(!pod.equals(acceptedPod(binding)))throw fail(RESOURCE_NOT_FOUND);

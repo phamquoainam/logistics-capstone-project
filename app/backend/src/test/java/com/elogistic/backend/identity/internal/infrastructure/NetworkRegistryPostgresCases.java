@@ -362,7 +362,10 @@ final class NetworkRegistryPostgresCases {
                 CurrentSessionAdmission requests=(operation,id)->{if(operation!=CurrentSessionAdmission.Operation.CURRENT_SESSION||!request.equals(id))throw new IdentityCommandFailure(IdentityCommandFailure.Code.SESSION_INVALID);return claim;};
                 var authority=new JdbcAdminCommandAdmission(source,requests,policy,Clock.systemUTC(),true);var registry=new JdbcCarrierNetworkCommands(source,authority,true);
                 Instant starts=Instant.now().plusSeconds(4);UUID createKey=UUID.randomUUID();var config=new CarrierNetworkCommands.SiteInput("SIM-DROP-A1","STATION",site("Genuine intake Station","SIM-A1","ACTIVE",starts,true));
-                var station=authority.executeNetwork(request,c->registry.createSite(c,createKey,config,"Owned genuine intake prerequisite"));
+                if(completionConsumer instanceof ReturnCompletionPostgresCases)
+                    config=new CarrierNetworkCommands.SiteInput(config.code(),config.type(),ReturnCompletionPostgresCases.origin(config.configuration()));
+                var originConfig=config;
+                var station=authority.executeNetwork(request,c->registry.createSite(c,createKey,originConfig,"Owned genuine intake prerequisite"));
                 var hubBase=site("Genuine intake Hub","SIM-A2","ACTIVE",starts,false);
                 // This scenario genuinely needs destination Ops TRANSFER_READ.
                 // Configure the registered receiving capability before any work;
@@ -387,7 +390,10 @@ final class NetworkRegistryPostgresCases {
                 // Coverage keeps one pool/store for the owning fixture lifetime.
                 // Other cases retain their existing Browser-local pool.
                 var financeCoverage=codCoverage?new com.elogistic.backend.finance.internal.infrastructure.FreshCodReviewCoverage(source,organization):null;
-                if(codCoverage){
+                if(completionConsumer instanceof ReturnCompletionPostgresCases returns) {
+                    returns.prepare(fixture,source,organization);
+                    S003CustomerBrowserRuntime.runOperations(source,fixture.operationsTestOperator(),station.targetId(),freshRestrictions,organization,false,null,returns);
+                }else if(codCoverage){
                     S003CustomerBrowserRuntime.runOperations(source,fixture.operationsTestOperator(),station.targetId(),freshRestrictions,organization,codIntake,financeCoverage);
                     assertFalse(lifetime.isClosed(),"BOOKING_HOST_MUST_NOT_CLOSE_FINANCE_DATASOURCE");
                     try(var next=new org.springframework.context.support.GenericApplicationContext()){
@@ -484,10 +490,12 @@ final class NetworkRegistryPostgresCases {
                 var nextLink=new CarrierNetworkCommands.LinkInput(station.targetId(),hub.targetId(),"ROAD_STANDARD","ARGO-SIM-COVERAGE-1","SIM-A1","SIM-DROP-A1",revisionAt,null);
                 assertEquals(CarrierNetworkCommands.Code.RESOURCE_IN_USE,assertThrows(CarrierNetworkCommands.Failure.class,()->authority.executeNetwork(request,c->registry.reviseLink(c,UUID.randomUUID(),link.targetId(),1,nextLink,"Owned open-work link revision denied"))).code());
                 assertEquals(CarrierNetworkCommands.Code.RESOURCE_NOT_FOUND,assertThrows(CarrierNetworkCommands.Failure.class,()->authority.executeNetwork(request,c->registry.receipt(c,deniedKey))).code());
-                assertTrue(authority.executeNetwork(request,c->registry.createSite(c,createKey,config,"Owned genuine intake prerequisite")).replayed());
+                assertTrue(authority.executeNetwork(request,c->registry.createSite(c,createKey,originConfig,"Owned genuine intake prerequisite")).replayed());
                 assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM dispatch.carrier_site_version WHERE site_id=?",Integer.class,station.targetId()));
                 assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM dispatch.carrier_site_link WHERE link_id=?",Integer.class,link.targetId()));
                 var coverage=new JdbcCoverageAdministration(source,authority,true);
+                if(completionConsumer instanceof ReturnCompletionPostgresCases returns)
+                    returns.bindNetwork(authority,registry,coverage,request);
                 Instant coverageStarts=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS).plusSeconds(4),coverageEnds=coverageStarts.plusSeconds(60);
                 var coverageInput=new CoverageAdministration.Configuration("ARGO-SIM-COVERAGE-1","ROAD_STANDARD","SIM-A1","SIM-A2",station.targetId(),hub.targetId(),link.targetId(),coverageStarts,coverageEnds);
                 var coverageDraft=authority.executeNetwork(request,c->coverage.create(c,UUID.randomUUID(),coverageInput,"Owned Sorting current route prerequisite"));

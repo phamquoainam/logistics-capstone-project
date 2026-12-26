@@ -104,8 +104,10 @@ public final class DestinationPhysicalChecks {
         var site=page.site();
         if(!DestinationDeliveryFacts.SCHEMA.equals(page.schemaVersion())||site==null||!id(site.id())||site.version()<1
             ||!text(site.code())||!text(site.areaCode())||!Set.of("STATION","HUB").contains(Objects.toString(site.type(),""))
-            ||held.custodyVersion()<1||held.custodyVersion()%2!=1||held.completedLegs()!=(held.custodyVersion()-1)/2
+            ||held.custodyVersion()<1
             ||held.physicalRevision()==null||!held.physicalRevision().matches("[0-9a-f]{64}"))return false;
+        if(held.nonDeliveryReceipt())return "STATION".equals(site.type());
+        if(held.custodyVersion()%2!=1||held.completedLegs()!=(held.custodyVersion()-1)/2)return false;
         var receiving=held.receiving();
         if(held.completedLegs()==0)return receiving==null&&held.currentMovementId()==null;
         return receiving!=null&&id(receiving.receiptId())&&id(receiving.tripId())&&receiving.tripVersion()>0

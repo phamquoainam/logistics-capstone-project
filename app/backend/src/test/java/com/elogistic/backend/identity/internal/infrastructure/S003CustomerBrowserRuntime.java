@@ -159,34 +159,27 @@ final class S003CustomerBrowserRuntime {
                     || !"TEST".equals(settings.get("shipping.pilot.environment"))
                     || !"SANDBOX".equals(settings.get("customer.rollout"))) throw new IllegalStateException("D_TEST_SCOPE");
             environment.addActiveProfile("pre-intake-test");
-            return new SpringApplicationBuilder(type,com.elogistic.backend.workflow.internal.web.CustomerCancellationHttp.class)
-                    .environment(environment).logStartupInfo(false).initializers(context->{
-                        var orders=new com.elogistic.backend.orders.internal.infrastructure.JdbcPreIntakeCancellations(
-                                source,"TEST",()->context.getEnvironment().matchesProfiles("pre-intake-test"));
-                        context.getBeanFactory().registerSingleton("dataSource",source);
-                        context.getBeanFactory().registerSingleton("customerCancellations",orders);
-                        context.addBeanFactoryPostProcessor(factory->{
-                            var intake=(org.springframework.beans.factory.support.AbstractBeanDefinition)factory.getBeanDefinition("stationIntake");
-                            intake.setInstanceSupplier(()->new com.elogistic.backend.dispatch.internal.infrastructure.JdbcStationIntake(
-                                    source,factory.getBean("identityHttpClock",java.time.Clock.class),true,"TEST",
-                                    factory.getBean(com.elogistic.backend.identity.api.staff.OperationalStaffAdmission.class),
-                                    factory.getBean(com.elogistic.backend.orders.api.PilotHandling.class),
-                                    environment.getProperty("shipping.pilot.business-intake-enabled",Boolean.class,false),
-                                    (shipment,parcels)->orders.requireNotCancelled(
-                                        org.springframework.transaction.support.TransactionSynchronizationManager.getResource(source),shipment,parcels)));
-                        });
-                    }).run();
+            return new SpringApplicationBuilder(type,com.elogistic.backend.workflow.internal.web.CustomerCancellationHttp.class,
+                    com.elogistic.backend.orders.internal.PreIntakeCancellationConfiguration.class)
+                    .environment(environment).logStartupInfo(false).initializers(context->
+                        context.getBeanFactory().registerSingleton("dataSource",source)).run();
         }
         return host(source,settings,type,null);
     }
     private static ConfigurableApplicationContext host(DataSource source,Map<String,Object> settings,Class<?> type,
             com.elogistic.backend.finance.internal.infrastructure.JdbcBusinessCodBookings.FreshCoverage coverage){
+        return host(source,settings,type,coverage,null);
+    }
+    private static ConfigurableApplicationContext host(DataSource source,Map<String,Object> settings,Class<?> type,
+            com.elogistic.backend.finance.internal.infrastructure.JdbcBusinessCodBookings.FreshCoverage coverage,
+            ReturnCompletionPostgresCases returns){
         var environment=new StandardServletEnvironment();environment.getPropertySources().remove("systemEnvironment");environment.getPropertySources().addFirst(new MapPropertySource("owned-spec003-runtime",settings));environment.setActiveProfiles("identity","postgres","customer");
         return new SpringApplicationBuilder(type).environment(environment).logStartupInfo(false).initializers(context->{
             context.getBeanFactory().registerSingleton("dataSource",source);
             if(coverage!=null)context.getBeanFactory().registerSingleton("freshCodReviewCoverage",coverage);
             if(coverage instanceof com.elogistic.backend.finance.internal.infrastructure.FreshCodReviewCoverage owned)
                 owned.install(context);
+            if(returns!=null)returns.capture(context);
         }).run();
     }
 
@@ -598,6 +591,11 @@ final class S003CustomerBrowserRuntime {
         env.remove("S003_OPERATIONS_BUSINESS_ORGANIZATION");
         env.remove("S003_COD_INTAKE");
         env.remove("S003_PRE_INTAKE_TEST");
+        env.remove("S003_RETURN_SOURCE");
+        if(Boolean.getBoolean("test.return-source")) {
+            if(organization==null || codIntake || cancellation || !"playwright-operations-runtime.config.ts".equals(config))throw new IllegalArgumentException("RETURN_SOURCE_SCOPE");
+            env.put("S003_RETURN_SOURCE","true");
+        }
         if(cancellation)env.put("S003_PRE_INTAKE_TEST","true");
         if(codIntake)env.put("S003_COD_INTAKE","1");
         if(organization!=null)env.put("S003_OPERATIONS_BUSINESS_ORGANIZATION",organization.toString());
@@ -709,6 +707,8 @@ final class S003CustomerBrowserRuntime {
     }
     /** Existing fixture input, never a new account or product credential provider. */
     static CourierNativeHttpsHost.Credentials operationsCustomerControlCredentials(){return new CourierNativeHttpsHost.Credentials("customer@example.invalid","synthetic-session-password");}
+    /** Existing Operations browser input; never provisions another principal. */
+    static CourierNativeHttpsHost.Credentials operationsStaffControlCredentials(){return new CourierNativeHttpsHost.Credentials("browser-operations@example.invalid","Synthetic browser Operations password!9");}
     /** Same genuine public enrollment/SMTP/verification, reusable only by owned test cases. */
     private static void registerVerifiedCustomer(DataSource source,String customerEmail,String customerPassword)throws Exception{
         Path root=Path.of("").toAbsolutePath().normalize().getParent().getParent(),web=root.resolve("app/frontend/web");
@@ -828,6 +828,12 @@ final class S003CustomerBrowserRuntime {
     }
     static void runOperations(DataSource source,DataSource operator,UUID site,boolean freshRestrictions,UUID organization,boolean codIntake,
             com.elogistic.backend.finance.internal.infrastructure.JdbcBusinessCodBookings.FreshCoverage coverage)throws Exception{
+        runOperations(source,operator,site,freshRestrictions,organization,codIntake,coverage,null);
+    }
+    static void runOperations(DataSource source,DataSource operator,UUID site,boolean freshRestrictions,UUID organization,boolean codIntake,
+            com.elogistic.backend.finance.internal.infrastructure.JdbcBusinessCodBookings.FreshCoverage coverage,
+            ReturnCompletionPostgresCases returns)throws Exception{
+        if(returns!=null && (organization==null || codIntake || coverage!=null || !freshRestrictions))throw new IllegalArgumentException("RETURN_SOURCE_SCOPE");
         if(codIntake)assertNotNull(organization);
         if(coverage!=null && !codIntake)throw new IllegalArgumentException("COD_COVERAGE_BOOKING_REQUIRED");
         if(organization!=null&&!freshRestrictions)throw new IllegalArgumentException("FRESH_BUSINESS_RESTRICTION_REQUIRED");
@@ -853,7 +859,7 @@ final class S003CustomerBrowserRuntime {
                             var now=java.time.Instant.now();q.setObject(1,UUID.randomUUID());q.setObject(2,actor);q.setObject(3,site);q.setString(4,permission);q.setString(5,"GRANT");q.setTimestamp(6,java.sql.Timestamp.from(now));q.setTimestamp(7,java.sql.Timestamp.from(now.plusSeconds(3600)));q.setLong(8,0);q.setString(9,"NWS synthetic browser site assignment");try(var rows=q.executeQuery()){if(!rows.next())throw new IllegalStateException("OPS_BROWSER_ASSIGNMENT_REQUIRED");}}
                     }catch(Exception failed){throw new IllegalStateException("OPS_BROWSER_ASSIGNMENT_FAILED",failed);}
                 });
-                phase="BOOT";try(var context=host(source,settings,codIntake?CodIntakeHost.class:Host.class,coverage)){
+                phase="BOOT";try(var context=host(source,settings,codIntake?CodIntakeHost.class:Host.class,coverage,returns)){
                     if(codIntake)assertNotNull(context.getBean(com.elogistic.backend.workflow.internal.BusinessCodBooking.class));
                     if(coverage!=null)assertSame(coverage,context.getBean(com.elogistic.backend.finance.internal.infrastructure.JdbcBusinessCodBookings.FreshCoverage.class));
                     if(freshRestrictions)assertNotNull(context.getBean(com.elogistic.backend.workflow.internal.FreshDeliveryBaselineWorkflow.class));

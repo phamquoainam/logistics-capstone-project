@@ -1,0 +1,2232 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "ArgoPost isolated TEST Return review and two-party handover",
+    "version": "1.2.0",
+    "description": "Approved a71542d5 SOURCE/TEST only. Default OFF shipping.pilot.return-handover-enabled. No shared or persistent target activation. Reuses Customer and Operations authentication, separate exact-case recipient mandate, existing Orders disposition and closed Dispatch read/command ABI. Genuine integrated physical/Web acceptance and a separately approved target activation are still required."
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Physical Return",
+      "description": "Authorized recipient receipt and independent Station completion; distinct from Courier Handback, Return approval, Delivery/POD and refunds."
+    }
+  ],
+  "paths": {
+    "/api/v1/customer/returns/{returnId}/current": {
+      "post": {
+        "operationId": "recipientReturnCurrent",
+        "tags": [
+          "Physical Return"
+        ],
+        "summary": "Recipient current",
+        "description": "Read current qualified Return and allowed action flags without mutation. Only isolated TEST. Requires current Identity purpose/session, complete Orders coverage, exact approved decision, parcel set, origin and resource versions. Missing or unavailable sources fail closed. Request metadata never grants authority. No recipient PII, Finance or successful POD effect. Screen discovery may submit only shipmentId: Orders resolves the exact APPROVED v2 origin/Parcel set; Dispatch still verifies the current recipient mandate or exact Station authority before any disclosure. This adds no response fields or endpoint.",
+        "security": [
+          {
+            "customerBearer": [],
+            "customerCsrfCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ReturnId"
+          },
+          {
+            "$ref": "#/components/parameters/Origin"
+          },
+          {
+            "$ref": "#/components/parameters/Csrf"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/CustomerSelection"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CurrentRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Current"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/v1/customer/returns/{returnId}/confirm": {
+      "post": {
+        "operationId": "recipientReturnConfirm",
+        "tags": [
+          "Physical Return"
+        ],
+        "summary": "Recipient confirm",
+        "description": "Explicit physical acknowledgement. Recipient confirms first; a different current Station actor completes later, atomically with exact custody and receipt. Only isolated TEST. Requires current Identity purpose/session, complete Orders coverage, exact approved decision, parcel set, origin and resource versions. Missing or unavailable sources fail closed. Request metadata never grants authority. No recipient PII, Finance or successful POD effect.",
+        "security": [
+          {
+            "customerBearer": [],
+            "customerCsrfCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ReturnId"
+          },
+          {
+            "$ref": "#/components/parameters/Origin"
+          },
+          {
+            "$ref": "#/components/parameters/Csrf"
+          },
+          {
+            "$ref": "#/components/parameters/OriginalKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecipientCommand"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Receipt"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/v1/customer/returns/{returnId}/receipt": {
+      "post": {
+        "operationId": "recipientReturnReceipt",
+        "tags": [
+          "Physical Return"
+        ],
+        "summary": "Recipient receipt",
+        "description": "Read-only original receipt lookup. Never writes on a miss. Only isolated TEST. Requires current Identity purpose/session, complete Orders coverage, exact approved decision, parcel set, origin and resource versions. Missing or unavailable sources fail closed. Request metadata never grants authority. No recipient PII, Finance or successful POD effect.",
+        "security": [
+          {
+            "customerBearer": [],
+            "customerCsrfCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ReturnId"
+          },
+          {
+            "$ref": "#/components/parameters/Origin"
+          },
+          {
+            "$ref": "#/components/parameters/Csrf"
+          },
+          {
+            "$ref": "#/components/parameters/OriginalKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecipientCommand"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Receipt"
+          },
+          "204": {
+            "$ref": "#/components/responses/NoReceipt"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/v1/ops/sites/{siteId}/returns/{returnId}/current": {
+      "post": {
+        "operationId": "stationReturnCurrent",
+        "tags": [
+          "Physical Return"
+        ],
+        "summary": "Station current",
+        "description": "Read current qualified Return and allowed action flags without mutation. Only isolated TEST. Requires current Identity purpose/session, complete Orders coverage, exact approved decision, parcel set, origin and resource versions. Missing or unavailable sources fail closed. Request metadata never grants authority. No recipient PII, Finance or successful POD effect. Screen discovery may submit only shipmentId: Orders resolves the exact APPROVED v2 origin/Parcel set; Dispatch still verifies the current recipient mandate or exact Station authority before any disclosure. This adds no response fields or endpoint.",
+        "security": [
+          {
+            "operationsBearer": [],
+            "operationsCsrfCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ReturnId"
+          },
+          {
+            "$ref": "#/components/parameters/Origin"
+          },
+          {
+            "$ref": "#/components/parameters/Csrf"
+          },
+          {
+            "$ref": "#/components/parameters/SiteId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/StationSelection"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CurrentRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Current"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/v1/ops/sites/{siteId}/returns/{returnId}/complete": {
+      "post": {
+        "operationId": "stationReturnComplete",
+        "tags": [
+          "Physical Return"
+        ],
+        "summary": "Station complete",
+        "description": "Explicit physical acknowledgement. Recipient confirms first; a different current Station actor completes later, atomically with exact custody and receipt. Only isolated TEST. Requires current Identity purpose/session, complete Orders coverage, exact approved decision, parcel set, origin and resource versions. Missing or unavailable sources fail closed. Request metadata never grants authority. No recipient PII, Finance or successful POD effect.",
+        "security": [
+          {
+            "operationsBearer": [],
+            "operationsCsrfCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ReturnId"
+          },
+          {
+            "$ref": "#/components/parameters/Origin"
+          },
+          {
+            "$ref": "#/components/parameters/Csrf"
+          },
+          {
+            "$ref": "#/components/parameters/SiteId"
+          },
+          {
+            "$ref": "#/components/parameters/OriginalKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StationCommand"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Receipt"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/v1/ops/sites/{siteId}/returns/{returnId}/receipt": {
+      "post": {
+        "operationId": "stationReturnReceipt",
+        "tags": [
+          "Physical Return"
+        ],
+        "summary": "Station receipt",
+        "description": "Read-only original receipt lookup. Never writes on a miss. Only isolated TEST. Requires current Identity purpose/session, complete Orders coverage, exact approved decision, parcel set, origin and resource versions. Missing or unavailable sources fail closed. Request metadata never grants authority. No recipient PII, Finance or successful POD effect.",
+        "security": [
+          {
+            "operationsBearer": [],
+            "operationsCsrfCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ReturnId"
+          },
+          {
+            "$ref": "#/components/parameters/Origin"
+          },
+          {
+            "$ref": "#/components/parameters/Csrf"
+          },
+          {
+            "$ref": "#/components/parameters/SiteId"
+          },
+          {
+            "$ref": "#/components/parameters/OriginalKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StationCommand"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Receipt"
+          },
+          "204": {
+            "$ref": "#/components/responses/NoReceipt"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/v1/ops/sites/{siteId}/returns/{returnId}/approval-current": {
+      "post": {
+        "operationId": "stationReturnApprovalCurrent",
+        "tags": [
+          "Physical Return"
+        ],
+        "summary": "stationReturnApprovalCurrent",
+        "description": "a71542d5 SOURCE/TEST only, default OFF. Current OPERATIONS session and independent ORDER_RETURN_DECIDE exact-case duty through commit. Owning Orders coverage, original requester authority, complete committed Station Handback set and restrictions are required for approval. Current/receipt are read-only; no original key or actor identity disclosure. No duty assignment, custody, trip or finance side effect. Original-key/content receipt recovery never resubmits an approval.",
+        "security": [
+          {
+            "operationsBearer": [],
+            "operationsCsrfCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/SiteId"
+          },
+          {
+            "$ref": "#/components/parameters/ReturnId"
+          },
+          {
+            "$ref": "#/components/parameters/Origin"
+          },
+          {
+            "$ref": "#/components/parameters/Csrf"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovalCurrentRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          },
+          "200": {
+            "description": "Own current case decision, without original key or internal evidence. REQUESTED is returned only after complete eligibility review; APPROVED is the committed original receipt.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ops/sites/{siteId}/returns/{returnId}/approve": {
+      "post": {
+        "operationId": "stationReturnApprove",
+        "tags": [
+          "Physical Return"
+        ],
+        "summary": "stationReturnApprove",
+        "description": "a71542d5 SOURCE/TEST only, default OFF. Current OPERATIONS session and independent ORDER_RETURN_DECIDE exact-case duty through commit. Owning Orders coverage, original requester authority, complete committed Station Handback set and restrictions are required for approval. Current/receipt are read-only; no original key or actor identity disclosure. No duty assignment, custody, trip or finance side effect. Original-key/content receipt recovery never resubmits an approval.",
+        "security": [
+          {
+            "operationsBearer": [],
+            "operationsCsrfCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/SiteId"
+          },
+          {
+            "$ref": "#/components/parameters/ReturnId"
+          },
+          {
+            "$ref": "#/components/parameters/Origin"
+          },
+          {
+            "$ref": "#/components/parameters/Csrf"
+          },
+          {
+            "$ref": "#/components/parameters/OriginalKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovalCommand"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          },
+          "200": {
+            "description": "Own current case decision, without original key or internal evidence. REQUESTED is returned only after complete eligibility review; APPROVED is the committed original receipt.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ops/sites/{siteId}/returns/{returnId}/approval-receipt": {
+      "post": {
+        "operationId": "stationReturnApprovalReceipt",
+        "tags": [
+          "Physical Return"
+        ],
+        "summary": "stationReturnApprovalReceipt",
+        "description": "a71542d5 SOURCE/TEST only, default OFF. Current OPERATIONS session and independent ORDER_RETURN_DECIDE exact-case duty through commit. Owning Orders coverage, original requester authority, complete committed Station Handback set and restrictions are required for approval. Current/receipt are read-only; no original key or actor identity disclosure. No duty assignment, custody, trip or finance side effect. Original-key/content receipt recovery never resubmits an approval.",
+        "security": [
+          {
+            "operationsBearer": [],
+            "operationsCsrfCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/SiteId"
+          },
+          {
+            "$ref": "#/components/parameters/ReturnId"
+          },
+          {
+            "$ref": "#/components/parameters/Origin"
+          },
+          {
+            "$ref": "#/components/parameters/Csrf"
+          },
+          {
+            "$ref": "#/components/parameters/OriginalKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovalCommand"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          },
+          "200": {
+            "description": "Own current case decision, without original key or internal evidence. REQUESTED is returned only after complete eligibility review; APPROVED is the committed original receipt.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalView"
+                }
+              }
+            }
+          },
+          "204": {
+            "$ref": "#/components/responses/NoReceipt"
+          }
+        }
+      }
+    },
+    "/api/v1/ops/sites/{siteId}/returns/{returnId}/planning/current": {
+      "post": {
+        "operationId": "stationReturnPlanningCurrent",
+        "tags": [
+          "Physical Return"
+        ],
+        "summary": "Return reverse preparation current",
+        "description": "a71542d5 isolated SOURCE/TEST only; default OFF. Current OPERATIONS session, independent T14_PLAN duty, exact APPROVED v2 case, committed Handbacks, present Station custody and separately published reverse route are resolved through owning providers and retained through commit. No source proofs, actor or authority fields accepted. SORT uses the explicit approved-Return reason derived by the server. CREATE/SEAL/TRIP_CREATE only; no Reassignment, custody or Finance mutation. Current reads and original-content receipt lookup never issue commands. Public results omit original keys, internal actors, source witnesses and raw evidence. Manifest list is a paged route-filtered selection, not a proof of absence; selected Manifest must match the complete approved cargo. Drivers are up to 50 current eligible candidates; empty is not a global absence statement.",
+        "security": [
+          {
+            "operationsBearer": [],
+            "operationsCsrfCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/SiteId"
+          },
+          {
+            "$ref": "#/components/parameters/ReturnId"
+          },
+          {
+            "$ref": "#/components/parameters/Origin"
+          },
+          {
+            "$ref": "#/components/parameters/Csrf"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanningCurrentRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Verified current metadata; no-store.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanningWorkspace"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "412": {
+            "$ref": "#/components/responses/Error"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/v1/ops/sites/{siteId}/returns/{returnId}/planning/command": {
+      "post": {
+        "operationId": "stationReturnPlanningCommand",
+        "tags": [
+          "Physical Return"
+        ],
+        "summary": "Return reverse preparation command",
+        "description": "a71542d5 isolated SOURCE/TEST only; default OFF. Current OPERATIONS session, independent T14_PLAN duty, exact APPROVED v2 case, committed Handbacks, present Station custody and separately published reverse route are resolved through owning providers and retained through commit. No source proofs, actor or authority fields accepted. SORT uses the explicit approved-Return reason derived by the server. CREATE/SEAL/TRIP_CREATE only; no Reassignment, custody or Finance mutation. Current reads and original-content receipt lookup never issue commands. Public results omit original keys, internal actors, source witnesses and raw evidence. Manifest list is a paged route-filtered selection, not a proof of absence; selected Manifest must match the complete approved cargo. Drivers are up to 50 current eligible candidates; empty is not a global absence statement.",
+        "security": [
+          {
+            "operationsBearer": [],
+            "operationsCsrfCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/SiteId"
+          },
+          {
+            "$ref": "#/components/parameters/ReturnId"
+          },
+          {
+            "$ref": "#/components/parameters/Origin"
+          },
+          {
+            "$ref": "#/components/parameters/Csrf"
+          },
+          {
+            "$ref": "#/components/parameters/OriginalKey"
+          },
+          {
+            "$ref": "#/components/parameters/PlanningVersion"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanningCommand"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Verified current metadata; no-store.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanningReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "412": {
+            "$ref": "#/components/responses/Error"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/v1/ops/sites/{siteId}/returns/{returnId}/planning/receipt": {
+      "post": {
+        "operationId": "stationReturnPlanningReceipt",
+        "tags": [
+          "Physical Return"
+        ],
+        "summary": "Return reverse preparation receipt",
+        "description": "a71542d5 isolated SOURCE/TEST only; default OFF. Current OPERATIONS session, independent T14_PLAN duty, exact APPROVED v2 case, committed Handbacks, present Station custody and separately published reverse route are resolved through owning providers and retained through commit. No source proofs, actor or authority fields accepted. SORT uses the explicit approved-Return reason derived by the server. CREATE/SEAL/TRIP_CREATE only; no Reassignment, custody or Finance mutation. Current reads and original-content receipt lookup never issue commands. Public results omit original keys, internal actors, source witnesses and raw evidence. Manifest list is a paged route-filtered selection, not a proof of absence; selected Manifest must match the complete approved cargo. Drivers are up to 50 current eligible candidates; empty is not a global absence statement.",
+        "security": [
+          {
+            "operationsBearer": [],
+            "operationsCsrfCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/SiteId"
+          },
+          {
+            "$ref": "#/components/parameters/ReturnId"
+          },
+          {
+            "$ref": "#/components/parameters/Origin"
+          },
+          {
+            "$ref": "#/components/parameters/Csrf"
+          },
+          {
+            "$ref": "#/components/parameters/OriginalKey"
+          },
+          {
+            "$ref": "#/components/parameters/PlanningVersion"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanningCommand"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Verified current metadata; no-store.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanningReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "412": {
+            "$ref": "#/components/responses/Error"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Uuid": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+        "not": {
+          "const": "00000000-0000-0000-0000-000000000000"
+        }
+      },
+      "CustomerSelection": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "returnVersion": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "shipmentId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "stationVersion": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "parcelIds": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          "stationId": {
+            "$ref": "#/components/schemas/Uuid"
+          }
+        },
+        "required": [
+          "returnVersion",
+          "shipmentId",
+          "stationVersion",
+          "parcelIds",
+          "stationId"
+        ]
+      },
+      "StationSelection": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "returnVersion": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "shipmentId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "stationVersion": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "parcelIds": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          }
+        },
+        "required": [
+          "returnVersion",
+          "shipmentId",
+          "stationVersion",
+          "parcelIds"
+        ]
+      },
+      "RecipientCommand": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "returnVersion": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "shipmentId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "stationVersion": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "parcelIds": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          "stationId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "sourceDigest": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "acknowledged": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "returnVersion",
+          "shipmentId",
+          "stationVersion",
+          "parcelIds",
+          "stationId",
+          "sourceDigest",
+          "acknowledged"
+        ]
+      },
+      "StationCommand": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "returnVersion": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "shipmentId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "stationVersion": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "parcelIds": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          "sourceDigest": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "acknowledged": {
+            "type": "boolean",
+            "const": true
+          },
+          "confirmationId": {
+            "$ref": "#/components/schemas/Uuid"
+          }
+        },
+        "required": [
+          "returnVersion",
+          "shipmentId",
+          "stationVersion",
+          "parcelIds",
+          "sourceDigest",
+          "acknowledged",
+          "confirmationId"
+        ]
+      },
+      "Current": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "returnId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "returnVersion": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "shipmentId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "stationVersion": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "parcelIds": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          "stationId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "sourceDigest": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "confirmationId": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "handoverReceiptId": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "AVAILABLE",
+              "RECIPIENT_CONFIRMED",
+              "RETURNED"
+            ]
+          },
+          "canConfirmRecipient": {
+            "type": "boolean"
+          },
+          "canCompleteHandover": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "returnId",
+          "returnVersion",
+          "shipmentId",
+          "stationVersion",
+          "parcelIds",
+          "stationId",
+          "sourceDigest",
+          "confirmationId",
+          "handoverReceiptId",
+          "stage",
+          "canConfirmRecipient",
+          "canCompleteHandover"
+        ]
+      },
+      "Receipt": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "returnId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "returnVersion": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "shipmentId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "stationVersion": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "parcelIds": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          "stationId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "confirmationId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "confirmedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "handoverReceiptId": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "handedOverAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "RECIPIENT_CONFIRMED",
+              "RETURNED"
+            ]
+          }
+        },
+        "required": [
+          "returnId",
+          "returnVersion",
+          "shipmentId",
+          "stationVersion",
+          "parcelIds",
+          "stationId",
+          "confirmationId",
+          "confirmedAt",
+          "handoverReceiptId",
+          "handedOverAt",
+          "stage"
+        ]
+      },
+      "Error": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "VALIDATION_FAILED",
+              "SESSION_INVALID",
+              "ORIGIN_REJECTED",
+              "RESOURCE_NOT_FOUND",
+              "IDEMPOTENCY_CONFLICT",
+              "RETURN_SOURCE_UNAVAILABLE"
+            ]
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "CurrentRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "shipmentId"
+        ],
+        "properties": {
+          "shipmentId": {
+            "$ref": "#/components/schemas/Uuid"
+          }
+        }
+      },
+      "ApprovalCurrentRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "requestVersion"
+        ],
+        "properties": {
+          "requestVersion": {
+            "type": "integer",
+            "const": 1
+          }
+        }
+      },
+      "ApprovalCommand": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "requestVersion",
+          "acknowledged"
+        ],
+        "properties": {
+          "requestVersion": {
+            "type": "integer",
+            "const": 1
+          },
+          "acknowledged": {
+            "type": "boolean",
+            "const": true
+          }
+        }
+      },
+      "ApprovalView": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "returnId",
+              "returnVersion",
+              "status",
+              "receiptId",
+              "decidedAt"
+            ],
+            "properties": {
+              "returnId": {
+                "$ref": "#/components/schemas/Uuid"
+              },
+              "returnVersion": {
+                "type": "integer",
+                "enum": [
+                  1,
+                  2
+                ],
+                "const": 1
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "REQUESTED",
+                  "APPROVED"
+                ],
+                "const": "REQUESTED"
+              },
+              "receiptId": {
+                "type": "null",
+                "format": "uuid"
+              },
+              "decidedAt": {
+                "type": "null",
+                "format": "date-time"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "returnId",
+              "returnVersion",
+              "status",
+              "receiptId",
+              "decidedAt"
+            ],
+            "properties": {
+              "returnId": {
+                "$ref": "#/components/schemas/Uuid"
+              },
+              "returnVersion": {
+                "type": "integer",
+                "enum": [
+                  1,
+                  2
+                ],
+                "const": 2
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "REQUESTED",
+                  "APPROVED"
+                ],
+                "const": "APPROVED"
+              },
+              "receiptId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "decidedAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          }
+        ]
+      },
+      "PlanningRoute": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "destinationSiteId",
+          "linkId",
+          "linkVersion",
+          "originSiteVersion",
+          "destinationSiteVersion"
+        ],
+        "properties": {
+          "destinationSiteId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "linkId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "linkVersion": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "originSiteVersion": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "destinationSiteVersion": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          }
+        }
+      },
+      "PlanningItem": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "parcelId",
+          "decisionId",
+          "decisionVersion",
+          "handlingVersion"
+        ],
+        "properties": {
+          "parcelId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "decisionId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "decisionVersion": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "handlingVersion": {
+            "type": "integer",
+            "const": 1
+          }
+        }
+      },
+      "PlanningCurrentRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "returnVersion",
+          "shipmentId",
+          "manifestId",
+          "afterManifest"
+        ],
+        "properties": {
+          "returnVersion": {
+            "type": "integer",
+            "const": 2
+          },
+          "shipmentId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "manifestId": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "afterManifest": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "PlanningCommand": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "returnVersion",
+              "shipmentId",
+              "operation",
+              "input",
+              "acknowledged"
+            ],
+            "properties": {
+              "returnVersion": {
+                "type": "integer",
+                "const": 2
+              },
+              "shipmentId": {
+                "$ref": "#/components/schemas/Uuid"
+              },
+              "operation": {
+                "type": "string",
+                "const": "SORT"
+              },
+              "input": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "parcelId",
+                  "handlingVersion",
+                  "route"
+                ],
+                "properties": {
+                  "parcelId": {
+                    "$ref": "#/components/schemas/Uuid"
+                  },
+                  "handlingVersion": {
+                    "type": "integer",
+                    "const": 1
+                  },
+                  "route": {
+                    "$ref": "#/components/schemas/PlanningRoute"
+                  }
+                }
+              },
+              "acknowledged": {
+                "type": "boolean",
+                "const": true
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "returnVersion",
+              "shipmentId",
+              "operation",
+              "input",
+              "acknowledged"
+            ],
+            "properties": {
+              "returnVersion": {
+                "type": "integer",
+                "const": 2
+              },
+              "shipmentId": {
+                "$ref": "#/components/schemas/Uuid"
+              },
+              "operation": {
+                "type": "string",
+                "const": "MANIFEST_CREATE"
+              },
+              "input": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "manifestId",
+                  "route",
+                  "items"
+                ],
+                "properties": {
+                  "manifestId": {
+                    "type": "null"
+                  },
+                  "route": {
+                    "$ref": "#/components/schemas/PlanningRoute"
+                  },
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/PlanningItem"
+                    },
+                    "minItems": 1,
+                    "maxItems": 200
+                  }
+                }
+              },
+              "acknowledged": {
+                "type": "boolean",
+                "const": true
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "returnVersion",
+              "shipmentId",
+              "operation",
+              "input",
+              "acknowledged"
+            ],
+            "properties": {
+              "returnVersion": {
+                "type": "integer",
+                "const": 2
+              },
+              "shipmentId": {
+                "$ref": "#/components/schemas/Uuid"
+              },
+              "operation": {
+                "type": "string",
+                "const": "MANIFEST_SEAL"
+              },
+              "input": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "manifestId",
+                  "route",
+                  "items"
+                ],
+                "properties": {
+                  "manifestId": {
+                    "$ref": "#/components/schemas/Uuid"
+                  },
+                  "route": {
+                    "$ref": "#/components/schemas/PlanningRoute"
+                  },
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/PlanningItem"
+                    },
+                    "minItems": 1,
+                    "maxItems": 200
+                  }
+                }
+              },
+              "acknowledged": {
+                "type": "boolean",
+                "const": true
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "returnVersion",
+              "shipmentId",
+              "operation",
+              "input",
+              "acknowledged"
+            ],
+            "properties": {
+              "returnVersion": {
+                "type": "integer",
+                "const": 2
+              },
+              "shipmentId": {
+                "$ref": "#/components/schemas/Uuid"
+              },
+              "operation": {
+                "type": "string",
+                "const": "TRIP_CREATE"
+              },
+              "input": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "manifestId",
+                  "manifestVersion",
+                  "sealId",
+                  "driverId"
+                ],
+                "properties": {
+                  "manifestId": {
+                    "$ref": "#/components/schemas/Uuid"
+                  },
+                  "manifestVersion": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "sealId": {
+                    "$ref": "#/components/schemas/Uuid"
+                  },
+                  "driverId": {
+                    "$ref": "#/components/schemas/Uuid"
+                  }
+                }
+              },
+              "acknowledged": {
+                "type": "boolean",
+                "const": true
+              }
+            }
+          }
+        ]
+      },
+      "PlanningReceipt": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "returnId",
+          "returnVersion",
+          "shipmentId",
+          "operation",
+          "targetId",
+          "targetVersion",
+          "state"
+        ],
+        "properties": {
+          "returnId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "returnVersion": {
+            "type": "integer",
+            "const": 2
+          },
+          "shipmentId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "operation": {
+            "type": "string",
+            "enum": [
+              "SORT",
+              "MANIFEST_CREATE",
+              "MANIFEST_SEAL",
+              "TRIP_CREATE"
+            ]
+          },
+          "targetId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "targetVersion": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "SORTED",
+              "DRAFT",
+              "SEALED",
+              "ASSIGNED"
+            ]
+          }
+        }
+      },
+      "PlanningWorkspace": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "returnId",
+          "returnVersion",
+          "shipmentId",
+          "stationCode",
+          "route",
+          "parcels",
+          "manifests",
+          "nextAfter",
+          "canCreateManifest",
+          "manifest",
+          "trip",
+          "drivers"
+        ],
+        "properties": {
+          "returnId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "returnVersion": {
+            "type": "integer",
+            "const": 2
+          },
+          "shipmentId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "stationCode": {
+            "type": "string",
+            "pattern": "^[A-Z0-9-]{1,32}$"
+          },
+          "route": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "reference",
+              "destinationCode",
+              "serviceCode"
+            ],
+            "properties": {
+              "reference": {
+                "$ref": "#/components/schemas/PlanningRoute"
+              },
+              "destinationCode": {
+                "type": "string"
+              },
+              "serviceCode": {
+                "type": "string"
+              }
+            }
+          },
+          "parcels": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "parcelId",
+                "handlingVersion",
+                "expectedVersion",
+                "decisionId",
+                "decisionVersion",
+                "allocated",
+                "canWrite"
+              ],
+              "properties": {
+                "parcelId": {
+                  "$ref": "#/components/schemas/Uuid"
+                },
+                "handlingVersion": {
+                  "type": "integer",
+                  "const": 1
+                },
+                "expectedVersion": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740990
+                },
+                "decisionId": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Uuid"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "decisionVersion": {
+                  "oneOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "allocated": {
+                  "type": "boolean"
+                },
+                "canWrite": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "minItems": 1,
+            "maxItems": 200
+          },
+          "manifests": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "code",
+                "version",
+                "state",
+                "itemCount"
+              ],
+              "properties": {
+                "id": {
+                  "$ref": "#/components/schemas/Uuid"
+                },
+                "code": {
+                  "type": "string",
+                  "pattern": "^AP-M-[a-f0-9]{32}$"
+                },
+                "version": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                },
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "DRAFT",
+                    "SEALED"
+                  ]
+                },
+                "itemCount": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                }
+              }
+            },
+            "minItems": 0,
+            "maxItems": 50
+          },
+          "nextAfter": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "canCreateManifest": {
+            "type": "boolean"
+          },
+          "manifest": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "code",
+                  "version",
+                  "state",
+                  "items",
+                  "sealId",
+                  "canSeal"
+                ],
+                "properties": {
+                  "id": {
+                    "$ref": "#/components/schemas/Uuid"
+                  },
+                  "code": {
+                    "type": "string",
+                    "pattern": "^AP-M-[a-f0-9]{32}$"
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "DRAFT",
+                      "SEALED"
+                    ]
+                  },
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/PlanningItem"
+                    },
+                    "minItems": 1,
+                    "maxItems": 200
+                  },
+                  "sealId": {
+                    "oneOf": [
+                      {
+                        "$ref": "#/components/schemas/Uuid"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "canSeal": {
+                    "type": "boolean"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "trip": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "code",
+                  "version",
+                  "state"
+                ],
+                "properties": {
+                  "id": {
+                    "$ref": "#/components/schemas/Uuid"
+                  },
+                  "code": {
+                    "type": "string",
+                    "pattern": "^AP-T-[a-f0-9]{32}$"
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "ASSIGNED",
+                      "HANDOVER_CONFIRMED",
+                      "IN_TRANSIT",
+                      "ARRIVED",
+                      "RECEIVING",
+                      "RECEIVED"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "drivers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "displayName"
+              ],
+              "properties": {
+                "id": {
+                  "$ref": "#/components/schemas/Uuid"
+                },
+                "displayName": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                }
+              }
+            },
+            "minItems": 0,
+            "maxItems": 50
+          }
+        }
+      }
+    },
+    "parameters": {
+      "ReturnId": {
+        "name": "returnId",
+        "in": "path",
+        "required": true,
+        "description": "Exact approved Return action.",
+        "schema": {
+          "$ref": "#/components/schemas/Uuid"
+        }
+      },
+      "SiteId": {
+        "name": "siteId",
+        "in": "path",
+        "required": true,
+        "description": "Exact Station for this operation: current holding Station for review/planning, original return Station for recipient handover. Never inferred from client location.",
+        "schema": {
+          "$ref": "#/components/schemas/Uuid"
+        }
+      },
+      "Origin": {
+        "name": "Origin",
+        "in": "header",
+        "required": true,
+        "description": "Exactly the configured HTTPS portal origin; one value only.",
+        "schema": {
+          "type": "string",
+          "format": "uri"
+        }
+      },
+      "Csrf": {
+        "name": "X-CSRF-Token",
+        "in": "header",
+        "required": true,
+        "description": "Genuine current CSRF proof matching the same-purpose browser cookie.",
+        "schema": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "OriginalKey": {
+        "name": "Idempotency-Key",
+        "in": "header",
+        "required": true,
+        "description": "Original command key, bound to the same actor and canonical complete payload. No query parameters.",
+        "schema": {
+          "$ref": "#/components/schemas/Uuid"
+        }
+      },
+      "PlanningVersion": {
+        "name": "If-Match",
+        "in": "header",
+        "required": true,
+        "description": "Original expected version, including on receipt lookup. i0 for CREATE, current global decision counter for SORT, current Manifest version for SEAL.",
+        "schema": {
+          "type": "string",
+          "pattern": "^\"i(?:0|[1-9][0-9]{0,15})\"$"
+        }
+      }
+    },
+    "responses": {
+      "Current": {
+        "description": "Current metadata only; no actor, mandate, contact, money or original command key.",
+        "headers": {
+          "Cache-Control": {
+            "description": "Never cache resource or receipt responses.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "no-store"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Current"
+            }
+          }
+        }
+      },
+      "Receipt": {
+        "description": "Receipt metadata only; no actor, mandate, contact, money or original command key.",
+        "headers": {
+          "Cache-Control": {
+            "description": "Never cache resource or receipt responses.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "no-store"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Receipt"
+            }
+          }
+        }
+      },
+      "Error": {
+        "description": "Error metadata only; no actor, mandate, contact, money or original command key.",
+        "headers": {
+          "Cache-Control": {
+            "description": "Never cache resource or receipt responses.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "no-store"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "NoReceipt": {
+        "description": "No original receipt after current authorization and exact original command binding. Never eligibility or permission to issue a replacement command.",
+        "headers": {
+          "Cache-Control": {
+            "description": "Never cache resource or receipt responses.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "no-store"
+            }
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "customerBearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Existing genuine CUSTOMER-purpose access token; no new issuer."
+      },
+      "operationsBearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Existing genuine OPERATIONS-purpose access token."
+      },
+      "customerCsrfCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Host-elogistics.customer.csrf",
+        "description": "Existing same-purpose CSRF browser cookie, checked against X-CSRF-Token."
+      },
+      "operationsCsrfCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Host-argopost.ops.csrf",
+        "description": "Existing Operations browser CSRF cookie, checked against X-CSRF-Token."
+      }
+    }
+  }
+}

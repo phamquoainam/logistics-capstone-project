@@ -145,7 +145,16 @@ services:
       start_period: 60s
   web:
     image: ${COMPOSE_PROJECT_NAME:-argopost-baseline}-web
-    build: {context: ., dockerfile: infra/local/Dockerfile.web}
+    build:
+      context: .
+      dockerfile: infra/local/Dockerfile.web
+      args:
+        VITE_DISPATCH_REATTEMPT_ENABLED: ${VITE_DISPATCH_REATTEMPT_ENABLED:-false}
+        VITE_PRE_INTAKE_TEST: ${VITE_PRE_INTAKE_TEST:-false}
+        VITE_CUSTOMER_RETURN_ENABLED: ${VITE_CUSTOMER_RETURN_ENABLED:-false}
+        VITE_RETURN_HANDOVER_ENABLED: ${VITE_RETURN_HANDOVER_ENABLED:-false}
+        VITE_STATION_HANDBACK_ENABLED: ${VITE_STATION_HANDBACK_ENABLED:-false}
+        VITE_WORKFORCE_EXCEPTIONS_ENABLED: ${VITE_WORKFORCE_EXCEPTIONS_ENABLED:-false}
     depends_on:
       backend: {condition: service_healthy}
       mail: {condition: service_healthy}

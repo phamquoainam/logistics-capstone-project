@@ -1,6 +1,9 @@
+import { stationReturnsEnabled, type ReturnLookup } from './return-handover';
 import { createPickupDispatch } from './pickup-dispatch';
 import { createPickupClient } from './pickup-receiving';
 import { shiftHistory, shiftPage, shiftPeople, shiftReceipt, type Row, type Order } from './cashier-assignment-data';
+import { handbackPage, handbackDetail } from './station-handback';
+import type { HandbackCursor, HandbackSummary, HandbackDetail, HandbackScan, HandbackConfirmation } from './station-handback';
 import { parseHandlingReport, parseCaseInbox, parseCaseDetail, parseCaseHistory, parseCaseResult, validCaseCommand } from './linehaul-incident-handling';
 import type { CaseCommand } from './linehaul-incident-handling';
 import { parseIncidentInbox, parseIncidentReport } from './linehaul-incidents';
@@ -8,7 +11,7 @@ import { parseReleaseWorkspace, parseReleaseResult, validReleaseCommand } from '
 import type { ReleaseCommand } from './station-delivery-release';
 import type { AssignmentLoad } from './delivery-assignments';
 import { parseEligibilityPage, parseEligibilityDetail } from './destination-delivery-eligibility';
-import { assignmentUuid, parseAssignmentPage, parseAssignmentLoad, parseAssignmentCandidates, parseAssignmentResult, validAssignmentCommand } from './delivery-assignments';
+import { parseReattemptReceipt, assignmentUuid, parseAssignmentPage, parseAssignmentLoad, parseAssignmentCandidates, parseAssignmentResult, validAssignmentCommand } from './delivery-assignments';
 import type { AssignmentCommand } from './delivery-assignments';
 import { parseTrip, parseLifecycleTripPage, parseTripEligible, parseTripDrivers, parseTripResult } from './linehaul-planning';
 import type { TripCommand, TripOperation, TripFilters } from './linehaul-planning';
@@ -28,7 +31,7 @@ import type { SortingRoute } from './station-sorting';
 import { manifestReference, manifestSelection, parseManifestPage, parseManifestDetail, parseManifestRoutes, parseManifestEligible, parseManifestResult } from './station-manifest';
 import type { ManifestFilters, ManifestCommand, ManifestOperation } from './station-manifest';
 
-const session = createStaffClient({ fetch: (...args) => fetch(...args), now: () => Date.now(), lock: work => navigator.locks ? navigator.locks.request('argopost.ops.session', work) : Promise.reject(new CustomerApiError('UNSUPPORTED_BROWSER')) }, 'OPERATIONS');
+const session = createStaffClient({ fetch: (...args) => fetch(...args), now: () => Date.now(), lock: work => navigator.locks ? navigator.locks.request('argopost.ops.session', work) : Promise.reject(new CustomerApiError('UNSUPPORTED_BROWSER')), physicalReturnsTest: stationReturnsEnabled }, 'OPERATIONS');
 const sites = new Map<string, string>();
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const uuid = (v: unknown): v is string => typeof v === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(v) && v !== '00000000-0000-0000-0000-000000000000';
@@ -77,6 +80,27 @@ const station: StationOperationsClient = {
 };
 session.subscribe(() => { if (session.getSnapshot().status !== 'authenticated') sites.clear(); });
 export const operationsClient = {
+  physicalReturnsEnabled: stationReturnsEnabled,
+  returnPlanningPending: session.returnPlanningPending,
+  returnPlanning: (code: string, returnId: string, shipmentId: string, manifestId: string | null = null, afterManifest: string | null = null) => session.returnPlanning({
+    accountId: session.getSnapshot().subject?.accountId ?? '', stationId: sites.get(code) ?? '', returnId, shipmentId }, { manifestId, afterManifest }),
+  returnPlanningSubmit: (code: string, returnId: string, shipmentId: string, command: import('./return-planning').ReturnPlanInput, version: number) => session.returnPlanningCommand({
+    accountId: session.getSnapshot().subject?.accountId ?? '', stationId: sites.get(code) ?? '', returnId, shipmentId, command, version, key: crypto.randomUUID() }),
+  returnPlanningReceipt: (command: import('./return-planning').ReturnPlanCommand) => session.returnPlanningCommand(command, true),
+  returnApprovalPending: session.returnApprovalPending,
+  returnApprovalCurrent: (code: string, returnId: string) => session.returnApproval({
+    accountId: session.getSnapshot().subject?.accountId ?? '', stationId: sites.get(code) ?? '', returnId }, 'current'),
+  returnApprovalSubmit: (code: string, returnId: string) => session.returnApproval({
+    accountId: session.getSnapshot().subject?.accountId ?? '', stationId: sites.get(code) ?? '', returnId }, 'approve', crypto.randomUUID()),
+  returnApprovalReceipt: (command: import('./return-handover').ReturnApprovalCommand) => session.returnApproval(command, 'receipt', command.key),
+  returnHandoverPending: session.returnHandoverPending,
+  returnHandoverCurrent: (code: string, owner: ReturnLookup) => {
+    const site = sites.get(code);
+    if (!site) return Promise.reject(new CustomerApiError('AUTHORITY_REQUIRED'));
+    return session.returnHandoverCurrent(owner, site);
+  },
+  returnHandoverComplete: session.returnHandoverComplete,
+  returnHandoverReceipt: session.returnHandoverReceipt,
   pickupDispatch: createPickupDispatch(session, code => sites.get(code)),
   listPickupDispatchStations: async () => (await siteDirectory())
     .filter(site => site.type === 'STATION' && site.capabilities.includes('SITE_READ'))
@@ -141,6 +165,54 @@ export const operationsClient = {
     const body = command.operation === 'SCAN' ? command.scan : { loadChecked: command.loadChecked };
     return session.deliveryReleaseRequest(path(code, suffix), value => parseReleaseResult(value, assignment, key, command), 'POST', body, key, command.reference.assignmentVersion);
   },
+  prepareHandbackScan: (code: string, detail: HandbackDetail, label: string): HandbackScan => {
+    const operator = session.getSnapshot().subject?.accountId;
+    const station = sites.get(code);
+    if (!operator || !station) throw new CustomerApiError('AUTHORITY_REQUIRED');
+    const found = detail.parcels.find(p => label === 'AP-P-' + p.parcel.replaceAll('-', ''));
+    if (!found || found.scan) throw new CustomerApiError('VALIDATION_FAILED');
+    return Object.freeze({ operator, station, key: crypto.randomUUID(), stationVersion: detail.stationVersion,
+      confirmation: detail.summary.confirmation, shipment: detail.summary.shipment, parcel: found.parcel, label });
+  },
+  handbackScan: async (code: string, input: HandbackScan, action: 'scans' | 'recovery') => {
+    if (sites.get(code) !== input.station) throw new CustomerApiError('AUTHORITY_REQUIRED');
+    const scan = await session.handbackScan(input, action);
+    if (sites.get(code) !== input.station) throw new CustomerApiError('AUTHORITY_REQUIRED');
+    return scan;
+  },
+  prepareHandbackConfirmation: (code: string, detail: HandbackDetail, consent: boolean): HandbackConfirmation => {
+    const operator = session.getSnapshot().subject?.accountId;
+    const station = sites.get(code);
+    if (!operator || !station) throw new CustomerApiError('AUTHORITY_REQUIRED');
+    const scanIds = detail.parcels.map(item => item.scan);
+    if (!consent || detail.summary.count !== scanIds.length || !scanIds.every(assignmentUuid))
+      throw new CustomerApiError('VALIDATION_FAILED');
+    return Object.freeze({ operator, station, key: crypto.randomUUID(), stationVersion: detail.stationVersion,
+      confirmation: detail.summary.confirmation, shipment: detail.summary.shipment,
+      scanIds: Object.freeze(scanIds), confirmed: true });
+  },
+  handbackConfirmation: async (code: string, input: HandbackConfirmation, action: 'confirm' | 'recovery') => {
+    if (sites.get(code) !== input.station) throw new CustomerApiError('AUTHORITY_REQUIRED');
+    const receipt = await session.handbackConfirmation(input, action);
+    if (sites.get(code) !== input.station) throw new CustomerApiError('AUTHORITY_REQUIRED');
+    return receipt;
+  },
+  listHandbacks: (code: string, cursor?: HandbackCursor) => {
+    const site = sites.get(code);
+    if (!site) return Promise.reject(new CustomerApiError('AUTHORITY_REQUIRED'));
+    return session.handbackRead(site, cursor, value => {
+      if (sites.get(code) !== site) throw new CustomerApiError('AUTHORITY_REQUIRED');
+      return handbackPage(value, cursor);
+    });
+  },
+  readHandback: (code: string, version: number, selected: HandbackSummary) => {
+    const site = sites.get(code);
+    if (!site) return Promise.reject(new CustomerApiError('AUTHORITY_REQUIRED'));
+    return session.handbackRead(site, selected.confirmation, value => {
+      if (sites.get(code) !== site) throw new CustomerApiError('AUTHORITY_REQUIRED');
+      return handbackDetail(value, version, selected);
+    });
+  },
   listAssignmentSites: async () => (await siteDirectory()).filter(s => s.type === 'STATION' && s.capabilities.includes('LINEHAUL_RECEIVING')).map(s => ({ id: s.id, code: s.code })),
   listDeliveryAssignments: (code: string, after?: string, limit = 25) => {
     const site = sites.get(code); if (!site || after !== undefined && !assignmentUuid(after) || !Number.isSafeInteger(limit) || limit < 1 || limit > 50) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
@@ -150,6 +222,12 @@ export const operationsClient = {
   readDeliveryAssignment: (code: string, id: string) => {
     const site = sites.get(code); if (!site || !assignmentUuid(id)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
     return session.deliveryAssignmentRequest(path(code, '/delivery-assignments/' + id), value => parseAssignmentLoad(value, site, id));
+  },
+  deliveryReattempt: (code: string, assignment: AssignmentLoad, parcel: string, key: string, lookup: boolean) => {
+    const site = sites.get(code), selected = assignment.assignment.items.find(item => item.binding.parcelId === parcel);
+    if (!site || site !== assignment.assignment.siteId || !selected || !assignmentUuid(key)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    return session.deliveryReattemptRequest(site, assignment.assignment.id, assignment.assignment.version, key,
+      selected.binding, lookup, value => parseReattemptReceipt(value, assignment.assignment.id));
   },
   deliveryAssignmentCandidates: (code: string, after?: string, limit = 25) => {
     if (!sites.has(code) || after !== undefined && !assignmentUuid(after) || !Number.isSafeInteger(limit) || limit < 1 || limit > 50) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));

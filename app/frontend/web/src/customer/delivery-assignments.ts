@@ -102,3 +102,11 @@ export function parseAssignmentResult(value: unknown, site: string, key: string,
     || item.custodyVersion !== expected[index].custodyVersion)) return invalid();
   return { assignment, receipt: receipt as AssignmentResult['receipt'] };
 }
+
+export type ReattemptReceipt = { assignmentId: string; assignmentVersion: number; receiptId: string; committedAt: string };
+export function parseReattemptReceipt(value: unknown, original: string): ReattemptReceipt {
+  const row = exact(value, ['assignmentId', 'assignmentVersion', 'receiptId', 'committedAt']);
+  if (!assignmentUuid(row.assignmentId) || row.assignmentId === original || row.assignmentVersion !== 1
+      || !assignmentUuid(row.receiptId) || !validAssignmentTime(row.committedAt)) return invalid();
+  return row as ReattemptReceipt;
+}

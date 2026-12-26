@@ -4,7 +4,7 @@ import type { CourierDeliveryLoad, CourierDeliveryPage } from './courierDelivery
 import { matchesCodDetail, originalCodRequest, parseCourierCodDetail, type CourierCodLookup } from './courierCodCollection';
 import type { FailureObservation } from './courierFailureObservation';
 import { handbackEnvelope, type HandbackCommand, type HandbackConfirmation,
-  type HandbackSelection } from '../returns/courierHandbacks';
+  handbackRequestEnvelope, type HandbackRequestCommand, type HandbackSelection } from '../returns/courierHandbacks';
 import { failureEnvelope, type FailureCommand, type FailureResult } from './courierFailureReport';
 import { remittanceInstant, type RemittanceShift, type SelectionQuery } from './courierRemittanceSelection';
 import type { Holder, HolderStatement, remittanceCommands } from './courierRemittanceSubmission';
@@ -68,6 +68,7 @@ export class CourierDeliveryAssignmentService {
       this.remittances.clear();
       this.failures.clear();
       this.handbacks.clear();
+      this.handbackRequests.clear();
       for (const retire of this.scopeListeners) retire();
     });
   }
@@ -79,7 +80,7 @@ export class CourierDeliveryAssignmentService {
     this.scopeListeners.add(retire);
     return () => { this.scopeListeners.delete(retire); };
   }
-  dispose(): void { this.failures.clear(); this.handbacks.clear(); this.remittances.clear(); this.generation++; this.unsubscribe?.(); this.unsubscribe = undefined; }
+  dispose(): void { this.failures.clear(); this.handbacks.clear(); this.handbackRequests.clear(); this.remittances.clear(); this.generation++; this.unsubscribe?.(); this.unsubscribe = undefined; }
   private async read<T>(request: (token: string) => Promise<T>, owners: (value: T) => { courierId: string; siteId: string }[]): Promise<T> {
     this.watch();
     const initial = this.session.getSnapshot();
@@ -425,6 +426,45 @@ export class CourierDeliveryAssignmentService {
   // Session memory only. Neither an uncertain failure nor a matched one may become a second report.
   private readonly failures = new Map<string, FailureCommand | FailureResult>();
   private readonly checking = new Set<string>();
+  private readonly handbackRequests = new Map<string, { original: HandbackRequestCommand; receipt?: HandbackSelection }>();
+  private readonly requestingHandback = new Set<string>();
+
+  get routesHandbackRequests() { return !!this.api.courierHandbackRequest && this.routesHandbacks && this.routesFailures; }
+
+  handbackRequestStatus(load: CourierDeliveryLoad, selected: CourierCodQuery['selected']) {
+    const { slot } = this.failureScope(load, selected);
+    const saved = this.handbackRequests.get(slot);
+    return saved ? saved.receipt ?? 'unknown' as const : null;
+  }
+
+  async requestHandback(load: CourierDeliveryLoad, selected: CourierCodQuery['selected'],
+    input: { key: string; confirmed: true } | 'receipt', active: () => boolean) {
+    const { current, courierId, siteId, origin, slot } = this.failureScope(load, selected);
+    const { station } = this.handbackScope(siteId);
+    const failed = this.failures.get(slot);
+    const saved = this.handbackRequests.get(slot);
+    const conflict = () => new CourierApiError({ status: 409, code: 'HANDBACK_RECEIPT_REQUIRED' });
+    if (!this.routesHandbackRequests || this.requestingHandback.has(slot)
+      || (input === 'receipt' ? !saved : !!saved || !failed || !('attemptId' in failed) || input.confirmed !== true)) throw conflict();
+    const original = input === 'receipt' ? saved!.original : Object.freeze({ origin, courierId, siteId,
+      selected: Object.freeze({ ...selected }), key: input.key });
+    handbackRequestEnvelope(original);
+    this.requestingHandback.add(slot);
+    try {
+      const result = await this.read(token => {
+        current();
+        if (!active()) throw conflict();
+        const lookup = input === 'receipt' || this.handbackRequests.has(slot);
+        if (!lookup) this.handbackRequests.set(slot, { original });
+        return this.api.courierHandbackRequest!(token, original, station.version, lookup ? 'receipt' : 'request');
+      }, () => [{ courierId, siteId }]);
+      current();
+      if (saved?.receipt && JSON.stringify(saved.receipt) !== JSON.stringify(result))
+        throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' });
+      this.handbackRequests.set(slot, { original, receipt: result });
+      return result;
+    } finally { this.requestingHandback.delete(slot); }
+  }
 
   private failureScope(load: CourierDeliveryLoad, selected: CourierCodQuery['selected']) {
     const { courierId, siteId, id, version, items } = load.assignment;

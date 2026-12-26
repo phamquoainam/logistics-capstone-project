@@ -64,6 +64,13 @@ public final class JdbcWorkforceCommands implements WorkforceCommands {
                 Set.of("DELIVERY_HANDBACK_CONFIRM", "STATION_HANDBACK_READ", "STATION_HANDBACK_CONFIRM"));
     }
 
+    /** Isolated catalog; persistent TEST uses the separately guarded runtime factory. */
+    public static JdbcWorkforceCommands forReturnHandover(DataSource source,
+            StaffAdministration administration, InvitationProtection protection) {
+        return new JdbcWorkforceCommands(source, administration, protection, () -> false, false, false, false,
+                Set.of("RETURN_HANDOVER_CONFIRM"));
+    }
+
     private static final Set<String> CASHIER = Set.of("COD_CASHIER_READ", "COD_CASHIER_COUNT", "COD_CASHIER_CLOSE");
     private static final Set<String> REMITTANCE = Set.of("COD_REMITTANCE_READ", "COD_REMITTANCE_SUBMIT");
 
@@ -84,9 +91,29 @@ public final class JdbcWorkforceCommands implements WorkforceCommands {
             StaffAdministration administration, InvitationProtection protection,
             java.util.function.BooleanSupplier financeEnabled, boolean pickupReceiving,
             boolean pickupCollection, boolean codCollection) {
+        return forCashierRuntime(source,administration,protection,financeEnabled,
+                pickupReceiving,pickupCollection,codCollection,false);
+    }
+
+    public static JdbcWorkforceCommands forCashierRuntime(DataSource source,
+            StaffAdministration administration, InvitationProtection protection,
+            java.util.function.BooleanSupplier financeEnabled, boolean pickupReceiving,
+            boolean pickupCollection, boolean codCollection, boolean exceptions) {
+        return forCashierRuntime(source,administration,protection,financeEnabled,
+                pickupReceiving,pickupCollection,codCollection,exceptions,false);
+    }
+
+    public static JdbcWorkforceCommands forCashierRuntime(DataSource source,
+            StaffAdministration administration, InvitationProtection protection,
+            java.util.function.BooleanSupplier financeEnabled, boolean pickupReceiving,
+            boolean pickupCollection, boolean codCollection, boolean exceptions, boolean returnHandover) {
         var permissions = new java.util.HashSet<>(CASHIER);
         permissions.add("COD_CASHIER_ASSIGN");
         permissions.addAll(REMITTANCE);
+        if(exceptions)permissions.addAll(Set.of("DELIVERY_FAILURE_CONFIRM","DELIVERY_HANDBACK_CONFIRM",
+                "STATION_HANDBACK_READ","STATION_HANDBACK_CONFIRM"));
+        if(returnHandover && !exceptions)throw new IllegalArgumentException("WORKFORCE_RETURN_TEST_ONLY");
+        if(returnHandover)permissions.add("RETURN_HANDOVER_CONFIRM");
         return new JdbcWorkforceCommands(source, administration, protection, financeEnabled,
                 pickupReceiving, pickupCollection, codCollection, permissions);
     }
@@ -184,6 +211,7 @@ public final class JdbcWorkforceCommands implements WorkforceCommands {
                 throw new StaffAdministration.Failure(INVALID_ACCOUNT_STATE);
             if (grant && ((PICKUP_PERMISSIONS.contains(input.permission()) || PICKUP_DISPATCH.contains(input.permission())
                     || HANDBACK_OPERATIONS.contains(input.permission())
+                    || "RETURN_HANDOVER_CONFIRM".equals(input.permission())
                     || "COD_CASHIER_ASSIGN".equals(input.permission()))
                     && plan.purpose() != Purpose.OPERATIONS
                     || (PICKUP_COURIER.contains(input.permission()) || COD_COURIER.contains(input.permission())

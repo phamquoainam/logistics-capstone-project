@@ -8738,3 +8738,699 @@ existing staff-browser private reports in the bounded diagnostic classifier usin
 one exact case allowlist; output only source/status/category/source line, never
 messages, headers or secrets.73classifier tests OK with2existing skips. No CI
 assertions, retries or required coverage changed. Mandatory new-head CI remains.
+
+Personal Pickup follow-up (24/12/2026): one genuine Personal Booking, Native
+camera scan and COLLECT, independent Ops Station receipt and read-only PostgreSQL
+custody SITE v2 PASS. Reopening its Pickup tab still showed schedule management;
+use the already validated AT_STATION handling source to show receipt completion,
+matching Business behavior. No new API, permission or financial mutation.
+Two viewport regressions plus affected Pilot/Tracking Browser suites:86 PASS;
+typecheck/lint and Docker Web build PASS. The existing unsaved-form test now waits
+for its asynchronous dialog observation, retaining both denial and navigation
+assertions. Classifier standalone execution includes its existing Staff case:
+73 tests OK,2 existing skips. Compose Stop/Start preserved12 accounts,58 grants,
+10 Shipments/14 Parcels,398000VND UNPAID, APD004 financial receipts and3 published
+source-bound notices without duplicates. Essential-release M5.2 runtime and final
+exact-head CI/merge remain unverified; FIN04–06 are outside the current goal.
+
+CUS-07 packaging follow-up: move the existing cancellation contracts, provider,
+admission and HTTP handler from test to main without changing their business or
+database guards. Register one provider for HTTP and Intake only under the explicit
+pre-intake-test profile with TEST/SANDBOX and existing Operations/restriction
+policy; excluded production/demo/migration profiles remain inactive. The Browser
+host now consumes this same configuration instead of replacing the Intake bean.
+Configuration tests2 PASS. Existing Personal cancellation HTTPS/Browser/PG18
+scenario1 PASS; Business equivalent plus Architecture gates25 PASS. Fresh/upgrade
+and ACL assertions in the existing scenarios still execute. These results prove
+isolated SOURCE/TEST only: the persistent database lacks the approved compatible
+action schema and activation, so no cancellation was attempted there. No new
+grants, migration application or live flag was included in this change.
+
+Reuse PR201 source65d2edc7 for the18 missing Orders/Dispatch contract and provider
+files needed by failed delivery, Handback and Return, plus its4 existing test
+files. Keep existing COD load/Release implementation; do not replace it with the
+older PR201 variant. The shared POD proof gains only the reviewed default-deny
+successor contract; existing issuers cannot authorize a successor implicitly.
+Policy28, Handback view3, Return handover view5, current Return evidence3 and
+Architecture24 tests PASS (63 total). Providers remain unregistered and no live
+schema/grant is changed. Genuine failure/reattempt/Return runtime remains pending.
+
+CUR-07 consumer integration reuses27 existing non-Pickup-team files from
+PR144 sourceab502eeb and16 existing tests. Three-way merge preserves the current
+Assignment implementation; add only the immutable Courier Handback lookup to the
+current Station scope, retaining its newer Pickup confirmation hints and all
+COD/shift/remittance paths.18 selected classes execute159 tests PASS, including
+Architecture. Existing COD/Cashier/Release regressions35 PASS. Default-off flags
+remain unchanged; no failure/Handback permission or live migration is activated.
+
+Station Handback integration reuses sourceb45120a6: queue, scans, confirmation,
+original receipt lookup, closed HTTP DTOs and existing Ops Web. Keep TEST-only
+default-off activation and no-store disclosure, including alongside current
+Finance/Cashier privacy handling. Station/Sorting/Handover tests99 PASS; enabled
+Handback/Pickup Browser tests18 PASS at desktop/mobile, default-off cases4 PASS,
+Staff/Operations/Pickup client tests38 PASS; typecheck/lint PASS. Shared parsing
+and Ops access adapters are reused without weakening duplicate-field, byte-limit,
+query, current-session or transaction checks. Failure HTTP/configuration also
+exclude production/prod/demo/migration profiles, with explicit regression.
+After removing only generated class outputs (prior JUnit evidence retained),
+Personal cancellation HTTPS/Browser/PG18 plus configuration/Architecture31 PASS;
+Business cancellation1 PASS; normal Backend package PASS.7 expected command/API
+classes are present in the executable JAR; test migrations are not automatically
+packaged. Candidate artifact is not the currently running Compose artifact.
+Persistent-target exception schema/permissions and genuine M5.2 acceptance remain
+pending; these SOURCE/TEST results must not be reported as runtime completion.
+
+CUS-07 opt-in composition now connects the existing Orders failure store to new
+non-COD Release confirmations in the same transaction. Known COD loads are
+excluded; original-key replay and Courier-first incomplete confirmation do not
+initialize a source. Orders retains independent exact source/transaction guards.
+Existing Dispatch assignment adapters and authoritative Booking mode callbacks
+are reused; Dispatcher reattempt remains separately default-off. Station Handback
+uses its existing confirmation-scope issuer with current actor/site checks.
+Focused composition/Release/COD tests41 PASS; Architecture24 PASS; affected
+Station Handback/scope/HTTP/Architecture batch81 PASS. A sandbox Mockito attach
+failure was isolated to the test environment; the controlled external execution
+passed without changing application assertions. No persistent migration, grant,
+M5.2 flag or current Compose artifact was changed. Genuine M5.2 runtime is pending.
+
+Release/source integration now passes the existing genuine PostgreSQL18 Release
+case, including rollback, concurrent final confirmations, original-key replay
+and exact two-Parcel source/assignment/movement/custody bindings. The commercial
+snapshot permits only these independently verified newly created source roots;
+all other facts remain immutable. Source roots also participate in rollback/replay
+digests. Reuse this existing case instead of repeating the full physical cohort.
+All257 affected unit tests PASS. CI inventory adds242 reviewed cases, preserving
+all inherited case names and skip policy; focused fail-closed/report count tests2
+and PostgreSQL partition guard suite PASS. TEST-only V94 is reused byte-identical
+from ab502eeb; it is not applied to persistent storage. Full report guard suite
+remains in progress. Current M5.2 runtime acceptance remains pending.
+
+Native Handback composition reuses the existing confirmation, candidate projection
+and immutable receipt recovery provider. Its Booking check is exposed through
+the owning Dispatch API so Workflow never imports another module internal class.
+One complete Orders reader supplies history/recovery/candidates; incomplete or
+non-TEST sources fail startup. The provider creates neither designation nor
+Station receipt/custody. Native provider/HTTP/recovery/Architecture61 tests PASS;
+updated required-count and fail-closed guards2 PASS; normal Backend package PASS.
+Persistent flags, schema and grant cap58 remain unchanged.
+
+Customer Return composition reuses the approved group E owning request/provider
+and Customer admission. Default-off TEST HTTP adds only request, original receipt
+and own submitted-history reads, with current Personal ownership or Business
+actions permission at the frozen Booking Facility. Strict payloads, HTTPS/Origin,
+no-store and six-field receipt disclosure remain enforced; recovery never writes
+on a miss. Focused workflow/configuration/HTTP/Architecture39 tests PASS, including
+history reload without disclosure of an original key. Native Return or physical
+handover is not established by these tests.
+
+The frozen Drop-off source reads genuine committed Intake and its historical
+Station version under the existing shared advisory lock and rechecks before
+commit. It requires no new privilege. Initial isolated PG verification rejected
+the unnecessary row lock because runtime has SELECT but no UPDATE; retain that
+failure evidence. The corrected reader passes the existing genuine PG18 Release
+scenario (one case,256.5s), including exact historical origin for both Parcels,
+wrong-code/unbound-resource/disabled-policy rejection, SELECT-without-UPDATE
+privileges, existing rollback/concurrency/replay checks and owned cleanup. No
+Customer Return or persistent M5.2 runtime PASS is inferred from this source test.
+
+PR238 at e39fd4f5 failed before application tests: the frozen Release catalog
+expected15 methods although source now contains17, and the finite diagnostic
+catalog capacity still covered276 rather than the current306 classes. Match the
+exact source order and reviewed finite capacity; preserve every inherited case,
+assertion and skip. Focused catalog/count/diagnostic19 tests OK with1 existing
+host symlink skip. Full final-head CI and persistent M5.2 acceptance remain open.
+Final affected Return/configuration/Architecture package executes42 tests PASS,
+then builds the normal executable Backend JAR. The actual Dispatch origin bean
+also composes with the owning Orders provider only when Return is explicitly
+enabled; no runtime database provisioning occurs at startup.
+
+BC-077 request integration now resolves one Parcel's command history on the
+server and reuses the existing Orders designation and Network/Assignment proofs.
+Native offers an explicit request after a matched failure, retains the original
+key in session memory and uses read-only receipt lookup on refresh/uncertainty.
+The existing pending/confirmation and Station receiving screens consume the
+committed request; this action never acknowledges physical handover.
+Source tests38 PASS, including the existing genuine PG18 Release case extended
+with an Orders failure, exactly one designation, original lookup, wrong-key
+denial and no successful-delivery receipt (273s). Operation callbacks in that
+isolated case are contract fixtures, so it is not Native acceptance. Owned PG
+cleanup PASS. Affected Mobile170 tests, typecheck, lint and Android bundle export
+PASS; normal Backend package PASS after the qualified tests. Ten new required
+cases/two classes are additive (308 finite suites); count/catalog and fail-closed
+guards3 PASS. Persistent schema, permissions and M5.2 flags remain unchanged.
+
+Customer Return preview reuses the same owning Booking/origin/designation checks
+without an original key, request insert or meaningful-activity mutation. It
+returns only the verified Shipment/Parcel set and CAN_REQUEST; request commit
+revalidates all sources. Two additional current-scope/disclosure tests are
+required by both report catalogs. Affected Backend41 tests PASS. This is Source/
+Test evidence, not persistent Return activation or physical Return acceptance.
+
+M52-COMPOSE-EXCEPTION-COMPATIBILITY-1 (Owner24/12) now has an explicit isolated
+forward V99 migration after96.3. Twenty-three reviewed exception SQL inputs are
+reused with exact TEST binding, current eleven-table Finance coverage and four
+finite purpose-bound permission definitions. Original migration bytes/checksums,
+all inherited fixture rows and current function owner/search-path/ACL metadata
+are preserved. Wrong target rolls back; repeat migrate is a no-op. The existing
+coverage probes reject unknown Finance tables, missing COD triggers/FKs and changed
+guard bodies. Isolated PG18 upgrade PASS; then consolidated genuine HTTPS/Browser
+Personal cancellation/late denial plus historical read compatibility and the
+upgrade case execute2 tests PASS (51.63s). Reinstalling the identical guard after
+genuine Bookings verifies historical non-cancelled Intake checks still work while
+committed cancellation still blocks; no business fact is rewritten.
+
+Affected Backend/configuration/Architecture33 tests PASS. Workforce Web9 client
+tests, whole-project typecheck and affected ESLint PASS. The default form options
+are preserved; the four approved exception options are explicit opt-in and current
+Pickup/COD/Cashier history stays readable. Current report guard2 focused tests
+PASS with only additive cases. All evidence is Source/Test; persistent activation,
+actual four grants, genuine Native failure/reattempt/Handback, final-head CI,
+protected merge and affected post-merge verification remain open. Physical Return
+movement/recipient receipt is outside this activation packet and remains a gap.
+
+The isolated V99 case also passes genuine SYSTEM invitation/SMTP activation and
+all four finite exact-site grant/revoke paths, original-key replay and wrong-purpose
+denial for Operations versus Courier. Initial test-only envelope parse errors are
+retained and corrected to each existing canonical format; Identity product guards
+are unchanged. One PG case PASS (17.83s); no persistent actor or grant was created.
+Backend executable package and five Compose verification checks PASS.
+
+The essential Operations reattempt consumer is now available behind its own
+TEST UI switch on the existing Assignment page. It reuses the approved POST
+and original-receipt lookup, submits exactly one current Assignment/Parcel
+binding, retains the original key on uncertainty and never automatically retries.
+Current Courier, evidence, remaining attempts and less-than24h eligibility stay
+server-owned; no new Backend endpoint/DB/IAM/custody behavior is introduced.
+Client8 tests and typecheck/lint PASS. Browser run32/33 initially passed: the
+201-label assertion matched the new option and existing list. Scope that selector
+to the existing semantic list, retaining the full201/responsive assertions.
+Affected4 Browser cases then PASS, including explicit confirmation, lost-response
+lookup-only/original binding and policy denial. Other29 unchanged cases reuse the
+initial pass. CI explicitly enables this feature for that existing UI step.
+This is presentation-fixture evidence, not genuine persistent reattempt acceptance.
+
+The actual persistent TEST canonical migrator preflight validates all94 applied
+migrations at96.3 and resolves exactly one pending forward99. No migration,
+grant, Site version, flag or business write was executed. Validation of applied
+history uses its unchanged catalog; pending99 is inspected separately, not ignored.
+
+The cancellation wrapper preserves already-authorized Business detail when a
+member has no shipment.actions.manage, instead of querying an action-only
+receipt and hiding the entire page on403. It grants no cancellation/read authority
+and displays an explicit boundary note. Five client/component cases PASS, including
+this provider-enabled regression. An attempted HTTP-only Browser assertion could
+not activate the HTTPS-only cancellation switch, so it is not counted as a passing
+HTTPS runtime check; the existing genuine isolated HTTPS evidence is retained.
+
+M5.2 POD composition now supplies the existing Orders failure-history predicate to
+new successful POD writes and the current Dispatch recorded-successor issuer to
+the workflow. Missing enabled producer/lineage fails closed. Immutable Booking
+membership uses the existing owning selector, retaining the separate COD path and
+its V91 guards. Original receipt lookup is unchanged. The final focused PostgreSQL
+run and source qualification are recorded in PR238; this does not authorize a
+new SQL function body or claim Native reattempt acceptance.
+
+The added genuine PG compatibility case increases the frozen Identity inventory
+from597 to598 and Network cases from4 to5. Seven stale guard assertions were
+corrected without removing any suite, method, skip policy or required check;
+all seven previously failing source-inventory assertions pass locally.
+
+Final focused qualification24/12:30 PASS (11 Architecture,18 completion/configuration
+cases and1 genuine PostgreSQL Release/failure case). The latter includes Browser
+Booking/Intake, original two-party Release/source initialization, committed refusal,
+rejected POD reservation on that original Assignment (STATE_CONFLICT), zero POD
+rows and retained Handback request/recovery assertions. Owned PostgreSQL cleanup
+is confirmed by its stopped lifecycle record. Failure-operation callbacks remain
+SOURCE/TEST fixtures; this is not Native failure/reattempt/Handback UAT. New COD
+or accepted APD004 operations were not replayed. Persistent schema/grants/flags
+remain unchanged; the closed Release reader and metadata SQL amendment still
+require explicit bounded authority before target activation.
+
+Owner-approved2c428e56 successor/POD delta is implemented as explicit TEST-only
+V100 after V99. It replaces only the two frozen existing function bodies, with
+unchanged signatures, owner, SECURITY mode, trusted search_path and effective ACL.
+Migration tests prove wrong target/fingerprint rejection with full rollback,
+unchanged inherited rows/checksums/ACL, no-op repeat/validate and denied runtime
+mutation privileges. No target migration or grant is implied by these tests.
+
+Final affected batch:28 PASS (2 genuine isolated PG cases,11Architecture,
+5configuration and10completion-workflow cases). The existing genuine
+Booking/Intake/two-party Release case now proves: committed failure; direct SQL
+POD denial despite bypassing the optional application gate; canonical Dispatcher
+successor and original-key recovery; old/stale assignment and absent live lineage
+denial; rollback without a reservation; successor POD acceptance, explicit
+Delivered and replay exactly once; custody version unchanged by reattempt.
+Inspection is the existing COMPONENT fixture, not Camera/Native UAT. The original
+refusal/Handback request and recovery assertions remain. PG lifecycle stopped
+records confirm owned cleanup. Actual persistent Native/Web acceptance and the
+required final-source CI/merge/postmerge remain pending. Physical Return is excluded
+from this amendment. Accepted APD004/COD and Pickup records were not replayed.
+
+
+Persistent Compose M5.2 acceptance25/12: the existing Personal/Business non-COD
+cohorts completed Intake, Sorting, one three-Parcel Seal/Trip, Native camera
+Handover and DEPART/ARRIVE, Final Receiving, one Delivery Assignment and two-party
+Release. The Personal first failed attempt committed; PostgreSQL confirms one
+attempt, zero POD and unchanged Courier custody v4. A fresh Personal cancellation
+has a genuine Customer UI receipt and reload evidence. These do not prove Return
+or completed reattempt/POD.
+
+The first Ops reattempt returned403 before its controller: the fixed Operations
+browser allowlist omitted the already-approved reattempt and Station Handback
+routes. Existing workflow/PG component tests did not exercise that filter.
+A regression reproduced the rejection, then32 affected guard/configuration and
+workflow/HTTP tests passed after wiring only those exact routes behind their
+independent existing TEST/default-off switches. Current browser admission,
+Origin/CSRF, session, site/action authorization and downstream transaction checks
+remain; the switch and original path/method/query/key/version are retained during
+request admission. No DB/IAM delta, new endpoint or Production activation.
+Required CI on the new revision and genuine resumed reattempt/Handback remain
+pending; do not replay the committed Release, failed attempt or transport.
+
+Follow-up on the same persistent cohort: both Business Parcels now have one
+genuine Native REFUSED attempt each, an Orders-designated Handback Request and
+an independent Courier confirmation per request. Native original receipt lookup
+returns the same confirmation. PostgreSQL proves two attempts, two requests,
+two confirmations, zero Station receipt and unchanged Courier custody v4.
+Station receiving and the Personal successor/POD are still pending; no Return
+completion is implied. Previously accepted APD004 COD/POD and Pickups remain.
+
+The minimal Customer Return Web consumer now reuses the approved
+CustomerReturnHttp preview/request/receipt/history API. Personal/Business detail
+Support tabs share one component, default-off via VITE_CUSTOMER_RETURN_ENABLED.
+It binds the original account, Organization/Facility and exact Parcel selection;
+current server authorization and business predicates remain authoritative.
+Empty history is not eligibility; response loss permits only original-key receipt
+lookup. The receipt explicitly describes a request, not physical Return.
+Ten affected client/cancellation tests, typecheck, targeted lint and customer
+build passed. Four browser presentation cases now pass after reviewed execution:
+360/1280px selection/preview/confirmation/request receipt, original-command
+recovery after response loss, unavailable/read-only/default-off states and no
+horizontal overflow. The first sandbox attempt failed before assertions because
+Edge exited at launch (Crashpad named-pipe error); that failure remains recorded.
+The passing browser cases use an explicit fixture, not genuine Return acceptance.
+No persistent Return flag, grant, schema or business state was changed for this UI.
+
+Follow-up M5.2 on exact `6241f85d`: all eight required CI checks passed. The
+prebuilt Backend JAR `70a6ff2a…` was refreshed on the existing Compose installation;
+full preservation readback matched before business operations. The Personal
+original-key reattempt now has exactly one committed successor, the same Courier,
+and unchanged v4 custody/original Release movement. Both Business Parcels now have
+genuine Operations Station Handback receipts; each moved once to SITE v5. These
+are not final Return receipts. Personal successor Native POD remains pending.
+
+Owner approved `a71542d5` only for isolated Return SOURCE/TEST. The recipient
+provider reuses the earlier C-T14 mandate storage and its append-only event model,
+including frozen membership authority version and explicit revocation. V101 is
+test-classpath only; no persistent migration, grant or Return activation occurred.
+Final recovered-source verification: seven recipient component checks, 24
+Architecture/negative-fixture checks and the PG18 migration/ACL/checksum/rollback
+case passed (32 total). The first combined PG attempt stopped because Docker was
+offline after the credits wait; the same PG case passed after normal engine start.
+No Return approval/receipt was seeded. This qualifies the scoped provider and
+storage increment; final Dispatch writer, positive physical Return integration
+and target activation remain outstanding. It is not PRODUCER_READY for the full
+Return workflow or integrated Return acceptance.
+
+
+V102 now composes the existing approved reverse-planning SQL from Ops49ead839
+and the prior Orders V95.23 binding into an explicit isolated TEST location. The
+PG18 case verifies wrong-target rollback, unchanged inherited checksums/runtime
+EXECUTE ABI, private planner data, revoked temporary schema CREATE, and no seeded
+plan or business receipt. It retains the inherited physical-source denial until
+the current-source lifecycle extension and final recipient writer are complete.
+The current persistent target stays at100. Scanner was recreated against the
+refreshed Backend network namespace after Docker restart; Backend-local ClamAV
+PING returns PONG. Both runtime data and exact M52 checkpoints survived restart.
+
+
+V103 adds the approved isolated two-party Return boundary, without a Main Flyway
+location or a default Spring bean. The only new runtime ABI is the two closed
+read/command functions; the three receipt tables remain owner-private. Typed
+recipient custody keeps every old custody branch and the driver's non-null rule
+for all pre-existing movement kinds. A committed recipient confirmation precedes
+an independent Station completion; the final movement/items/custody are atomic,
+with owner-only INVOKER deferred completeness checks and original-key recovery.
+Existing Return routing, Transport and Receiving resolvers retain their ABI/ACL;
+the forward extension rechecks current requester/Merchant/V38 and physical lineage.
+The owning workflow must still establish complete authoritative cohort coverage.
+
+Final local qualification on 25 December: `ReturnHandoverBoundaryTests` 7 PASS,
+`ArchitectureTests` 11 PASS and the extended PG18
+`IdentityGrantApplicationTests#networkPersistentExceptionsPreserveFinanceAndAuthorization`
+1 PASS (19 total, zero failures/errors/skips). The PG case covers fresh resolved
+composition, exact102 upgrade, wrong-target denial, injected late migration
+rollback, checksum/owner/ACL preservation, exact two wrapper EXECUTEs, private-table
+DML denial, deferred INVOKER guard metadata, no new grant and missing-source denial.
+Four finite CI inventory tests also PASS; the new seven-case suite is mandatory
+in H2 and primary PG, suite capacity310, totals2405/3120, existing skips unchanged.
+This is component/migration qualification only: no genuine Return approval or final
+receipt was fabricated, no positive physical Return PASS, no target activation.
+The next admission/planning delta preserves the public callback lifetime: private
+SQL and original transaction bindings are rechecked at commit after the public
+Access closes. ReturnPlan is an exact, server-derived sidecar on existing
+Sorting/Manifest/Trip operations; default forward payloads remain unchanged.
+Current-source component verification: 11 ReturnHandoverBoundaryTests, seven
+ReturnRecipientMandateTests and 11 ArchitectureTests PASS (29 total, zero skip).
+The finite CI catalog now requires all 11 boundary methods: H2/primary totals
+2409/3124, capacity310 and existing skip catalog unchanged. Isolated PG migration
+verification is recorded separately; none of these component cases proves a
+positive physical Return or authorizes persistent activation. The current-source
+PG18 case also PASS after supplying its required fresh local execution identity
+and private lifecycle directory (one case, zero skip; runtime resources cleaned).
+Evidence: persistent workspace private/m52-return-planning-final.log and
+private/m52-return-planning-pg-qualified.log; the earlier invocation without the
+required execution identity failed before opening a database and is not PASS.
+
+Remaining: connect owning current-source/decision workflow, exercise positive
+reverse transit and receipt/replay/revocation, then Web and separately authorized
+persistent activation.
+
+On 25 December, existing Personal APD006 successor
+54a11958-79a4-4820-998f-b4113a7071b4 completed genuine Native camera upload:
+one JPEG84498bytes, ClamAV CLEAN, POD ea822636-9bbe-4704-81fc-856816b5d22c.
+Explicit Native ACK/Delivered produced e22b5524-0566-4182-b4bb-1667671c1a22 and
+event90f2e360-aea6-435b-807d-7af5214fd69a. PG confirms exactly one successful
+attempt/POD, original Release26af0621/custodyv4 unchanged, first failure retained
+and neither Business Handback Parcel delivered. Genuine Customer Tracking and
+one Delivered Notice for this exact Shipment pass reload; cancellation lookup204
+is the canonical no-request result, not a failed Tracking read. Evidence in the
+persistent workspace: m52-reattempt-pod-safe.json,
+m52-reattempt-customer-safe.json and associated Native/Customer screenshots.
+No Booking/Assignment/Release or previously accepted COD workflow was replayed.
+The isolated Return component delta also passes66 report/inventory guard checks.
+No physical Return or Essential Release completion is claimed.
+
+The next SOURCE/TEST increment reuses the reviewed historical-service reader as
+JdbcBusinessReturnService, implementing the internal ReturnRoutingReads.Services
+port. It shares the existing strict Booking snapshot parser within Orders and
+resolves only the exact original HistoricalTariffServices version. No new pricing,
+routing, persistence, grant or endpoint is introduced. CurrentReturnEvidence.plan
+binds that source and exact committed Handbacks to the existing Sorting, Manifest
+and Trip Access interfaces for one planner/physical callback; wrong Parcel,
+transaction/thread and escaped Access are denied.
+Affected verification: ReturnHandoverViewTests8, CurrentReturnEvidenceTests7,
+StationParcelRoutingReadsTests12, ReturnHandoverBoundaryTests11 and Architecture11
+PASS (49, zero skip). Three focused finite-inventory/count checks PASS; all seven
+new cases are mandatory in H2/primary PG (2416/3131, unchanged17/5 skips and310
+suite capacity). Log: private/m52-return-service-planning-final.log in the persistent
+workspace. This proves component/source composition, not an approved physical
+reverse trip or a final recipient receipt. Positive owning eligibility, Network
+publication/physical transitions and final Web acceptance remain required.
+
+T14 original-requester/coverage producer: reuse JdbcBusinessReturnEligibility and
+JdbcBusinessReturnHandoverReads from the existing reviewed source. Identity and
+Merchant orchestration is in workflow.BusinessReturnRequester through owning
+public APIs; Orders receives only its OriginalRequester/RequesterAccess contract.
+No new migration, table, privilege, bean or HTTP activation. The first Main-copy
+attempt was rejected by Architecture for Orders->Identity coupling; that evidence
+is retained, and the corrected composition passes the unchanged architecture gate.
+
+Current qualification: 50 checks PASS, zero failures/errors/skips, including real
+PG18 fresh Business Quote/Booking, pre-Booking coverage boundary, wrong Facility,
+missing approval/foreign transaction, source-coverage loss, concurrent requester
+revoke, concurrent V38 Claim, rollback and CLOSED_WITHOUT_DECISION denial.
+The Quote/Booking/Claim commands use the existing authenticated MockMVC host and
+canonical PostgreSQL writes, not SQL-seeded approvals. This is source/transaction
+qualification, not genuine Browser/Mobile physical Return acceptance. Evidence:
+private/m52-return-current-source-qualified.log in the persistent workspace.
+Four finite inventory tests PASS; the new PG case is mandatory, with primary-PG
+expected3132/H22416, unchanged5/17 skips and310 suites. Persistent schema100,
+12accounts, cap62 and existing expiry/flags are unaffected.
+
+The same owning source now implements ReturnHandoverReads.Approval and feeds the
+minimal two-party ReturnHandoverWorkflow. Current Customer/Operations admission
+is retained independently from Orders eligibility. Recipient confirmation must
+precede Station completion; original actor/key/content receipt recovery precedes
+any write, and a receipt-only miss never creates a confirmation or movement.
+Escaped/wrong-resource Access and authority revoked during recovery are denied.
+Current combined qualification: 59 PASS, zero failures/errors/skips, including
+Architecture11 and the genuine PostgreSQL Booking/Claim/requester-revoke case.
+Log: private/m52-return-owning-workflow-final.log. Four affected finite inventory
+tests PASS; all new workflow methods remain required (H22419/primaryPG3135,
+unchanged17/5 skips and310 suite capacity). These are component/source transaction
+checks, not positive physical Return, Browser/Native acceptance or target authority.
+
+Final recipient/Station HTTP source: six POSTs in ReturnHandoverHttp and
+contracts/openapi/return-handover.yaml. No workflow/provider bean or activation
+is issued. The existing Operations filter originally rejected these new paths;
+its exact default-off TEST switch now binds method/path/key to existing current
+native session and CSRF admission. Existing callers retain switch=false.
+CustomerReturnHttpTests12 + CustomerReturnWorkflowTests9 + OperationsGuard3 +
+OperationsConfiguration1 + Architecture11 =36 PASS, zero skip/fail/error.
+The first HTTP run had one Mockito restubbing error (the previous denial fired
+while replacing the stub); corrected with doReturn, with no production guard or
+assertion weakened. Final log: private/m52-return-http-filter-final.log.
+Four affected CI finite-inventory tests PASS; required totals H22423/PG3139,
+unchanged17/5 skips and310 suite capacity. Contract JSON/local refs/exact six
+controller mappings checked; strict external OpenAPI CLI was unavailable locally.
+These are isolated component checks; final Web consumer, positive physical
+Return/receipt and target activation remain unverified/not authorized.
+
+Reverse-leg composition now retains frozen DropOff code/Origin in BookedRoute and
+requires the metadata from its live issued PlanningAccess. Reuse Coverage.resolve
+for the separate reverse publication and Network.validate for its exact physical
+link; reject changed dataset/service, foreign Parcel/holder, different frozen
+Station/version or incomplete publication before producing Sorting facts. Quote,
+original DropOff metadata and fees remain unchanged; no duplicate routing engine.
+ReturnViews8 + CurrentEvidence9 + forwardRouting12 + handoverBoundary11 +
+CustomerReturnWorkflow9 + Architecture11 =60 PASS, zero fail/error/skip.
+Evidence: private/m52-return-reverse-leg-final.log. Finite counts include two new
+mandatory component cases. New fresh Business producer qualification is being
+added separately and remains unverified; none of these checks proves a physical
+reverse journey, final recipient Web or persistent activation.
+
+Fresh Business producer qualification now PASSes one real PG case (261s,
+zero failure/error/skip): freshBusinessReturnStartsFromCanonicalReleaseAndSeparateFailedAttempts.
+Reuses the existing isolated Network/Booking/Intake/two-party Release driver;
+a WebMvc interceptor captures exclusive V38 coverage before the real Booking
+command, checking the current original Facility and canonical Facility receipt.
+Facility itself is genuinely created in the Browser. The first fixture attempt
+omitted required Facility evidence and was correctly rejected; it was replaced
+with the existing Web create flow, without fabricated Facility receipt/audit or
+weakened DB constraints. An earlier Java lambda-capture compile error and finite
+inventory declaration-order mismatch were corrected before this runtime run.
+
+The same two Business Parcels then traverse genuine owning physical workflow
+commands to Release. Each records its own REFUSED/RECIPIENT_REFUSED attempt and
+Handback Request using real release/source/custody bindings. Read-back proves
+exact original Booking key/Facility, two failed attempts/two request items,
+zero successful delivery attempts/POD and unchanged Courier possession. These
+are Source/Test command evidence; only Facility/Booking/Intake use Browser here.
+No actual Station Handback, reverse transport, recipient mandate or final Return
+receipt is claimed by this case. No target changes. Evidence:
+private/m52-return-fresh-release-browser.log and its owned disposable lifecycle.
+TypeScript noEmit PASS for the affected existing Browser operator. Four focused
+CI inventory checks PASS; required totals H22425/primaryPG3142, unchanged17/5
+skips and310 suite capacity. Existing release/reattempt/POD case is retained;
+its per-operation count assertions now assert exact +1, allowing the same owning
+failure helper for the second independent Parcel without weakening old results.
+
+
+### Return recipient Web/source discovery — 2026-12-25
+
+Same six default-off HTTP paths now support closed `{shipmentId}` current lookup.
+Orders derives the frozen approved decision/selection before existing Customer or
+independent Station admission; no client-selected recipient or mandate. Strict
+approval null input marks rollback-only. Reused claim/revoke PG case and affected
+workflow/HTTP/views/planning/Architecture batch:50 PASS; final null-guard PG
+retest:1 PASS, zero failure/error/skip (m52-return-screen-source-final.log and
+m52-return-discovery-null-guard-final.log, private local evidence).
+
+Customer ReturnRecipient uses existing request history, scoped client transport
+and orange/blue components; server-derived current eligibility, explicit actual
+receipt ACK, independent Station completion and original-key-only unknown-result
+lookup. Local tsc/affected ESLint/build PASS;8 client cases and7 presentation UI
+cases PASS. Two affected UI widths360/1280 rerun with local-only screenshots PASS;
+360px inspected without horizontal overflow. Presentation fixtures are not owning
+HTTP/PG acceptance. New UI switch remains default OFF and loopback HTTPS only;
+no Public Website style, target flag, schema, grant or provider-bean change.
+
+PR238 exact4b6f7f82 CI: Mobile and Portable Compose PASS; evidence guard FAIL
+because six assertions retained598 Identity methods after two explicit required
+Return PG methods increased the exact catalog to600. All six expected counts
+updated to600, retaining exact source/method/skip checks. Six affected assertions
+plus source/catalog identity check PASS7; no production behavior or required
+case removed. Full required CI on the next published source remains mandatory.
+Positive reverse transport/final recipient receipt, separately authorized target
+activation, protected merge and affected post-merge verification remain open.
+
+
+Operations final Return consumer follow-up (same isolated source scope):
+StationReturnHandover resolves the existing Parcel label at the selected Station,
+then uses the existing current endpoint to bind the Return action/Shipment/exact
+set. Current real recipient confirmation and server canCompleteHandover are
+required before explicit independent Ops ACK. Existing Staff session/CSRF and
+closed decoder are reused. No query-key transport, recipient impersonation,
+new endpoint or mutation retry. Unknown results retain the exact original key,
+confirmation and payload;204 is unresolved. Logout clears pending state. The new
+menu/route is default OFF, loopback HTTPS and TEST Operations only. Styles are
+scoped under so-return; Public Website is unaffected.
+
+14 affected client/session tests PASS (four new receipt-boundary cases plus ten
+existing operator/purpose cases), tsc/affected ESLint PASS. All11 Return
+presentation UI cases PASS, including four new Operations cases:360/1280 explicit
+ACK, waiting/denial and unknown original receipt lookup. Actual360px local
+screenshot inspected without horizontal overflow. Tests also execute the existing
+customer bundle build, with its existing >500KiB warning. These presentation and
+transport fixtures do not prove actual Return/custody or grant any authority.
+
+Hosted exact347dfbb1 confirms the prior CI fix: evidence guard, Mobile, Portable
+Compose, Architecture and H2 SUCCESS; primary/identity PostgreSQL still running
+at observation. No workflow rerun/cancellation, target change or merge performed.
+The later Operations consumer is local WIP until the next qualified publication;
+exact-source CI remains required. Final physical Return is still unverified.
+
+Final affected client batch including the unchanged Customer Return contract:
+22 PASS, zero failure/skip. No source/test/target authority is inferred from this
+result; current physical Return positive qualification is still pending.
+
+
+Default-off Return Spring composition follow-up: Dispatch binds the existing
+JdbcReturnHandovers with a live supplier requiring explicit TEST/SANDBOX,
+Operations enabled and isolated profiles. Workflow uses only owning public ports
+and requires the genuine Orders Approval bean; missing Approval fails startup,
+with no fallback/coverage issuer. Off mode creates neither workflow nor adapter;
+construction opens no DB connection and performs no migration/grant/mandate write.
+No target property was changed. Existing HTTP six-path contract is retained.
+
+50 affected Java/HTTP/Architecture checks PASS, zero failure/error/skip, including
+two additive configuration cases;3 affected finite-inventory/source checks PASS.
+Log: private/m52-return-spring-wiring-final.log. Required exact totals now
+H22427/primaryPG3144, unchanged17/5 skips,600 Identity grant cases and310 suite
+capacity. Source classes added no new test suite. Local initial test launch was
+blocked by private-directory ACL before Maven executed; the approved normal
+execution path then completed successfully, with no security/ACL bypass.
+
+Collected obsolete local report-guard process1923:204 tests,198 PASS and six stale
+598-vs600 assertions from its pre-fix in-memory module, matching the earlier
+hosted failure exactly. Seven corrected targeted checks and current hosted full
+evidence guard PASS; do not rerun unchanged full local guard solely for this old
+process. Positive physical Return and isolated grant decision23e966b7 remain
+pending. Persistent runtime config validates and all five existing services are
+healthy, without restart, grant or data change.
+
+
+Return physical-fixture preflight follow-up: the existing genuine fresh Business
+PG case now prepares two closed Courier Handback selections from current Orders
+views inside real Courier/Release admission. Before disclosure it matches each
+request/version, designated Station, Shipment, Courier, original Assignment and
+single Parcel. It generates six distinct original keys for the two later Courier
+confirmations, scans and Station receipts before any added physical-operation
+authority. Read-back retains two Courier holders; preparation cannot confirm,
+scan, receive, grant or move custody. No new test suite or test identity added.
+
+Initial test compilation rejected a lambda because HandbackRequestReads.Access
+has two mandatory checks. Both current and designation checks are now supplied;
+no guard was omitted or weakened. That attempt stopped before JUnit/PG and its
+private failure log is retained. Affected original PG case then PASS1,0fail/error/
+skip; log private/m52-return-handback-preflight-r2-final.log. Its exact isolated
+lifecycle has all five stages, including stopped/verified; read-only Docker audit
+finds0 owned containers remaining. Neither audit nor preflight touched persistent
+data/volumes or applied the pending four grants. The positive physical Return
+chain still awaits actual authority and execution; SOURCE preflight is not PASS
+for Station receiving or final recipient Return.
+
+
+<a id="m52-return-physical-source"></a>
+### CUS-07 Essential Return — isolated Source qualification, 25/12/2026
+
+[PR238](https://github.com/phamquoainam/logistics-capstone-project/pull/238),
+`feature/cus-07-compose-runtime`; e32c79b6 has8/8CI PASS. The subsequent Source
+checkpoint commits c3ee7c85/59b089e1 and current Web approval batch still require
+CI on their exact final pushed HEAD. No merge or persistent Return acceptance.
+
+Approvals a71542d5,23e966b7,7d10e612 and95904d64 are isolated SOURCE/TEST only.
+The existing fresh Business Browser/Intake/Release case completes two failed
+attempts, two genuine Courier/Station Handbacks, Customer request, independent
+APPROVEDv2, separately published reverse Network, Sorting/Manifest/Seal/Trip,
+two-party Handover, DEPART/ARRIVE/original Station Receiving and recipient/Station
+Return completion. Read-back verifies two correct recipient-held Parcels, exactly
+three custody increments after Handback, one final receipt, no successful POD and
+freight UNPAID. Original receipt lookup is retained. R8 PASS1; the affected current
+approval reader case plus HTTP/guard/Architecture PASS19,0fail/error/skip in
+`private/m52-return-approval-current-pg-r2.log`. Cleanup verifies15/15 grants,
+independent decision/planning duties, dedicated recipient mandate, new sessions/
+refresh credentials and all five container lifecycle stages;0ownedcontainers.
+
+Current Approval supports read-only screen reload before/after the independent
+decision, with no original key or actor disclosure. Three closed Operations POSTs
+are added to the existing [contract](../../contracts/openapi/return-handover.yaml);
+all Return interfaces remain default-off.37component HTTP/guard/workflow checks,
+15affected Return client checks,10Staff regression checks and15presentation cases
+PASS, including360/1280px and original-receipt-only recovery; typecheck, affected
+lint and the opt-in Web build PASS. These are component/Source checks, not genuine
+Web/Native Return acceptance on the persistent installation.
+
+The original pre-Booking coverage can be persisted by its TEST owner and restored
+with exact cohort/database/transaction binding. Spring consumes only its pinned
+five-field file with an explicit exclusive-V38 declaration, default-off, with
+file/digest checks retained through commit. Spring/PG28checks PASS, including
+changed-file denial, restored original source, concurrent Claim and requester
+revocation. No source declaration is recreated from an empty historical query.
+
+The first current-reader fixture failed before any Return grants at Customer
+read-back while a parallel visual runner rebuilt the shared dist-customer bundle;
+retain its FAIL evidence. The sequential R2 above froze the bundle and verified
+its unchanged hash, then passed. Do not run Web artifact builders or another Java
+compile against a live genuine fixture; no new automation/locking framework.
+
+Docker Engine was found stopped and the existing Desktop was started without
+reset, pruning, configuration or volume changes. All five persistent services
+returned healthy. Read-only schema100 snapshot matches the accepted checkpoint:
+12accounts,62grants,11Shipments/15Parcels,3POD,one425000VND collection,one remittance
+and one independent count receipt. This proves preserved existing data, not new
+Return activation or post-merge Stop/Start acceptance. Remaining: Web reverse
+planning, exact target authority, genuine installed Return workflow, final CI,
+normal protected merge and affected actual-develop/Stop-Start verification.
+
+
+CUS-07 reverse preparation, same isolated approvals, 25/12/2026: the normal
+`StationReturnPlanningWorkflow` now composes existing exact T14_PLAN/Orders,
+Sorting, Manifest CREATE/SEAL and Trip CREATE in one owning transaction per step.
+The existing full Return PostgreSQL case uses this coordinator and recovers every
+original receipt; altered content/operation is rejected. Batch32PASS including
+one full physical Source case (`private/m52-return-planning-workflow-pg-r1.log`,
+363.8s),0failure/error/skip. Cleanup15/15 grants, all5 lifecycle stages,
+actualTaskRun3fbabe94-8167-4321-9bf2-ffab5a91d6e0 and0ownedcontainers verified.
+No accepted persistent Booking/POD/COD or target authority was changed.
+
+Three closed default-off `planning/current|command|receipt` POSTs and the existing
+`/ops/returns` screen expose the separate preparation stages and original-key-only
+recovery. Source facts/duty/route stay server-derived; HTTP projections omit domain
+receipt operationIds (original keys), actors and private source proof. Current
+supports selecting an existing exact-set Manifest and restoring its Trip without
+reissuing a command. HTTP/source config/guard/Architecture26PASS; Return client12
+PASS; presentation18PASS including mobile/desktop and recovery. These are Source/
+component results, not genuine installed Web/Native Return acceptance.
+
+PR238 d62ef3e1 H2 reports2427passed,0failure/error, but report guard rejects the two
+new Source configuration/approval HTTP test classes missing from the explicit
+inventory. Register both and the new planning HTTP tests; source-method matching
+and omission/skip-denial verification PASS. Keep the required gate; do not classify
+this as a business failure or bypass it. Portable attempt1 failed Maven-wrapper
+HTTP429; one bounded failed-job-only retry attempt2PASS. Both Backend PG partitions
+were still running at this checkpoint; no CI cancellation or claim of all-green.
+
+Normal Compose packaging check found the Station Return switch tested the opposite
+Web mode: actual Customer/Internal routes share the `customer` bundle. Align it
+with the existing Customer Return gate (`customer`, explicit flag, loopback HTTPS),
+keep the flag default OFF in Dockerfile/Compose, and verify the compiled fixture
+accepts loopback HTTPS but denies HTTP/foreign hosts. Presentation batch19PASS;
+final small/large table visual review and command recovery remain PASS. Compose
+config confirms the existing argopost-submission-test project and Return OFF; no
+container, flag, user, grant, migration or business mutation was activated.
+
+Pinned Redocly2.64.0 recommended-strict validates Return OpenAPI1.2.0 after expressing
+ApprovalView as two complete closed object variants. The same five fields and
+REQUESTED/APPROVED correlations remain unchanged; both valid variants and four
+mismatched/null/extra-disclosure variants are checked with the existing AJV2020.
+No contract rule disabled, HTTP behavior/permission changed, or runtime activated.
+
+CI9eed guard fails before PostgreSQL: three new reviewed suites require updated
+exact aggregate expectations (H2 2439PASS+17catalog skips, PG3156PASS+5catalog skips)
+and the bounded observer catalog capacity313 instead of310. Register only those
+three existing Source suites; keep all older cases, skip rules,16pending names,
+8192output bytes and other privacy/file limits unchanged. The three affected guard
+tests PASS; the full339-case local suite is still running, not claimed PASS.
+Mobile and Portable9eedPASS; final source still requires all mandatory CI gates.

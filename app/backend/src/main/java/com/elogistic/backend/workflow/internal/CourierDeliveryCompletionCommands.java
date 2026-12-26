@@ -1,8 +1,10 @@
 package com.elogistic.backend.workflow.internal;
 
 import com.elogistic.backend.dispatch.api.ReleasedDeliveryAssignments;
+import com.elogistic.backend.dispatch.api.DeliveryFailureAccess;
 import com.elogistic.backend.dispatch.api.StationDeliveryRelease;
 import com.elogistic.backend.orders.api.CourierDeliveryCompletions;
+import com.elogistic.backend.orders.api.FailedDeliveryReads;
 import com.elogistic.backend.orders.api.StationParcelReads;
 import com.elogistic.backend.orders.api.TerminalDeliveryFacts;
 import java.util.Objects;
@@ -19,8 +21,15 @@ public final class CourierDeliveryCompletionCommands {
     public interface Access extends CourierDeliveryCompletions.Access, ReleasedDeliveryAssignments.CourierAccess {}
     private final CourierDeliveryCompletions completions;
     private final ReleasedDeliveryAssignments released;
+    private final java.util.Optional<DeliveryFailureAccess.Reporting> failureReporting;
     public CourierDeliveryCompletionCommands(CourierDeliveryCompletions completions, ReleasedDeliveryAssignments released) {
+        this(completions,released,java.util.Optional.empty());
+    }
+    @org.springframework.beans.factory.annotation.Autowired
+    public CourierDeliveryCompletionCommands(CourierDeliveryCompletions completions, ReleasedDeliveryAssignments released,
+            java.util.Optional<DeliveryFailureAccess.Reporting> failureReporting) {
         this.completions=Objects.requireNonNull(completions);this.released=Objects.requireNonNull(released);
+        this.failureReporting=Objects.requireNonNull(failureReporting);
     }
     public CourierDeliveryCompletions.ReservationBinding reservationBinding(Access access,UUID assignment,UUID parcel,UUID pod) {
         return completions.reservationBinding(access,assignment,parcel,pod);
@@ -110,6 +119,15 @@ public final class CourierDeliveryCompletionCommands {
                         public UUID siteId(){current();return snapshot.siteId();}
                         public UUID releaseMovementId(){current();return snapshot.movementId();}
                         public long currentCustodyVersion(){current();return item.custodyVersion();}
+                        public void requireRecordedSuccessor(Object resource,FailedDeliveryReads.Release original,
+                                FailedDeliveryReads.Release effective,
+                                FailedDeliveryReads.Revision history,
+                                FailedDeliveryReads.Revision decision) {
+                            requireCurrent(resource);
+                            var reporting=failureReporting.orElseThrow(()->failure(STATE_CONFLICT));
+                            reporting.recorded().requireRecordedSuccessor(observed,resource,snapshot.siteId(),original,effective,history,decision);
+                            requireCurrent(resource);
+                        }
                     };
                     proof.requireCurrent(original[0]);
                     return work.apply(p,proof);

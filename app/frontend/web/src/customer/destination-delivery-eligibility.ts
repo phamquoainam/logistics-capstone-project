@@ -23,6 +23,11 @@ const id = (v: unknown): v is string => typeof v === 'string' && /^[a-f0-9]{8}(?
 const text = (v: unknown): v is string => typeof v === 'string' && v.trim().length > 0 && v.length <= 160 && !/[\x00-\x1f\x7f]/.test(v);
 const integer = (v: unknown, min: number): v is number => Number.isSafeInteger(v) && Number(v) >= min;
 const invalid = () => new CustomerApiError('RESPONSE_INVALID');
+export function eligibilityParcelId(barcode: string) {
+  if (!/^AP-P-[0-9a-f]{32}$/.test(barcode)) throw new CustomerApiError('VALIDATION_FAILED');
+  const raw = barcode.slice(5);
+  return [raw.slice(0, 8), raw.slice(8, 12), raw.slice(12, 16), raw.slice(16, 20), raw.slice(20)].join('-');
+}
 const unknowns = new Set<EligibilityReason>(['PHYSICAL_SOURCE_INCOMPLETE', 'BOOKED_ROUTE_UNAVAILABLE', 'BOOKED_ROUTE_INCOMPLETE', 'RESTRICTION_SOURCE_INCOMPLETE', 'RESTRICTION_POLICY_INCOMPATIBLE', 'RESTRICTION_SOURCE_STALE', 'RESTRICTION_OUTSIDE_POLICY_SCOPE']);
 function site(v: unknown, requested: string, code: string): EligibilitySite {
   if (!keys(v, ['id', 'code', 'type', 'areaCode', 'version']) || !id(v.id) || v.id !== requested || v.code !== code || !text(v.code) || !text(v.areaCode) || (v.type !== 'STATION' && v.type !== 'HUB') || !integer(v.version, 1)) throw invalid();

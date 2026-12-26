@@ -234,3 +234,72 @@ the latest exact live reservation, so an old permit cannot activate a superseded
 An already accepted POD or DELIVERED outcome cannot be silently replaced. This handles
 retaking a lost local photo without replaying a key with changed bytes. No writer or
 runtime PASS is implied until these guards and genuine I/O are implemented/tested.
+
+### BC-077 single-Parcel designation ingress — SOURCE/TEST
+
+The approved automatic Station designation is exposed as an explicit Native
+request under the existing default-off failure/handback flags. POST
+`/api/v1/courier/delivery-assignments/{assignmentId}/parcels/{parcelId}/handback-request`
+and `/receipt` accept exactly `siteId` and `shipmentId`, an original
+`Idempotency-Key` and assignment `If-Match`. Native HTTPS admission, current
+SITE_READ, DELIVERY_ASSIGNMENT_READ, DELIVERY_FAILURE_CONFIRM and
+DELIVERY_HANDBACK_CONFIRM remain required at the exact Station. IDs are locators;
+the server resolves current possession, non-COD Booking, immutable Release,
+committed failure, history and current receiving capability. No client history,
+attempt count, destination or actor is accepted.
+
+Reuse the owning Orders request and Network/Dispatch proofs. Only an actual
+HAND_BACK_REQUEST_ONLY disposition may create the designation; eligible reattempt,
+missing source, conflicting state or stale authority cannot authorize it.
+Single-Parcel requests return the existing Courier Handback selection DTO only,
+with no-store. Receipt204 is unresolved and never triggers a write. Original-key
+recovery on this route still requires the same held-parcel scope; after receiving,
+use the existing physical Handback receipt route rather than reopening a request.
+
+Native keeps the original in current-session memory, switches refreshed/repeated
+callbacks to receipt lookup, rejects stale results and never confirms physical
+handover automatically. A committed request remains discoverable through the
+existing pending queue after restart. This change adds neither device persistence,
+DB/IAM authority nor persistent-target activation, and does not transfer custody,
+approve Return or emit a successful-delivery/financial event.
+
+### TEST successor Release/POD compatibility
+
+Owner-approved `M52-REATTEMPT-POD-COMPATIBILITY-1` uses the explicit V100 TEST
+migration location after V99. It changes only the bodies of the existing closed
+`dispatch.delivery_release_courier_read` and INVOKER
+`orders.guard_courier_delivery_metadata`, preserving signatures, owners, ACLs and
+historical migrations. A committed V94 one-Parcel successor resolves its original
+two-party Release and current same-Courier custody under current exact-site
+Delivery permissions. It creates no second Release or custody movement.
+
+Successful POD writes retain the owning Orders failure-history predicate and
+Dispatch's live recorded-successor issuer. The DB repeats persisted history
+checks before insert and at deferred commit, independently of feature flags.
+The failed original Assignment cannot acquire a successful POD. An eligible first
+failure needs its committed approval/link and a server time strictly before24h;
+Handback, a second failure, stale or conflicting bindings fail closed. Existing
+COD and historical first-delivery guards remain intact. Receipt replay remains
+an original-key read under current authority, never a new attempt or movement.
+
+This is conditional LOCAL/TEST compatibility, with no new table, function,
+permission, grant, role or runtime EXECUTE. It does not authorize physical Return
+or a RETURNED writer. Activation and genuine Native acceptance remain separate
+from migration/source tests.
+
+
+### Final recipient Return screen — isolated SOURCE/TEST
+
+Reuse the existing Customer Return request history for the physical receipt panel.
+Read only the same action and Shipment through the closed current endpoint; Orders
+resolves original Station/version/exact Parcels before current recipient mandate
+and session validation. No UUID entry, role-derived recipient or UI eligibility
+fallback. A server-authorized recipient explicitly acknowledges actual receipt;
+independent Station confirmation produces the final handover receipt/RETURNED.
+Unknown results retain the original command in current-session memory and offer
+receipt lookup only. Reload uses the authoritative current read, never automatic
+resubmission. Existing request acceptance is not a physical return receipt.
+
+Keep the panel default OFF on loopback HTTPS until the isolated positive workflow
+and exact activation authority are qualified. No new endpoint, disclosure,
+permission, DB ACL or persistent target activation is implied by UI fixtures.

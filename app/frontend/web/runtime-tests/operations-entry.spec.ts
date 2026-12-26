@@ -14,6 +14,8 @@ test('verified Operations Staff accepts both real Customer parcels at its assign
   const directory = process.env.S003_BROWSER_PRIVATE_DIRECTORY!;
   const organization = process.env.S003_OPERATIONS_BUSINESS_ORGANIZATION;
   const cancellationTest = process.env.S003_PRE_INTAKE_TEST === 'true';
+  const returnSource = process.env.S003_RETURN_SOURCE === 'true';
+  if (returnSource && (!organization || cancellationTest || process.env.S003_COD_INTAKE === '1')) throw new Error('RETURN_SOURCE_SCOPE');
   if (cancellationTest && process.env.S003_COD_INTAKE === '1') throw new Error('MIXED_TEST_SCOPE');
   if (organization && !/^[a-f0-9-]{36}$/.test(organization)) throw new Error('OWNED_BUSINESS_CONTEXT_REQUIRED');
   const protocol: { method: string; path: string; status: number; etag: string | null; key: string | null }[] = [];
@@ -172,9 +174,24 @@ test('verified Operations Staff accepts both real Customer parcels at its assign
       }
     }
     async function createBooking(creator: Page, source: 'PRIMARY' | 'SHADOW') {
+    if (returnSource && source === 'PRIMARY') {
+      await creator.goto('/merchant/' + organization + '/facilities');
+      await creator.getByRole('button', { name: 'Thêm địa điểm', exact: true }).click();
+      await creator.getByLabel('Tên địa điểm', { exact: true }).fill('Synthetic site');
+      await creator.getByLabel('Mã địa điểm', { exact: true }).fill('RETURN-SOURCE');
+      for (const [field, value] of [['name', 'Synthetic sender'], ['phone', '0901234567'], ['addressLine', 'Synthetic origin'],
+        ['administrativeArea', 'Synthetic area'], ['locality', 'Synthetic locality']])
+        await creator.locator('#facility-contact-' + field).fill(value);
+      await creator.getByLabel('Khai báo thông tin người gửi', { exact: true }).check();
+      await creator.getByLabel('Khai báo liên hệ nhận hoàn riêng', { exact: true }).check();
+      const saved = creator.waitForResponse(r => new URL(r.url()).pathname.endsWith('/facilities') && r.request().method() === 'POST');
+      await creator.getByRole('button', { name: 'Lưu địa điểm', exact: true }).click();
+      expect((await saved).status()).toBe(201);
+      await expect(creator.locator('.wf-editor')).toHaveCount(0);
+    }
     await openBookingForm(creator, source);
     if (organization) {
-      if (cancellationTest) {
+      if (cancellationTest || returnSource) {
         await creator.getByRole('button', { name: 'Chọn kho / địa điểm', exact: true }).click();
         creator.once('dialog', async dialog => {
           if (!dialog.message().startsWith('Đổi địa điểm')) { await dialog.dismiss(); return; }

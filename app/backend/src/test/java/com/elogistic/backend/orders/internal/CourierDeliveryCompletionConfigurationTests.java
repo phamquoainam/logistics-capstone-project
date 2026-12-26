@@ -11,6 +11,10 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class CourierDeliveryCompletionConfigurationTests {
+    private static org.springframework.beans.factory.ObjectProvider<com.elogistic.backend.orders.internal.infrastructure.JdbcFailedDelivery> missingFailures(){
+        return new org.springframework.beans.factory.support.DefaultListableBeanFactory().getBeanProvider(
+                com.elogistic.backend.orders.internal.infrastructure.JdbcFailedDelivery.class);
+    }
     private MockEnvironment accepted(){var env=new MockEnvironment();env.setActiveProfiles("customer","identity","postgres");return env
         .withProperty("shipping.pilot.environment","TEST").withProperty("customer.rollout","SANDBOX")
         .withProperty("shipping.pilot.courier-pod-evidence-policy-reference","M4-COURIER-POD-LOCAL-20261206")
@@ -46,15 +50,17 @@ class CourierDeliveryCompletionConfigurationTests {
     @Test void unsupportedEnvironmentPolicyAndExpiredActivationFailBeforeDatabaseUse(){
         var source=mock(DataSource.class);var config=new CourierDeliveryCompletionConfiguration();
         for(var env:new MockEnvironment[]{accepted().withProperty("shipping.pilot.environment","PRODUCTION"),accepted().withProperty("customer.rollout","PRODUCTION"),accepted().withProperty("shipping.pilot.courier-pod-evidence-policy-version","2"),accepted().withProperty("shipping.pilot.station-delivery-release-policy-reference","foreign")})
-            assertThrows(IllegalStateException.class,()->config.courierDeliveryCompletions(source,env));
+            assertThrows(IllegalStateException.class,()->config.courierDeliveryCompletions(source,env,missingFailures()));
+        assertThrows(IllegalStateException.class,()->config.courierDeliveryCompletions(source,
+                accepted().withProperty("shipping.pilot.courier-failure-enabled","true"),missingFailures()));
         var prod=accepted();prod.setActiveProfiles("customer","identity","postgres","prod");assertThrows(IllegalStateException.class,()->config.completedDeliveryOccurrences(source,prod));
-        var env=accepted();var port=config.courierDeliveryCompletions(source,env);env.withProperty("shipping.pilot.environment","LOCAL");
+        var env=accepted();var port=config.courierDeliveryCompletions(source,env,missingFailures());env.withProperty("shipping.pilot.environment","LOCAL");
         assertThrows(CourierDeliveryCompletions.Failure.class,()->port.detail(null,new CourierDeliveryCompletions.Reference(UUID.randomUUID(),1),new StationParcelReads.Binding(UUID.randomUUID(),UUID.randomUUID()),v->null));verifyNoInteractions(source);
     }
     @Test void reservationLifetimeIsBoundedAndNoReaderActivationCanAuthorizeWrites(){
         var source=mock(DataSource.class);var config=new CourierDeliveryCompletionConfiguration();
-        for(String ttl:List.of("0","999","300001","-1"))assertThrows(IllegalArgumentException.class,()->config.courierDeliveryCompletions(source,accepted().withProperty("shipping.pilot.courier-pod-reservation-ttl-ms",ttl)));
-        var env=accepted().withProperty("shipping.pilot.courier-delivery-completions-enabled","false");var port=config.courierDeliveryCompletions(source,env);
+        for(String ttl:List.of("0","999","300001","-1"))assertThrows(IllegalArgumentException.class,()->config.courierDeliveryCompletions(source,accepted().withProperty("shipping.pilot.courier-pod-reservation-ttl-ms",ttl),missingFailures()));
+        var env=accepted().withProperty("shipping.pilot.courier-delivery-completions-enabled","false");var port=config.courierDeliveryCompletions(source,env,missingFailures());
         assertThrows(CourierDeliveryCompletions.Failure.class,()->port.detail(null,new CourierDeliveryCompletions.Reference(UUID.randomUUID(),1),new StationParcelReads.Binding(UUID.randomUUID(),UUID.randomUUID()),v->null));verifyNoInteractions(source);
     }
     @Test void expiryMetadataActivationIsIndependentAndNeverCreatesWorkerAuthorityByDefault(){

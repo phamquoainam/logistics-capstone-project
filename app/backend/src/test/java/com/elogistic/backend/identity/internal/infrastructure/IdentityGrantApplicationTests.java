@@ -250,7 +250,7 @@ class IdentityGrantApplicationTests {
         new NetworkRegistryPostgresCases(POSTGRES).genuineStationReleaseFromFreshCleanReceiving();
     }
     @Test void stationDeliveryReleaseWorkflowRetainsOriginalNativeResourceAndExpectedNewCustody() throws Exception {
-        new NetworkRegistryPostgresCases(POSTGRES).genuineStationReleaseWorkflowFromFreshCleanReceiving();
+        new NetworkRegistryPostgresCases(POSTGRES,new ReleaseFailureSourcePostgresCases()).genuineStationReleaseWorkflowFromFreshCleanReceiving();
     }
     @Test void stationDeliveryReleaseWorkflowSupportsFreshBusinessWithoutChangingCommercialFacts() throws Exception {
         new NetworkRegistryPostgresCases(POSTGRES).genuineBusinessStationReleaseWorkflowFromFreshCleanReceiving();
@@ -334,6 +334,7 @@ class IdentityGrantApplicationTests {
     @Test void stationReleasePrivateEvidenceFragmentPreservesExistingAuthorityAndHistory()throws Exception{StationReleaseStoragePostgresCases.verify(POSTGRES);}
     @Test void workforceStationReleasePermissionsRemainNativeScopedAndPreserveAcl()throws Exception{StationReleasePermissionPostgresCases.verify(POSTGRES);}
     @Test void workforceAssignmentCatalogPurposeAndExistingIdentityTruth()throws Exception{new AssignmentPermissionCompatibilityPostgresCases(POSTGRES).forwardCatalogPurposeAndExistingIdentityTruth();}
+    @Test void networkPersistentExceptionsPreserveFinanceAndAuthorization()throws Exception{new NetworkAdministrationPostgresCases(POSTGRES).persistentExceptionsPreserveCurrentFinanceAndAuthorizationBoundaries();}
     @Test void networkSevenPermissionsForwardTestAmendmentPreservesAcl()throws Exception{new NetworkAdministrationPostgresCases(POSTGRES).sevenApprovedPermissionsUseForwardTestAmendmentAndPreserveEveryBoundary();}
     @Test void networkExplicitCurrentAuthorityIsPhysicalAndCommitBound()throws Exception{new NetworkAdministrationPostgresCases(POSTGRES).explicitCurrentNetworkAuthorityIsPhysicalAndCommitBound();}
     @Test void networkRegistryMutationsAreVersionedAtomicAndReplaySafe()throws Exception{var cases=new NetworkRegistryPostgresCases(POSTGRES);cases.mutationsAreVersionedAtomicAndReplaySafe();cases.genuineOpenBookingAndCustodyRejectNetworkChanges();}
@@ -593,6 +594,7 @@ class IdentityGrantApplicationTests {
             seedFacility(id(9781),organization,contact);
         }
         S003CustomerBrowserRuntime.runCancellationOperations(outboxDataSource(),operator,site,true,organization,true);
+        CancellationSchemaPostgresCases.verifyHistoricalReadCompatibility(db);
     }
     // ADM-02–08 uses this existing owned lifecycle. No new suite alias or ownership/cleanup protocol change.
     private com.elogistic.backend.workflow.internal.web.AdminDashboardPostgresCases adminDashboardCases() throws Exception {
@@ -5197,4 +5199,122 @@ class IdentityGrantApplicationTests {
 
     @Test void settlementFreightFresh() throws Exception { SettlementFreightPostgresCases.verify(POSTGRES,false); }
     @Test void settlementFreightUpgrade() throws Exception { SettlementFreightPostgresCases.verify(POSTGRES,true); }
+    @Test void freshBusinessReturnSerializesWithClaimAndRequesterRevocation() throws Exception {
+        claimIntakeEnabled=true;
+        liveStaffClock=true;
+        customerFixture(true);
+        com.elogistic.backend.orders.internal.infrastructure.ReturnClaimPostgresCases.migrate(db);
+        staffFixtureId();
+        UUID org=id(9721),site=id(9722),key=UUID.randomUUID();
+        organizationSupportOwner(org);
+        businessTestContract(org);
+        String actionRights="'dashboard.read','shipment.draft.read','shipment.actions.manage'";
+        businessCommand(UUID.randomUUID(),"GRANT",org,A,"OWNER",actionRights);
+        var source=outboxDataSource();
+        var merchants=new com.elogistic.backend.merchant.internal.infrastructure.JdbcBusinessWorkspaces(source,true,"TEST");
+        var owners=new com.elogistic.backend.merchant.internal.infrastructure.JdbcShipmentNoticeRecipients(source,merchants,true,"TEST");
+        var identities=new JdbcCustomerRecipientEligibility(source);
+        var coverage=new java.util.concurrent.atomic.AtomicBoolean(true);
+        var requesters=new com.elogistic.backend.workflow.internal.BusinessReturnRequester(source,identities,merchants,owners);
+        var guard=new com.elogistic.backend.orders.internal.infrastructure.JdbcBusinessReturnEligibility(
+                source,requesters,org,site,key,coverage::get);
+        var other=new com.elogistic.backend.orders.internal.infrastructure.JdbcBusinessReturnEligibility(
+                source,requesters,org,id(9723),key,coverage::get);
+        var checkpoint=guard.checkpoint();
+        var checkpointFile=java.nio.file.Path.of(Objects.requireNonNull(System.getenv("TASK_C_PRIVATE_DIRECTORY")))
+                .resolve("return-coverage-"+key+".json");
+        var checkpointJson=new tools.jackson.databind.ObjectMapper();
+        java.nio.file.Files.writeString(checkpointFile,checkpointJson.writeValueAsString(checkpoint),
+                java.nio.file.StandardOpenOption.CREATE_NEW);
+        try(var inbox=new CustomerSmtpTestInbox(0,false,false,250,null);
+            var c=customerHttpContext(PILOT_NOW,smtp(inbox,PILOT_NOW),true,"TEST",false,true,true)) {
+            var mvc=httpMvc(c);
+            var owner=profileBrowser(mvc);
+            String contact=new tools.jackson.databind.ObjectMapper().writeValueAsString(
+                    shippingDraftInput("Site").get("sender")).replace("0901234567","+84901234567");
+            seedFacility(site,org,contact);
+            var input=new HashMap<>(pilotDraftInput("Return claim concurrency"));
+            input.put("facilityId",site);
+            String draft=responseId(onboardingWrite(mvc,owner,"POST",preparationPath(org),UUID.randomUUID(),null,input),"id");
+            var quote=businessTestQuote(mvc,owner,org,draft,UUID.randomUUID());
+            assertEquals(201,quote.getStatus(),this::safeOnboardingFailure);
+            var booking=businessTestBook(mvc,owner,org,draft,intakeJson(quote).get("quote").get("id").asString(),key);
+            assertEquals(201,booking.getStatus(),this::safeOnboardingFailure);
+            String shipment=intakeJson(booking).get("shipment").get("id").asString();
+            assertThrows(org.springframework.dao.EmptyResultDataAccessException.class,()->
+                    new com.elogistic.backend.orders.internal.infrastructure.JdbcBusinessReturnEligibility(
+                            source,requesters,org,site,key,coverage::get));
+            var savedCheckpoint=checkpointJson.readValue(java.nio.file.Files.readString(checkpointFile),
+                    com.elogistic.backend.orders.internal.infrastructure.JdbcBusinessReturnEligibility.Checkpoint.class);
+            assertEquals(checkpoint,savedCheckpoint);
+            var resumed=com.elogistic.backend.orders.internal.infrastructure.JdbcBusinessReturnEligibility.restore(
+                    source,requesters,savedCheckpoint,coverage::get);
+            assertEquals(checkpoint,resumed.checkpoint());
+            assertThrows(IllegalStateException.class,()->com.elogistic.backend.orders.internal.infrastructure.JdbcBusinessReturnEligibility.restore(
+                    source,requesters,new com.elogistic.backend.orders.internal.infrastructure.JdbcBusinessReturnEligibility.Checkpoint(
+                            "task_c_"+UUID.randomUUID().toString().replace("-",""),checkpoint.firstTransaction(),org,site,key),coverage::get));
+            assertThrows(IllegalStateException.class,()->com.elogistic.backend.orders.internal.infrastructure.JdbcBusinessReturnEligibility.restore(
+                    source,requesters,new com.elogistic.backend.orders.internal.infrastructure.JdbcBusinessReturnEligibility.Checkpoint(
+                            checkpoint.database(),4294967295L,org,site,key),coverage::get));
+            assertThrows(IllegalStateException.class,()->com.elogistic.backend.orders.internal.infrastructure.JdbcBusinessReturnEligibility.restore(
+                    source,requesters,savedCheckpoint,()->false));
+            try(var returnSource=new org.springframework.context.annotation.AnnotationConfigApplicationContext()) {
+                var config=new org.springframework.mock.env.MockEnvironment()
+                        .withProperty("identity.operations.enabled","true").withProperty("identity.operations.environment","TEST")
+                        .withProperty("shipping.pilot.environment","TEST").withProperty("customer.rollout","SANDBOX")
+                        .withProperty("shipping.pilot.return-handover-enabled","true")
+                        .withProperty("shipping.pilot.return-source-exclusive-v38","true")
+                        .withProperty("shipping.pilot.return-source-checkpoint",checkpointFile.toString());
+                byte[] originalCheckpoint=java.nio.file.Files.readAllBytes(checkpointFile);
+                config.setProperty("shipping.pilot.return-source-sha256",java.util.HexFormat.of().formatHex(
+                        java.security.MessageDigest.getInstance("SHA-256").digest(originalCheckpoint)));
+                config.setActiveProfiles("customer","identity","postgres","test");returnSource.setEnvironment(config);
+                returnSource.register(com.elogistic.backend.orders.internal.ReturnSourceConfiguration.class);
+                returnSource.registerBean(javax.sql.DataSource.class,()->source);
+                returnSource.registerBean(com.elogistic.backend.orders.api.ReturnHandoverReads.RequesterAccess.class,()->requesters);
+                returnSource.registerBean(com.elogistic.backend.pricing.api.HistoricalTariffServices.class,
+                        ()->new com.elogistic.backend.pricing.internal.infrastructure.JdbcHistoricalTariffServices(source,true));
+                returnSource.refresh();
+                var configured=returnSource.getBean(com.elogistic.backend.orders.internal.infrastructure.JdbcBusinessReturnEligibility.class);
+                com.elogistic.backend.orders.internal.infrastructure.ReturnClaimPostgresCases.requireFresh(source,configured,UUID.fromString(shipment),A);
+                java.nio.file.Files.writeString(checkpointFile,"{}",java.nio.file.StandardOpenOption.TRUNCATE_EXISTING);
+                assertThrows(IllegalStateException.class,()->com.elogistic.backend.orders.internal.infrastructure.ReturnClaimPostgresCases
+                        .requireFresh(source,configured,UUID.fromString(shipment),A));
+                java.nio.file.Files.write(checkpointFile,originalCheckpoint,java.nio.file.StandardOpenOption.TRUNCATE_EXISTING);
+                com.elogistic.backend.orders.internal.infrastructure.ReturnClaimPostgresCases.requireFresh(source,configured,UUID.fromString(shipment),A);
+            }
+            String root=businessShippingBase(org);
+            var ticketInput=new HashMap<>(organizationSupportInput());
+            ticketInput.put("kind","SHIPMENT");
+            ticketInput.put("shipmentId",shipment);
+            String ticket=supportId(onboardingWrite(mvc,owner,"POST",root+"/support-tickets",UUID.randomUUID(),null,ticketInput));
+            var claim=Map.of("ticketId",ticket,"category","LOSS","narrative","Synthetic dispute concurrency");
+            var claimId=new java.util.concurrent.atomic.AtomicReference<String>();
+            com.elogistic.backend.orders.internal.infrastructure.ReturnClaimPostgresCases.verify(
+                    source,resumed,other,UUID.fromString(shipment),A,coverage,
+                    ()->{businessCommand(UUID.randomUUID(),"REVOKE",org,A,"OWNER","'shipment.actions.manage'");return true;},
+                    ()->{businessCommand(UUID.randomUUID(),"GRANT",org,A,"OWNER",actionRights);return true;},
+                    ()->{
+                        var created=onboardingWrite(mvc,owner,"POST",root+"/claim-intakes",UUID.randomUUID(),null,claim);
+                        if (created.getStatus()==201) claimId.set(intakeJson(created).get("intake").get("id").asString());
+                        return created.getStatus();
+                    },
+                    ()->{
+                        var staff=staffFixtureBrowser(mvc);
+                        organizationSupportStaff(org);
+                        assertEquals(200,supportWrite(mvc,staff,SUPPORT_STAFF+"/organization-cases/"+ticket+"/assignments",
+                                1,Map.of("assigneeAccountId",staffFixtureId())).getStatus());
+                        return supportWrite(mvc,staff,SUPPORT_STAFF+"/organization-claim-intakes/"+claimId.get()+"/commands",
+                                1,Map.of("action","CLOSE_WITHOUT_DECISION","message","Document review closed without award")).getStatus();
+                    });
+            assertEquals(1,scalar("SELECT count(*) FROM orders.organization_claim_intake WHERE state='CLOSED_WITHOUT_DECISION'"));
+            assertEquals(1,scalar("SELECT count(*) FROM finance.pilot_shipping_obligation WHERE state='UNPAID'"));
+        }
+    }
+    @Test void freshBusinessReturnStartsFromCanonicalReleaseAndSeparateFailedAttempts() throws Exception {
+        try(var returns=new ReturnCompletionPostgresCases()) {
+            new NetworkRegistryPostgresCases(POSTGRES,returns).genuineBusinessStationReleaseWorkflowFromFreshCleanReceiving();
+            returns.requireCompletedBasis();
+        }
+    }
 }

@@ -84,6 +84,23 @@ class CourierDeliveryCompletionCommandsTests {
         when(pending.reservePod(eq(key),eq(content()),any())).thenAnswer(c->{proof(c.getArgument(2));return new CourierDeliveryCompletions.Reservation(pod,object,content(),Instant.parse("2026-12-06T12:05:00Z"),receipt(pod,1));});
         var value=commands().reserve(access,reference,binding,1,key,content());assertEquals(List.of("ORDERS","DISPATCH"),order);assertEquals(pod,value.podId());assertNotEquals(object,value.podId());assertEquals(operation,value.receipt().operationId());
         assertThrows(CourierDeliveryCompletions.Failure.class,()->escaped.get().requireCurrent(resource));verify(pending,never()).complete(any(),any(),anyBoolean(),any());
+        var first=new FailedDeliveryReads.Release(binding,new FailedDeliveryReads.Revision(UUID.randomUUID(),1),courier,movement,6);
+        var effective=new FailedDeliveryReads.Release(binding,new FailedDeliveryReads.Revision(assignment,3),courier,movement,6);
+        var history=new FailedDeliveryReads.Revision(UUID.randomUUID(),3);var decision=new FailedDeliveryReads.Revision(UUID.randomUUID(),3);
+        var recorded=mock(DeliveryFailureAccess.Recorded.class);
+        var reporting=new DeliveryFailureAccess.Reporting(mock(DeliveryFailureAccess.Selections.class),mock(DeliveryFailureAccess.class),recorded);
+        when(pending.reservePod(eq(key),eq(content()),any())).thenAnswer(c->{
+            var issued=c.<CourierDeliveryCompletions.ReleasedProof>getArgument(2);proof(issued);
+            issued.requireRecordedSuccessor(resource,first,effective,history,decision);
+            return new CourierDeliveryCompletions.Reservation(pod,object,content(),Instant.parse("2026-12-06T12:05:00Z"),receipt(pod,1));
+        });
+        assertEquals(CourierDeliveryCompletions.Code.STATE_CONFLICT,assertThrows(CourierDeliveryCompletions.Failure.class,
+                ()->commands().reserve(access,reference,binding,1,key,content())).code());
+        doAnswer(c->{assertTrue(ordersLive&&releaseLive);assertSame(resource,c.getArgument(1));return null;})
+                .when(recorded).requireRecordedSuccessor(any(),any(),any(),any(),any(),any(),any());
+        new CourierDeliveryCompletionCommands(completions,released,Optional.of(reporting)).reserve(access,reference,binding,1,key,content());
+        verify(recorded).requireRecordedSuccessor(any(),same(resource),eq(site),eq(first),eq(effective),eq(history),eq(decision));
+        assertThrows(CourierDeliveryCompletions.Failure.class,()->escaped.get().requireRecordedSuccessor(resource,first,effective,history,decision));
     }
     @Test void foreignCourierCannotReadCompletionEvenWithAConstructedReleasedSnapshot(){
         snapshot=new ReleasedDeliveryAssignments.Snapshot(snapshot.reference(),site,UUID.randomUUID(),movement,snapshot.releasedAt(),snapshot.items());

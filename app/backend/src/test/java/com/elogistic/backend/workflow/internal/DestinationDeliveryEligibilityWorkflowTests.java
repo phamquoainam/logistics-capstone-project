@@ -82,6 +82,7 @@ class DestinationDeliveryEligibilityWorkflowTests {
     }
     private StationParcelReads.Binding binding() { return new StationParcelReads.Binding(parcel, shipment); }
     private Long reportedTotal;
+    private long nonDeliveryVersion;
     private DestinationDeliveryFacts.Page page() {
         var location = new DestinationDeliveryFacts.Site(site, "DEST", hub ? "HUB" : "STATION", "A2", changePage ? 2 : 1);
         var route = new StationNetworkRoutes.Route(id(5), 1, site, "DEST", 1, id(6), 1,
@@ -89,7 +90,10 @@ class DestinationDeliveryEligibilityWorkflowTests {
         var receipt = new DestinationDeliveryFacts.Receiving(id(7), id(8), id(9), 7, id(11), Instant.parse("2026-12-05T00:00:00Z"), route);
         var issues = discrepancy ? List.of(new DestinationDeliveryFacts.Discrepancy(id(12), LinehaulReceiving.DiscrepancyKind.MISSING, Instant.parse("2026-12-05T00:00:00Z")))
                 : List.<DestinationDeliveryFacts.Discrepancy>of();
-        var held = new DestinationDeliveryFacts.Held(parcel, shipment, received ? 5 : 1,
+        var held = nonDeliveryVersion > 0
+                ? new DestinationDeliveryFacts.Held(parcel, shipment, nonDeliveryVersion, id(8), null,
+                        nonDeliveryVersion == 2 ? 0 : (nonDeliveryVersion - 3) / 2, "a".repeat(64), issues)
+                : new DestinationDeliveryFacts.Held(parcel, shipment, received ? 5 : 1,
                 received ? id(8) : null, received ? receipt : null, received ? 2 : 0, "a".repeat(64), issues);
         return new DestinationDeliveryFacts.Page(DestinationDeliveryFacts.SCHEMA, location, empty ? List.of() : List.of(held), reportedTotal != null ? reportedTotal : empty ? 0 : 1, null);
     }
@@ -203,6 +207,14 @@ class DestinationDeliveryEligibilityWorkflowTests {
         assertEquals(Set.of(DestinationDeliveryEligibility.Reason.ACTIVE_ASSIGNMENT, DestinationDeliveryEligibility.Reason.TERMINAL_DELIVERY), Set.copyOf(value.reasons()));
     }
     @Test void initialHubDiscrepancyAndEveryOrdersBlockerCannotEnterThePool() {
+        for (long version : List.of(2L, 5L, 7L)) {
+            nonDeliveryVersion = version;
+            var blocked = codPage().items().getFirst();
+            assertEquals(DestinationDeliveryEligibility.Status.INELIGIBLE, blocked.status());
+            assertTrue(blocked.reasons().contains(DestinationDeliveryEligibility.Reason.NOT_RECEIVED));
+        }
+        assertEquals(0, cod.financeReads);
+        nonDeliveryVersion = 0;
         received = false; hub = discrepancy = true;
         restriction = block(DeliveryRestrictionReads.Reason.ACTIVE_RESTRICTION); hold = block(DeliveryRestrictionReads.Reason.ACTIVE_HOLD);
         cancellation = block(DeliveryRestrictionReads.Reason.BLOCKING_PENDING_CANCELLATION); returns = block(DeliveryRestrictionReads.Reason.ACTIVE_RETURN);

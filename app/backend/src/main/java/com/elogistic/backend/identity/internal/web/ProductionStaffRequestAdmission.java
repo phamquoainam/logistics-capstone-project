@@ -121,6 +121,23 @@ public final class ProductionStaffRequestAdmission implements CustomerRequestAdm
         check.run();
         current.set(new State(state.request(), state.session(), http, check, null));
     }
+    void bindDeliveryException(String path, java.util.function.BooleanSupplier enabled) {
+        var state=current.get();
+        if(state==null || !"__Host-argopost.ops.csrf".equals(csrfCookie))throw invalid();
+        var http=state.http();
+        var method=http.getMethod();var query=http.getQueryString();
+        var key=Collections.list(http.getHeaders("Idempotency-Key"));
+        var version=Collections.list(http.getHeaders("If-Match"));
+        Runnable check=()->{
+            if(!enabled.getAsBoolean() || !method.equals(http.getMethod())
+                    || !(http.getContextPath()+path).equals(http.getRequestURI())
+                    || !Objects.equals(query,http.getQueryString())
+                    || !key.equals(Collections.list(http.getHeaders("Idempotency-Key")))
+                    || !version.equals(Collections.list(http.getHeaders("If-Match"))))throw invalid();
+        };
+        check.run();
+        current.set(new State(state.request(),state.session(),http,check,null));
+    }
     private final ThreadLocal<State> current=new ThreadLocal<>();
     private final IdentityBrowserState browser;
     private final String origin;

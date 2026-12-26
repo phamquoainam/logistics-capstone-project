@@ -922,3 +922,12 @@ Web/Mobile/Receiving proof is recorded; protected source and owning Customer/
 Public acceptance remain distinct. New PR129assignment labels were received,
 not used as a current-held or complete-load proof. Actual assignment/release/POD
 and same-target freshPersonalBusiness scope remain separate.
+
+### TEST V106 — mixed Station custody
+
+Keep every held Parcel in the list and detail reads. A verified Pickup intake
+before onward transport, Station Handback following Release, or reverse receipt
+retains its current movement and custody version. It has no forward delivery
+receipt and remains ineligible (`NOT_RECEIVED`). Only count verified line-haul
+legs. A missing or inconsistent chain still fails closed. The existing read
+signature, permissions, assignment commands and historical receipts are unchanged.

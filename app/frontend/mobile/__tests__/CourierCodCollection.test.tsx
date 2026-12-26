@@ -723,10 +723,10 @@ describe('released shipment collection mode', () => {
   const mode = { ...selected, mode: 'COD' };
   const confirm = 'Xác nhận giao hàng và thu hộ';
 
-  function setup(failureRouting = false, refresh = false) {
+  function setup(failureRouting = false, refresh = false, handbackRouting = false) {
     const { fetchImpl, response, amount, lookup, snapshot, get, collect } = mobileCod();
     const origin = lookup.origin;
-    const api = createCourierNativeApiClient({ baseUrl: origin, collectionRouting: true, failureRouting, fetchImpl: fetchImpl as typeof fetch });
+    const api = createCourierNativeApiClient({ baseUrl: origin, collectionRouting: true, failureRouting, handbackRouting, fetchImpl: fetchImpl as typeof fetch });
     const assignments = new CourierDeliveryAssignmentService(api, {
       getSnapshot: () => snapshot, subscribe: () => () => {},
       runAuthenticated: async <T,>(request: (token: string) => Promise<T>) => {
@@ -741,7 +741,7 @@ describe('released shipment collection mode', () => {
     const releases = { detail: jest.fn(async () => release), labels: jest.fn(async () => load) };
     const panel = <CourierCollectionFlow assignments={assignments} releases={releases as unknown as CourierDeliveryReleaseService}
       service={service} load={load} binding={binding} onClose={jest.fn()} />;
-    return { panel, service, assignments, status, reads, releases, fetchImpl, amount, response, origin, get, collect };
+    return { panel, service, assignments, status, reads, releases, fetchImpl, amount, response, origin, get, collect, snapshot };
   }
 
   afterEach(() => { mockDb.exec('DROP TABLE IF EXISTS originals'); mockKeys.clear(); });
@@ -841,8 +841,8 @@ describe('released shipment collection mode', () => {
   const reported = { attemptId: id(95), recordedAt: collectedAt };
   const observation = { reason: 'REFUSED', outcome: 'RECIPIENT_REFUSED', site: 'NOT_VERIFIED' } as const;
   const report = { key, observation, confirmed: true } as const;
-  async function reviewFailure() {
-    const f = setup(true);
+  async function reviewFailure(handbackRouting = false) {
+    const f = setup(true, false, handbackRouting);
     f.reads.mockResolvedValue({ ...details[0], acceptedPodId: null });
     f.fetchImpl.mockResolvedValueOnce(f.status({ ...mode, mode: 'NON_COD' }));
     const ui = await render(f.panel);
@@ -854,6 +854,91 @@ describe('released shipment collection mode', () => {
     expect(f.fetchImpl).toHaveBeenCalledTimes(1);
     return { ...f, ui, confirm: ui.getByText('Xác nhận giao thất bại') };
   }
+
+  const requestedHandback = { stationId: siteId, stationVersion: 1, requestId: id(126), requestVersion: 1,
+    parcels: [{ parcelId: binding.parcelId, assignmentId: assignment.id, assignmentVersion: assignment.version }] };
+  const handbackRequestPath = failurePath.replace('/failures', '/handback-request');
+  async function failedForHandback(refresh = false) {
+    const f = setup(true, refresh, true);
+    f.fetchImpl.mockResolvedValueOnce(f.status({ ...mode, mode: 'NON_COD' }))
+      .mockResolvedValueOnce({ ...f.response(200, 'no-store', reported), url: f.origin + failurePath } as Response);
+    await f.assignments.submitFailure(load, selected, report, () => true);
+    return f;
+  }
+
+  it('requests handback only after a matched failure and discloses no history or receiving destination input', async () => {
+    const empty = setup(true, false, true);
+    await expect(empty.assignments.requestHandback(load, selected, { key: id(127), confirmed: true }, () => true)).rejects.toBeDefined();
+    expect(empty.fetchImpl).not.toHaveBeenCalled();
+    const f = await failedForHandback();
+    f.fetchImpl.mockResolvedValueOnce({ ...f.response(200, 'no-store', requestedHandback), url: f.origin + handbackRequestPath } as Response);
+    await expect(f.assignments.requestHandback(load, selected, { key: id(127), confirmed: true }, () => true)).resolves.toEqual(requestedHandback);
+    const [url, init] = f.fetchImpl.mock.calls[2];
+    expect(url).toBe(f.origin + handbackRequestPath);
+    expect(JSON.parse(String(init.body))).toEqual({ siteId, shipmentId });
+    expect(init).toMatchObject({ method: 'POST', credentials: 'omit', redirect: 'error',
+      headers: { 'Idempotency-Key': id(127), 'If-Match': '"3"', 'Cache-Control': 'no-store' } });
+    await expect(f.assignments.requestHandback(load, selected, { key: id(128), confirmed: true }, () => true)).rejects.toBeDefined();
+    expect(f.fetchImpl).toHaveBeenCalledTimes(3);
+  });
+
+  it('retains the original handback request after response loss and only performs read-only recovery', async () => {
+    const f = await failedForHandback();
+    f.fetchImpl.mockRejectedValueOnce(new Error('lost'));
+    await expect(f.assignments.requestHandback(load, selected, { key: id(127), confirmed: true }, () => true)).rejects.toBeDefined();
+    expect(f.assignments.handbackRequestStatus(load, selected)).toBe('unknown');
+    await expect(f.assignments.requestHandback(load, selected, { key: id(128), confirmed: true }, () => true)).rejects.toBeDefined();
+    const url = f.origin + handbackRequestPath + '/receipt';
+    f.fetchImpl.mockResolvedValueOnce({ ...f.response(200, 'no-store', requestedHandback), url } as Response);
+    await expect(f.assignments.requestHandback(load, selected, 'receipt', () => true)).resolves.toEqual(requestedHandback);
+    expect(f.fetchImpl.mock.calls[3]).toEqual([url, f.fetchImpl.mock.calls[2][1]]);
+    expect(mockKeys.size).toBe(0);
+  });
+
+  it('refresh after the first handback request switches to the same-key receipt without resubmission', async () => {
+    const f = await failedForHandback(true);
+    f.fetchImpl.mockResolvedValueOnce({ ...f.response(401), url: f.origin + handbackRequestPath } as Response)
+      .mockResolvedValueOnce({ ...f.response(200, 'no-store', requestedHandback), url: f.origin + handbackRequestPath + '/receipt' } as Response);
+    await expect(f.assignments.requestHandback(load, selected, { key: id(127), confirmed: true }, () => true)).resolves.toEqual(requestedHandback);
+    expect(f.fetchImpl.mock.calls.slice(2).map(([url]) => url)).toEqual([f.origin + handbackRequestPath, f.origin + handbackRequestPath + '/receipt']);
+    expect(f.fetchImpl.mock.calls[2][1].body).toBe(f.fetchImpl.mock.calls[3][1].body);
+  });
+
+  it('rejects changed handback station parcel version and extra disclosure without retiring the original', async () => {
+    for (const body of [{ ...requestedHandback, stationId: id(128) }, { ...requestedHandback, stationVersion: 2 },
+      { ...requestedHandback, parcels: [{ ...requestedHandback.parcels[0], assignmentVersion: 4 }] },
+      { ...requestedHandback, historyId: id(129) }, { ...requestedHandback, parcels: [] }]) {
+      const f = await failedForHandback();
+      f.fetchImpl.mockResolvedValueOnce({ ...f.response(200, 'no-store', body), url: f.origin + handbackRequestPath } as Response);
+      await expect(f.assignments.requestHandback(load, selected, { key: id(127), confirmed: true }, () => true)).rejects.toMatchObject({ status: 502 });
+      expect(f.assignments.handbackRequestStatus(load, selected)).toBe('unknown');
+    }
+  });
+
+  it('cannot send a handback request from inactive UI or restore a receipt after scope loss', async () => {
+    const f = await failedForHandback();
+    await expect(f.assignments.requestHandback(load, selected, { key: id(127), confirmed: true }, () => false)).rejects.toBeDefined();
+    expect(f.fetchImpl).toHaveBeenCalledTimes(2);
+    f.fetchImpl.mockImplementationOnce(async () => {
+      f.snapshot.sites = [];
+      return { ...f.response(200, 'no-store', requestedHandback), url: f.origin + handbackRequestPath } as Response;
+    });
+    await expect(f.assignments.requestHandback(load, selected, { key: id(127), confirmed: true }, () => true)).rejects.toBeDefined();
+    expect(() => f.assignments.handbackRequestStatus(load, selected)).toThrow();
+  });
+
+  it('shows a separate explicit handback action after failure and never confirms physical handover automatically', async () => {
+    const f = await reviewFailure(true);
+    f.fetchImpl.mockResolvedValueOnce(f.status({ ...mode, mode: 'NON_COD' }))
+      .mockResolvedValueOnce({ ...f.response(200, 'no-store', reported), url: f.origin + failurePath } as Response);
+    await fireEvent.press(f.confirm);
+    await f.ui.findByText('Đã ghi nhận lần giao thất bại');
+    f.fetchImpl.mockResolvedValueOnce({ ...f.response(200, 'no-store', requestedHandback), url: f.origin + handbackRequestPath } as Response);
+    await fireEvent.press(f.ui.getByText('Yêu cầu trả về trạm'));
+    expect(await f.ui.findByText('Đã ghi nhận yêu cầu trả trạm')).toBeOnTheScreen();
+    expect(f.fetchImpl.mock.calls[3][0]).toBe(f.origin + handbackRequestPath);
+    expect(f.fetchImpl).toHaveBeenCalledTimes(4);
+  });
 
   it('retires the final failure action on Android blur without recording or resuming a write', async () => {
     const listeners = jest.mocked(AppState.addEventListener);

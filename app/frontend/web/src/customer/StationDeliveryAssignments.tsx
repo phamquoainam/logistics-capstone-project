@@ -3,11 +3,12 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { operationsClient } from './operations-client';
 import { CustomerApiError } from './client';
 import type { AssignmentCandidates, AssignmentCommand, AssignmentItem, AssignmentLoad, AssignmentPage, AssignmentResult } from './delivery-assignments';
-import type { EligibilityItem, EligibilityPage } from './destination-delivery-eligibility';
+import { eligibilityParcelId, type EligibilityItem, type EligibilityPage } from './destination-delivery-eligibility';
 import './station-inventory.css';
 import './station-manifest.css';
 import './station-delivery-assignments.css';
 import StationDeliveryReleasePanel from './StationDeliveryReleasePanel';
+import StationReattemptPanel from './StationReattemptPanel';
 
 type Pending = { principal: string; site: string; siteId: string; key: string; command: AssignmentCommand };
 function operator(session: ReturnType<typeof operationsClient.getSnapshot>) {
@@ -124,10 +125,13 @@ export default function StationDeliveryAssignments() {
     }).catch(error => {if (owner.active && turn === generation.current) report(error);});
   }, [site, load, report]);
   const locked = reading || writing || uncertain || releaseBusy;
-  async function prepare() {
-    const turn = ++generation.current, owner = lifetime.current; setShowRelease(false);setReleaseBusy(false);setReading(true); setError(''); setLoad(undefined); setEligible(undefined); setCandidates(undefined); setSelection([]); setCourier(''); setConfirmed(false); setReceipt(undefined); setCreating(true);
+  async function prepare(barcode?: string) {
+    const turn = ++generation.current, owner = lifetime.current; setShowRelease(false);setReleaseBusy(false);setReading(true); setError(''); setLoad(undefined); setEligible(undefined); setCandidates(undefined); setCourier(''); setConfirmed(false); setReceipt(undefined); setCreating(true);
     try {
-      const [pool, options] = await readTogether([operationsClient.listEligibility(site), operationsClient.deliveryAssignmentCandidates(site)]);
+      const parcel = barcode ? eligibilityParcelId(barcode) : undefined;
+      // As with paging, retain other checked rows only within the same station.
+      setSelection(previous => parcel ? previous.filter(item => item.parcelId !== parcel) : []);
+      const [pool, options] = await readTogether([operationsClient.listEligibility(site, parcel), operationsClient.deliveryAssignmentCandidates(site)]);
       if (owner.active && turn === generation.current) { setEligible(pool); setCandidates(options); }
     } catch (failure) { if (owner.active && turn === generation.current) report(failure); }
     finally { if (owner.active) setReading(false); }
@@ -212,6 +216,17 @@ export default function StationDeliveryAssignments() {
       </button>
       {!(creating && eligible) && <button className="cp-primary" disabled={locked || !site || needsRead} onClick={() => void prepare()}>Phân công mới</button>}
     </div>
+    {site && !load && !needsRead && !uncertain && <form key={site} className="si-filters" onSubmit={event => {
+      event.preventDefault();
+      if (locked) return;
+      const form = event.currentTarget;
+      void prepare(String(new FormData(form).get('barcode')));
+      form.reset();
+    }}>
+      <label htmlFor="assignment-barcode">Mã kiện cần phân công</label>
+      <input id="assignment-barcode" name="barcode" required pattern="AP-P-[0-9a-f]{32}" title="Nhập AP-P- và 32 chữ số hoặc chữ a–f." placeholder="Quét hoặc nhập AP-P-…" autoComplete="off" autoCapitalize="none" spellCheck={false} disabled={locked} />
+      <button disabled={locked}>Kiểm tra mã kiện</button>
+    </form>}
     {reading && <p role="status">Đang tải nguồn hiện hành…</p>}{error && <p role="alert">{error}</p>}
     {!reading && !sites.length && !error && <p>Chưa có Station nhận hàng trong phạm vi được cấp.</p>}
     {!reading && !sites.length && <button onClick={() => { setReading(true); setError(''); setDirectoryAttempt(value => value + 1); }}>
@@ -243,6 +258,9 @@ export default function StationDeliveryAssignments() {
       {selection.length > 0 && <details><summary>Xem toàn bộ {selection.length} kiện đã chọn</summary><ul>{selection.map(item => <li key={item.parcelId}>{item.barcode} <button disabled={locked} onClick={() => { setSelection(previous => previous.filter(selected => selected.parcelId !== item.parcelId)); setConfirmed(false); }}>Bỏ {item.barcode}</button></li>)}</ul></details>}
     </section>}
     {load && <section aria-labelledby="assignment-load-title"><h2 id="assignment-load-title">Toàn bộ {load.labels.length} kiện · phiên bản {load.assignment.version}</h2><p>{load.assignment.state === 'ASSIGNED' ? 'Đã phân công' : 'Đã thu hồi'}</p><ul className="da-labels" tabIndex={0} aria-label="Toàn bộ mã kiện trong phân công">{load.labels.map(label => <li key={label.parcelId}><code>{label.barcode}</code></li>)}</ul></section>}
+    {import.meta.env.VITE_DISPATCH_REATTEMPT_ENABLED === 'true' && load?.assignment.state === 'ASSIGNED' && !showRelease && <StationReattemptPanel
+      key={principal + ':' + site + ':' + load.assignment.id + ':' + load.assignment.version} site={site} assignment={load}
+      disabled={reading || writing || uncertain} onBusy={setReleaseBusy} />}
     {load?.assignment.state === 'ASSIGNED' && !showRelease && <button disabled={locked} onClick={() => {setConfirmed(false);setShowRelease(true);}}>Bàn giao cho Courier</button>}
     {load?.assignment.state === 'ASSIGNED' && showRelease && <>
       <button disabled={releaseBusy} onClick={() => setShowRelease(false)}>Trở về phân công</button>

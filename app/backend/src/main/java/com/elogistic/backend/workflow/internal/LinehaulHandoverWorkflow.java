@@ -18,7 +18,8 @@ public final class LinehaulHandoverWorkflow {
         LinehaulHandover handovers,StationParcelReads parcels,LinehaulPlanningWorkflow planning){
         this.ops=ops;this.couriers=couriers;this.handovers=handovers;this.parcels=parcels;this.planning=planning;
     }
-    private LinehaulHandover.OpsAccess access(OperationalStaffAdmission.Context c){return new LinehaulHandover.OpsAccess(){
+    private LinehaulHandover.OpsAccess access(OperationalStaffAdmission.Context c){return opsAccess(ops,c);}
+    public static LinehaulHandover.OpsAccess opsAccess(OperationalStaffAdmission ops,OperationalStaffAdmission.Context c){return new LinehaulHandover.OpsAccess(){
         public UUID accountId(){ops.requireCurrent(c);return c.actor().accountId();}
         public UUID sessionId(){ops.requireCurrent(c);return c.sessionId();}
         public long securityVersion(){ops.requireCurrent(c);return c.actor().securityVersion();}

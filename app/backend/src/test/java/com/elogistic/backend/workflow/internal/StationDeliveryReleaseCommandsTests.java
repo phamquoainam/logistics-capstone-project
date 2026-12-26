@@ -86,6 +86,7 @@ class StationDeliveryReleaseCommandsTests {
         }
     };}
     private StationCodFixture cod;
+    private FailedDeliveryCommands failures;
     private void codLoad(boolean partial) {
         var shipment = UUID.randomUUID();
         var group = items.stream().map(i -> new StationParcelReads.Binding(i.binding().parcelId(), shipment)).toList();
@@ -136,7 +137,7 @@ class StationDeliveryReleaseCommandsTests {
             var rows=batch.stream().map(b->new StationParcelReads.Label(b.parcelId(),b.shipmentId(),"AP-P-"+b.parcelId().toString().replace("-",""))).toList();
             return badLabels?rows.subList(0,rows.size()-1):rows;
         });
-        service=new StationDeliveryReleaseCommands(release,assignments,parcels,routing(),restrictions(),policy,terminal(),cod == null ? null : cod.checks());
+        service=new StationDeliveryReleaseCommands(release,assignments,parcels,routing(),restrictions(),policy,terminal(),cod == null ? null : cod.checks(),Optional.ofNullable(failures));
         return service;
     }
     private StationDeliveryRelease.Result assigned(Function<DeliveryAssignments.View,StationDeliveryRelease.Result> work){
@@ -148,6 +149,27 @@ class StationDeliveryReleaseCommandsTests {
         });}finally{live[0]=false;}
     }
     private StationDeliveryRelease.Result run(){return workflow().ops(ops,site,key,command);}
+
+    @Test void completedReleaseInitializesExactFailureSourceAndExpiresItsPublicProof() {
+        failures=mock(FailedDeliveryCommands.class);
+        doAnswer(call->{assertTrue(mutated);call.<FailedDeliveryCommands.NewRelease>getArgument(0).requireCurrent(resource);return null;})
+            .when(failures).initialize(any());
+        var result=run();
+        var proof=org.mockito.ArgumentCaptor.forClass(FailedDeliveryCommands.NewRelease.class);
+        verify(failures).initialize(proof.capture());
+        var issued=proof.getValue();
+        assertEquals(result.receipt().operationId(),issued.operationId());
+        assertEquals(items.stream().map(DeliveryAssignments.Item::binding).toList(),issued.items().stream().map(FailedDeliveryReads.Release::binding).toList());
+        assertTrue(issued.items().stream().allMatch(item->item.courierId().equals(courier)
+            &&item.movementId().equals(result.workspace().completed().movementId())&&item.custodyVersion()==6));
+        assertThrows(StationDeliveryRelease.Failure.class,()->issued.requireCurrent(resource));
+    }
+
+    @Test void codReleaseNeverInitializesANonCodFailureSource() {
+        codLoad(false);failures=mock(FailedDeliveryCommands.class);
+        assertNotNull(run().workspace().completed());
+        verifyNoInteractions(failures);
+    }
     private void denied(StationDeliveryRelease.Code code){assertEquals(code,assertThrows(StationDeliveryRelease.Failure.class,this::run).code());assertEquals(0,commits);}
     @Test void fullTwoHundredAndOneLoadUsesOriginalPortsAndClosesHeldViewsBeforeMutation(){
         items=items(201);load=load();full=full();assertNotNull(run().workspace().completed());
@@ -156,11 +178,13 @@ class StationDeliveryReleaseCommandsTests {
         assertThrows(IllegalStateException.class,()->escapedSource.requireHeld(items.getFirst().binding()));
     }
     @Test void nativeCourierUsesOwnAssignmentReaderWithoutImpersonatingOps(){
+        failures=mock(FailedDeliveryCommands.class);
         var service=workflow();assertNull(service.courier(nativeCourier,key,command).workspace().completed());
         verify(assignments).courierDetail(eq(nativeCourier),eq(assignment),any());verify(assignments,never()).detail(any(),any(),any(),any());
+        verifyNoInteractions(failures);
     }
     @Test void originalInputRecoveryReturnsReceiptWithoutRepeatingSourceWork(){
-        replay=result(true);assertSame(replay,run());assertEquals(0,routingReads);assertEquals(0,commits);verifyNoInteractions(assignments,parcels);
+        failures=mock(FailedDeliveryCommands.class);replay=result(true);assertSame(replay,run());assertEquals(0,routingReads);assertEquals(0,commits);verifyNoInteractions(assignments,parcels,failures);
     }
     @Test void unavailableTerminalCannotBecomeNoneOrEligible(){terminalUnavailable=true;denied(StationDeliveryRelease.Code.RELEASE_UNAVAILABLE);verifyNoInteractions(assignments,parcels);}
     @Test void deliveredTerminalAndBlockingRestrictionPreventAnyWrite(){

@@ -30,7 +30,7 @@ public final class JdbcWorkforceSiteAssignments implements WorkforceSiteAssignme
         this(source, "true".equals(environment.getProperty("identity.workforce-management.enabled"))
                 && "true".equals(environment.getProperty("identity.workforce-management.pickup-receiving-enabled"))
                 && receiving.getIfUnique() != null, collectionRuntimeEnabled(environment, "pickup"),
-                collectionRuntimeEnabled(environment, "cod"), cashierRuntimePermissions(environment));
+                collectionRuntimeEnabled(environment, "cod"), runtimePermissions(environment));
     }
 
     /** Match Identity's existing opt-ins on the isolated persistent TEST composition.
@@ -73,6 +73,28 @@ public final class JdbcWorkforceSiteAssignments implements WorkforceSiteAssignme
         return Set.of("COD_REMITTANCE_READ", "COD_REMITTANCE_SUBMIT", "COD_CASHIER_READ",
                 "COD_CASHIER_COUNT", "COD_CASHIER_CLOSE", "COD_CASHIER_ASSIGN");
     }
+    static Set<String> runtimePermissions(Environment environment) {
+        var permissions=new HashSet<>(cashierRuntimePermissions(environment));
+        String raw=environment.getProperty("identity.workforce-management.exceptions-enabled","false");
+        String returns=environment.getProperty("shipping.pilot.return-handover-enabled","false");
+        if(!Set.of("true","false").contains(returns))throw new IllegalStateException("WORKFORCE_RETURN_TEST_ONLY");
+        if("false".equals(raw)) {
+            if("true".equals(returns))throw new IllegalStateException("WORKFORCE_RETURN_TEST_ONLY");
+            return permissions;
+        }
+        if(!"true".equals(raw)||permissions.isEmpty())throw new IllegalStateException("WORKFORCE_EXCEPTIONS_TEST_ONLY");
+        permissions.addAll(Set.of("DELIVERY_FAILURE_CONFIRM","DELIVERY_HANDBACK_CONFIRM",
+                "STATION_HANDBACK_READ","STATION_HANDBACK_CONFIRM"));
+        if("true".equals(returns)) {
+            if(!"true".equals(environment.getProperty("shipping.pilot.courier-failure-enabled"))
+                    ||!"true".equals(environment.getProperty("identity.operations.enabled"))
+                    ||!"TEST".equals(environment.getProperty("identity.operations.environment"))
+                    ||!"TEST".equals(environment.getProperty("identity.admin-dashboard.environment")))
+                throw new IllegalStateException("WORKFORCE_RETURN_TEST_ONLY");
+            permissions.add("RETURN_HANDOVER_CONFIRM");
+        }
+        return Set.copyOf(permissions);
+    }
     public JdbcWorkforceSiteAssignments(DataSource source) { this(source, false); }
     public JdbcWorkforceSiteAssignments(DataSource source, boolean pickupReceiving) {
         this(source, pickupReceiving, false);
@@ -93,6 +115,11 @@ public final class JdbcWorkforceSiteAssignments implements WorkforceSiteAssignme
     public static JdbcWorkforceSiteAssignments forHandback(DataSource source) {
         return new JdbcWorkforceSiteAssignments(source, false, false, false,
                 Set.of("DELIVERY_HANDBACK_CONFIRM", "STATION_HANDBACK_READ", "STATION_HANDBACK_CONFIRM"));
+    }
+
+    /** Isolated issuer; persistent TEST uses the separately guarded runtime catalog. */
+    public static JdbcWorkforceSiteAssignments forReturnHandover(DataSource source) {
+        return new JdbcWorkforceSiteAssignments(source,false,false,false,Set.of("RETURN_HANDOVER_CONFIRM"));
     }
 
     /** Explicit isolated wiring. No collection, failure or handback permissions. */
@@ -141,6 +168,8 @@ public final class JdbcWorkforceSiteAssignments implements WorkforceSiteAssignme
             case "DELIVERY_HANDBACK_CONFIRM", "STATION_HANDBACK_READ", "STATION_HANDBACK_CONFIRM" ->
                     isolatedPermissions.contains(permission) && "TEST".equals(access.environment())
                     && ("DELIVERY_HANDBACK_CONFIRM".equals(permission) ? "COURIER" : "OPERATIONS").equals(access.purpose());
+            case "RETURN_HANDOVER_CONFIRM" -> isolatedPermissions.contains(permission)
+                    && "TEST".equals(access.environment()) && "OPERATIONS".equals(access.purpose());
             default -> codCollection && WorkforceSiteAssignments.codPermission(permission)
                     && "COURIER".equals(access.purpose());
         };
@@ -157,7 +186,7 @@ public final class JdbcWorkforceSiteAssignments implements WorkforceSiteAssignme
         if (input == null || input.siteId() == null || input.permission() == null
                 || !sitePermission(access, input.permission()) || input.effectiveFrom() == null
                 || input.effectiveTo() == null || !input.effectiveTo().isAfter(input.effectiveFrom())
-                || WorkforceSiteAssignments.receivingStationRequired(input.permission())
+                || (WorkforceSiteAssignments.receivingStationRequired(input.permission()) || "RETURN_HANDOVER_CONFIRM".equals(input.permission()))
                 && (java.time.Instant.MIN.equals(input.effectiveFrom()) || java.time.Instant.MAX.equals(input.effectiveTo())))
             throw new Failure(VALIDATION_FAILED);
     }

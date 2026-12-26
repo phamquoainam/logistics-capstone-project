@@ -17,6 +17,7 @@ public final class StationDeliveryReleaseCommands {
     private final DestinationRestrictionChecks restrictions;
     private final TerminalDeliveryFacts terminal;
     private final CodDispatchChecks cod;
+    private final Optional<FailedDeliveryCommands> failures;
 
     public StationDeliveryReleaseCommands(StationDeliveryRelease release,DeliveryAssignments assignments,
             StationParcelReads parcels,StationParcelRoutingReads routing,DeliveryRestrictionReads restrictions,
@@ -27,7 +28,16 @@ public final class StationDeliveryReleaseCommands {
     StationDeliveryReleaseCommands(StationDeliveryRelease release,DeliveryAssignments assignments,
             StationParcelReads parcels,StationParcelRoutingReads routing,DeliveryRestrictionReads restrictions,
             DeliveryRestrictionReads.Policy policy,TerminalDeliveryFacts terminal, CodDispatchChecks cod) {
+        this(release,assignments,parcels,routing,restrictions,policy,terminal,cod,Optional.empty());
+    }
+
+    /** Explicit TEST composition only; Orders independently verifies each non-COD source. */
+    public StationDeliveryReleaseCommands(StationDeliveryRelease release,DeliveryAssignments assignments,
+            StationParcelReads parcels,StationParcelRoutingReads routing,DeliveryRestrictionReads restrictions,
+            DeliveryRestrictionReads.Policy policy,TerminalDeliveryFacts terminal,CodDispatchChecks cod,
+            Optional<FailedDeliveryCommands> failures) {
         this.cod = cod;
+        this.failures=Objects.requireNonNull(failures);
         this.release=Objects.requireNonNull(release);this.assignments=Objects.requireNonNull(assignments);
         this.loads=new DeliveryAssignmentLoadReads(assignments,Objects.requireNonNull(parcels));
         this.routing=new DestinationPhysicalChecks(routing);this.restrictions=new DestinationRestrictionChecks(restrictions,policy);
@@ -44,7 +54,7 @@ public final class StationDeliveryReleaseCommands {
         return release.courierCommand(access,key,command,pending->execute(pending,command,null,access.accountId(),
             work->assignments.courierDetail(access,command.reference().assignmentId(),work)));
     }
-    private void verifyRestrictions(StationParcelReads.Access access, List<StationParcelReads.Binding> bindings) {
+    private Set<UUID> verifyRestrictions(StationParcelReads.Access access, List<StationParcelReads.Binding> bindings) {
         var completed = new HashSet<UUID>();
         for (var binding : bindings) {
             if (completed.contains(binding.shipmentId())) continue;
@@ -66,6 +76,7 @@ public final class StationDeliveryReleaseCommands {
                 return null;
             });
         }
+        return Set.copyOf(completed);
     }
 
     private StationDeliveryRelease.Result execute(StationDeliveryRelease.Pending pending,StationDeliveryRelease.Command command,
@@ -93,7 +104,7 @@ public final class StationDeliveryReleaseCommands {
             }
         };
         try {
-            verifyRestrictions(sourceAccess, bindings);
+            var codShipments=verifyRestrictions(sourceAccess, bindings);
             for(int offset=0;offset<bindings.size();offset+=50) {
                 var batch=bindings.subList(offset,Math.min(offset+50,bindings.size()));
                 terminal.read(sourceAccess,batch,view->{
@@ -129,7 +140,24 @@ public final class StationDeliveryReleaseCommands {
                     }
                 };
                 validation.requireCurrent(resource[0]);selected.forEach(validation::requireItem);
-                return pending.commit(validation);
+                var result=pending.commit(validation);
+                var candidates=selected.stream().filter(item->!codShipments.contains(item.binding().shipmentId())).toList();
+                if(failures.isPresent()&&!candidates.isEmpty()&&result.workspace().completed()!=null) {
+                    if(result.receipt().replayed()||command.operation()!=StationDeliveryRelease.Operation.CONFIRM
+                            ||!load.equals(result.workspace().load()))throw fail(STATE_CONFLICT);
+                    var revision=new FailedDeliveryReads.Revision(load.reference().assignmentId(),load.reference().assignmentVersion());
+                    var moved=candidates.stream().map(item->new FailedDeliveryReads.Release(item.binding(),revision,
+                        load.courierId(),result.workspace().completed().movementId(),Math.incrementExact(item.custodyVersion()))).toList();
+                    failures.get().initialize(new FailedDeliveryCommands.NewRelease() {
+                        public void requireCurrent(Object actual) {
+                            if(!live[0]||Thread.currentThread()!=thread||actual!=resource[0])throw fail(AUTHORITY_REQUIRED);
+                            pending.requireCurrent(actual);
+                        }
+                        public UUID operationId(){return result.receipt().operationId();}
+                        public List<FailedDeliveryReads.Release> items(){return moved;}
+                    });
+                }
+                return result;
             });
         }finally{live[0]=false;}
     }

@@ -119,7 +119,8 @@ public final class DestinationDeliveryEligibilityWorkflow implements Destination
                         if (label == null || !binding.parcelId().equals(label.parcelId())
                                 || !binding.shipmentId().equals(label.shipmentId()) || !binding.equals(delivery.binding())
                                 || !("AP-P-" + binding.parcelId().toString().replace("-", "")).equals(label.barcode())) throw unavailable();
-                        if (cod != null) {
+                        // Pickup intake and Handback cannot authorize delivery, even for a complete COD group.
+                        if (cod != null && !held.nonDeliveryReceipt()) {
                             var group = cod.requiredGroup(access, binding);
                             if (group.isPresent()) {
                                 var members = group.orElseThrow();

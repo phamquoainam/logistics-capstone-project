@@ -67,7 +67,7 @@ final class CourierCompletionWriterPostgresCases {
             });
         });
     }
-    private static InspectedPod componentInspection(UploadPermit original){
+    static InspectedPod componentInspection(UploadPermit original){
         original.requireCurrent();var observed=new InspectionMetadata(original.serverObjectId(),original.expectedContent(),Instant.now());
         return new InspectedPod(){
             public void requireOriginal(UploadPermit candidate){assertSame(original,candidate);original.requireCurrent();}

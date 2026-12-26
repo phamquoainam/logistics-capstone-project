@@ -45,9 +45,14 @@ public final class JdbcLinehaulPlanning implements LinehaulPlanning {
         access.requireCurrent(resource);if(!id(access.accountId())||!id(access.sessionId())||!id(access.requestId())||access.securityVersion()<1)throw fail(AUTHORITY_REQUIRED);return resource;}
     private Object courier(CourierAccess access){if(!enabled)throw fail(TRANSFER_UNAVAILABLE);if(access==null)throw fail(AUTHORITY_REQUIRED);Object resource=physical();
         access.requireCurrent(resource);if(!id(access.accountId())||!id(access.sessionId())||!id(access.requestId())||access.securityVersion()<1)throw fail(AUTHORITY_REQUIRED);return resource;}
-    private String read(OpsAccess access,UUID site,String operation,Object input){Object resource=ops(access,site);try{
-        String raw=jdbc.queryForObject("SELECT CAST(dispatch.linehaul_trip_read(?,?,?,?,?,?,?::jsonb) AS TEXT)",String.class,
-            access.accountId(),access.sessionId(),access.securityVersion(),environment,site,operation,JSON.writeValueAsString(input));access.requireCurrent(resource);return raw;
+    private String read(OpsAccess access,UUID site,String operation,Object input){Object resource=ops(access,site);
+        Object selected=ReturnPlanningInput.read(access,resource,environment,operation,input);
+        String raw=readBound(access.accountId(),access.sessionId(),access.securityVersion(),site,operation,selected);
+        access.requireCurrent(resource);return raw;
+    }
+    private String readBound(UUID actor,UUID session,long auth,UUID site,String operation,Object input){try{
+        return jdbc.queryForObject("SELECT CAST(dispatch.linehaul_trip_read(?,?,?,?,?,?,?::jsonb) AS TEXT)",String.class,
+            actor,session,auth,environment,site,operation,JSON.writeValueAsString(input));
     }catch(DataAccessException failure){throw translate(failure);}}
     private String nativeRead(CourierAccess access,String operation,Object input){Object resource=courier(access);try{
         String raw=jdbc.queryForObject("SELECT CAST(dispatch.courier_linehaul_trip_read(?,?,?,?,?,?::jsonb) AS TEXT)",String.class,
@@ -66,8 +71,10 @@ public final class JdbcLinehaulPlanning implements LinehaulPlanning {
     // Native admission's opaque callback has ended at beforeCommit. Recheck owner SQL using the
     // originally admitted IDs/resource; do not call a no-longer-live public Access callback there.
     private <T>T readStable(OpsAccess access,UUID site,String op,Object input,Class<T> type){Object resource=ops(access,site);
-        UUID actor=access.accountId(),session=access.sessionId();long auth=access.securityVersion();String raw=read(access,site,op,input);
-        stable(resource,raw,()->{try{return jdbc.queryForObject("SELECT CAST(dispatch.linehaul_trip_read(?,?,?,?,?,?,?::jsonb) AS TEXT)",String.class,actor,session,auth,environment,site,op,JSON.writeValueAsString(input));}catch(DataAccessException failure){throw translate(failure);}});return parse(raw,type);}
+        UUID actor=access.accountId(),session=access.sessionId();long auth=access.securityVersion();
+        Object selected=ReturnPlanningInput.read(access,resource,environment,op,input);
+        String raw=readBound(actor,session,auth,site,op,selected);access.requireCurrent(resource);
+        stable(resource,raw,()->readBound(actor,session,auth,site,op,selected));return parse(raw,type);}
     public Page list(OpsAccess a,UUID site,String code,UUID driver,UUID after,int limit){page(after,limit);if(code!=null&&(code.isBlank()||code.length()>80||!code.equals(code.trim()))||driver!=null&&!id(driver))throw fail(VALIDATION_FAILED);return readStable(a,site,"LIST",new ListInput(after,code,driver,limit),Page.class);}
     public Trip detail(OpsAccess a,UUID site,UUID trip){if(!id(trip))throw fail(VALIDATION_FAILED);return readStable(a,site,"DETAIL",new DetailInput(trip),Trip.class);}
     public EligiblePage eligible(OpsAccess a,UUID site,UUID after,int limit){page(after,limit);return readStable(a,site,"ELIGIBLE",new Query(after,limit),EligiblePage.class);}
@@ -129,7 +136,7 @@ public final class JdbcLinehaulPlanning implements LinehaulPlanning {
         Meta meta=parse(read(a,site,"REPLAY",new ReplayInput(c,key,operation)),Meta.class);if(meta.result()!=null)return meta.result();
         if(meta.route()==null)throw fail(TRANSFER_UNAVAILABLE);StationSorting.CoverageWindow window=coverage.apply(meta.route());if(window==null)throw fail(ROUTE_STALE);
         a.requireCurrent(resource);try{String raw=jdbc.queryForObject("SELECT CAST(dispatch.linehaul_trip_command(?,?,?,?,?,?,?,?,?::jsonb) AS TEXT)",String.class,
-            a.accountId(),a.sessionId(),a.securityVersion(),environment,site,key,a.requestId(),operation,JSON.writeValueAsString(new Envelope(c,window)));
+            a.accountId(),a.sessionId(),a.securityVersion(),environment,site,key,a.requestId(),operation,JSON.writeValueAsString(ReturnPlanningInput.bind(a,resource,environment,new Envelope(c,window))));
             a.requireCurrent(resource);return parse(raw,Result.class);
         }catch(DataAccessException failure){throw translate(failure);}
     }

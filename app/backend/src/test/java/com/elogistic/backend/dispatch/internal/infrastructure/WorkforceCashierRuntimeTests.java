@@ -44,6 +44,77 @@ class WorkforceCashierRuntimeTests {
                 "COD_CASHIER_COUNT", "COD_CASHIER_CLOSE", "COD_CASHIER_ASSIGN"),
                 JdbcWorkforceSiteAssignments.cashierRuntimePermissions(accepted()));
     }
+    @Test void exceptionCatalogIsOptInAndPreservesCurrentFinancePermissions() {
+        assertEquals(JdbcWorkforceSiteAssignments.cashierRuntimePermissions(accepted()),JdbcWorkforceSiteAssignments.runtimePermissions(accepted()));
+        var allowed=JdbcWorkforceSiteAssignments.runtimePermissions(accepted().withProperty("identity.workforce-management.exceptions-enabled","true"));
+        assertEquals(10,allowed.size());assertTrue(allowed.containsAll(JdbcWorkforceSiteAssignments.cashierRuntimePermissions(accepted())));
+        assertTrue(allowed.containsAll(Set.of("DELIVERY_FAILURE_CONFIRM","DELIVERY_HANDBACK_CONFIRM","STATION_HANDBACK_READ","STATION_HANDBACK_CONFIRM")));
+        assertThrows(IllegalStateException.class,()->JdbcWorkforceSiteAssignments.runtimePermissions(accepted().withProperty("identity.workforce-management.exceptions-enabled","TRUE")));
+        assertThrows(IllegalStateException.class,()->JdbcWorkforceSiteAssignments.runtimePermissions(accepted().withProperty("identity.workforce-management.exceptions-enabled","true").withProperty("identity.cashier-roster.enabled","false")));
+        var unsafe=accepted().withProperty("identity.workforce-management.exceptions-enabled","true");unsafe.addActiveProfile("production");
+        assertThrows(IllegalStateException.class,()->JdbcWorkforceSiteAssignments.runtimePermissions(unsafe));
+        assertFalse(allowed.contains("RETURN_HANDOVER_CONFIRM"));
+        var returns=collections().withProperty("identity.workforce-management.exceptions-enabled","true")
+                .withProperty("shipping.pilot.courier-failure-enabled","true")
+                .withProperty("shipping.pilot.return-handover-enabled","true");
+        var withReturn=JdbcWorkforceSiteAssignments.runtimePermissions(returns);
+        assertEquals(11,withReturn.size());assertTrue(withReturn.containsAll(allowed));
+        assertTrue(withReturn.contains("RETURN_HANDOVER_CONFIRM"));
+        for(String key:List.of("identity.workforce-management.exceptions-enabled","shipping.pilot.courier-failure-enabled",
+                "identity.operations.enabled","identity.operations.environment","identity.admin-dashboard.environment")) {
+            String old=returns.getProperty(key);returns.withProperty(key,"false");
+            assertThrows(IllegalStateException.class,()->JdbcWorkforceSiteAssignments.runtimePermissions(returns),key);
+            returns.withProperty(key,old);
+        }
+        returns.withProperty("shipping.pilot.return-handover-enabled","TRUE");
+        assertThrows(IllegalStateException.class,()->JdbcWorkforceSiteAssignments.runtimePermissions(returns));
+        returns.withProperty("shipping.pilot.return-handover-enabled","true");
+        returnHandoverBoundary(returns);
+    }
+    private static void returnHandoverBoundary(MockEnvironment returns) {
+        var source=org.mockito.Mockito.mock(javax.sql.DataSource.class);
+        var connection=org.mockito.Mockito.mock(java.sql.Connection.class);
+        try {org.mockito.Mockito.when(connection.prepareStatement(org.mockito.ArgumentMatchers.anyString()))
+                .thenThrow(new java.sql.SQLException("Owned statement barrier","08006"));}
+        catch(java.sql.SQLException impossible){throw new AssertionError(impossible);}
+        var access=org.mockito.Mockito.mock(com.elogistic.backend.dispatch.api.WorkforceSiteAssignments.Access.class);
+        org.mockito.Mockito.when(access.purpose()).thenReturn("OPERATIONS");
+        org.mockito.Mockito.when(access.environment()).thenReturn("TEST");
+        var now=java.time.Instant.now();var site=java.util.UUID.randomUUID();
+        var input=new com.elogistic.backend.dispatch.api.WorkforceSiteAssignments.GrantInput(site,"RETURN_HANDOVER_CONFIRM",now,now.plusSeconds(30));
+        var resource=new org.springframework.jdbc.datasource.ConnectionHolder(connection);
+        org.springframework.transaction.support.TransactionSynchronizationManager.bindResource(source,resource);
+        org.springframework.transaction.support.TransactionSynchronizationManager.setActualTransactionActive(true);
+        try {
+            var isolated=JdbcWorkforceSiteAssignments.forReturnHandover(source);
+            var runtime=new JdbcWorkforceSiteAssignments(source,returns,
+                    new org.springframework.beans.factory.support.StaticListableBeanFactory()
+                        .getBeanProvider(com.elogistic.backend.dispatch.api.PickupStationReceiving.class));
+            for(var issuer:java.util.List.of(new JdbcWorkforceSiteAssignments(source),JdbcWorkforceSiteAssignments.forHandback(source)))
+                assertEquals(com.elogistic.backend.dispatch.api.WorkforceSiteAssignments.Code.VALIDATION_FAILED,
+                        assertThrows(com.elogistic.backend.dispatch.api.WorkforceSiteAssignments.Failure.class,()->issuer.grant(access,input)).code());
+            org.mockito.Mockito.when(access.purpose()).thenReturn("COURIER");
+            assertEquals(com.elogistic.backend.dispatch.api.WorkforceSiteAssignments.Code.VALIDATION_FAILED,
+                    assertThrows(com.elogistic.backend.dispatch.api.WorkforceSiteAssignments.Failure.class,()->isolated.grant(access,input)).code());
+            org.mockito.Mockito.when(access.purpose()).thenReturn("OPERATIONS");
+            org.mockito.Mockito.when(access.environment()).thenReturn("LOCAL");
+            assertEquals(com.elogistic.backend.dispatch.api.WorkforceSiteAssignments.Code.VALIDATION_FAILED,
+                    assertThrows(com.elogistic.backend.dispatch.api.WorkforceSiteAssignments.Failure.class,()->isolated.grant(access,input)).code());
+            org.mockito.Mockito.when(access.environment()).thenReturn("TEST");
+            var unbounded=new com.elogistic.backend.dispatch.api.WorkforceSiteAssignments.GrantInput(site,"RETURN_HANDOVER_CONFIRM",now,java.time.Instant.MAX);
+            assertEquals(com.elogistic.backend.dispatch.api.WorkforceSiteAssignments.Code.VALIDATION_FAILED,
+                    assertThrows(com.elogistic.backend.dispatch.api.WorkforceSiteAssignments.Failure.class,()->isolated.grant(access,unbounded)).code());
+            org.mockito.Mockito.verifyNoInteractions(connection);
+            for(var issuer:List.of(isolated,runtime))
+                assertEquals(com.elogistic.backend.dispatch.api.WorkforceSiteAssignments.Code.SERVICE_UNAVAILABLE,
+                        assertThrows(com.elogistic.backend.dispatch.api.WorkforceSiteAssignments.Failure.class,()->issuer.grant(access,input)).code());
+            try {org.mockito.Mockito.verify(connection,org.mockito.Mockito.atLeastOnce()).prepareStatement(org.mockito.ArgumentMatchers.anyString());}
+            catch(java.sql.SQLException impossible){throw new AssertionError(impossible);}
+        } finally {
+            org.springframework.transaction.support.TransactionSynchronizationManager.unbindResource(source);
+            org.springframework.transaction.support.TransactionSynchronizationManager.setActualTransactionActive(false);
+        }
+    }
     @Test void missingOrUnsafeIsolationIsRejected() {
         for (String kind : List.of("pickup", "cod")) {
             String flag = kind.equals("pickup") ? "shipping.pilot.pickup-assignment-enabled" : "shipping.pilot.business-cod-enabled";
