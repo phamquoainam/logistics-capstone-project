@@ -25,8 +25,28 @@ class ProductionWorkforceConfigurationTests {
             bad.addActiveProfile("test");bad.withProperty(key,"INVALID");
             assertThrows(IllegalStateException.class,()->ProductionWorkforceConfiguration.exceptionGrants(bad),key);
         }
+        assertFalse(ProductionWorkforceConfiguration.returnGrants(valid()));
+        assertFalse(ProductionWorkforceConfiguration.returnGrants(accepted));
+        var returns=returnAccepted();assertTrue(ProductionWorkforceConfiguration.returnGrants(returns));
+        for(String key:new String[]{"identity.workforce-management.exceptions-enabled","shipping.pilot.courier-failure-enabled",
+                "identity.operations.enabled","shipping.pilot.environment","identity.admin-dashboard.environment"}) {
+            assertThrows(IllegalStateException.class,()->ProductionWorkforceConfiguration.returnGrants(returnAccepted().withProperty(key,"false")),key);
+        }
+        assertThrows(IllegalStateException.class,()->ProductionWorkforceConfiguration.returnGrants(returnAccepted().withProperty("shipping.pilot.return-handover-enabled","TRUE")));
+        for(String profile:new String[]{"prod","production","demo","migration"}) {
+            var bad=returnAccepted();bad.addActiveProfile(profile);
+            assertThrows(IllegalStateException.class,()->ProductionWorkforceConfiguration.returnGrants(bad),profile);
+        }
+        returns.setActiveProfiles("identity","postgres","customer");
+        assertThrows(IllegalStateException.class,()->ProductionWorkforceConfiguration.returnGrants(returns));
         accepted.setActiveProfiles("identity","postgres","customer");
         assertThrows(IllegalStateException.class,()->ProductionWorkforceConfiguration.exceptionGrants(accepted));
+    }
+    private MockEnvironment returnAccepted() {
+        var env=valid().withProperty("identity.workforce-management.exceptions-enabled","true")
+            .withProperty("identity.cashier-roster.enabled","true").withProperty("shipping.pilot.environment","TEST")
+            .withProperty("shipping.pilot.courier-failure-enabled","true").withProperty("shipping.pilot.return-handover-enabled","true");
+        env.addActiveProfile("test");return env;
     }
     private MockEnvironment valid(){var env=new MockEnvironment().withProperty("identity.workforce-management.enabled","true").withProperty("identity.admin-dashboard.enabled","true").withProperty("identity.admin-dashboard.environment","TEST").withProperty("server.ssl.enabled","true").withProperty("customer.rollout","SANDBOX");env.setActiveProfiles("identity","postgres","customer");for(String purpose:new String[]{"staff","operations","courier-native"}){env.withProperty("identity."+purpose+".enabled","true").withProperty("identity."+purpose+".environment","TEST");}return env;}
 }

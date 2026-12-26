@@ -78,7 +78,7 @@ test('workforce rejects unknown or malformed site permissions and states in a mi
 test('workforce reads existing mixed grants and only offers opted-in exception permissions by purpose', () => {
   const courier = ['DELIVERY_FAILURE_CONFIRM', 'DELIVERY_HANDBACK_CONFIRM'];
   const operations = ['STATION_HANDBACK_READ', 'STATION_HANDBACK_CONFIRM'];
-  for (const permission of [...courier, ...operations, 'PICKUP_TASK_READ', 'COD_REMITTANCE_SUBMIT', 'COD_CASHIER_COUNT']) {
+  for (const permission of [...courier, ...operations, 'RETURN_HANDOVER_CONFIRM', 'PICKUP_TASK_READ', 'COD_REMITTANCE_SUBMIT', 'COD_CASHIER_COUNT']) {
     expect(parseWorkforceSites({ items: [{ ...siteRead, permission }] }, target)[0].permission).toBe(permission);
   }
   for (const purpose of ['OPERATIONS', 'COURIER', 'FINANCE', 'SUPPORT'] as const) {
@@ -88,5 +88,9 @@ test('workforce reads existing mixed grants and only offers opted-in exception p
     for (const code of courier) expect(enabled.includes(code as typeof enabled[number])).toBe(purpose === 'COURIER');
     for (const code of operations) expect(enabled.includes(code as typeof enabled[number])).toBe(purpose === 'OPERATIONS');
     expect(enabled).not.toContain('COD_CASHIER_COUNT');
+    expect(defaults).not.toContain('RETURN_HANDOVER_CONFIRM');
+    expect(enabled).not.toContain('RETURN_HANDOVER_CONFIRM');
+    expect(workforcePermissionsForPurpose(purpose, false, true).map(([code]) => code)).not.toContain('RETURN_HANDOVER_CONFIRM');
+    expect(workforcePermissionsForPurpose(purpose, true, true).some(([code]) => code === 'RETURN_HANDOVER_CONFIRM')).toBe(purpose === 'OPERATIONS');
   }
 });

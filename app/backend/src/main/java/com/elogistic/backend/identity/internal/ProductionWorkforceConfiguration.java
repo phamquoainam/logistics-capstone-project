@@ -46,11 +46,17 @@ public class ProductionWorkforceConfiguration {
             throw new IllegalStateException("WORKFORCE_EXCEPTIONS_TEST_ONLY");
         return true;
     }
+    static boolean returnGrants(Environment environment) {
+        if(!ProductionOperationsConfiguration.deliveryException(environment,"shipping.pilot.return-handover-enabled").getAsBoolean())return false;
+        if(!exceptionGrants(environment))throw new IllegalStateException("WORKFORCE_RETURN_TEST_ONLY");
+        return true;
+    }
     record Services(StaffAdministration authority,WorkforceCommands commands,WorkforceQueries queries,ProductionWorkforceHttp http){}
     @Bean @DependsOnDatabaseInitialization
     Services workforceServices(DataSource source,Environment environment,ProductionAccessAdmission requests,@Qualifier("identityHttpClock")Clock clock,IdentityRateLimiter limiter){
         boolean receiving = receivingGrants(environment);
         boolean exceptions = exceptionGrants(environment);
+        boolean returnHandover = returnGrants(environment);
         if(!enabled(environment))return new Services(null,null,null,ProductionWorkforceHttp.disabled());
         Map<String,byte[]> verifiers=Map.of(),encryptors=Map.of();
         try{
@@ -65,7 +71,7 @@ public class ProductionWorkforceConfiguration {
                     ||!financeEnabled.getAsBoolean()))throw new IllegalStateException("CASHIER_ROSTER_TEST_ONLY");
             boolean pickup=environment.getProperty("shipping.pilot.pickup-assignment-enabled",Boolean.class,false);
             boolean cod=environment.getProperty("shipping.pilot.business-cod-enabled",Boolean.class,false);
-            var commands=cashier?JdbcWorkforceCommands.forCashierRuntime(source,authority,protection,financeEnabled,receiving,pickup,cod,exceptions)
+            var commands=cashier?JdbcWorkforceCommands.forCashierRuntime(source,authority,protection,financeEnabled,receiving,pickup,cod,exceptions,returnHandover)
                     :new JdbcWorkforceCommands(source,authority,protection,financeEnabled,receiving,pickup,cod);
             var queries=new JdbcWorkforceQueries(source,authority);
             var finance=new ProductionFinanceCapabilitiesHttp(authority,new JdbcFinanceChargeCapabilities(source,authority),financeEnabled);

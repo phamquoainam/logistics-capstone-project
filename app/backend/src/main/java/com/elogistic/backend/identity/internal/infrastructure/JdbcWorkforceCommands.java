@@ -64,7 +64,7 @@ public final class JdbcWorkforceCommands implements WorkforceCommands {
                 Set.of("DELIVERY_HANDBACK_CONFIRM", "STATION_HANDBACK_READ", "STATION_HANDBACK_CONFIRM"));
     }
 
-    /** a71542d5/23e966b7 isolated catalog only; normal application wiring stays unchanged. */
+    /** Isolated catalog; persistent TEST uses the separately guarded runtime factory. */
     public static JdbcWorkforceCommands forReturnHandover(DataSource source,
             StaffAdministration administration, InvitationProtection protection) {
         return new JdbcWorkforceCommands(source, administration, protection, () -> false, false, false, false,
@@ -99,11 +99,21 @@ public final class JdbcWorkforceCommands implements WorkforceCommands {
             StaffAdministration administration, InvitationProtection protection,
             java.util.function.BooleanSupplier financeEnabled, boolean pickupReceiving,
             boolean pickupCollection, boolean codCollection, boolean exceptions) {
+        return forCashierRuntime(source,administration,protection,financeEnabled,
+                pickupReceiving,pickupCollection,codCollection,exceptions,false);
+    }
+
+    public static JdbcWorkforceCommands forCashierRuntime(DataSource source,
+            StaffAdministration administration, InvitationProtection protection,
+            java.util.function.BooleanSupplier financeEnabled, boolean pickupReceiving,
+            boolean pickupCollection, boolean codCollection, boolean exceptions, boolean returnHandover) {
         var permissions = new java.util.HashSet<>(CASHIER);
         permissions.add("COD_CASHIER_ASSIGN");
         permissions.addAll(REMITTANCE);
         if(exceptions)permissions.addAll(Set.of("DELIVERY_FAILURE_CONFIRM","DELIVERY_HANDBACK_CONFIRM",
                 "STATION_HANDBACK_READ","STATION_HANDBACK_CONFIRM"));
+        if(returnHandover && !exceptions)throw new IllegalArgumentException("WORKFORCE_RETURN_TEST_ONLY");
+        if(returnHandover)permissions.add("RETURN_HANDOVER_CONFIRM");
         return new JdbcWorkforceCommands(source, administration, protection, financeEnabled,
                 pickupReceiving, pickupCollection, codCollection, permissions);
     }

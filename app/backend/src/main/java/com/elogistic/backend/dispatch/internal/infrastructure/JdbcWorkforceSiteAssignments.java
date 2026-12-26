@@ -76,10 +76,23 @@ public final class JdbcWorkforceSiteAssignments implements WorkforceSiteAssignme
     static Set<String> runtimePermissions(Environment environment) {
         var permissions=new HashSet<>(cashierRuntimePermissions(environment));
         String raw=environment.getProperty("identity.workforce-management.exceptions-enabled","false");
-        if("false".equals(raw))return permissions;
+        String returns=environment.getProperty("shipping.pilot.return-handover-enabled","false");
+        if(!Set.of("true","false").contains(returns))throw new IllegalStateException("WORKFORCE_RETURN_TEST_ONLY");
+        if("false".equals(raw)) {
+            if("true".equals(returns))throw new IllegalStateException("WORKFORCE_RETURN_TEST_ONLY");
+            return permissions;
+        }
         if(!"true".equals(raw)||permissions.isEmpty())throw new IllegalStateException("WORKFORCE_EXCEPTIONS_TEST_ONLY");
         permissions.addAll(Set.of("DELIVERY_FAILURE_CONFIRM","DELIVERY_HANDBACK_CONFIRM",
                 "STATION_HANDBACK_READ","STATION_HANDBACK_CONFIRM"));
+        if("true".equals(returns)) {
+            if(!"true".equals(environment.getProperty("shipping.pilot.courier-failure-enabled"))
+                    ||!"true".equals(environment.getProperty("identity.operations.enabled"))
+                    ||!"TEST".equals(environment.getProperty("identity.operations.environment"))
+                    ||!"TEST".equals(environment.getProperty("identity.admin-dashboard.environment")))
+                throw new IllegalStateException("WORKFORCE_RETURN_TEST_ONLY");
+            permissions.add("RETURN_HANDOVER_CONFIRM");
+        }
         return Set.copyOf(permissions);
     }
     public JdbcWorkforceSiteAssignments(DataSource source) { this(source, false); }
@@ -104,7 +117,7 @@ public final class JdbcWorkforceSiteAssignments implements WorkforceSiteAssignme
                 Set.of("DELIVERY_HANDBACK_CONFIRM", "STATION_HANDBACK_READ", "STATION_HANDBACK_CONFIRM"));
     }
 
-    /** Explicit isolated Return issuer; no Spring flag enables it. */
+    /** Isolated issuer; persistent TEST uses the separately guarded runtime catalog. */
     public static JdbcWorkforceSiteAssignments forReturnHandover(DataSource source) {
         return new JdbcWorkforceSiteAssignments(source,false,false,false,Set.of("RETURN_HANDOVER_CONFIRM"));
     }

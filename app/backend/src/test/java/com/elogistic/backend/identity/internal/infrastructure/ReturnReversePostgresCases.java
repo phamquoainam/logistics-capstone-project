@@ -74,7 +74,8 @@ final class ReturnReversePostgresCases {
         bindings.add(new Binding(driver,station,"LINEHAUL_HANDOVER"));
         bindings.add(new Binding(driver,origin,"LINEHAUL_TRANSPORT"));
         assertEquals(12,bindings.size());
-        var issuers=JdbcWorkforceCommands.forReturnHandover(source,scope.administration(),fixture.protection());
+        var issuers=JdbcWorkforceCommands.forCashierRuntime(source,scope.administration(),fixture.protection(),
+                ()->false,false,false,false,true,true);
         var assignments=JdbcWorkforceSiteAssignments.forReturnHandover(source);
         var added=new ArrayList<WorkforceSiteAssignments.Grant>();
         var baseline=test.jdbc.queryForList("SELECT parcel_id,custody_version,current_movement_id FROM dispatch.pilot_custody WHERE shipment_id=? ORDER BY parcel_id",test.selected.shipmentId());

@@ -54,9 +54,24 @@ class WorkforceCashierRuntimeTests {
         var unsafe=accepted().withProperty("identity.workforce-management.exceptions-enabled","true");unsafe.addActiveProfile("production");
         assertThrows(IllegalStateException.class,()->JdbcWorkforceSiteAssignments.runtimePermissions(unsafe));
         assertFalse(allowed.contains("RETURN_HANDOVER_CONFIRM"));
-        returnHandoverBoundary();
+        var returns=collections().withProperty("identity.workforce-management.exceptions-enabled","true")
+                .withProperty("shipping.pilot.courier-failure-enabled","true")
+                .withProperty("shipping.pilot.return-handover-enabled","true");
+        var withReturn=JdbcWorkforceSiteAssignments.runtimePermissions(returns);
+        assertEquals(11,withReturn.size());assertTrue(withReturn.containsAll(allowed));
+        assertTrue(withReturn.contains("RETURN_HANDOVER_CONFIRM"));
+        for(String key:List.of("identity.workforce-management.exceptions-enabled","shipping.pilot.courier-failure-enabled",
+                "identity.operations.enabled","identity.operations.environment","identity.admin-dashboard.environment")) {
+            String old=returns.getProperty(key);returns.withProperty(key,"false");
+            assertThrows(IllegalStateException.class,()->JdbcWorkforceSiteAssignments.runtimePermissions(returns),key);
+            returns.withProperty(key,old);
+        }
+        returns.withProperty("shipping.pilot.return-handover-enabled","TRUE");
+        assertThrows(IllegalStateException.class,()->JdbcWorkforceSiteAssignments.runtimePermissions(returns));
+        returns.withProperty("shipping.pilot.return-handover-enabled","true");
+        returnHandoverBoundary(returns);
     }
-    private static void returnHandoverBoundary() {
+    private static void returnHandoverBoundary(MockEnvironment returns) {
         var source=org.mockito.Mockito.mock(javax.sql.DataSource.class);
         var connection=org.mockito.Mockito.mock(java.sql.Connection.class);
         try {org.mockito.Mockito.when(connection.prepareStatement(org.mockito.ArgumentMatchers.anyString()))
@@ -72,6 +87,9 @@ class WorkforceCashierRuntimeTests {
         org.springframework.transaction.support.TransactionSynchronizationManager.setActualTransactionActive(true);
         try {
             var isolated=JdbcWorkforceSiteAssignments.forReturnHandover(source);
+            var runtime=new JdbcWorkforceSiteAssignments(source,returns,
+                    new org.springframework.beans.factory.support.StaticListableBeanFactory()
+                        .getBeanProvider(com.elogistic.backend.dispatch.api.PickupStationReceiving.class));
             for(var issuer:java.util.List.of(new JdbcWorkforceSiteAssignments(source),JdbcWorkforceSiteAssignments.forHandback(source)))
                 assertEquals(com.elogistic.backend.dispatch.api.WorkforceSiteAssignments.Code.VALIDATION_FAILED,
                         assertThrows(com.elogistic.backend.dispatch.api.WorkforceSiteAssignments.Failure.class,()->issuer.grant(access,input)).code());
@@ -87,8 +105,9 @@ class WorkforceCashierRuntimeTests {
             assertEquals(com.elogistic.backend.dispatch.api.WorkforceSiteAssignments.Code.VALIDATION_FAILED,
                     assertThrows(com.elogistic.backend.dispatch.api.WorkforceSiteAssignments.Failure.class,()->isolated.grant(access,unbounded)).code());
             org.mockito.Mockito.verifyNoInteractions(connection);
-            assertEquals(com.elogistic.backend.dispatch.api.WorkforceSiteAssignments.Code.SERVICE_UNAVAILABLE,
-                    assertThrows(com.elogistic.backend.dispatch.api.WorkforceSiteAssignments.Failure.class,()->isolated.grant(access,input)).code());
+            for(var issuer:List.of(isolated,runtime))
+                assertEquals(com.elogistic.backend.dispatch.api.WorkforceSiteAssignments.Code.SERVICE_UNAVAILABLE,
+                        assertThrows(com.elogistic.backend.dispatch.api.WorkforceSiteAssignments.Failure.class,()->issuer.grant(access,input)).code());
             try {org.mockito.Mockito.verify(connection,org.mockito.Mockito.atLeastOnce()).prepareStatement(org.mockito.ArgumentMatchers.anyString());}
             catch(java.sql.SQLException impossible){throw new AssertionError(impossible);}
         } finally {
