@@ -2673,7 +2673,7 @@ class IdentityGrantApplicationTests {
             com.elogistic.backend.workflow.internal.FreshDeliveryBaselineWorkflow.class);
         context.register(HttpFixtureConfiguration.class,com.elogistic.backend.identity.internal.ProductionIdentityHttpConfiguration.class,com.elogistic.backend.identity.internal.ProductionCustomerWebConfiguration.class,com.elogistic.backend.identity.internal.web.ProductionIdentityReads.class,com.elogistic.backend.identity.internal.web.ProductionIdentityErrors.class);
         if(profile){
-            context.getEnvironment().getPropertySources().addFirst(new org.springframework.core.env.MapPropertySource("isolated-profile-keys",Map.of("merchant.customer-profile.receipt-keys","{\"v1\":\""+Base64.getEncoder().encodeToString(keyBytes(76))+"\"}","merchant.customer-profile.current-receipt-key","v1","support.tickets.enabled","true","support.tickets.environment",configuredMode,"business.workspace.enabled","true","business.workspace.environment",configuredMode,"business.team.enabled",Boolean.toString(teamEnabled),"support.tickets.organization-enabled",Boolean.toString(organizationSupportEnabled))));
+            context.getEnvironment().getPropertySources().addFirst(new org.springframework.core.env.MapPropertySource("isolated-profile-keys",Map.of("merchant.customer-profile.receipt-keys","{\"v1\":\""+Base64.getEncoder().encodeToString(keyBytes(76))+"\"}","merchant.customer-profile.current-receipt-key","v1","support.tickets.enabled","true","support.tickets.sla-enabled",Boolean.toString(supportSla),"support.tickets.environment",configuredMode,"business.workspace.enabled","true","business.workspace.environment",configuredMode,"business.team.enabled",Boolean.toString(teamEnabled),"support.tickets.organization-enabled",Boolean.toString(organizationSupportEnabled))));
             context.addBeanFactoryPostProcessor(factory->{factory.registerSingleton("customerAdmission",services.customers());factory.registerSingleton("customerRequestContext",services.requests());factory.registerSingleton("customerMemberNames",new JdbcCustomerMemberNames(source,services.customers()));factory.registerSingleton("customerReauthentication",services.reauthentication());factory.registerSingleton("customerMembershipInvitations",services.memberships());});
             context.addBeanFactoryPostProcessor(factory->{factory.registerSingleton("claimPrivateEvidenceStore",claimStore!=null?claimStore:new com.elogistic.backend.platform.api.PrivateEvidenceStore(){public Blob put(java.io.InputStream in){throw new Unavailable();}public Content read(Blob b){throw new Unavailable();}});factory.registerSingleton("claimEvidenceScreening",claimScanner!=null?claimScanner:(com.elogistic.backend.platform.api.PrivateEvidenceScreening)(bytes,mime)->{throw new com.elogistic.backend.platform.api.PrivateEvidenceScreening.Unavailable();});});
             context.getEnvironment().getPropertySources().addFirst(new org.springframework.core.env.MapPropertySource("claim-intake-test-gate",Map.of("support.claim-intakes.enabled",Boolean.toString(claimIntakeEnabled),"support.claim-evidence.enabled",Boolean.toString(claimEvidenceEnabled),"identity.staff.enabled",Boolean.toString(claimIntakeEnabled),"identity.staff.environment","TEST")));
@@ -4487,14 +4487,49 @@ class IdentityGrantApplicationTests {
     }
 
     private org.springframework.mock.web.MockHttpServletResponse supportWrite(org.springframework.test.web.servlet.MockMvc mvc,ProfileBrowser browser,String path,int version,Object input)throws Exception{return onboardingWrite(mvc,browser,"POST",path,UUID.randomUUID(),"\"v"+version+"\"",input==null?"":input);}
+    private boolean supportSla;
+    private void publishSupportSla() throws Exception {
+        try (var migration=getClass().getResourceAsStream("/support-sla-test/V115__ticket_sla_publication.sql")) {
+            assertNotNull(migration);
+            db.ownerExecute(new String(migration.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8));
+        }
+        supportSla=true;
+    }
+    private void assertPublishedSupportSla(tools.jackson.databind.JsonNode ticket,String response,String resolution){
+        var sla=ticket.get("sla");
+        assertNotNull(sla);
+        assertEquals("SUPPORT-SLA-LOCAL-V1@1.0.0",sla.get("policyVersion").asString());
+        assertEquals(Instant.parse(ticket.get("createdAt").asString()).plusSeconds(86400),Instant.parse(ticket.get("responseDueAt").asString()));
+        assertEquals(Instant.parse(sla.get("resolutionCycleStartedAt").asString()).plusSeconds(259200),Instant.parse(sla.get("resolutionDueAt").asString()));
+        assertEquals(response,sla.get("responseStatus").asString());
+        assertEquals(resolution,sla.get("resolutionStatus").asString());
+    }
     @Test void supportTicketConversationRequiresCurrentOwnerAndAssignedStaff()throws Exception{
-        liveStaffClock=true;customerFixture(true);try(var inbox=new CustomerSmtpTestInbox(0,false,false,250,null);var c=customerHttpContext(PILOT_NOW,smtp(inbox,PILOT_NOW),true)){
-            var mvc=httpMvc(c);var owner=profileBrowser(mvc);var staff=staffFixtureBrowser(mvc);String target=supportId(onboardingWrite(mvc,owner,"POST",SUPPORT_PATH,UUID.randomUUID(),null,supportInput()));
+        liveStaffClock=true;customerFixture(true);
+        String historical;
+        try(var inbox=new CustomerSmtpTestInbox(0,false,false,250,null);var c=customerHttpContext(PILOT_NOW,smtp(inbox,PILOT_NOW),true)){
+            var mvc=httpMvc(c);
+            historical=supportId(onboardingWrite(mvc,profileBrowser(mvc),"POST",SUPPORT_PATH,UUID.randomUUID(),null,supportInput()));
+        }
+        publishSupportSla();
+        try(var inbox=new CustomerSmtpTestInbox(0,false,false,250,null);var c=customerHttpContext(PILOT_NOW,smtp(inbox,PILOT_NOW),true)){
+            var mvc=httpMvc(c);var owner=profileBrowser(mvc);var staff=staffFixtureBrowser(mvc);
+            UUID createKey=UUID.randomUUID();
+            var created=onboardingWrite(mvc,owner,"POST",SUPPORT_PATH,createKey,null,supportInput());
+            String target=supportId(created);
+            var repeated=onboardingWrite(mvc,owner,"POST",SUPPORT_PATH,createKey,null,supportInput());
+            assertEquals(target,supportId(repeated));
+            assertEquals(intakeJson(created).get("sla"),intakeJson(repeated).get("sla"));
+            var legacy=intakeJson(httpRead(mvc,SUPPORT_PATH+"/"+historical,owner.access()));
+            assertTrue(legacy.get("responseDueAt").isNull());
+            assertFalse(legacy.has("sla"));
+            assertPublishedSupportSla(intakeJson(httpRead(mvc,SUPPORT_PATH+"/"+target,owner.access())),"WAITING","WAITING");
             assertEquals(401,httpRead(mvc,SUPPORT_PATH+"/"+target,staff.access()).getStatus());
             assertEquals(401,httpRead(mvc,SUPPORT_STAFF+"/queue",owner.access()).getStatus());assertEquals(403,httpRead(mvc,SUPPORT_STAFF+"/cases/"+target,staff.access()).getStatus());
             supportGrant(staffFixtureId(),"SUPPORT_TRIAGE");supportGrant(staffFixtureId(),"SUPPORT_HANDLE");assertTrue(httpRead(mvc,SUPPORT_STAFF+"/queue",staff.access()).getContentAsString().contains(target));
             UUID assignmentKey=UUID.randomUUID(),startKey=UUID.randomUUID();
             var assignment=onboardingWrite(mvc,staff,"POST",SUPPORT_STAFF+"/cases/"+target+"/assignments",assignmentKey,"\"v1\"",Map.of("assigneeAccountId",staffFixtureId()));assertEquals(200,assignment.getStatus(),this::safeOnboardingFailure);assertFalse(assignment.getContentAsString().contains("publicMessages"));
+            assertPublishedSupportSla(intakeJson(assignment),"WAITING","WAITING");
             String assignmentReceipt=SUPPORT_STAFF+"/receipts/ASSIGN/"+assignmentKey,transitionReceipt=SUPPORT_STAFF+"/receipts/TRANSITION/"+startKey;
             var originalAssignment=httpRead(mvc,assignmentReceipt,staff.access());assertEquals(200,originalAssignment.getStatus(),this::safeOnboardingFailure);
             var assignedReceipt=intakeJson(originalAssignment);assertEquals(Set.of("operationId","targetId","outcome","version"),assignedReceipt.propertyNames());assertEquals("ASSIGN",assignedReceipt.get("operationId").asString());assertEquals(target,assignedReceipt.get("targetId").asString());assertEquals("COMMITTED",assignedReceipt.get("outcome").asString());assertEquals(2,assignedReceipt.get("version").asInt());
@@ -4502,18 +4537,30 @@ class IdentityGrantApplicationTests {
             assertEquals(200,onboardingWrite(mvc,staff,"POST",SUPPORT_STAFF+"/cases/"+target+"/transitions",startKey,"\"v2\"",Map.of("action","START","message","Started investigation")).getStatus());
             assertEquals(200,supportWrite(mvc,staff,SUPPORT_STAFF+"/cases/"+target+"/transitions",3,Map.of("action","REQUEST_INFORMATION","message","Please clarify the issue")).getStatus());
             var reply=supportWrite(mvc,owner,SUPPORT_PATH+"/"+target+"/replies",4,Map.of("message","Customer clarification"));assertEquals(200,reply.getStatus());assertEquals("IN_PROGRESS",intakeJson(reply).get("state").asString());
+            assertPublishedSupportSla(intakeJson(reply),"MET","WAITING");
+            assertEquals(intakeJson(reply).get("createdAt"),intakeJson(reply).get("sla").get("resolutionCycleStartedAt"));
             assertEquals(200,supportWrite(mvc,staff,SUPPORT_STAFF+"/cases/"+target+"/transitions",5,Map.of("action","RESOLVE","message","Resolution supplied")).getStatus());
             var review=supportWrite(mvc,owner,SUPPORT_PATH+"/"+target+"/review-requests",6,Map.of("message","Please review the resolution"));assertEquals(200,review.getStatus());assertEquals("RESOLVED",intakeJson(review).get("state").asString());assertEquals(0,intakeJson(review).get("allowedActions").size());
             assertEquals(409,supportWrite(mvc,owner,SUPPORT_PATH+"/"+target+"/acknowledgements",7,null).getStatus());
             assertEquals(200,supportWrite(mvc,staff,SUPPORT_STAFF+"/cases/"+target+"/transitions",7,Map.of("action","REOPEN","message","Review accepted")).getStatus());
             assertEquals(200,supportWrite(mvc,staff,SUPPORT_STAFF+"/cases/"+target+"/transitions",8,Map.of("action","RESOLVE","message","Reviewed resolution")).getStatus());
             var closed=supportWrite(mvc,owner,SUPPORT_PATH+"/"+target+"/acknowledgements",9,null);assertEquals(200,closed.getStatus());assertEquals("CLOSED",intakeJson(closed).get("state").asString());
-            assertEquals(10,intakeJson(closed).get("publicMessages").size());assertFalse(closed.getContentAsString().contains("assignee_id"));assertFalse(closed.getContentAsString().contains("operator_principal"));assertTrue(intakeJson(closed).get("responseDueAt").isNull());
+            assertEquals(10,intakeJson(closed).get("publicMessages").size());assertFalse(closed.getContentAsString().contains("assignee_id"));assertFalse(closed.getContentAsString().contains("operator_principal"));
+            var result=intakeJson(closed);
+            assertPublishedSupportSla(result,"MET","MET");
+            assertEquals(result.get("publicMessages").get(2).get("createdAt"),result.get("sla").get("firstRespondedAt"));
+            assertEquals(result.get("publicMessages").get(7).get("createdAt"),result.get("sla").get("resolutionCycleStartedAt"));
+            assertEquals(result.get("publicMessages").get(8).get("createdAt"),result.get("sla").get("resolvedAt"));
+            assertEquals(1,scalar("SELECT count(*) FROM orders.personal_support_message WHERE sla_policy_version IS NOT NULL"));
             assertEquals(409,supportWrite(mvc,owner,SUPPORT_PATH+"/"+target+"/replies",10,Map.of("message","Cannot reopen closed case")).getStatus());
             var retainedStart=httpRead(mvc,transitionReceipt,staff.access());assertEquals(200,retainedStart.getStatus());assertEquals(3,intakeJson(retainedStart).get("version").asInt());assertEquals(originalAssignment.getContentAsString(),httpRead(mvc,assignmentReceipt,staff.access()).getContentAsString());
             supportOperator(staffFixtureId(),"SUPPORT_HANDLE","REVOKE");assertEquals(403,httpRead(mvc,transitionReceipt,staff.access()).getStatus());assertEquals(200,httpRead(mvc,assignmentReceipt,staff.access()).getStatus());
             supportOperator(staffFixtureId(),"SUPPORT_TRIAGE","REVOKE");assertEquals(403,httpRead(mvc,assignmentReceipt,staff.access()).getStatus());
-            assertEquals(10,scalar("SELECT count(*) FROM orders.support_command_receipt"));assertEquals(10,scalar("SELECT count(*) FROM orders.personal_support_message"));assertEquals(0,scalar("SELECT count(*) FROM orders.pilot_tracking_event"));assertEquals(0,scalar("SELECT count(*) FROM finance.pilot_shipping_obligation"));
+            assertEquals(11,scalar("SELECT count(*) FROM orders.support_command_receipt"));
+            assertEquals(11,scalar("SELECT count(*) FROM orders.personal_support_message"));
+            assertEquals(10,scalar("SELECT count(*) FROM orders.support_command_receipt WHERE ticket_id='"+target+"'"));
+            assertEquals(10,scalar("SELECT count(*) FROM orders.personal_support_message WHERE ticket_id='"+target+"'"));
+            assertEquals(0,scalar("SELECT count(*) FROM orders.pilot_tracking_event"));assertEquals(0,scalar("SELECT count(*) FROM finance.pilot_shipping_obligation"));
         }
     }
     @Test void supportTicketSameKeyRaceStaleVersionQuotaAndReceiptAreAtomic()throws Exception{
@@ -4750,6 +4797,7 @@ class IdentityGrantApplicationTests {
     private void organizationSupportStaff(UUID org)throws Exception{supportGrant(staffFixtureId(),"SUPPORT_TRIAGE");supportGrant(staffFixtureId(),"SUPPORT_HANDLE");for(String permission:List.of("SUPPORT_TRIAGE","SUPPORT_HANDLE"))db.ownerExecute("BEGIN; SET LOCAL argopost.operator_environment='TEST';SELECT * FROM orders.configure_local_organization_support_staff('"+UUID.randomUUID()+"','BIND','"+org+"','"+staffFixtureId()+"','"+permission+"','Synthetic support binding');COMMIT;");}
     private org.springframework.mock.web.MockHttpServletResponse organizationSupportWrite(org.springframework.test.web.servlet.MockMvc mvc,ProfileBrowser browser,String path,String prefix,long version,Object body,UUID key)throws Exception{return onboardingWrite(mvc,browser,prefix.equals("n")||prefix.equals("a")?"PUT":"POST",path,key,"\""+prefix+version+"\"",body);}
     @Test void organizationSupportConversationSeparatesMerchantAndCarrierAndPreservesHistory()throws Exception{
+        publishSupportSla();
         liveStaffClock=true;customerFixture(true);UUID org=id(9202);organizationSupportOwner(org);
         try(var inbox=new CustomerSmtpTestInbox(0,false,false,250,null);var c=customerHttpContext(PILOT_NOW,smtp(inbox,PILOT_NOW),true,"TEST",false,true)){
             var mvc=httpMvc(c);var owner=profileBrowser(mvc);var staff=staffFixtureBrowser(mvc);organizationSupportStaff(org);String base=businessShippingBase(org)+"/support-tickets";
@@ -4767,10 +4815,18 @@ class IdentityGrantApplicationTests {
             assertEquals(200,supportWrite(mvc,staff,path+"/transitions",6,Map.of("action","RESOLVE","message","Resolution supplied")).getStatus());
             assertEquals(200,supportWrite(mvc,owner,base+"/"+target+"/review-requests",7,Map.of("message","Review requested")).getStatus());
             assertEquals(409,supportWrite(mvc,owner,base+"/"+target+"/acknowledgements",8,Map.of()).getStatus());
-            assertEquals(200,supportWrite(mvc,staff,path+"/transitions",8,Map.of("action","REOPEN","message","Review accepted")).getStatus());
+            var reopened=supportWrite(mvc,staff,path+"/transitions",8,Map.of("action","REOPEN","message","Review accepted"));
+            assertEquals(200,reopened.getStatus());
+            assertPublishedSupportSla(intakeJson(reopened),"MET","WAITING");
+            assertTrue(intakeJson(reopened).get("sla").get("resolvedAt").isNull());
             assertEquals(200,supportWrite(mvc,staff,path+"/transitions",9,Map.of("action","RESOLVE","message","Final resolution")).getStatus());
             var closed=supportWrite(mvc,owner,base+"/"+target+"/acknowledgements",10,Map.of());assertEquals(200,closed.getStatus());assertEquals("CLOSED",intakeJson(closed).get("state").asString());
             var after=intakeJson(httpRead(mvc,report,owner.access()));assertEquals("1",after.get("totalTickets").asString());assertEquals("1",after.get("firstResponse").get("sampleCount").asString());assertEquals("1",after.get("firstResolution").get("sampleCount").asString());assertEquals("UNPUBLISHED",after.get("slaState").asString());
+            var finalTicket=intakeJson(closed);
+            assertPublishedSupportSla(finalTicket,"MET","MET");
+            assertEquals(finalTicket.get("publicMessages").get(2).get("createdAt"),finalTicket.get("sla").get("firstRespondedAt"));
+            assertEquals(finalTicket.get("publicMessages").get(8).get("createdAt"),finalTicket.get("sla").get("resolutionCycleStartedAt"));
+            assertEquals(1,scalar("SELECT count(*) FROM orders.organization_support_message WHERE sla_policy_version IS NOT NULL"));
             assertEquals(11,scalar("SELECT count(*) FROM orders.organization_support_message"));assertEquals(11,scalar("SELECT count(*) FROM orders.organization_support_receipt"));
             assertEquals(0,scalar("SELECT count(*) FROM orders.personal_support_ticket"));assertEquals(0,scalar("SELECT count(*) FROM orders.pilot_tracking_event"));assertEquals(0,scalar("SELECT count(*) FROM finance.pilot_shipping_obligation"));
         }

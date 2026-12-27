@@ -7,7 +7,7 @@ export const ticketCategories = { ACCOUNT_HELP: 'Tài khoản', SHIPMENT_TRACE: 
 export type TicketState = keyof typeof ticketStates;
 export type TicketCategory = keyof typeof ticketCategories;
 export type SupportCreate = { kind: 'GENERAL' | 'SHIPMENT'; shipmentId?: string; category: TicketCategory; subject: string; message: string };
-export type SupportSummary = { id: string; code: string; kind: 'GENERAL' | 'SHIPMENT'; shipmentId: string | null; category: TicketCategory; subject: string; state: TicketState; version: number; createdAt: string; updatedAt: string; priority: 'NORMAL'; responseDueAt: null; teamLabel: string | null };
+export type SupportSummary = { id: string; code: string; kind: 'GENERAL' | 'SHIPMENT'; shipmentId: string | null; category: TicketCategory; subject: string; state: TicketState; version: number; createdAt: string; updatedAt: string; priority: 'NORMAL'; responseDueAt: string | null; sla?: TicketSla; teamLabel: string | null };
 export type SupportMessage = { id: string; authorKind: 'CUSTOMER' | 'SUPPORT'; message: string; createdAt: string; eventType: string };
 export type SupportDetail = { ticket: SupportSummary; publicMessages: SupportMessage[]; allowedActions: string[] };
 export type SupportPage = { items: SupportSummary[]; page: number; size: 20; hasNext: boolean };
@@ -20,14 +20,42 @@ const text = (v: unknown, max: number, multiline = false): v is string => typeof
 const time = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d\d-\d\dT/.test(v) && Number.isFinite(Date.parse(v));
 const version = (v: unknown): v is number => Number.isSafeInteger(v) && Number(v) > 0;
 function invalid(): never { throw new Error('SUPPORT_RESPONSE_INVALID'); }
+type DeadlineStatus = 'MET' | 'WAITING' | 'BREACHED';
+export type TicketSla = {
+  policyVersion: 'SUPPORT-SLA-LOCAL-V1@1.0.0';
+  resolutionCycleStartedAt: string; resolutionDueAt: string;
+  firstRespondedAt: string | null; resolvedAt: string | null;
+  responseStatus: DeadlineStatus; resolutionStatus: DeadlineStatus;
+};
+
+function validDeadline(start: number, due: number, completed: unknown, status: unknown) {
+  if (completed === null) return status === 'WAITING' || status === 'BREACHED';
+  if (!time(completed) || Date.parse(completed) < start) return false;
+  // PostgreSQL stores microseconds. Only the server can judge a sub-millisecond difference.
+  return (status === 'MET' && Date.parse(completed) <= due) || (status === 'BREACHED' && Date.parse(completed) >= due);
+}
+
+export function validTicketSla(ticket: Record<string, unknown>) {
+  if (!('sla' in ticket)) return ticket.responseDueAt === null;
+  const s = ticket.sla;
+  if (!obj(s) || !shape(s, ['policyVersion', 'resolutionCycleStartedAt', 'resolutionDueAt', 'firstRespondedAt', 'resolvedAt', 'responseStatus', 'resolutionStatus'])
+    || s.policyVersion !== 'SUPPORT-SLA-LOCAL-V1@1.0.0' || !time(ticket.createdAt) || !time(ticket.responseDueAt)
+    || !time(s.resolutionCycleStartedAt) || !time(s.resolutionDueAt)) return false;
+  const created = Date.parse(ticket.createdAt), cycle = Date.parse(s.resolutionCycleStartedAt);
+  const response = Date.parse(ticket.responseDueAt), resolution = Date.parse(s.resolutionDueAt);
+  return cycle >= created && response - created === 24 * 3600000 && resolution - cycle === 72 * 3600000
+    && validDeadline(created, response, s.firstRespondedAt, s.responseStatus)
+    && validDeadline(cycle, resolution, s.resolvedAt, s.resolutionStatus);
+}
+
 export function supportSummary(value: unknown): SupportSummary {
-  if (!obj(value) || !shape(value, ['id', 'code', 'kind', 'shipmentId', 'category', 'subject', 'state', 'version', 'createdAt', 'updatedAt', 'priority', 'responseDueAt', 'teamLabel']) || typeof value.id !== 'string' || !uuid.test(value.id) || value.code !== 'AP-T-' + value.id.replaceAll('-', '') || !['GENERAL', 'SHIPMENT'].includes(String(value.kind)) || !Object.hasOwn(ticketCategories, String(value.category)) || !Object.hasOwn(ticketStates, String(value.state)) || !text(value.subject, 160) || !version(value.version) || !time(value.createdAt) || !time(value.updatedAt) || Date.parse(value.updatedAt) < Date.parse(value.createdAt) || value.priority !== 'NORMAL' || value.responseDueAt !== null || value.teamLabel !== null && !text(value.teamLabel, 160)) invalid();
+  if (!obj(value) || !shape(value, ['id', 'code', 'kind', 'shipmentId', 'category', 'subject', 'state', 'version', 'createdAt', 'updatedAt', 'priority', 'responseDueAt', 'teamLabel', ...('sla' in value ? ['sla'] : [])]) || typeof value.id !== 'string' || !uuid.test(value.id) || value.code !== 'AP-T-' + value.id.replaceAll('-', '') || !['GENERAL', 'SHIPMENT'].includes(String(value.kind)) || !Object.hasOwn(ticketCategories, String(value.category)) || !Object.hasOwn(ticketStates, String(value.state)) || !text(value.subject, 160) || !version(value.version) || !time(value.createdAt) || !time(value.updatedAt) || Date.parse(value.updatedAt) < Date.parse(value.createdAt) || value.priority !== 'NORMAL' || !validTicketSla(value) || value.teamLabel !== null && !text(value.teamLabel, 160)) invalid();
   if (value.kind === 'GENERAL' ? value.shipmentId !== null : typeof value.shipmentId !== 'string' || !uuid.test(value.shipmentId)) invalid();
   if (value.category === 'SHIPMENT_TRACE' && value.kind !== 'SHIPMENT') invalid();
   return value as SupportSummary;
 }
 export function supportDetail(value: unknown, staff = false): SupportDetail {
-  if (!obj(value) || !shape(value, ['id', 'code', 'kind', 'shipmentId', 'category', 'subject', 'state', 'version', 'createdAt', 'updatedAt', 'priority', 'responseDueAt', 'teamLabel', 'publicMessages', 'allowedActions'])) invalid();
+  if (!obj(value) || !shape(value, ['id', 'code', 'kind', 'shipmentId', 'category', 'subject', 'state', 'version', 'createdAt', 'updatedAt', 'priority', 'responseDueAt', 'teamLabel', ...('sla' in value ? ['sla'] : []), 'publicMessages', 'allowedActions'])) invalid();
   const { publicMessages, allowedActions, ...summary } = value;
   const ticket = supportSummary(summary);
   const events = ['CREATED', 'REPLY', 'REQUEST_REVIEW', 'ACKNOWLEDGE', 'ASSIGN', 'START', 'REQUEST_INFORMATION', 'RESOLVE', 'REOPEN'];

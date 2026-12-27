@@ -5,3 +5,14 @@ export const supportSummaryFixture: SupportSummary = { id: supportId, code: 'AP-
 export function supportDetailFixture(summary: SupportSummary = supportSummaryFixture, messages?: SupportDetail['publicMessages'], actions = ['REPLY']) {
   return { ...summary, publicMessages: messages ?? [{ id: '10000000-0000-4000-8000-000000000078', authorKind: 'CUSTOMER', message: 'Synthetic initial message', createdAt: summary.createdAt, eventType: 'CREATED' }], allowedActions: actions };
 }
+
+export function ticketDeadlinesFixture(createdAt: string, responseStatus: 'WAITING' | 'BREACHED' = 'WAITING') {
+  const deadline = (hours: number) => new Date(Date.parse(createdAt) + hours * 3600000).toISOString();
+  return {
+    responseDueAt: deadline(24),
+    sla: {
+      policyVersion: 'SUPPORT-SLA-LOCAL-V1@1.0.0', resolutionCycleStartedAt: createdAt, resolutionDueAt: deadline(72),
+      firstRespondedAt: null, resolvedAt: null, responseStatus, resolutionStatus: 'WAITING',
+    },
+  } as const;
+}

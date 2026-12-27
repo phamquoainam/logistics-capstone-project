@@ -19,6 +19,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 /** Orders owns Support. All methods join the current Identity transaction and Merchant scope. */
 public final class JdbcOrganizationSupportTickets implements OrganizationSupportTickets {
     private final DataSource source;private final JdbcTemplate jdbc;private final BusinessShipments shipments;private final Clock clock;private final boolean enabled;
+    private final boolean slaEnabled;
     private final Map<String,SecretKeySpec> keys;private final String activeKey;
     private static final Set<String> MERCHANT_OPS=Set.of("CREATE","REPLY","REQUEST_REVIEW","ACKNOWLEDGE","ASSIGN","PREFERENCES","READ_NOTICE");
     private static final Set<String> STAFF_OPS=Set.of("CARRIER_ASSIGN","CARRIER_REPLY","CARRIER_TRANSITION");
@@ -26,7 +27,8 @@ public final class JdbcOrganizationSupportTickets implements OrganizationSupport
     private record Ticket(Summary summary,Long resolution,boolean review){}
     private record Stored(UUID id,UUID organization,UUID actor,String operation,UUID key,String kind,UUID target,long original,long result,String kid,byte[] fingerprint){}
     private record Query(String sql,List<Object> args){}
-    public JdbcOrganizationSupportTickets(DataSource source,BusinessShipments shipments,Clock clock,boolean enabled,Map<String,byte[]> supplied,String current){
+    public JdbcOrganizationSupportTickets(DataSource source,BusinessShipments shipments,Clock clock,boolean enabled,Map<String,byte[]> supplied,String current,boolean slaEnabled){
+        this.slaEnabled=enabled&&slaEnabled;
         this.source=Objects.requireNonNull(source);jdbc=new JdbcTemplate(source);this.shipments=Objects.requireNonNull(shipments);this.clock=Objects.requireNonNull(clock);this.enabled=enabled;
         if(supplied==null||supplied.isEmpty()||!supplied.containsKey(current))throw new IllegalArgumentException("SUPPORT_RECEIPT_KEYS_REQUIRED");
         var copy=new HashMap<String,SecretKeySpec>();supplied.forEach((id,b)->{if(!id.matches("[A-Za-z0-9_-]{1,64}")||b.length!=32||Arrays.equals(b,new byte[32]))throw new IllegalArgumentException("SUPPORT_RECEIPT_KEYS_INVALID");copy.put(id,new SecretKeySpec(b,"HmacSHA256"));});keys=Map.copyOf(copy);activeKey=current;
@@ -43,12 +45,13 @@ public final class JdbcOrganizationSupportTickets implements OrganizationSupport
     private void authority(Access a,UUID facility,String permission){a.requireCurrent();if(!a.scope().permits("support.read",facility)||!a.scope().permits(permission,facility))throw fail("RESOURCE_NOT_FOUND");}
     private void anyAuthority(Access a,String permission){if(!a.scope().permits("support.read",null)&&a.scope().facilities("support.read").isEmpty()||!a.scope().permits(permission,null)&&a.scope().facilities(permission).isEmpty())throw fail("RESOURCE_NOT_FOUND");}
     private Ticket row(ResultSet r,int ignored)throws SQLException{
-        return new Ticket(new Summary(r.getObject("id",UUID.class),r.getString("code"),r.getObject("organization_id",UUID.class),r.getObject("facility_id",UUID.class),r.getObject("creator_account_id",UUID.class),r.getString("kind"),r.getObject("shipment_id",UUID.class),r.getString("category"),r.getString("subject"),r.getString("state"),r.getLong("version"),instant(r,"created_at"),instant(r,"updated_at"),r.getString("requested_priority"),"NORMAL",null,null,null),(Long)r.getObject("resolution_version"),r.getBoolean("review_pending"));
+        return new Ticket(new Summary(r.getObject("id",UUID.class),r.getString("code"),r.getObject("organization_id",UUID.class),r.getObject("facility_id",UUID.class),r.getObject("creator_account_id",UUID.class),r.getString("kind"),r.getObject("shipment_id",UUID.class),r.getString("category"),r.getString("subject"),r.getString("state"),r.getLong("version"),instant(r,"created_at"),instant(r,"updated_at"),r.getString("requested_priority"),"NORMAL",null,null,null,null),(Long)r.getObject("resolution_version"),r.getBoolean("review_pending"));
     }
     private Ticket ticket(UUID target,UUID organization){var rows=jdbc.query("SELECT * FROM orders.organization_support_ticket WHERE id=?"+(organization==null?"":" AND organization_id=?"),this::row,organization==null?new Object[]{id(target)}:new Object[]{id(target),organization});if(rows.isEmpty())throw fail("RESOURCE_NOT_FOUND");return rows.getFirst();}
     private Ticket ticket(Access a,UUID target,String permission){var t=ticket(target,org(a));authority(a,t.summary.facilityId(),permission);return t;}
     private Summary summary(Ticket t,boolean staff){var s=t.summary;var assigned=assignment(s);String team=jdbc.queryForObject("SELECT count(*) FROM orders.organization_support_case_assignment WHERE ticket_id=?",Long.class,s.id())>0?"ArgoPost Support":null;
-        return new Summary(s.id(),s.code(),s.organizationId(),s.facilityId(),s.creatorAccountId(),s.kind(),s.shipmentId(),s.category(),s.subject(),s.state(),s.version(),s.createdAt(),s.updatedAt(),s.requestedPriority(),"NORMAL",null,team,staff?null:assigned.assigneeAccountId());}
+        var sla=slaEnabled?JdbcTicketSla.read(jdbc,true,s.id(),s.organizationId(),s.createdAt(),s.version(),now()):JdbcTicketSla.UNPUBLISHED;
+        return new Summary(s.id(),s.code(),s.organizationId(),s.facilityId(),s.creatorAccountId(),s.kind(),s.shipmentId(),s.category(),s.subject(),s.state(),s.version(),s.createdAt(),s.updatedAt(),s.requestedPriority(),"NORMAL",sla.responseDueAt(),sla.details(),team,staff?null:assigned.assigneeAccountId());}
     private Assignment assignment(Summary s){var rows=jdbc.query("SELECT assignee_account_id,version,updated_at FROM orders.organization_support_assignment WHERE ticket_id=? AND organization_id=?",(r,n)->new Assignment(s.id(),s.organizationId(),r.getObject(1,UUID.class),r.getLong(2),r.getTimestamp(3).toInstant()),s.id(),s.organizationId());return rows.isEmpty()?new Assignment(s.id(),s.organizationId(),null,0,null):rows.getFirst();}
     private Detail detail(Ticket t,Access a,boolean staff){
         var messages=jdbc.query("SELECT id,author_kind,message,created_at,event_type FROM orders.organization_support_message WHERE ticket_id=? AND organization_id=? ORDER BY ticket_version",(r,n)->new Message(r.getObject(1,UUID.class),r.getString(2),r.getString(3),r.getTimestamp(4).toInstant(),r.getString(5)),t.summary.id(),t.summary.organizationId());
@@ -90,7 +93,12 @@ public final class JdbcOrganizationSupportTickets implements OrganizationSupport
     }
     private void quota(Access a,boolean create,Instant time){String kind=create?"CREATE":"CONVERSATION";var start=Instant.ofEpochSecond(Math.floorDiv(time.getEpochSecond(),900)*900);if(jdbc.update("INSERT INTO orders.organization_support_window VALUES(?,?,?,?,1) ON CONFLICT(organization_id,actor_account_id,window_start,kind) DO UPDATE SET count=orders.organization_support_window.count+1 WHERE orders.organization_support_window.count<?",org(a),a.actorAccountId(),ts(start),kind,create?5:20)!=1)throw fail("RATE_LIMITED");}
     private void version(long actual,long expected){if(actual!=expected)throw fail("PRECONDITION_STALE");}
-    private UUID message(Ticket t,UUID actor,String author,String event,String text,Instant time){UUID id=UUID.randomUUID();jdbc.update("INSERT INTO orders.organization_support_message VALUES(?,?,?,?,?,?,?,?,?)",id,t.summary.organizationId(),t.summary.id(),t.summary.version(),actor,author,event,text,ts(time));return id;}
+    private UUID message(Ticket t,UUID actor,String author,String event,String text,Instant time){
+        UUID id=UUID.randomUUID();
+        String insert=slaEnabled && "CREATE".equals(event)
+                ? "INSERT INTO orders.organization_support_message (id,organization_id,ticket_id,ticket_version,actor_account_id,author_kind,event_type,message,created_at,sla_policy_version) VALUES (?,?,?,?,?,?,?,?,?,'"+JdbcTicketSla.VERSION+"')"
+                : "INSERT INTO orders.organization_support_message (id,organization_id,ticket_id,ticket_version,actor_account_id,author_kind,event_type,message,created_at) VALUES (?,?,?,?,?,?,?,?,?)";
+        jdbc.update(insert,id,t.summary.organizationId(),t.summary.id(),t.summary.version(),actor,author,event,text,ts(time));return id;}
     private void update(Ticket t,String state,boolean review,Long resolution,Instant time){if(jdbc.update("UPDATE orders.organization_support_ticket SET state=?,review_pending=?,resolution_version=?,version=version+1,updated_at=? WHERE id=? AND version=?",state,review,resolution,ts(time),t.summary.id(),t.summary.version())!=1)throw fail("PRECONDITION_STALE");}
     private List<String> createPayload(Create c,UUID site){return List.of(c.kind(),String.valueOf(c.shipmentId()),String.valueOf(site),c.category(),c.subject(),c.message(),c.requestedPriority());}
     @Override public Detail create(Access a,Create input,UUID key){

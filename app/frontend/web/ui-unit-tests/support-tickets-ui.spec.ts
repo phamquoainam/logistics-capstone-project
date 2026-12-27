@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import type { BrowserContext, Route } from '@playwright/test';
-import { supportDetailFixture, supportId, supportSummaryFixture } from './support/support-ticket-fixture';
+import { ticketDeadlinesFixture, supportDetailFixture, supportId, supportSummaryFixture } from './support/support-ticket-fixture';
 type Call = { path: string; method: string; body?: Record<string, unknown>; key?: string; version?: string };
 async function fixture(context: BrowserContext, extra?: (route: Route, call: Call) => Promise<boolean>) {
   const calls: Call[] = [], owner = '10000000-0000-4000-8000-000000000001';
@@ -21,12 +21,15 @@ test('Ticket create keeps an unknown command locked and resolves by receipt with
   const calls = await fixture(context, async (route, call) => {
     if (call.method === 'POST' && call.path === '/api/v1/customer/support-tickets') { committed = true; await route.abort('failed'); return true; }
     if (call.path.includes('/support-receipts/CREATE/')) { receipts++; await route.fulfill({ status: receipts === 1 ? 404 : 200, contentType: 'application/json', body: JSON.stringify(receipts === 1 ? { code: 'RESOURCE_NOT_FOUND' } : { operationId: 'CREATE', targetId: supportId, outcome: 'COMMITTED', version: 1 }) }); return true; }
-    if (committed && call.path.endsWith('/' + supportId)) { await route.fulfill({ contentType: 'application/json', body: JSON.stringify(supportDetailFixture()) }); return true; } return false;
+    if (committed && call.path.endsWith('/' + supportId)) { await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ...supportDetailFixture(), ...ticketDeadlinesFixture(supportSummaryFixture.createdAt) }) }); return true; } return false;
   });
   await page.goto('/personal/support'); await page.getByRole('button', { name: 'Tạo yêu cầu hỗ trợ', exact: true }).click(); await page.getByLabel('Tiêu đề', { exact: true }).fill(supportSummaryFixture.subject); await page.getByLabel('Mô tả vấn đề').fill('Synthetic initial message'); await page.getByRole('button', { name: 'Gửi yêu cầu hỗ trợ', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('Chưa xác định'); await expect(page.getByLabel('Tiêu đề', { exact: true })).toBeDisabled(); await expect(page.getByText('Đã gửi thành công', { exact: false })).toHaveCount(0);
   await page.getByRole('button', { name: 'Kiểm tra kết quả gửi' }).click(); await expect(page.getByRole('alert')).toContainText('vẫn chưa xác định');
-  await page.getByRole('button', { name: 'Kiểm tra kết quả gửi' }).click(); await expect(page.getByRole('heading', { name: 'Chi tiết yêu cầu', exact: true })).toBeVisible(); await expect(page.locator('.su-conversation')).toContainText('Synthetic initial message'); expect(calls.filter(c => c.method === 'POST' && !c.path.includes('/customer-auth/'))).toHaveLength(1);
+  await page.getByRole('button', { name: 'Kiểm tra kết quả gửi' }).click(); await expect(page.getByRole('heading', { name: 'Chi tiết yêu cầu', exact: true })).toBeVisible(); await expect(page.locator('.su-conversation')).toContainText('Synthetic initial message');
+  await expect(page.locator('time[datetime="2026-11-02T01:00:00.000Z"]')).toContainText('08:00');
+  await expect(page.locator('time[datetime="2026-11-04T01:00:00.000Z"]')).toBeVisible();
+  expect(calls.filter(c => c.method === 'POST' && !c.path.includes('/customer-auth/'))).toHaveLength(1);
 });
 test('Ticket filter hides prior cohort while loading and failed reads cannot become empty success', async ({ page, context }) => {
   let release!: () => void; const pending = new Promise<void>(r => { release = r; });

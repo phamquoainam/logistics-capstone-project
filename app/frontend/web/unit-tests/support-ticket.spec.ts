@@ -2,10 +2,15 @@ import { staffSupportReceipt } from '../src/customer/support-ticket-data';
 import { test, expect } from '@playwright/test';
 import { createCustomerClient } from '../src/customer/client';
 import { supportDetail, supportPage, supportReceipt, supportSummary } from '../src/customer/support-ticket-data';
-import { supportDetailFixture, supportId, supportSummaryFixture } from '../ui-unit-tests/support/support-ticket-fixture';
+import { ticketDeadlinesFixture, supportDetailFixture, supportId, supportSummaryFixture } from '../ui-unit-tests/support/support-ticket-fixture';
 const key = '10000000-0000-4000-8000-000000000099', account = '10000000-0000-4000-8000-000000000001';
 test('Ticket parser preserves exact flat contract, Unicode paragraphs and supported state authority', () => {
   const wire = supportDetailFixture(); wire.publicMessages[0].message = 'Tiếng Việt\nDòng tiếp theo <script>không phải HTML</script>';
+  const timed = { ...wire, ...ticketDeadlinesFixture(wire.createdAt) };
+  const { sla } = timed;
+  expect(supportDetail(timed).ticket.sla).toEqual(sla);
+  for (const invalid of [{ responseStatus: 'MET' }, { resolvedAt: wire.createdAt }, { extraField: true }, { resolutionDueAt: wire.createdAt }, { policyVersion: 'unknown' }])
+    expect(() => supportDetail({ ...timed, sla: { ...sla, ...invalid } })).toThrow();
   const data = supportDetail(wire); expect(data.ticket).toEqual(supportSummaryFixture); expect(data.publicMessages[0].message).toContain('\n');
   expect(supportPage({ items: [supportSummaryFixture], page: 0, size: 20, hasNext: false }, 0).items).toHaveLength(1);
   for (const value of [{ ...wire, ownerId: account }, { ticket: supportSummaryFixture, publicMessages: wire.publicMessages, allowedActions: [] }, { ...wire, allowedActions: ['RESOLVE'] }, { ...wire, version: 2 }, { ...wire, publicMessages: [] }]) expect(() => supportDetail(value)).toThrow();

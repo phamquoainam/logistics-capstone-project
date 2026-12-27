@@ -1,6 +1,7 @@
 package com.elogistic.backend.orders.api;
 
 import java.time.*;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.*;
 
 /** OSC manifest 9484c415: Organization Support, Local/Test only. Identity owns admission. */
@@ -17,15 +18,15 @@ public interface OrganizationSupportTickets {
     record Create(String kind,UUID shipmentId,UUID facilityId,String category,String subject,String message,String requestedPriority){@Override public String toString(){return "OrganizationSupportCreate[redacted]";}}
     record Summary(UUID id,String code,UUID organizationId,UUID facilityId,UUID creatorAccountId,String kind,UUID shipmentId,
                    String category,String subject,String state,long version,Instant createdAt,Instant updatedAt,String requestedPriority,
-                   String priority,Instant responseDueAt,String teamLabel,UUID internalAssigneeAccountId){}
+                   String priority,Instant responseDueAt,@JsonInclude(JsonInclude.Include.NON_NULL) SupportTickets.Sla sla,String teamLabel,UUID internalAssigneeAccountId){}
     record Page(List<Summary> items,int page,int size,boolean hasNext){public Page{items=List.copyOf(items);}}
     record Message(UUID id,String authorKind,String message,Instant createdAt,String eventType){@Override public String toString(){return "SupportMessage[redacted]";}}
     record Detail(UUID id,String code,UUID organizationId,UUID facilityId,UUID creatorAccountId,String kind,UUID shipmentId,
                   String category,String subject,String state,long version,Instant createdAt,Instant updatedAt,String requestedPriority,
-                  String priority,Instant responseDueAt,String teamLabel,UUID internalAssigneeAccountId,List<Message> publicMessages,
+                  String priority,Instant responseDueAt,@JsonInclude(JsonInclude.Include.NON_NULL) SupportTickets.Sla sla,String teamLabel,UUID internalAssigneeAccountId,List<Message> publicMessages,
                   Assignment internalAssignment,Set<String> allowedActions){
         public Detail{publicMessages=List.copyOf(publicMessages);allowedActions=Set.copyOf(allowedActions);}
-        public Detail(Summary s,List<Message> messages,Assignment assignment,Set<String> actions){this(s.id(),s.code(),s.organizationId(),s.facilityId(),s.creatorAccountId(),s.kind(),s.shipmentId(),s.category(),s.subject(),s.state(),s.version(),s.createdAt(),s.updatedAt(),s.requestedPriority(),s.priority(),s.responseDueAt(),s.teamLabel(),s.internalAssigneeAccountId(),messages,assignment,actions);}
+        public Detail(Summary s,List<Message> messages,Assignment assignment,Set<String> actions){this(s.id(),s.code(),s.organizationId(),s.facilityId(),s.creatorAccountId(),s.kind(),s.shipmentId(),s.category(),s.subject(),s.state(),s.version(),s.createdAt(),s.updatedAt(),s.requestedPriority(),s.priority(),s.responseDueAt(),s.sla(),s.teamLabel(),s.internalAssigneeAccountId(),messages,assignment,actions);}
     }
     record Receipt(UUID operationId,UUID targetId,String outcome,long version){}
     record Assignment(UUID ticketId,UUID organizationId,UUID assigneeAccountId,long version,Instant updatedAt){}
