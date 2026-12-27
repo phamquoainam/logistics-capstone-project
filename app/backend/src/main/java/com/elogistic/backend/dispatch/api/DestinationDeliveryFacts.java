@@ -21,6 +21,12 @@ public interface DestinationDeliveryFacts {
                 Receiving receiving,long completedLegs,String physicalRevision,
                 List<Discrepancy> discrepancies) {
         public Held { discrepancies=List.copyOf(discrepancies); }
+        /** V112 verifies Pickup v1->v2 and each subsequent handover/receiving pair.
+         * This path remains outside the last-mile Assignment and Release policy. */
+        public boolean pickupArrival() {
+            return receiving==null && currentMovementId!=null && !currentMovementId.equals(new UUID(0,0))
+                && custodyVersion>=4 && custodyVersion%2==0 && completedLegs==(custodyVersion-2)/2;
+        }
         /** TEST V106 retains the current movement, but never offers Pickup intake,
          * Handback or reverse Receiving as a last-mile delivery receipt. */
         public boolean nonDeliveryReceipt() {

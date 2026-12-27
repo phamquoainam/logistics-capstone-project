@@ -304,7 +304,7 @@ final class ReturnRecipientSchemaPostgresCases {
         String acl="""
                 SELECT jsonb_agg(jsonb_build_array(oid,proowner,proacl,prosecdef,proconfig) ORDER BY oid)::text
                 FROM pg_proc WHERE proname IN ('pilot_drop_off_bound','check_business_booking','station_require_sort_facts',
-                'station_sort_read','station_manifest_read','linehaul_source')
+                'station_sort_read','station_manifest_read','linehaul_source','destination_delivery_read')
                 """;
         var before=jdbc.queryForObject(acl,String.class);
         locations.add("classpath:road-services-test");
@@ -326,8 +326,10 @@ final class ReturnRecipientSchemaPostgresCases {
         var inventory=Flyway.configure().configuration(services.getConfiguration()).locations(locations.toArray(String[]::new))
                 .placeholders(params).target("111").load();
         assertEquals(1,inventory.migrate().migrationsExecuted);
-        inventory.validate();
-        assertEquals(0,inventory.migrate().migrationsExecuted);
+        var destination=Flyway.configure().configuration(inventory.getConfiguration()).target("112").load();
+        assertEquals(1,destination.migrate().migrationsExecuted);
+        destination.validate();
+        assertEquals(0,destination.migrate().migrationsExecuted);
         assertFalse(jdbc.queryForObject("SELECT has_table_privilege('dispatch.pickup_receiving_receipt','SELECT')",Boolean.class));
         assertFalse(jdbc.queryForObject("SELECT has_column_privilege('dispatch.pilot_custody','pickup_proof_id','SELECT')",Boolean.class));
         assertEquals(before,jdbc.queryForObject(acl,String.class));

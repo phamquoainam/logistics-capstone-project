@@ -87,6 +87,9 @@ public final class JdbcDestinationDeliveryFacts implements DestinationDeliveryFa
             if(item.nonDeliveryReceipt()){
                 if(!"TEST".equals(environment)||!"STATION".equals(page.site().type()))throw fail(ELIGIBILITY_UNAVAILABLE);
             }
+            else if(item.pickupArrival()){
+                if(!"TEST".equals(environment))throw fail(ELIGIBILITY_UNAVAILABLE);
+            }
             else if(item.custodyVersion()%2!=1||item.completedLegs()!=(item.custodyVersion()-1)/2)throw fail(ELIGIBILITY_UNAVAILABLE);
             else if(item.custodyVersion()==1){if(item.currentMovementId()!=null||r!=null)throw fail(ELIGIBILITY_UNAVAILABLE);}
             else{

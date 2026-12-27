@@ -83,6 +83,7 @@ class DestinationDeliveryEligibilityWorkflowTests {
     private StationParcelReads.Binding binding() { return new StationParcelReads.Binding(parcel, shipment); }
     private Long reportedTotal;
     private long nonDeliveryVersion;
+    private boolean pickupArrival;
     private DestinationDeliveryFacts.Page page() {
         var location = new DestinationDeliveryFacts.Site(site, "DEST", hub ? "HUB" : "STATION", "A2", changePage ? 2 : 1);
         var route = new StationNetworkRoutes.Route(id(5), 1, site, "DEST", 1, id(6), 1,
@@ -90,7 +91,8 @@ class DestinationDeliveryEligibilityWorkflowTests {
         var receipt = new DestinationDeliveryFacts.Receiving(id(7), id(8), id(9), 7, id(11), Instant.parse("2026-12-05T00:00:00Z"), route);
         var issues = discrepancy ? List.of(new DestinationDeliveryFacts.Discrepancy(id(12), LinehaulReceiving.DiscrepancyKind.MISSING, Instant.parse("2026-12-05T00:00:00Z")))
                 : List.<DestinationDeliveryFacts.Discrepancy>of();
-        var held = nonDeliveryVersion > 0
+        var held = pickupArrival ? new DestinationDeliveryFacts.Held(parcel,shipment,4,id(8),null,1,"a".repeat(64),issues)
+                : nonDeliveryVersion > 0
                 ? new DestinationDeliveryFacts.Held(parcel, shipment, nonDeliveryVersion, id(8), null,
                         nonDeliveryVersion == 2 ? 0 : (nonDeliveryVersion - 3) / 2, "a".repeat(64), issues)
                 : new DestinationDeliveryFacts.Held(parcel, shipment, received ? 5 : 1,
@@ -205,6 +207,15 @@ class DestinationDeliveryEligibilityWorkflowTests {
     @Test void assignmentAndTerminalBlockersAreBothRetained() {
         assigned = delivered = true; var value = item(); assertEquals(DestinationDeliveryEligibility.Status.INELIGIBLE, value.status());
         assertEquals(Set.of(DestinationDeliveryEligibility.Reason.ACTIVE_ASSIGNMENT, DestinationDeliveryEligibility.Reason.TERMINAL_DELIVERY), Set.copyOf(value.reasons()));
+    }
+    @Test void pickupAfterTransportRemainsVisibleButCannotEnterTheDeliveryPool() {
+        pickupArrival=true;
+        var row=codPage().items().getFirst();
+        assertEquals(4,row.custodyVersion());
+        assertNotNull(row.route());
+        assertEquals(0,cod.financeReads);
+        assertEquals(List.of(DestinationDeliveryEligibility.Reason.RESTRICTION_OUTSIDE_POLICY_SCOPE),row.reasons());
+        assertEquals(DestinationDeliveryEligibility.Status.UNKNOWN,row.status());
     }
     @Test void initialHubDiscrepancyAndEveryOrdersBlockerCannotEnterThePool() {
         for (long version : List.of(2L, 5L, 7L)) {

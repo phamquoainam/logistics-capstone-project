@@ -113,6 +113,20 @@ class DestinationDeliveryFactsTests {
         assertEquals(more,port().list(access,site,null,null,1,v->v.page()));
         rejects(ELIGIBILITY_UNAVAILABLE,()->port().list(access,site,parcel,null,1,v->v.page()));
     }
+    @Test void isolatedPickupArrivalRequiresOneLegPerPairAndCannotSupplyDeliveryAuthority()throws Exception{
+        var c=resource();var p=port();var sample=page(true);
+        var arrival=new DestinationDeliveryFacts.Held(parcel,shipment,4,UUID.randomUUID(),null,1,"a".repeat(64),List.of());
+        var received=raw(new DestinationDeliveryFacts.Page(sample.schemaVersion(),sample.site(),List.of(arrival),1,null));
+        owner(c,()->received);
+        var held=p.detail(access,site,parcel,v->v.page().items().getFirst());
+        assertTrue(held.pickupArrival());assertFalse(held.nonDeliveryReceipt());
+        var local=new JdbcDestinationDeliveryFacts(source,true,"LOCAL");
+        rejects(ELIGIBILITY_UNAVAILABLE,()->local.detail(access,site,parcel,v->v.page()));
+        owner(c,()->received.replace("\"completedLegs\":1","\"completedLegs\":2"));
+        rejects(ELIGIBILITY_UNAVAILABLE,()->p.detail(access,site,parcel,v->v.page()));
+        owner(c,()->raw(sample).replace("\"custodyVersion\":3","\"custodyVersion\":4"));
+        rejects(ELIGIBILITY_UNAVAILABLE,()->p.detail(access,site,parcel,v->v.page()));
+    }
     @Test void unknownDuplicateTrailingAndMissingJsonCannotBecomeAValidSource()throws Exception{
         var c=resource();var original=raw(page(true));
         for(String value:List.of(original.replaceFirst("\\{","{\"eligible\":true,"),original+" {}",original.replace("\"custodyVersion\":3","\"custodyVersion\":null"),

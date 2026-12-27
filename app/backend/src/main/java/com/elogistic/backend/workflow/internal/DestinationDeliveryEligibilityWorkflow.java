@@ -120,7 +120,7 @@ public final class DestinationDeliveryEligibilityWorkflow implements Destination
                                 || !binding.shipmentId().equals(label.shipmentId()) || !binding.equals(delivery.binding())
                                 || !("AP-P-" + binding.parcelId().toString().replace("-", "")).equals(label.barcode())) throw unavailable();
                         // Pickup intake and Handback cannot authorize delivery, even for a complete COD group.
-                        if (cod != null && !held.nonDeliveryReceipt()) {
+                        if (cod != null && !held.nonDeliveryReceipt() && !held.pickupArrival()) {
                             var group = cod.requiredGroup(access, binding);
                             if (group.isPresent()) {
                                 var members = group.orElseThrow();
@@ -168,7 +168,7 @@ public final class DestinationDeliveryEligibilityWorkflow implements Destination
         boolean completePhysical = !(physical instanceof DestinationPhysicalChecks.Unavailable missing
                 && missing.reason() == DestinationPhysicalChecks.Reason.PHYSICAL_SOURCE_INCOMPLETE);
         if (completePhysical) {
-            if (held.receiving() == null) reasons.add(Reason.NOT_RECEIVED);
+            if (held.receiving() == null && !held.pickupArrival()) reasons.add(Reason.NOT_RECEIVED);
             if ("HUB".equals(site.type())) reasons.add(Reason.INTERMEDIATE_SITE);
             if (!held.discrepancies().isEmpty()) reasons.add(Reason.OPEN_DISCREPANCY);
         }
@@ -178,6 +178,7 @@ public final class DestinationDeliveryEligibilityWorkflow implements Destination
             verified.blockers().forEach(blocker -> reasons.add(Reason.valueOf(blocker.name())));
         } else reasons.add(Reason.valueOf(((DestinationPhysicalChecks.Unavailable) physical).reason().name()));
         reasons.addAll(restrictions);
+        if (held.pickupArrival()) reasons.add(Reason.RESTRICTION_OUTSIDE_POLICY_SCOPE);
         delivery.blockers().forEach(blocker -> reasons.add(Reason.valueOf(blocker.name())));
         Status status = reasons.stream().anyMatch(Reason::blocking) ? Status.INELIGIBLE
                 : reasons.isEmpty() ? Status.ELIGIBLE : Status.UNKNOWN;
