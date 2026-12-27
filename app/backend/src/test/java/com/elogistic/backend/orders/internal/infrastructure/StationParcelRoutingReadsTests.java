@@ -87,6 +87,21 @@ class StationParcelRoutingReadsTests {
         jdbc.update("UPDATE orders.pilot_shipment SET quote_snapshot=?",valid.replace("\"AREA-B\"","\"AREA-A\"").replace("\"INTER\"","\"INTRA\""));
         assertEquals("INTRA",inTx(()->facts.get(access(),binding())).classification());
     }
+    @Test void pickupNeedsItsOwnStationEventWithoutChangingBookedDropOffOrReroute(){
+        insert("BUSINESS");
+        jdbc.execute("ALTER TABLE orders.pilot_tracking_event ADD (source_acceptance_id UUID,pickup_receiving_event_id UUID,station_code VARCHAR,environment VARCHAR,provenance VARCHAR)");
+        var quoteView=snapshot();
+        quoteView.put("pickupSelection",Map.of("environment","TEST","areaCode","AREA-A","serviceCode","LEGACY_SERVICE"));
+        var raw=json.writeValueAsString(quoteView).replace("\"dropOffCode\":\"STATION-A\"","\"dropOffCode\":null");
+        jdbc.update("UPDATE orders.pilot_shipment SET quote_snapshot=?",raw);
+        assertThrows(IllegalStateException.class,()->inTx(()->facts.get(access(),binding())));
+        jdbc.update("UPDATE orders.pilot_tracking_event SET pickup_receiving_event_id=id,station_code='STATION-A',environment='TEST',provenance='SIMULATION'");
+        assertEquals("STATION-A",inTx(()->facts.get(access(),binding())).dropOffCode());
+        assertEquals(raw,jdbc.queryForObject("SELECT quote_snapshot FROM orders.pilot_shipment",String.class));
+        assertThrows(IllegalStateException.class,()->JdbcStationParcelRoutingReads.snapshot(quote,raw));
+        jdbc.update("UPDATE orders.pilot_tracking_event SET pickup_receiving_event_id=?",UUID.randomUUID());
+        assertThrows(IllegalStateException.class,()->inTx(()->facts.get(access(),binding())));
+    }
     @Test void ownerLocalBeanExposesRoutingOnlyWithinMatchingSortingSandbox(){
         insert("BUSINESS");
         for(String mode:List.of("LOCAL","TEST")){

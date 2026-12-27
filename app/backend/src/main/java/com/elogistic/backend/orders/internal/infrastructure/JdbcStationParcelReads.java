@@ -190,6 +190,24 @@ public final class JdbcStationParcelReads implements StationParcelReads {
         for(var ref:refs){var row=byId.get(ref.parcelId());if(row==null||!row.shipmentId().equals(ref.shipmentId()))throw unavailable();access.requireHeld(ref);result.add(row);}
         access.requireCurrent(physical);return List.copyOf(result);
     }
+    @Override public PickupOrigin pickupOrigin(Access access,Binding binding) {
+        Object physical=current(access);
+        valid(binding);access.requireHeld(binding);
+        // V90 binds this exact event to the original receiving receipt by a composite FK.
+        var rows=jdbc.query("""
+            SELECT t.station_code,t.occurred_at,t.provenance FROM orders.pilot_tracking_event t
+            JOIN orders.pilot_parcel_event pe ON pe.event_id=t.id AND pe.shipment_id=t.shipment_id
+            WHERE t.shipment_id=? AND pe.parcel_id=? AND t.version=1
+              AND t.pickup_receiving_event_id=t.id AND t.source_acceptance_id IS NULL
+              AND t.event_type='CARRIER_ACCEPTED_AT_STATION'
+              AND pe.event_type=t.event_type AND pe.occurred_at=t.occurred_at
+              AND t.environment='TEST' AND t.provenance='SIMULATION'
+            """,(r,n)->new PickupOrigin(r.getString(1),r.getTimestamp(2).toInstant(),r.getString(3)),binding.shipmentId(),binding.parcelId());
+        if(rows.size()!=1 || rows.getFirst().stationCode()==null || !rows.getFirst().stationCode().matches("[A-Z0-9][A-Z0-9_-]{0,31}"))
+            throw unavailable();
+        access.requireCurrent(physical);access.requireHeld(binding);
+        return rows.getFirst();
+    }
     @Override public Optional<Binding> resolve(Access access,String barcode) {
         Object physical=current(access);
         // Decode only the existing canonical label; UUID is a locator, never site authority.

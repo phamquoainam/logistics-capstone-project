@@ -85,10 +85,17 @@ public final class JdbcStationInventory implements StationInventory {
             LEFT JOIN dispatch.pilot_intake_acceptance a ON a.id=c.acceptance_id
             LEFT JOIN dispatch.pilot_intake_scan s ON s.id=c.scan_id
             JOIN dispatch.carrier_site held_site ON held_site.code=c.current_site_code
-            WHERE c.current_holder_kind='SITE' AND c.current_site_code=? AND held_site.id=? AND a.site_id IS NOT NULL
+            WHERE c.current_holder_kind='SITE' AND c.current_site_code=? AND held_site.id=?
+              AND (a.site_id IS NOT NULL OR
+                   (c.acceptance_id IS NULL AND c.scan_id IS NULL AND c.custody_version>=2
+                    AND c.current_movement_id IS NOT NULL AND ?='TEST'))
             """;
         private Held held(ResultSet r,int n)throws SQLException {
             UUID parcel=r.getObject("parcel_id",UUID.class),shipment=r.getObject("shipment_id",UUID.class);
+            // V89 makes the two initial proofs mutually exclusive. V90 requires a verified
+            // receipt and movement before Pickup custody can become SITE. Proof IDs stay private.
+            if(r.getObject("acceptance_id")==null && r.getObject("scan_id")==null)
+                return new Held(parcel,shipment,site,station,null,null,r.getTimestamp("occurred_at").toInstant(),null,r.getString("station_code"));
             if(!shipment.equals(r.getObject("accepted_shipment",UUID.class))||!shipment.equals(r.getObject("scanned_shipment",UUID.class))
                 ||!parcel.equals(r.getObject("scanned_parcel",UUID.class))||!r.getObject("accepted_site",UUID.class).equals(r.getObject("scanned_site",UUID.class))
                 ||!r.getString("station_code").equals(r.getString("accepted_station"))||!r.getString("station_code").equals(r.getString("scanned_station"))
@@ -97,7 +104,7 @@ public final class JdbcStationInventory implements StationInventory {
                 ||!r.getTimestamp("occurred_at").equals(r.getTimestamp("accepted_at"))
                 ||r.getTimestamp("scanned_at").after(r.getTimestamp("occurred_at"))
                 ||!environment.equals(r.getString("environment"))||!"SIMULATION".equals(r.getString("provenance")))throw fail(INVENTORY_UNAVAILABLE);
-            return new Held(parcel,shipment,site,station,r.getObject("acceptance_id",UUID.class),r.getObject("scan_id",UUID.class),r.getTimestamp("occurred_at").toInstant(),r.getString("provenance"));
+            return new Held(parcel,shipment,site,station,r.getObject("acceptance_id",UUID.class),r.getObject("scan_id",UUID.class),r.getTimestamp("occurred_at").toInstant(),r.getString("provenance"),null);
         }
         private static final String COLUMNS="""
             SELECT c.parcel_id,c.shipment_id,c.acceptance_id,c.scan_id,c.station_code,c.actor_id,c.occurred_at,
@@ -108,12 +115,12 @@ public final class JdbcStationInventory implements StationInventory {
             """;
         @Override public Optional<Held> find(UUID parcel){
             requireCurrent(resource);if(!valid(parcel))throw fail(VALIDATION_FAILED);
-            var rows=jdbc.query(COLUMNS+FROM+" AND c.parcel_id=?",this::held,station,site,parcel);
+            var rows=jdbc.query(COLUMNS+FROM+" AND c.parcel_id=?",this::held,station,site,environment,parcel);
             if(rows.size()>1)throw fail(INVENTORY_UNAVAILABLE);requireCurrent(resource);return rows.stream().findFirst();
         }
         @Override public Page list(UUID exact,UUID after,int limit){
             requireCurrent(resource);if(limit<1||limit>100||exact!=null&&!valid(exact)||after!=null&&!valid(after))throw fail(VALIDATION_FAILED);
-            List<Object> args=new ArrayList<>(List.of(station,site));String filter="";
+            List<Object> args=new ArrayList<>(List.of(station,site,environment));String filter="";
             if(exact!=null){filter=" AND c.parcel_id=?";args.add(exact);}
             Long total=jdbc.queryForObject("SELECT count(*) "+FROM+filter,Long.class,args.toArray());
             if(after!=null){filter+=" AND c.parcel_id>?";args.add(after);}args.add(limit+1);
