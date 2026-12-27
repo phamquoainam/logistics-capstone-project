@@ -247,3 +247,20 @@ invalid or corrupt metadata fails closed instead of using a default/current tari
 No grant, API exposure, bean, migration or runtime activation is added. The
 [existing Station integration contract](../../contracts/station-inventory/README.md#additive-booked-routing-facts-for-ops-0506)
 defines genuine caller composition and the separate required M2 acceptance.
+
+### SERVICE-COMPOSE-2 — TEST road services on the Bến Nam → Đông Cảng route
+
+The sender catalog advertises `roadOptionsEnabled: true` only when the TEST
+deployment enables road booking, Pickup and `shipping.pilot.road-options-enabled`
+and publishes a matching offer. The new switch defaults to off. The existing
+Pickup slot GET accepts an optional `serviceCode` of `ROAD_ECO` or `ROAD_EXPRESS`.
+Omission preserves STANDARD. Select a new slot after a service change. The quote
+POST binds the same service and slot version. Across all three services, one
+physical Station window admits at most ten requests, including concurrent bookings.
+
+Business Drop-off may combine a published service with the existing authorized
+COD amount. Pickup and COD are mutually exclusive. Local Bến Nam → Chợ Mới
+remains non-COD Drop-off only. Booking, tariff, current contract and Station
+checks apply at their existing transaction boundaries. Existing orders retain
+their original evidence. V109 remains disposable-only. Persistent TEST requires
+a separately scoped forward migration, a verified backup and a restore rehearsal.
