@@ -117,6 +117,51 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
 test('pilot UI recovers an unknown booking once and never represents UNPAID as collected', async ({ page, context }) => {
   const calls = await pilotFixture(context); await page.goto('/personal/drafts/' + draftId); await page.getByLabel('Tôi xác nhận chỉ khai hàng thông thường', { exact: false }).check(); await page.getByRole('button', { name: 'Lấy báo giá mô phỏng', exact: true }).click(); await expect(page.locator('.pb-total')).toContainText('25.000 VND'); await page.screenshot({ path: '../../../.demo/pilot-booking-desktop.png', fullPage: true, animations: 'disabled' }); await page.getByRole('button', { name: 'Xác nhận đặt vận đơn mô phỏng', exact: true }).click(); await expect(page.getByRole('alert')).toContainText('Chưa xác định'); await expect(page.getByRole('button', { name: 'Xác nhận đặt vận đơn mô phỏng', exact: true })).toBeDisabled(); await page.getByRole('button', { name: 'Kiểm tra kết quả booking', exact: true }).click(); await expect(page.getByRole('heading', { name: 'Chi tiết vận đơn', exact: true })).toBeVisible(); await page.getByRole('tab', { name: 'Cước & COD', exact: true }).click(); await expect(page.getByRole('tabpanel')).toContainText('UNPAID'); await expect(page.getByRole('button', { name: 'Thanh toán', exact: true })).toHaveCount(0); expect(calls.filter(v => v.path.endsWith('/bookings') && v.method === 'POST')).toHaveLength(1); expect(calls.filter(v => v.path.endsWith('/quotes') || v.path.endsWith('/bookings')).every(v => !!v.key)).toBe(true); await page.setViewportSize({ width: 390, height: 844 }); await expect(page.locator('#personal-sidebar')).not.toBeVisible(); await page.screenshot({ path: '../../../.demo/pilot-shipment-mobile.png', fullPage: true, animations: 'disabled' }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
+for (const serviceCode of ['ROAD_ECO', 'ROAD_EXPRESS']) {
+  test('Personal confirms the selected service and invalidates the prior quote ' + serviceCode, async ({ page, context }) => {
+    const calls = await pilotFixture(context);
+    const express = serviceCode === 'ROAD_EXPRESS';
+    const version = express ? 'ARGO-ROAD-EXPRESS-1' : 'ARGO-ROAD-ECO-1';
+    const price = express ? 33000 : 20000;
+    await page.route('**/shipping-catalog', async route => {
+      const base = { version: 'ARGO-ROAD-TARIFF-1', intraFirstVnd: 25000, intraStepVnd: 3000, interFirstVnd: 38000,
+        interStepVnd: 5000, stepGrams: 500, volumetricDivisor: 5000, maxParcels: 5, maxActualGrams: 20000,
+        maxDimensionMm: 1000, maxGirthMm: 2000, ttlSeconds: 900, taxTreatment: 'SIMULATION_NOT_TAX_INVOICE' };
+      const areas = ['A1', 'A2', 'A3'].map(code => ({ code: 'SIM-' + code, label: code, region: 'SIM-REGION-A', dropOffCode: 'SIM-DROP-' + code }));
+      const routes = [{ datasetVersion: 'ARGO-SIM-COVERAGE-1', originCode: 'SIM-A1', destinationCode: 'SIM-A2', classification: 'INTRA', dropOffCode: 'SIM-DROP-A1' }];
+      routes.push({ ...routes[0], destinationCode: 'SIM-A3', classification: 'LOCAL' });
+      await route.fulfill({ json: { simulation: true, serviceCode: 'ROAD_STANDARD', quoteEnabled: true, bookingEnabled: true,
+        tariff: { ...base, local: { firstVnd: 19000, stepVnd: 2500 } }, coverage: { datasetVersion: 'ARGO-SIM-COVERAGE-1', namespace: 'ARGO_SIMULATED_ADMIN_1',
+          provenance: 'SIMULATION', effectiveFrom: new Date().toISOString(), areas, routes },
+        dropOffOffers: { [serviceCode]: { ...base, version, intraFirstVnd: price, intraStepVnd: express ? 4000 : 2500,
+          local: { firstVnd: express ? 26000 : 15000, stepVnd: express ? 3500 : 2000 },
+          interFirstVnd: express ? 50000 : 30000, interStepVnd: express ? 6500 : 4000 } },
+        paymentMethod: 'CASH_ON_HANDOVER', payer: 'SENDER', paymentCollectionEnabled: false } });
+    });
+    await page.goto('/personal/drafts/' + draftId);
+    const service = page.locator('#pilot-service');
+    await page.getByLabel('Tôi xác nhận chỉ khai hàng thông thường', { exact: false }).check();
+    await page.getByRole('button', { name: 'Lấy báo giá mô phỏng', exact: true }).click();
+    await expect(page.getByRole('timer')).toBeVisible();
+    await service.selectOption(serviceCode);
+    await expect(page.getByRole('timer')).toHaveCount(0);
+    await page.locator('#pilot-destination').selectOption('SIM-A3');
+    await expect(page.locator('#pilot-origin option[value="SIM-A3"]')).toHaveCount(0);
+    await expect(page.getByText(/Nội tỉnh ·/)).toContainText(express ? '26.000' : '15.000');
+    await page.locator('#pilot-destination').selectOption('SIM-A2');
+    await expect(service).toHaveValue(serviceCode);
+    const sent = page.waitForRequest(r => r.url().endsWith('/quotes'));
+    await page.getByRole('button', { name: 'Lấy báo giá mô phỏng', exact: true }).click();
+    expect((await sent).postDataJSON()).toEqual({ originCode: 'SIM-A1', destinationCode: 'SIM-A2', ordinaryGoodsConfirmed: true, serviceCode });
+    // The default fixture replies with STANDARD. A mismatched tariff must not be bookable.
+    await expect(page.getByRole('alert')).toBeVisible();
+    await expect(page.getByRole('timer')).toHaveCount(0);
+    await expect(service).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Kiểm tra kết quả báo giá' })).toBeEnabled();
+    expect(calls.filter(c => c.path.endsWith('/bookings'))).toHaveLength(0);
+  });
+}
+
 test('pilot quote countdown expires without sending a booking or extending the quote', async ({ page, context }) => {
   const calls = await pilotFixture(context, true); await page.clock.install(); await page.goto('/personal/drafts/' + draftId); await page.getByLabel('Tôi xác nhận chỉ khai hàng thông thường', { exact: false }).check(); await page.getByRole('button', { name: 'Lấy báo giá mô phỏng', exact: true }).click(); await expect(page.getByRole('timer')).toBeVisible(); await page.clock.runFor(3000); await expect(page.getByRole('timer')).toContainText('không còn hiệu lực'); await expect(page.getByRole('button', { name: 'Xác nhận đặt vận đơn mô phỏng', exact: true })).toBeDisabled(); expect(calls.filter(v => v.path.endsWith('/bookings'))).toHaveLength(0); expect(calls.filter(v => v.path.endsWith('/quotes') && v.method === 'POST')).toHaveLength(1);
 });

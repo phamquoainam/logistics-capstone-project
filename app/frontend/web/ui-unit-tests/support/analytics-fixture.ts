@@ -20,10 +20,10 @@ export function analyticsFixture(parameters = new URLSearchParams(), count = 0):
 /** Explicit isolated RF-05 response. No runtime seed or Backend correctness claim. */
 export function shippingReportsFixture(parameters = new URLSearchParams(), count = 25): import('../../src/customer/analytics-data').ShippingReport {
   const report = analyticsFixture(parameters, count), total = report.shipments.total;
-  // This fixture uses one500g physical parcel per shipment, including the first.
+  // Detail and report must reference the very same shipment and its one 500 g parcel.
   report.parcels = { count: total, multiParcelShipments: '0', weight: [{ key: 'UP_TO_500G', parcels: total }, { key: 'UP_TO_5KG', parcels: '0' }, { key: 'OVER_5KG', parcels: '0' }] };
   const parcels = report.metrics.find(m => m.id === 'CREATED_PARCELS')!; parcels.value = total; parcels.points = report.volume.map(p => ({ date: p.date, value: p.shipments }));
-  report.shipments.items.forEach(r => { r.parcels = '1'; r.weightGrams = '500'; });
+  report.shipments.items.forEach(r => { r.code = 'AP-SIM-' + r.id.replaceAll('-', ''); r.parcels = '1'; r.weightGrams = '500'; });
   const accepted = report.metrics.find(m => m.id === 'ACCEPTED_SHIPMENTS')!.value;
   return { schemaVersion: 'PERSONAL_REPORTS_1', report, acceptanceTiming: { sampleShipments: accepted, totalDurationMillis: String(BigInt(accepted) * 60000n), minimumMillis: accepted === '0' ? null : '60000', maximumMillis: accepted === '0' ? null : '60000' }, parcelWeights: { actualGrams: String(BigInt(total) * 500n), chargeableGrams: String(BigInt(total) * 500n) } };
 }

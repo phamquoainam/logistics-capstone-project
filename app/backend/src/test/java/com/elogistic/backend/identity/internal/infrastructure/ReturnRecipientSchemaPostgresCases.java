@@ -288,6 +288,43 @@ final class ReturnRecipientSchemaPostgresCases {
         assertEquals(authority,jdbc.queryForObject(reader,String.class));
     }
 
+    static void roadServices(Database db,Flyway baseline)throws Exception {
+        var jdbc=new JdbcTemplate(new DriverManagerDataSource(db.url(),db.runtime(),db.runtimePassword()));
+        var locations=new ArrayList<>(List.of("classpath:db/migration","classpath:remittance-workforce",
+                "classpath:cod-remittance-migration","classpath:persistent-admin-compatibility",
+                "classpath:persistent-exception-compatibility","classpath:persistent-reattempt-pod-compatibility",
+                "classpath:return-recipient-migration","classpath:return-reverse-compatibility",
+                "classpath:return-handover-compatibility","classpath:return-origin-call-compatibility",
+                "classpath:return-reverse-facts-compatibility","classpath:return-delivery-read-compatibility"));
+        var inherited=new HashMap<>(baseline.getConfiguration().getPlaceholders());
+        inherited.put("persistentTestDatabase",db.name());
+        var mixed=Flyway.configure().configuration(baseline.getConfiguration()).locations(locations.toArray(String[]::new))
+                .placeholders(inherited).target("106").load();
+        mixed.migrate();
+        String acl="SELECT jsonb_agg(jsonb_build_array(oid,proowner,proacl,prosecdef,proconfig) ORDER BY oid)::text FROM pg_proc WHERE proname IN ('pilot_drop_off_bound','check_business_booking')";
+        var before=jdbc.queryForObject(acl,String.class);
+        locations.add("classpath:road-services-test");
+        var params=new HashMap<>(mixed.getConfiguration().getPlaceholders());
+        params.put("isolatedRoadTestDatabase","wrong_target");
+        assertThrows(org.flywaydb.core.api.FlywayException.class,()->Flyway.configure().configuration(mixed.getConfiguration())
+                .locations(locations.toArray(String[]::new)).placeholders(params).target("107").load().migrate());
+        params.put("isolatedRoadTestDatabase",jdbc.queryForObject("SELECT current_database()",String.class));
+        var services=Flyway.configure().configuration(mixed.getConfiguration()).locations(locations.toArray(String[]::new))
+                .placeholders(params).target("108").load();
+        assertEquals(2,services.migrate().migrationsExecuted);
+        services.validate();
+        assertEquals(0,services.migrate().migrationsExecuted);
+        assertEquals(before,jdbc.queryForObject(acl,String.class));
+        assertFalse(jdbc.queryForObject("SELECT has_schema_privilege('merchant_coverage_reader','merchant','CREATE')",Boolean.class));
+        assertEquals(8,jdbc.queryForObject("SELECT count(*) FROM merchant.pilot_route WHERE service_code IN ('ROAD_ECO','ROAD_EXPRESS')",Integer.class));
+        for (var table:List.of("pricing.organization_contract_service","dispatch.intake_measurement")) {
+            for (var op:List.of("SELECT","INSERT","UPDATE","DELETE","TRUNCATE","REFERENCES","TRIGGER")) {
+                assertEquals(op.equals("SELECT") || op.equals("INSERT") && table.startsWith("dispatch."),
+                        jdbc.queryForObject("SELECT has_table_privilege(?,?)",Boolean.class,table,op));
+            }
+        }
+    }
+
     private static String ownerRead(Database db,String sql) throws java.sql.SQLException {
         try(var connection=db.migrationConnection();var statement=connection.createStatement()) {
             connection.setReadOnly(true);connection.setAutoCommit(false);

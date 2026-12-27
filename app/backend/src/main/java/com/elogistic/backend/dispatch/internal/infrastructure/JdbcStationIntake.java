@@ -102,10 +102,28 @@ public final class JdbcStationIntake implements StationIntake,com.elogistic.back
     @Override public List<Scan> scans(Access a,String station,UUID shipment){authorize(a,station);return jdbc.query("SELECT * FROM dispatch.pilot_intake_scan WHERE actor_id=? AND station_code=? AND shipment_id=? ORDER BY scanned_at,id",this::scanRow,a.actorId(),station,shipment);}
     @Override public Acceptance accept(Access a,String station,PilotHandling.Cargo cargo,List<UUID> scanIds,long expected,String inspection,UUID key){if(cargo==null)throw fail(RESOURCE_NOT_FOUND);return acceptFacts(a,station,facts(cargo),scanIds,expected,inspection,key);}
     private Acceptance acceptFacts(Access a,String station,Facts cargo,List<UUID> scanIds,long expected,String inspection,UUID key){
+        return acceptFacts(a,station,cargo,scanIds,expected,inspection,key,Map.of());
+    }
+    @Override public Acceptance acceptMeasured(com.elogistic.backend.identity.api.staff.OperationalStaffAdmission.Context c,
+            UUID site,PilotHandling.CarrierCargo cargo,List<UUID> scans,long expected,String inspection,UUID key,
+            Map<UUID,Measurement> measurements) {
+        var actor=operational(c,site);
+        if (!"TEST".equals(environment) || measurements==null || measurements.isEmpty()) throw fail(INTAKE_POLICY_BLOCKED);
+        return acceptFacts(actor,actor.code,carrierFacts(actor,cargo),scans,expected,inspection,key,Map.copyOf(measurements));
+    }
+    private Acceptance acceptFacts(Access a,String station,Facts cargo,List<UUID> scanIds,long expected,
+                                   String inspection,UUID key,Map<UUID,Measurement> measurements){
         var permission=authorize(a,station);if(cargo==null||!station.equals(cargo.station()))throw fail(RESOURCE_NOT_FOUND);
         if(scanIds==null||scanIds.isEmpty()||scanIds.size()>5||scanIds.stream().anyMatch(Objects::isNull)||new HashSet<>(scanIds).size()!=scanIds.size()||expected<0)throw fail(VALIDATION_FAILED);
         if(!"MATCHED".equals(inspection))throw fail(INSPECTION_MISMATCH);
         String canonical=cargo.domain()+"ACCEPT|"+cargo.id()+"|"+expected+"|MATCHED|"+scanIds.stream().sorted().map(UUID::toString).reduce((x,y)->x+","+y).orElseThrow();
+        if (!measurements.isEmpty()) {
+            if (!measurements.keySet().equals(Set.copyOf(scanIds))) throw fail(PARCEL_SET_INCOMPLETE);
+            for (var id:scanIds.stream().sorted().toList()) {
+                var m=measurements.get(id);
+                canonical+="|"+id+":"+m.weightGrams()+":"+m.lengthMm()+":"+m.widthMm()+":"+m.heightMm();
+            }
+        }
         var replay=saved(a,station,key,"ACCEPT",canonical);if(replay.isPresent()){
             var rows=jdbc.query("SELECT id,shipment_id,station_code,occurred_at FROM dispatch.pilot_intake_acceptance WHERE id=? AND actor_id=? AND station_code=?",(r,n)->new Acceptance(r.getObject(1,UUID.class),r.getObject(2,UUID.class),r.getString(3),r.getTimestamp(4).toInstant(),false),replay.get().target(),a.actorId(),station);if(rows.size()!=1)throw new IllegalStateException("STATION_RECEIPT_BINDING_REQUIRED");return rows.getFirst();
         }
@@ -114,9 +132,23 @@ public final class JdbcStationIntake implements StationIntake,com.elogistic.back
         var required=new HashSet<>(cargo.parcels());var observed=new ArrayList<Scan>();
         for(UUID id:scanIds){var scan=readScan(a,station,id);if(!scan.shipmentId().equals(cargo.id())||scan.scannedAt().isBefore(cargo.createdAt())||scan.scannedAt().isAfter(now()))throw fail(PARCEL_SET_INCOMPLETE);observed.add(scan);}
         if(observed.size()!=required.size()||!new HashSet<>(observed.stream().map(Scan::parcelId).toList()).equals(required))throw fail(PARCEL_SET_INCOMPLETE);
-        Instant time=now();var result=new Acceptance(UUID.randomUUID(),cargo.id(),station,time,true);
+        Instant time=now();
+        if (!measurements.isEmpty()) {
+            // Match V107's isolated daily counter window, after original receipt recovery.
+            int hour=time.atZone(ZoneId.of("Asia/Ho_Chi_Minh")).getHour();
+            if (hour<8 || hour>=18) throw fail(INTAKE_POLICY_BLOCKED);
+        }
+        var result=new Acceptance(UUID.randomUUID(),cargo.id(),station,time,true);
         one(jdbc.update("INSERT INTO dispatch.pilot_intake_acceptance(id,shipment_id,actor_id,assignment_id,station_code,parcel_count,occurred_at,request_id,expected_version,inspection,policy_version,environment,provenance,operational_assignment_id,site_version_id,site_id,owner_type) VALUES (?,?,?,?,?,?,?,?,0,'MATCHED',?,?,'SIMULATION',?,?,?,?)",result.id(),result.shipmentId(),a.actorId(),permission.siteId()==null?permission.id():null,station,required.size(),Timestamp.from(time),a.requestId(),"BUSINESS".equals(cargo.ownerType())?"BR13-BUSINESS-INTAKE-01":"BR13-LOCAL-INTAKE-01",environment,permission.siteId()==null?null:permission.id(),permission.siteVersionId(),permission.siteId(),cargo.ownerType()));
         for(var scan:observed)one(jdbc.update("INSERT INTO dispatch.pilot_custody(acceptance_id,parcel_id,scan_id,shipment_id,station_code,actor_id,occurred_at) VALUES (?,?,?,?,?,?,?)",result.id(),scan.parcelId(),scan.id(),result.shipmentId(),station,a.actorId(),Timestamp.from(time)));
+        if (!measurements.isEmpty()) for (var scan:observed) {
+            var m=measurements.get(scan.id());
+            one(jdbc.update("""
+                INSERT INTO dispatch.intake_measurement(acceptance_id,shipment_id,parcel_id,actor_id,station_code,
+                      scan_id,weight_grams,length_mm,width_mm,height_mm) VALUES (?,?,?,?,?,?,?,?,?,?)
+                """,result.id(),cargo.id(),scan.parcelId(),a.actorId(),station,scan.id(),
+                m.weightGrams(),m.lengthMm(),m.widthMm(),m.heightMm()));
+        }
         audit(a,station,"ACCEPT",result.id(),result.shipmentId(),time);receipt(a,station,key,"ACCEPT",canonical,result.id(),result.shipmentId(),time);authorize(a,station);a.meaningfulAction();return result;
     }
     @Override public Receipt receipt(Access a,String station,UUID key){authorize(a,station);if(key==null)throw fail(VALIDATION_FAILED);var rows=jdbc.query("SELECT operation,target_id,shipment_id FROM dispatch.pilot_intake_receipt WHERE actor_id=? AND station_code=? AND operation_key=?",(r,n)->new Receipt(r.getString(1),r.getObject(2,UUID.class),r.getObject(3,UUID.class),"COMMITTED"),a.actorId(),station,key);if(rows.size()!=1)throw fail(RESOURCE_NOT_FOUND);return rows.getFirst();}

@@ -17,6 +17,14 @@ import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject;
 
 /** Private in-memory100x150mm PDF; no HTML, network, file paths or mutable Address Book. */
 public final class PilotLabelRenderer {
+    private final com.elogistic.backend.pricing.api.RoadService service;
+
+    public PilotLabelRenderer() { this(com.elogistic.backend.pricing.api.RoadService.ROAD_STANDARD); }
+    private PilotLabelRenderer(com.elogistic.backend.pricing.api.RoadService service) { this.service=service; }
+
+    static PilotLabelRenderer booked(com.elogistic.backend.pricing.api.HistoricalTariffServices tariffs, Runnable current, String version) {
+        return new PilotLabelRenderer(com.elogistic.backend.pricing.api.HistoricalTariffServices.booked(tariffs,current,version));
+    }
     private static final float WIDTH=100*72/25.4f,HEIGHT=150*72/25.4f,MARGIN=16;
     private static final float CONTACT_SIZE=9,LEADING=12,CONTACT_TOP=HEIGHT-232,CONTACT_BOTTOM=73;
     private record Row(String section,String value,boolean heading){}
@@ -87,7 +95,7 @@ public final class PilotLabelRenderer {
                     stream.setNonStrokingColor(new Color(255,111,0));stream.addRect(0,HEIGHT-28,WIDTH,28);stream.fill();
                     text(stream,font,"ARGOPOST - LOCAL/TEST SIMULATION",8,MARGIN,HEIGHT-22);
                     float logoWidth=126,logoHeight=Math.min(38,logoWidth*logo.getHeight()/logo.getWidth());stream.drawImage(logo,MARGIN,HEIGHT-72,logoWidth,logoHeight);
-                    text(stream,font,"ROAD_STANDARD",8,169,HEIGHT-45);text(stream,font,"Kiện "+parcel.parcelNumber()+"/"+parcels.size()+" | "+(index+1)+"/"+pages.size(),8,169,HEIGHT-64);
+                    text(stream,font,service.name(),8,169,HEIGHT-45);text(stream,font,"Kiện "+parcel.parcelNumber()+"/"+parcels.size()+" | "+(index+1)+"/"+pages.size(),8,169,HEIGHT-64);
                     text(stream,font,code,7,MARGIN,HEIGHT-91);
                     text(stream,font,route.originCode()+"  >  "+route.destinationCode(),13,MARGIN,HEIGHT-112);
                     text(stream,font,handover,8,MARGIN,HEIGHT-128);

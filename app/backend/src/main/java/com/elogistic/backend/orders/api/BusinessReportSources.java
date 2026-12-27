@@ -9,7 +9,9 @@ public interface BusinessReportSources {
     record Route(String originCode,String destinationCode){}
     record Parcel(long weightGrams){}
     record Line(int parcelNumber,long actualGrams,long chargeableGrams,long feeVnd){}
-    record Quote(UUID id,UUID contractId,long contractVersion,String tariffVersion,Route route,List<Parcel> parcels,List<Line> feeLines,long totalVnd){public Quote{parcels=List.copyOf(parcels);feeLines=List.copyOf(feeLines);}}
+    record Quote(UUID id,UUID contractId,long contractVersion,String tariffVersion,Route route,List<Parcel> parcels,List<Line> feeLines,long totalVnd){
+        public String serviceCode(){return com.elogistic.backend.pricing.api.RoadService.reported(tariffVersion).name();}
+        public Quote{parcels=List.copyOf(parcels);feeLines=List.copyOf(feeLines);}}
     record Row(UUID shipmentId,String code,Instant createdAt,UUID facilityId,UUID creatorAccountId,
                String sourceChannel,String sourceOrderReference,UUID assigneeAccountId,Quote quote){}
     record Preparation(String state,String reasonCode,String total,String draft,String booked,String archived){}

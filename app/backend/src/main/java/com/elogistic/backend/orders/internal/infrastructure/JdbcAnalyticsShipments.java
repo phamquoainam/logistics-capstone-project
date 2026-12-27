@@ -34,7 +34,7 @@ public final class JdbcAnalyticsShipments implements AnalyticsShipments {
                   AND s.created_at>=? AND s.created_at<?
             ORDER BY s.created_at,s.id LIMIT 10001
             """,(r,n)->{
-                if(!"ARGO-ROAD-TARIFF-1".equals(r.getString("tariff")))throw new IllegalStateException("ANALYTICS_SERVICE_SOURCE_REQUIRED");
+                var service=com.elogistic.backend.pricing.api.RoadService.reported(r.getString("tariff"));
                 var array=r.getArray("weights");
                 if(array==null)throw new IllegalStateException("ANALYTICS_PARCELS_REQUIRED");
                 List<Long> weights;
@@ -46,7 +46,7 @@ public final class JdbcAnalyticsShipments implements AnalyticsShipments {
                 try{quoteActual=Arrays.stream((Object[])actual.getArray()).map(v->((Number)v).longValue()).toList();billable=Arrays.stream((Object[])chargeable.getArray()).map(v->((Number)v).longValue()).toList();}finally{actual.free();chargeable.free();}
                 if(!quoteActual.equals(weights)||billable.size()!=weights.size())throw new IllegalStateException("ANALYTICS_QUOTE_PARCEL_BINDING_REQUIRED");
                 var accepted=r.getTimestamp("occurred_at");
-                return new Fact(r.getObject("id",UUID.class),r.getString("code"),r.getObject("quote_id",UUID.class),r.getTimestamp("created_at").toInstant(),r.getLong("total_vnd"),r.getString("origin"),r.getString("destination"),r.getString("dataset"),accepted==null?null:accepted.toInstant(),weights,billable);
+                return new Fact(r.getObject("id",UUID.class),r.getString("code"),r.getObject("quote_id",UUID.class),r.getTimestamp("created_at").toInstant(),r.getLong("total_vnd"),r.getString("origin"),r.getString("destination"),r.getString("dataset"),accepted==null?null:accepted.toInstant(),weights,billable,service.name());
             },access.accountId(),Timestamp.from(from),Timestamp.from(until));
         access.requireCurrent();return List.copyOf(rows);
     }

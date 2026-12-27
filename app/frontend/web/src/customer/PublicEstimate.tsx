@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import PublicNetworkLookup from './PublicNetworkLookup';
+import { areaName, roadServices as services } from './pilot-locations';
 
 type Parcel = { weightGrams: string; lengthMm: string; widthMm: string; heightMm: string };
 type Area = { code: string; label: string };
-const services = { ROAD_STANDARD: 'STANDARD · Tiêu chuẩn', ROAD_ECO: 'ECO · Tiết kiệm', ROAD_EXPRESS: 'EXPRESS · Nhanh' };
 type Service = keyof typeof services;
 type Catalog = { comparisonServices?: Service[]; coverage: { areas: Area[]; routes: { originCode: string; destinationCode: string }[] }; tariff: { maxParcels: number; maxActualGrams: number; maxDimensionMm: number; maxGirthMm: number } };
 type Estimate = { kind: 'PUBLIC_ESTIMATE'; tariffVersion: string; totalVnd: number; currency: 'VND'; bookingAllowed: false; taxTreatment: 'SIMULATION_NOT_TAX_INVOICE'; serverTime: string; expiresAt: string; feeLines: { parcelNumber: number; actualGrams: number; chargeableGrams: number; feeVnd: number }[] };
@@ -56,7 +56,10 @@ export default function PublicEstimate() {
     setLoading(true); setCatalog(undefined); setError('');
     void request('catalog', controller.signal).then(value => {
       if (!catalogResponse(value)) throw Error('Dữ liệu dịch vụ chưa hợp lệ. Vui lòng thử lại.');
-      if (!controller.signal.aborted) setCatalog(value);
+      if (!controller.signal.aborted) {
+        const areas = value.coverage.areas.map(area => ({ ...area, label: areaName(area.code, area.label) }));
+        setCatalog({ ...value, coverage: { ...value.coverage, areas } });
+      }
     }).catch(() => { if (active) setError('Chưa lấy được bảng giá mô phỏng. Vui lòng thử lại.'); })
       .finally(() => { window.clearTimeout(timer); if (active) setLoading(false); });
     return () => { active = false; window.clearTimeout(timer); controller.abort(); };

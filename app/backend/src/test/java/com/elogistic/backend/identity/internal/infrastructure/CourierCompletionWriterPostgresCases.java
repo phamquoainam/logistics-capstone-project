@@ -99,6 +99,63 @@ final class CourierCompletionWriterPostgresCases {
             return new InspectionInputs(content,bytes,permit->{assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());return bridge.inspect(permit,new java.io.ByteArrayInputStream(bytes));},()->{context.close();Arrays.fill(bytes,(byte)0);});
         }catch(Exception|Error failure){context.close();Arrays.fill(bytes,(byte)0);throw failure;}
     }
+    private static com.elogistic.backend.workflow.internal.RetainedShipmentNotices notices(DataSource source,
+            JdbcCompletedDeliveryOccurrences occurrences, com.elogistic.backend.dispatch.internal.infrastructure.JdbcLinehaulOccurrences transportSource) {
+        var noticeStorage=new com.elogistic.backend.notifications.internal.infrastructure.JdbcShipmentNotices(source,Clock.systemUTC());
+        return new com.elogistic.backend.workflow.internal.RetainedShipmentNotices(source,transportSource,
+            new JdbcShipmentNoticeBindings(source,true),new com.elogistic.backend.merchant.internal.infrastructure.JdbcShipmentNoticeRecipients(source,
+                new com.elogistic.backend.merchant.internal.infrastructure.JdbcBusinessWorkspaces(source,true,"TEST"),true,"TEST"),
+            new JdbcCustomerRecipientEligibility(source),noticeStorage,true,()->occurrences);
+    }
+
+    // Reuse the STANDARD component evidence adapter. This is not a device camera test.
+    static void roadPod(DataSource source, JdbcCourierAdmission issuer, JdbcStationDeliveryRelease release,
+                        StationDeliveryRelease.Reference reference, List<StationParcelReads.Label> labels) throws Exception {
+        var writer=new JdbcCourierDeliveryCompletions(source,"TEST",()->true,Clock.systemUTC(),Duration.ofMinutes(5));
+        var commands=new com.elogistic.backend.workflow.internal.CourierDeliveryCompletionCommands(writer,release);
+        var ref=new Reference(reference.assignmentId(),reference.assignmentVersion());
+        var occurrences=new JdbcCompletedDeliveryOccurrences(source,"TEST",()->true);
+        var root=java.nio.file.Path.of(System.getenv("TASK_C_PRIVATE_DIRECTORY"));
+        try(var input=inspectionInputs(java.nio.file.Files.createTempDirectory(root,"road-pod-"))){
+            for(var label:labels){
+                var binding=new StationParcelReads.Binding(label.parcelId(),label.shipmentId());
+                var reserved=nativeCall(issuer,a->commands.reserve(a,ref,binding,1,UUID.randomUUID(),input.content()));
+                var pod=reserved.podId();
+                var target=nativeCall(issuer,a->commands.reservationBinding(a,ref.assignmentId(),binding.parcelId(),pod));
+                var permit=nativeCall(issuer,a->commands.uploadPermit(a,target,1));
+                var inspected=input.inspect().apply(permit);
+                var accepted=nativeCall(issuer,a->commands.accept(a,target,1,UUID.randomUUID(),permit,inspected));
+                assertEquals(pod,accepted.podId());
+                assertEquals(TerminalDeliveryFacts.State.NONE,nativeCall(issuer,a->commands.detail(a,ref,binding)).state());
+                var key=UUID.randomUUID();
+                var done=nativeCall(issuer,a->commands.complete(a,ref,binding,1,key,pod,true));
+                assertFalse(done.receipt().replayed());
+                var replay=nativeCall(issuer,a->commands.complete(a,ref,binding,1,key,pod,true));
+                assertTrue(replay.receipt().replayed());
+                assertEquals(done.receipt().operationId(),replay.receipt().operationId());
+                var detail=nativeCall(issuer,a->commands.detail(a,ref,binding));
+                assertEquals(TerminalDeliveryFacts.State.DELIVERED,detail.state());
+                assertEquals(pod,detail.acceptedPodId());
+                assertEquals(2,detail.completionVersion());
+            }
+            var events=retained(issuer,()->occurrences.forShipment(labels.getFirst().shipmentId(),0,50)).items();
+            assertEquals(2,events.size());
+            var notices=notices(source,occurrences,new com.elogistic.backend.dispatch.internal.infrastructure.JdbcLinehaulOccurrences(source,true,"TEST",true));
+            var tx=new org.springframework.transaction.support.TransactionTemplate(
+                new org.springframework.jdbc.datasource.DataSourceTransactionManager(source));
+            tx.setIsolationLevel(java.sql.Connection.TRANSACTION_READ_COMMITTED);
+            for(int pass=0;pass<2;pass++) for(var event:events)
+                tx.executeWithoutResult(s->notices.processDelivery(event.id()));
+            assertEquals(List.of(events.getLast().id()),new JdbcTemplate(source).queryForList("""
+                SELECT source_event_id FROM notification.shipment_notice
+                 WHERE shipment_id=? AND source_kind='DELIVERY' AND notice_type='DELIVERY_COMPLETED' AND state='PUBLISHED'
+                """,UUID.class,labels.getFirst().shipmentId()));
+            assertTrue(events.stream().allMatch(e->ref.equals(e.assignment())));
+            assertEquals(labels.stream().map(StationParcelReads.Label::parcelId).collect(java.util.stream.Collectors.toSet()),
+                events.stream().map(e->e.binding().parcelId()).collect(java.util.stream.Collectors.toSet()));
+        }
+    }
+
     static boolean completionWrite(String key) {
         return switch (key) {
             case "commercial:orders.delivery_pod_reservation", "commercial:orders.delivery_pod_evidence",
@@ -120,12 +177,8 @@ final class CourierCompletionWriterPostgresCases {
         var baseline=unrelated(fixture);var jdbc=new JdbcTemplate(source);
         var writer=new JdbcCourierDeliveryCompletions(source,"TEST",()->true,Clock.systemUTC(),Duration.ofMinutes(5));
         var run=new Runner(issuer,writer,release,reference);var occurrences=new JdbcCompletedDeliveryOccurrences(source,"TEST",()->true);
-        var noticeStorage=new com.elogistic.backend.notifications.internal.infrastructure.JdbcShipmentNotices(source,Clock.systemUTC());
         var transportSource=new com.elogistic.backend.dispatch.internal.infrastructure.JdbcLinehaulOccurrences(source,true,"TEST",true);
-        var noticeComposition=new com.elogistic.backend.workflow.internal.RetainedShipmentNotices(source,transportSource,
-            new JdbcShipmentNoticeBindings(source,true),new com.elogistic.backend.merchant.internal.infrastructure.JdbcShipmentNoticeRecipients(source,
-                new com.elogistic.backend.merchant.internal.infrastructure.JdbcBusinessWorkspaces(source,true,"TEST"),true,"TEST"),
-            new JdbcCustomerRecipientEligibility(source),noticeStorage,true,()->occurrences);
+        var noticeComposition=notices(source,occurrences,transportSource);
         var noticeManager=new org.springframework.jdbc.datasource.DataSourceTransactionManager(source);
         var noticeTx=new org.springframework.transaction.support.TransactionTemplate(noticeManager);noticeTx.setIsolationLevel(java.sql.Connection.TRANSACTION_READ_COMMITTED);noticeTx.setTimeout(10);
         long deliveryNotices=jdbc.queryForObject("SELECT count(*) FROM notification.shipment_notice WHERE source_kind='DELIVERY'",Long.class);

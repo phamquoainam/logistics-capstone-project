@@ -178,7 +178,7 @@ public final class JdbcStationParcelRoutingReads implements StationParcelRouting
             if (route == null || !route.isObject() || !route.propertyNames().equals(Set.of(
                     "datasetVersion","originCode","destinationCode","classification","dropOffCode"))) throw unavailable();
             String classification = text(route,"classification",8);
-            if (!Set.of("INTRA","INTER").contains(classification)) throw unavailable();
+            if (!Set.of("INTRA","INTER","LOCAL").contains(classification)) throw unavailable();
             return new Booked(text(root,"tariffVersion",64), text(route,"datasetVersion",64),
                 text(route,"originCode",32), text(route,"destinationCode",32), classification, text(route,"dropOffCode",32));
         } catch (RuntimeException malformed) { throw unavailable(); }

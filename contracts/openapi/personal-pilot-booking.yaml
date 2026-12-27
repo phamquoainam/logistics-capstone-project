@@ -702,6 +702,7 @@
           },
           "classification": {
             "enum": [
+              "LOCAL",
               "INTRA",
               "INTER"
             ]
@@ -806,6 +807,16 @@
             "minLength": 1,
             "maxLength": 64
           },
+          "local": {
+            "type": "object",
+            "description": "Optional published intraprovincial rate. Absence does not permit an INTRA fallback.",
+            "additionalProperties": false,
+            "required": ["firstVnd", "stepVnd"],
+            "properties": {
+              "firstVnd": { "type": "integer", "minimum": 1 },
+              "stepVnd": { "type": "integer", "minimum": 1 }
+            }
+          },
           "intraFirstVnd": {
             "type": "integer",
             "minimum": 1
@@ -892,6 +903,16 @@
           "tariff": {
             "$ref": "#/components/schemas/Rules"
           },
+          "dropOffOffers": {
+            "type": "object",
+            "description": "Optional published TEST rates for eligible ordinary non-COD counter shipments from SIM-A1 to SIM-A2. Absence means no additional service is offered.",
+            "additionalProperties": false,
+            "minProperties": 1,
+            "properties": {
+              "ROAD_ECO": { "$ref": "#/components/schemas/Rules" },
+              "ROAD_EXPRESS": { "$ref": "#/components/schemas/Rules" }
+            }
+          },
           "paymentMethod": {
             "const": "CASH_ON_HANDOVER"
           },
@@ -918,6 +939,11 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "serviceCode": {
+            "type": "string",
+            "enum": ["ROAD_ECO", "ROAD_EXPRESS"],
+            "description": "Omit for the historical STANDARD request. A different service requires a new quote and key. Never substitute a service for a missing or rejected offer."
+          },
           "originCode": {
             "type": "string",
             "minLength": 1,

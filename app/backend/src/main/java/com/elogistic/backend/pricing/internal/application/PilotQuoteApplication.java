@@ -24,13 +24,21 @@ public final class PilotQuoteApplication implements PilotQuotes {
     private void current(Access a){a.requireCurrent();if(!enabled)throw fail(PILOT_DISABLED);}
     @Override public boolean enabled(){return enabled;}
     @Override public Rules rules(Access a){current(a);return store.rules(clock.instant());}
+    @Override public Map<RoadService,Rules> dropOffOffers(Access a) {
+        current(a);
+        return store.dropOffOffers(clock.instant());
+    }
     @Override public Quote create(Access a,Request request,UUID key){
         current(a);if(key==null||request==null||request.draftId()==null||request.draftVersion()<1||request.route()==null)throw fail(VALIDATION_FAILED);if(!request.ordinaryGoodsConfirmed())throw fail(ORDINARY_GOODS_REQUIRED);
-        var r=request.route();if(!"ARGO-SIM-COVERAGE-1".equals(r.datasetVersion())||!Set.of("INTRA","INTER").contains(r.classification())||r.originCode()==null||r.destinationCode()==null)throw fail(UNSUPPORTED_ROUTE);
+        var r=request.route();if(!"ARGO-SIM-COVERAGE-1".equals(r.datasetVersion())||!Set.of("INTRA","INTER","LOCAL").contains(r.classification())||r.originCode()==null||r.destinationCode()==null)throw fail(UNSUPPORTED_ROUTE);
         PickupPricing.requireMethod(r, request.pickup());
         store.lockOwner(a.accountId());String input=store.canonical(request);var previous=store.byKey(a.accountId(),key);
         if(previous.isPresent()){var prior=previous.get();byte[] actual=store.fingerprint(prior.keyId(),a.accountId(),input),stored=prior.hash();try{if(!MessageDigest.isEqual(actual,stored))throw fail(IDEMPOTENCY_CONFLICT);}finally{Arrays.fill(actual,(byte)0);Arrays.fill(stored,(byte)0);}a.requireCurrent();return prior.quote();}
-        Rules rules=store.rules(clock.instant());List<Line> lines;try{lines=RoadTariffCalculation.calculate(rules,r.classification(),request.parcels());}catch(IllegalArgumentException invalid){throw fail(PARCEL_NOT_ELIGIBLE);}long total=0;for(var line:lines)total=Math.addExact(total,line.feeVnd());Instant now=clock.instant().truncatedTo(ChronoUnit.MICROS);
+        if (request.serviceCode()!=null || "LOCAL".equals(r.classification()))
+            Objects.requireNonNullElse(request.serviceCode(),RoadService.ROAD_STANDARD).requireOutbound(r);
+        Rules rules=request.serviceCode()==null ? store.rules(clock.instant()) : dropOffOffers(a).get(request.serviceCode());
+        if(rules==null) throw fail(UNSUPPORTED_ROUTE);
+        List<Line> lines;try{lines=RoadTariffCalculation.calculate(rules,r.classification(),request.parcels());}catch(IllegalArgumentException invalid){throw fail(PARCEL_NOT_ELIGIBLE);}long total=0;for(var line:lines)total=Math.addExact(total,line.feeVnd());Instant now=clock.instant().truncatedTo(ChronoUnit.MICROS);
         var selected = pickup.issue(a, r, request.pickup(), rules, now);
         if (selected != null) total = Math.addExact(total, selected.surchargeVnd());
         Quote quote=new Quote(UUID.randomUUID(),a.accountId(),request.draftId(),request.draftVersion(),rules.version(),r,request.parcels(),lines,total,rules.taxTreatment(),now,now.plusSeconds(rules.ttlSeconds()),null,selected);String kid=store.activeKey();byte[] hash=store.fingerprint(kid,a.accountId(),input);try{store.insert(quote,key,kid,hash);}finally{Arrays.fill(hash,(byte)0);}a.requireCurrent();a.meaningfulAction();return quote;

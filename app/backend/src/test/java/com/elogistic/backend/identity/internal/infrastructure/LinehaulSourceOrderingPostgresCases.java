@@ -116,6 +116,9 @@ final class LinehaulSourceOrderingPostgresCases {
             var scan=(StationIntake.Scan)http.scan(site.toString(),request(Map.of("barcode",parcel.barcode()),0));scans.add(scan.id());
         }
         assertEquals(2,scans.size());http.accept(site.toString(),shipment.toString(),request(Map.of("scanIds",scans,"inspection","MATCHED"),0));
+        return planShipment(source,ops,site,driver,shipment);
+    }
+    private static LinehaulPlanning.Trip planShipment(DataSource source,JdbcOperationalStaffAdmission ops,UUID site,UUID driver,UUID shipment) {
         var sorting=StationSortingCommandPostgresCases.workflow(source,ops);
         var items=ops(ops,c->sorting.list(c,site,null,null,50)).items().stream().filter(i->i.shipmentId().equals(shipment)).toList();assertEquals(2,items.size());
         for(var i:items)ops(ops,c->sorting.confirm(c,site,UUID.randomUUID(),new StationSorting.Command(i.parcelId(),i.handlingVersion(),ref(i.proposedRoute()),0,null)));
@@ -137,6 +140,129 @@ final class LinehaulSourceOrderingPostgresCases {
             ops(ops,c->handover.command(access(ops,c),site,UUID.randomUUID(),LinehaulHandover.Operation.SCAN,command,null,LinehaulSourceOrderingPostgresCases::result));
         }
         courier(courier,c->handover.courierCommand(access(courier,c),UUID.randomUUID(),LinehaulHandover.Operation.CONFIRM,new LinehaulHandover.Command(trip.id(),trip.version(),null,new LinehaulHandover.Checklist(true,true)),LinehaulSourceOrderingPostgresCases::result));
+    }
+    private static MockHttpServletRequest v2(Object input) {
+        var r=request(input,0);
+        r.addHeader("Accept","application/vnd.argopost.station-cargo.v2+json");
+        return r;
+    }
+
+    /** Disposable V107 cohort only. Staff and Courier use real scoped sessions, scans are component inputs. */
+    static int roadFlow(AdminOnboardingPostgresFixture f,DataSource source,String password)throws Exception {
+        var jdbc=new JdbcTemplate(source);
+        UUID origin=jdbc.queryForObject("SELECT id FROM dispatch.carrier_site WHERE code='SIM-DROP-A1'",UUID.class);
+        UUID destination=jdbc.queryForObject("SELECT id FROM dispatch.carrier_site WHERE code='SIM-DROP-A2'",UUID.class);
+        var system=new IdentitySessions(new JdbcIdentitySessionStore(source),new ProtectedSessionCredentials(),(o,r,s,p)->{},Clock.systemUTC());
+        UUID staff,driver;
+        String clerk="road-counter@example.invalid",courierName="road-driver@example.invalid";
+        try(var root=system.loginIdentity(new IdentitySessionCommands.Login(name(f,f.rootAccount()),password,UUID.randomUUID()))){
+            var grant=root.access();UUID request=UUID.randomUUID();
+            CurrentSessionAdmission requests=(operation,id)->{
+                assertEquals(CurrentSessionAdmission.Operation.CURRENT_SESSION,operation);assertEquals(request,id);
+                return new CurrentSessionAdmission.Context(grant.sessionId(),grant.accountId(),grant.authVersion(),grant.issuedAt(),grant.expiresAt());
+            };
+            var admin=new JdbcStaffAdministration(source,requests,Clock.systemUTC(),"TEST");
+            var workforce=new JdbcWorkforceCommands(source,admin,f.protection());
+            var assignments=new JdbcWorkforceSiteAssignments(source);
+            staff=workforce.invite(request,UUID.randomUUID(),new WorkforceCommands.Invitation("Road counter",clerk,
+                WorkforceCommands.Purpose.OPERATIONS,"Isolated service intake")).targetId();
+            var outbox=JdbcInvitationOutbox.operations(source,f.protection(),new JdbcInvitationOutbox.Policy(3,
+                Duration.ofSeconds(30),Duration.ofSeconds(2)),Clock.systemUTC());
+            var lease=outbox.claim().orElseThrow();
+            byte[] proof;
+            try(var delivery=outbox.open(lease)){proof=delivery.token().clone();}
+            try {
+                outbox.complete(lease,JdbcInvitationOutbox.Outcome.SENT);
+                new JdbcStaffInvitationActivation(source,f.protection(),Clock.systemUTC(),true).accept(
+                    jdbc.queryForObject("SELECT proof_id FROM identity.invitation_outbox WHERE account_id=?",UUID.class,staff),
+                    proof,password,UUID.randomUUID(),UUID.randomUUID());
+            }finally{Arrays.fill(proof,(byte)0);}
+            driver=LinehaulPlanningCommandPostgresCases.invite(f,source,password,courierName,request,workforce);
+            var until=Instant.now().plusSeconds(900);
+            for(String permission:List.of("SITE_READ","STATION_INTAKE","STATION_INVENTORY_READ","STATION_SORT_WRITE",
+                    "STATION_MANIFEST_READ","STATION_MANIFEST_WRITE","STATION_MANIFEST_SEAL","TRANSFER_READ","TRANSFER_PREPARE","TRANSFER_HANDOVER"))
+                LinehaulPlanningCommandPostgresCases.grant(source,request,staff,origin,permission,until,admin,workforce,assignments);
+            for(String permission:List.of("SITE_READ","STATION_INVENTORY_READ","RECEIVING_READ","RECEIVING_CONFIRM","DELIVERY_ELIGIBILITY_READ",
+                    "DELIVERY_ASSIGNMENT_READ","DELIVERY_ASSIGNMENT_WRITE","DELIVERY_RELEASE"))
+                LinehaulPlanningCommandPostgresCases.grant(source,request,staff,destination,permission,until,admin,workforce,assignments);
+            for(String permission:List.of("DELIVERY_ASSIGNMENT_READ","DELIVERY_LOAD_CONFIRM","DELIVERY_CONFIRM"))
+                LinehaulPlanningCommandPostgresCases.grant(source,request,driver,destination,permission,until,admin,workforce,assignments);
+            for(var site:List.of(origin,destination))for(String permission:List.of("SITE_READ","LINEHAUL_TRIP_READ","LINEHAUL_TRANSPORT","LINEHAUL_HANDOVER"))
+                LinehaulPlanningCommandPostgresCases.grant(source,request,driver,site,permission,until,admin,workforce,assignments);
+        }
+        var sessions=IdentitySessions.staff(new JdbcIdentitySessionStore(source,IdentitySessionStorage.OPS),new ProtectedSessionCredentials(),(o,r,s,p)->{},Clock.systemUTC());
+        var drivers=IdentitySessions.staff(new JdbcIdentitySessionStore(source,IdentitySessionStorage.COURIER),new ProtectedSessionCredentials(),(o,r,s,p)->{},Clock.systemUTC());
+        try(var login=sessions.loginIdentity(new IdentitySessionCommands.Login(clerk,password,UUID.randomUUID()));
+            var driverLogin=drivers.loginIdentity(new IdentitySessionCommands.Login(courierName,password,UUID.randomUUID()))){
+            var ops=StationSortingCommandPostgresCases.admission(source,login.access());var access=driverLogin.access();
+            var courier=new JdbcCourierAdmission(source,token->{assertEquals("scoped-source-driver",token);return new CustomerAccessVerifier.Claim(access.sessionId(),access.accountId(),access.authVersion(),access.issuedAt(),access.expiresAt());},(r,s)->assertEquals(access.sessionId(),s),Clock.systemUTC());
+            var handling=new JdbcPilotHandling(source,null,true,"TEST",true,new com.elogistic.backend.pricing.internal.infrastructure.JdbcHistoricalTariffServices(source,true));
+            var intake=new JdbcStationIntake(source,Clock.systemUTC(),true,"TEST",ops,handling,true);
+            var http=new OperationalStationHttp(ops,()->new StaffRequestContext.Request(UUID.randomUUID(),"scoped-issued-ops"),
+                intake,handling,new JdbcPilotCoverage(source,null,Clock.systemUTC(),ops,"TEST"),
+                new JdbcPilotObligations(source,Clock.systemUTC(),true),new JdbcBusinessObligations(source,Clock.systemUTC(),true));
+            var shipments=jdbc.queryForList("SELECT id FROM orders.pilot_shipment WHERE quote_snapshot->'route'->>'destinationCode'='SIM-A2' ORDER BY created_at",UUID.class);
+            assertEquals(4,shipments.size());
+            int receivedCount=0;
+            for(var shipment:shipments){
+                var view=http.shipment(origin.toString(),shipment.toString(),v2(Map.of()));
+                var cargo=(PilotHandling.CarrierCargo)view.get("cargo");
+                assertTrue(Set.of("ROAD_ECO","ROAD_EXPRESS").contains(view.get("serviceCode")));
+                var ids=new ArrayList<UUID>();
+                var measures=new ArrayList<Map<String,Object>>();
+                for(var label:cargo.handling().parcels()){
+                    var scan=(StationIntake.Scan)http.scan(origin.toString(),v2(Map.of("barcode",label.barcode())));
+                    ids.add(scan.id());
+                    var box=cargo.parcels().get(label.parcelNumber()-1).facts();
+                    measures.add(Map.of("scanId",scan.id(),"weightGrams",box.weightGrams(),"lengthMm",box.lengthMm(),
+                        "widthMm",box.widthMm(),"heightMm",box.heightMm()));
+                }
+                var body=Map.of("scanIds",ids,"inspection","MATCHED","measurements",measures);
+                if (!com.elogistic.backend.pricing.api.RoadService.acceptsAt(Instant.now(),ZoneId.of("Asia/Ho_Chi_Minh"))) {
+                    assertEquals(PilotHandlingFailure.Code.INTAKE_POLICY_BLOCKED,assertThrows(PilotHandlingFailure.class,
+                        ()->http.accept(origin.toString(),shipment.toString(),v2(body))).code());
+                    assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM dispatch.pilot_custody WHERE shipment_id=?",Integer.class,shipment));
+                    continue;
+                }
+                var accepted=http.accept(origin.toString(),shipment.toString(),v2(body)).getBody();
+                assertNotNull(accepted.get("firstAttemptDue"));
+                assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM dispatch.intake_measurement WHERE shipment_id=?",Integer.class,shipment));
+                var trip=planShipment(source,ops,origin,driver,shipment);
+                var handover=new JdbcLinehaulHandover(source,true,"TEST");
+                ready(source,ops,courier,handover,origin,trip);
+                var parcels=new JdbcStationParcelReads(source,true);
+                var flow=new LinehaulHandoverWorkflow(ops,courier,handover,parcels,planning(source,ops,courier));
+                var handed=ops(ops,c->flow.command(c,origin,UUID.randomUUID(),LinehaulHandover.Operation.CONFIRM,
+                    new LinehaulHandover.Command(trip.id(),trip.version(),null,null)));
+                var receiving=new LinehaulReceivingWorkflow(ops,courier,new JdbcLinehaulTransport(source,true,"TEST"),
+                    new JdbcLinehaulReceiving(source,true,"TEST"),parcels);
+                var departed=courier(courier,c->receiving.transportCommand(c,UUID.randomUUID(),LinehaulTransport.Operation.DEPART,
+                    new LinehaulTransport.Command(trip.id(),handed.workspace().trip().version())));
+                var arrived=courier(courier,c->receiving.transportCommand(c,UUID.randomUUID(),LinehaulTransport.Operation.ARRIVE,
+                    new LinehaulTransport.Command(trip.id(),departed.workspace().trip().version())));
+                long version=arrived.workspace().trip().version();
+                var scans=new ArrayList<LinehaulReceiving.Scan>();
+                scans.add(new LinehaulReceiving.Scan(LinehaulReceiving.ScanKind.SEAL,trip.seal().id().toString()));
+                for(var label:cargo.handling().parcels())scans.add(new LinehaulReceiving.Scan(LinehaulReceiving.ScanKind.PARCEL,label.barcode()));
+                for(var scan:scans)ops(ops,c->receiving.receivingCommand(c,destination,UUID.randomUUID(),LinehaulReceiving.Operation.SCAN,
+                    new LinehaulReceiving.Command(trip.id(),version,scan,null,null)));
+                var observed=ops(ops,c->receiving.receivingDetail(c,destination,trip.id()));
+                var scanIds=observed.scans().stream().map(LinehaulReceiving.ObservedScan::id).sorted().toList();
+                var received=ops(ops,c->receiving.receivingCommand(c,destination,UUID.randomUUID(),LinehaulReceiving.Operation.CONFIRM,
+                    new LinehaulReceiving.Command(trip.id(),version,null,scanIds,null)));
+                assertEquals("RECEIVED",received.workspace().trip().state());
+                receivedCount++;
+                assertEquals(Set.copyOf(cargo.parcels().stream().map(PilotShipments.Parcel::id).toList()),
+                    Set.copyOf(received.workspace().destinationHeldParcelIds()));
+                var labels=cargo.handling().parcels().stream()
+                    .map(p->new StationParcelReads.Label(p.parcelId(),shipment,p.barcode())).toList();
+                DeliveryAssignmentNativePostgresCases.roadRelease(source,ops,
+                    DeliveryAssignmentNativePostgresCases.admission(source,access),destination,driver,labels);
+            }
+            if ("true".equals(System.getenv("ARGOPOST_REQUIRE_RECEIVED"))) assertEquals(4,receivedCount);
+            System.out.println("ROAD_FLOW_RECEIVED="+receivedCount);
+            return receivedCount;
+        }
     }
     void exercise(AdminOnboardingPostgresFixture fixture,DataSource base,String password,UUID site)throws Exception{
         UUID staff=one(fixture,"SELECT g.account_id FROM dispatch.operational_site_assignment g JOIN identity.local_staff_principal p ON p.account_id=g.account_id WHERE g.site_id=? AND g.permission='TRANSFER_PREPARE' AND g.state='ACTIVE' AND p.purpose='OPERATIONS'",site);

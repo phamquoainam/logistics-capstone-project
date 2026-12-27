@@ -1,5 +1,24 @@
 # Traceability Matrix (living document)
 
+### PRC-02 · SERVICE-BOOKING-TEST-1 / SERVICE-DB-1
+
+[Spec005](../../specs/005-pricing-contracts-quotation/spec.md) · [Quote](../../contracts/openapi/personal-pilot-booking.yaml) · [Intake](../../contracts/m0-foundation/station-intake-history.md).
+Isolated PostgreSQL TEST only. `IdentityGrantApplicationTests#roadServiceBookingIsolated`
+checks V106 → V107 → V108 (SERVICE-LOCAL-DB-2), target rejection, effective ACL, published forward and reverse
+coverage, contract supplements, Personal and Business quotes, conflicting keys,
+Booking replay, original obligations and PDF labels. `PublicComparisonTests`
+covers per-parcel bands and `RoadBookingTests` covers measurement validation
+and cutoff. Nine local bookings cover three tariffs for Personal and two
+Business contracts. With `ARGOPOST_ROAD_FLOW_TEST=true` and
+`ARGOPOST_REQUIRE_RECEIVED=true` during opening hours, the same test requires
+four interprovincial bookings to pass intake, sorting, seal, handover, transport,
+receiving, assignment, release and per-parcel completion with receipt replay.
+Customer tracking must contain both deliveries, notice processing must remain
+idempotent and freight must match the original unpaid obligation after delivery.
+The STANDARD component fixture supplies scans and synthetic POD inputs.
+Browser fixtures cover UI contracts only. Device capture, integrated HTTPS and
+persistent Compose verification remain separate.
+
 <a id="academic-v1"></a>
 ## Đối chiếu học thuật và sản phẩm v1.0 · 17/12/2026
 

@@ -62,7 +62,7 @@ public final class DestinationPhysicalChecks {
                     if(resource[0]==null||!binding.parcelId().equals(original.parcelId())||!binding.shipmentId().equals(original.shipmentId()))throw denied();
                     if(!text(original.serviceCode())||!text(original.datasetVersion())||!text(original.originCode())
                         ||!text(original.destinationCode())||!text(original.dropOffCode())||original.handlingVersion()<1
-                        ||!Set.of("INTRA","INTER").contains(Objects.toString(original.classification(),"")))result=new Unavailable(Reason.BOOKED_ROUTE_INCOMPLETE);
+                        ||!Set.of("INTRA","INTER","LOCAL").contains(Objects.toString(original.classification(),"")))result=new Unavailable(Reason.BOOKED_ROUTE_INCOMPLETE);
                     else result=assess(page.site(),held.getFirst(),original);
                 }
             }

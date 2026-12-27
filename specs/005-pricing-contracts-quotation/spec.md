@@ -23,6 +23,35 @@ Trên `/quote`, cờ `shipping.pilot.comparison-enabled=true` trong cấu hình 
 
 Số đầu áp dụng cho 500 g đầu tiên của từng kiện. Mỗi 500 g tiếp theo làm tròn lên và cộng số thứ hai. Dùng mức lớn hơn giữa khối lượng thực và thể tích (cm³) chia 5.000 để quy ra kg. Hai biểu phí dùng giới hạn kiện và thời hạn của `ARGO-ROAD-TARIFF-1` khi phiên bản này đang có hiệu lực. Kết quả chỉ dùng để so sánh, không cam kết thời gian giao, tạo Quote, đặt đơn hoặc thu tiền.
 
+### SERVICE-BOOKING-TEST-1 và SERVICE-DB-1 · PostgreSQL TEST cô lập
+
+Phân biệt cước so sánh với dịch vụ nhận đặt. Khi bật `shipping.pilot.service-booking-enabled`
+(mặc định tắt) trong TEST đã có V107 cô lập, dịch vụ bổ sung chỉ nhận đơn mới
+Personal hoặc Business có phụ lục đúng tổ chức, phiên bản hợp đồng và kỳ hiệu lực.
+Gửi tại quầy Bến Nam, An Phú đến Đông Cảng, Bình Hải hoặc Chợ Mới, An Phú,
+1–5 kiện hàng thường, cùng dịch vụ, không COD. Chiều ngược chỉ dành cho hoàn
+hợp lệ. Pickup, COD, Walk-in và nhập Excel giữ STANDARD.
+
+| VND mỗi kiện, 500 g đầu + mỗi 500 g tiếp theo | Nội tỉnh | Liên tỉnh cùng vùng | Liên vùng | Mốc phát lần đầu trước 18h |
+|---|---:|---:|---:|---|
+| ECO | 15.000 + 2.000 | 20.000 + 2.500 | 30.000 + 4.000 | D+3 |
+| STANDARD | 19.000 + 2.500 | 25.000 + 3.000 | 38.000 + 5.000 | D+2 |
+| EXPRESS | 26.000 + 3.500 | 33.000 + 4.000 | 50.000 + 6.500 | D+1 |
+
+Áp dụng quy tắc cân quy đổi ở trên. Nội tỉnh cần hai điểm khác nhau cùng tỉnh
+được Network xác minh. SERVICE-LOCAL-DB-2 bổ sung Bến Nam → Chợ Mới
+(`SIM-A1` → `SIM-A3`, `LOCAL`) cho cả ba dịch vụ. Bến Nam → Đông Cảng
+(`SIM-A1` → `SIM-A2`, `INTRA`) là liên tỉnh cùng vùng. Thiếu giá nội tỉnh thì
+dừng báo giá, không thay bằng giá khác. Chỉ báo giá dịch vụ đã được công bố cho
+tuyến và khách gửi. Giữ giá 900 giây theo phiên bản gốc, kiểm lại quyền, hợp
+đồng và tuyến khi đặt. Đổi dịch vụ phải báo giá lại bằng khóa mới.
+
+Với lịch TEST hằng ngày 08h–18h theo Asia/Ho_Chi_Minh, D là ngày nhận đủ kiện
+trước 16h hoặc ngày phục vụ tiếp theo nếu nhận từ 16h. Ngoài giờ không nhận.
+Xem [báo giá](../../contracts/openapi/personal-pilot-booking.yaml) và
+[đo tại quầy](../../contracts/m0-foundation/station-intake-history.md).
+V107 và V108 chỉ nằm trong test resources, không triển khai trên Compose lưu bền.
+
 ## Requirements và acceptance từng BC
 
 ### REQ-V3-BC-002 — Ước tính cước vận chuyển

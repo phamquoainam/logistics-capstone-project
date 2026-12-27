@@ -3,8 +3,9 @@ import { ShipmentReturn } from './ShipmentReturn';
 import './shipment-return.css';
 import { ShipmentPickup } from './ShipmentPickup';
 import { PickupSchedule, pickupTimeLabel, samePickup } from './PickupSchedule';
-import type { PickupSlot, PickupTime } from './client';
+import type { PickupSlot, PickupTime, ExtraService } from './client';
 import { quoteMatchesDraft } from './business-shipping-tools';
+import { areaName, counterName, routeName, roadServices, serviceLabel, bookedService } from './pilot-locations';
 import { matchesQuotedRoute, sameQuoteSnapshot, parcelServiceIssues, quotedFeeBreakdown, quoteMatchesParcels } from './shipping-entry';
 import { ShipmentManagement } from './ShipmentManagement';
 import { ShipmentTrackingBoundary } from './PrivateShipmentTimeline';
@@ -33,6 +34,7 @@ export function PilotBookingPanel({ draft, onEdit, preferredRoute, business, exi
     && Number.isSafeInteger(Number(cashInput)) && Number(cashInput) <= codLimit ? Number(cashInput) : undefined;
   const invalidAmount = collectCash && amount === undefined;
   const quotedCash = quote && 'codAmountVnd' in quote ? quote.codAmountVnd : undefined;
+  const [service, setService] = useState<ExtraService>();
   const [pickup, setPickup] = useState(false);
   const [slot, setSlot] = useState<PickupSlot>();
   function selectSlot(next?: PickupSlot) {
@@ -40,9 +42,9 @@ export function PilotBookingPanel({ draft, onEdit, preferredRoute, business, exi
     setQuote(undefined);
     setError('');
   }
-  const pending = useRef<{ kind: 'quote'; key: string; route: PilotRoute; slot?: PickupSlot; amount?: number } | { kind: 'booking'; key: string; accepted: (PilotQuoteView | BusinessQuoteView)['quote']; pickup?: PickupTime } | undefined>(undefined), running = useRef(false), mounted = useRef(true), navigate = useNavigate();
+  const pending = useRef<{ kind: 'quote'; key: string; tariff: string; route: PilotRoute; slot?: PickupSlot; amount?: number } | { kind: 'booking'; key: string; accepted: (PilotQuoteView | BusinessQuoteView)['quote']; pickup?: PickupTime } | undefined>(undefined), running = useRef(false), mounted = useRef(true), navigate = useNavigate();
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
-  useEffect(() => { let active = true; setLoadError(''); (business ? customerClient.readBusinessCatalog(business).then(c => { if (!c.quoteEnabled || !c.tariff) throw new CustomerApiError('PILOT_DISABLED'); return { ...c, quoteEnabled: true as const, tariff: c.tariff }; }) : customerClient.readPilotCatalog()).then(c => { if (active) { setCatalog(c); if (!existingQuoteId) { setSlot(undefined); setPickup(false); setQuote(undefined); setOrigin(preferredRoute?.originCode ?? c.coverage.routes[0]?.originCode ?? ''); setDestination(preferredRoute?.destinationCode ?? c.coverage.routes[0]?.destinationCode ?? ''); } } }).catch(e => { if (active) setLoadError(errorMessage(e)); }); return () => { active = false; }; }, [revision, preferredRoute?.originCode, preferredRoute?.destinationCode, business, existingQuoteId]);
+  useEffect(() => { let active = true; setLoadError(''); (business ? customerClient.readBusinessCatalog(business).then(c => { if (!c.quoteEnabled || !c.tariff) throw new CustomerApiError('PILOT_DISABLED'); return { ...c, quoteEnabled: true as const, tariff: c.tariff }; }) : customerClient.readPilotCatalog()).then(c => { if (active) { setCatalog(c); if (!existingQuoteId) { setService(undefined); setSlot(undefined); setPickup(false); setQuote(undefined); setOrigin(preferredRoute?.originCode ?? c.coverage.routes[0]?.originCode ?? ''); setDestination(preferredRoute?.destinationCode ?? c.coverage.routes[0]?.destinationCode ?? ''); } } }).catch(e => { if (active) setLoadError(errorMessage(e)); }); return () => { active = false; }; }, [revision, preferredRoute?.originCode, preferredRoute?.destinationCode, business, existingQuoteId]);
   useEffect(() => {
     if (!business || !existingQuoteId) return; let active = true;
     void customerClient.readBusinessQuote(business, existingQuoteId).then(q => {
@@ -57,7 +59,7 @@ export function PilotBookingPanel({ draft, onEdit, preferredRoute, business, exi
   useEffect(() => { if (!quote) return; const initial = Date.parse(quote.quote.expiresAt) - Date.parse(quote.serverTime), start = performance.now(); const tick = () => setRemaining(Math.max(0, Math.ceil((initial - (performance.now() - start)) / 1000))); tick(); const interval = window.setInterval(tick, 1000); return () => window.clearInterval(interval); }, [quote]);
   useEffect(() => { if (!uncertain) return; const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); }; window.addEventListener('beforeunload', warn); return () => window.removeEventListener('beforeunload', warn); }, [uncertain]);
   function rejected(e: unknown) { const unknown = e instanceof CustomerApiError && (e.code === 'OUTCOME_UNKNOWN' || e.status >= 500); setUncertain(unknown); setError(errorMessage(unknown ? new CustomerApiError('OUTCOME_UNKNOWN') : e)); if (!unknown) pending.current = undefined; if (e instanceof CustomerApiError && ['QUOTE_EXPIRED', 'QUOTE_CONSUMED', 'PRECONDITION_STALE', 'PICKUP_SLOT_UNAVAILABLE'].includes(e.code)) setQuote(v => v ? { ...v, usable: false } : v); }
-  function verifyQuote(view: PilotQuoteView | BusinessQuoteView, requested: PilotRoute, selected?: PickupSlot) {
+  function verifyQuote(view: PilotQuoteView | BusinessQuoteView, requested: PilotRoute, tariff: string, selected?: PickupSlot) {
     const q = view.quote;
     const matchesDraft = 'preparationId' in q
       ? 'organizationId' in draft && q.creatorAccountId === customerClient.getSnapshot().subject?.accountId
@@ -65,7 +67,7 @@ export function PilotBookingPanel({ draft, onEdit, preferredRoute, business, exi
       : 'accountId' in draft && q.draftId === draft.id && q.draftVersion === draft.version
         && quoteMatchesParcels(q, draft.input.parcels);
     const expected = selected ? { ...requested, dropOffCode: null } : requested;
-    if (!matchesDraft || !matchesQuotedRoute(q, expected) || !samePickup(view.pickup, selected)) {
+    if (q.tariffVersion !== tariff || !matchesDraft || !matchesQuotedRoute(q, expected) || !samePickup(view.pickup, selected)) {
       // A successful POST may already have committed. Only the original receipt may resolve it.
       throw new CustomerApiError('OUTCOME_UNKNOWN');
     }
@@ -73,18 +75,18 @@ export function PilotBookingPanel({ draft, onEdit, preferredRoute, business, exi
 
   async function price() {
     if (running.current || pending.current || !catalog || !route || !ordinary || invalidAmount || (pickup && collectCash) || (pickup && (!catalog.pickupEnabled || !slot))
-        || parcelServiceIssues(draft.input.parcels, catalog.tariff).length) return;
+        || !selectedTariff || parcelServiceIssues(draft.input.parcels, selectedTariff).length) return;
     running.current = true;
     setBusy(true);
     setError('');
     setQuote(undefined);
     const key = crypto.randomUUID();
-    pending.current = { kind: 'quote', key, route, slot, amount };
+    pending.current = { kind: 'quote', key, route, slot, amount, tariff: selectedTariff.version };
     try {
       const view = business
-        ? await customerClient.createBusinessQuote(business, draft as BusinessPreparation, origin, destination, ordinary, key, slot ?? amount)
-        : await customerClient.createPilotQuote(draft.id, draft.version, origin, destination, ordinary, key, slot);
-      verifyQuote(view, route, slot);
+        ? await customerClient.createBusinessQuote(business, draft as BusinessPreparation, origin, destination, ordinary, key, slot ?? amount, service)
+        : await customerClient.createPilotQuote(draft.id, draft.version, origin, destination, ordinary, key, slot, service);
+      verifyQuote(view, route, selectedTariff.version, slot);
       if (('codAmountVnd' in view ? view.codAmountVnd : undefined) !== amount) throw new CustomerApiError('OUTCOME_UNKNOWN');
       if (mounted.current) { pending.current = undefined; setQuote(view); }
     } catch (error) {
@@ -96,7 +98,15 @@ export function PilotBookingPanel({ draft, onEdit, preferredRoute, business, exi
   }
   const session = useSyncExternalStore(customerClient.subscribe, customerClient.getSnapshot);
   const route = catalog?.coverage.routes.find(r => r.originCode === origin && r.destinationCode === destination);
-  const issues = catalog ? parcelServiceIssues(draft.input.parcels, catalog.tariff) : [];
+  const local = route?.classification === 'LOCAL';
+  const offers = origin === 'SIM-A1' && (destination === 'SIM-A2' || local) && !pickup && !collectCash
+    ? catalog?.dropOffOffers : undefined;
+  const card = service ? offers?.[service] : catalog?.tariff;
+  const selectedTariff = local && (!card?.local || pickup || collectCash) ? undefined : card;
+  const issues = selectedTariff ? parcelServiceIssues(draft.input.parcels, selectedTariff) : [];
+  const quotedService = (Object.keys(offers ?? {}) as ExtraService[])
+    .find(code => quote && offers?.[code]?.version === quote.quote.tariffVersion);
+  const quotedTariff = quotedService ? offers?.[quotedService] : catalog?.tariff;
   const expectedRoute = pickup && route ? { ...route, dropOffCode: null } : route;
   const quoteProblem = quote && 'creatorAccountId' in quote.quote && quote.quote.creatorAccountId !== session.subject?.accountId
     ? 'Bạn đang xem báo giá của đồng nghiệp. Hãy lấy báo giá mới bằng tài khoản của bạn để đặt đơn.'
@@ -143,7 +153,7 @@ export function PilotBookingPanel({ draft, onEdit, preferredRoute, business, exi
         const view = business
           ? await customerClient.readBusinessQuote(business, receipt.targetId)
           : await customerClient.readPilotQuote(receipt.targetId);
-        verifyQuote(view, request.route, request.slot);
+        verifyQuote(view, request.route, request.tariff, request.slot);
         if (('codAmountVnd' in view ? view.codAmountVnd : undefined) !== request.amount) throw new CustomerApiError('RESPONSE_INVALID');
         if (mounted.current) {
           pending.current = undefined;
@@ -172,14 +182,29 @@ export function PilotBookingPanel({ draft, onEdit, preferredRoute, business, exi
       if (mounted.current) setBusy(false);
     }
   }
-  return <section className="pw-panel pb-panel" aria-labelledby="pilot-booking-title"><h2 id="pilot-booking-title">Báo giá & đặt vận đơn mô phỏng</h2><p className="pw-small">Đường bộ tiêu chuẩn · Chọn khu vực gửi và nhận theo địa chỉ trên bản nháp.</p>{onEdit && <button type="button" className="pw-secondary pb-edit" disabled={busy || uncertain} onClick={() => { if (!running.current && !pending.current) onEdit(); }}>← Chỉnh sửa thông tin</button>}
+  return <section className="pw-panel pb-panel" aria-labelledby="pilot-booking-title"><h2 id="pilot-booking-title">Báo giá & đặt vận đơn mô phỏng</h2><p className="pw-small">Chọn khu vực gửi và nhận theo địa chỉ trên bản nháp.</p>{onEdit && <button type="button" className="pw-secondary pb-edit" disabled={busy || uncertain} onClick={() => { if (!running.current && !pending.current) onEdit(); }}>← Chỉnh sửa thông tin</button>}
     {loadError ? <div className="cp-notice cp-error"><p role="alert">{loadError}</p><button className="pw-secondary" onClick={() => setRevision(v => v + 1)}>Tải lại dịch vụ pilot</button></div> : !catalog ? <p role="status">Đang tải dịch vụ và tuyến pilot…</p> : <>
-      <fieldset disabled={busy || uncertain}><div className="pb-route"><div><label htmlFor="pilot-origin">Mã khu vực gửi mô phỏng</label><select id="pilot-origin" value={origin} onChange={e => { const value = e.target.value; setOrigin(value); setDestination(catalog.coverage.routes.find(r => r.originCode === value)?.destinationCode ?? ''); selectSlot(); }}>{catalog.coverage.areas.map(a => <option key={a.code} value={a.code}>{a.code} · {a.label}</option>)}</select></div><div><label htmlFor="pilot-destination">Mã khu vực nhận mô phỏng</label><select id="pilot-destination" value={destination} onChange={e => { setDestination(e.target.value); selectSlot(); }}>{catalog.coverage.routes.filter(r => r.originCode === origin).map(r => <option key={r.destinationCode} value={r.destinationCode}>{r.destinationCode} · {catalog.coverage.areas.find(a => a.code === r.destinationCode)?.label}</option>)}</select></div></div>
+      <fieldset disabled={busy || uncertain}><div className="pb-route"><div><label htmlFor="pilot-origin">Khu vực gửi (mô phỏng)</label><select id="pilot-origin" value={origin} onChange={e => { const value = e.target.value; setOrigin(value); setDestination(catalog.coverage.routes.find(r => r.originCode === value)?.destinationCode ?? ''); selectSlot(); }}>{catalog.coverage.areas.filter(a => catalog.coverage.routes.some(r => r.originCode === a.code)).map(a => <option key={a.code} value={a.code}>{areaName(a.code, a.label)}</option>)}</select></div><div><label htmlFor="pilot-destination">Khu vực nhận (mô phỏng)</label><select id="pilot-destination" value={destination} onChange={e => { setDestination(e.target.value); selectSlot(); }}>{catalog.coverage.routes.filter(r => r.originCode === origin && (r.classification !== 'LOCAL' || catalog.tariff.local)).map(r => <option key={r.destinationCode} value={r.destinationCode}>{areaName(r.destinationCode, catalog.coverage.areas.find(a => a.code === r.destinationCode)?.label)}</option>)}</select></div></div>
+        {(offers || service) && <div className="pb-route">
+          <div><label htmlFor="pilot-service">Dịch vụ vận chuyển</label>
+            <select id="pilot-service" value={service ?? 'ROAD_STANDARD'} onChange={e => {
+              setService(e.target.value === 'ROAD_STANDARD' ? undefined : e.target.value as ExtraService);
+              setQuote(undefined);
+            }}>
+              <option value="ROAD_STANDARD">{roadServices.ROAD_STANDARD}</option>
+              {(['ROAD_ECO', 'ROAD_EXPRESS'] as const).filter(code => (local ? offers?.[code]?.local : offers?.[code]) || service === code).map(code =>
+                <option value={code} key={code} disabled={!offers?.[code] || (local && !offers[code]?.local)}>{roadServices[code]}</option>)}
+            </select>
+          </div>
+          {selectedTariff ? <p>{local ? 'Nội tỉnh' : 'Liên tỉnh cùng vùng'} · {pilotMoney(local ? selectedTariff.local!.firstVnd : selectedTariff.intraFirstVnd)} cho 500 g đầu mỗi kiện, thêm {pilotMoney(local ? selectedTariff.local!.stepVnd : selectedTariff.intraStepVnd)} mỗi 500 g tiếp theo.</p>
+            : <p role="alert">Dịch vụ đã chọn chưa hỗ trợ tuyến hoặc phương thức này. Hãy chọn lại dịch vụ.</p>}
+        </div>}
+        {offers && <p className="pw-small">Mục tiêu phát lần đầu trước 18h, sau {service === 'ROAD_ECO' ? 3 : service === 'ROAD_EXPRESS' ? 1 : 2} ngày tính từ ngày nhận đủ kiện. Từ 16h tính sang ngày kế tiếp, theo giờ Việt Nam.</p>}
         {catalog.pickupEnabled && <div className="pb-route">
           <div><label htmlFor="pilot-method">Cách gửi hàng</label>
             <select id="pilot-method" value={pickup ? 'pickup' : 'drop-off'}
               onChange={event => { setPickup(event.target.value === 'pickup'); setCollectCash(false); setCashInput(''); selectSlot(); }}>
-              <option value="drop-off">Gửi tại trạm</option><option value="pickup">Lấy tại địa chỉ người gửi</option>
+              <option value="drop-off">Gửi tại trạm</option><option value="pickup" disabled={local}>Lấy tại địa chỉ người gửi</option>
             </select>
           </div>
         </div>}
@@ -187,9 +212,10 @@ export function PilotBookingPanel({ draft, onEdit, preferredRoute, business, exi
           ? <PickupSchedule key={[draft.id, draft.version, origin, destination].join('/')} draft={draft}
               business={business} origin={origin} destination={destination} selected={slot} onSelect={selectSlot} />
           : <p role="alert">Lịch lấy hàng hiện không khả dụng.</p>)
-          : <p>Điểm bàn giao: <strong>{route?.dropOffCode ?? 'Không có tuyến hợp lệ'}</strong> · Station Drop-off mô phỏng</p>}
+          : <p>Gửi tại <strong>{route ? counterName(route.dropOffCode) : 'điểm chưa xác định'}</strong> · Mô phỏng</p>}
         <p className="pw-small">Tối đa {catalog.tariff.maxParcels} kiện; {catalog.tariff.maxActualGrams / 1000} kg/kiện; mỗi chiều {catalog.tariff.maxDimensionMm / 10} cm; L + 2(W + H) ≤ {catalog.tariff.maxGirthMm / 10} cm.</p>{issues.length > 0 && <div className="pb-eligibility" role="alert"><h3>Cần điều chỉnh kiện trước khi báo giá</h3><ul>{issues.map(issue => <li key={issue}>{issue}</li>)}</ul><p>Bản nháp vẫn được giữ. Hãy chỉnh sửa số đo hoặc tách kiện; Backend sẽ kiểm tra lại khi lấy báo giá.</p></div>}
-        {!pickup && codLimit !== undefined && <>
+        {local && (pickup || collectCash) && <p role="alert">Tuyến nội tỉnh chỉ nhận đơn gửi tại quầy không thu hộ. Hãy đổi cách gửi hoặc bỏ thu hộ.</p>}
+        {!pickup && codLimit !== undefined && (!local || collectCash) && <>
           <label className="ab-checkbox pb-attestation">
             <input type="checkbox" checked={collectCash} onChange={event => {
               setCollectCash(event.target.checked);
@@ -213,10 +239,10 @@ export function PilotBookingPanel({ draft, onEdit, preferredRoute, business, exi
             </p>
           </div>}
         </>}
-        <label className="ab-checkbox pb-attestation"><input type="checkbox" checked={ordinary} onChange={e => { setOrdinary(e.target.checked); if (!e.target.checked) setQuote(undefined); }} /><span>Tôi xác nhận chỉ khai hàng thông thường; không có hàng cấm, nguy hiểm, dễ hỏng hoặc cần điều kiện đặc biệt.</span></label><button className="pw-secondary" disabled={!ordinary || invalidAmount || !route || issues.length > 0 || (pickup && !slot)} type="button" onClick={() => { void price(); }}>{busy ? 'Đang xử lý…' : quote ? 'Lấy báo giá mới' : 'Lấy báo giá mô phỏng'}</button></fieldset>
+        <label className="ab-checkbox pb-attestation"><input type="checkbox" checked={ordinary} onChange={e => { setOrdinary(e.target.checked); if (!e.target.checked) setQuote(undefined); }} /><span>Tôi xác nhận chỉ khai hàng thông thường; không có hàng cấm, nguy hiểm, dễ hỏng hoặc cần điều kiện đặc biệt.</span></label><button className="pw-secondary" disabled={!ordinary || !selectedTariff || invalidAmount || !route || issues.length > 0 || (pickup && !slot)} type="button" onClick={() => { void price(); }}>{busy ? 'Đang xử lý…' : quote ? 'Lấy báo giá mới' : 'Lấy báo giá mô phỏng'}</button></fieldset>
       {error && <p className="cp-notice cp-error" role="alert">{error}</p>}{uncertain && <button className="pw-secondary" disabled={busy} onClick={() => { void resolve(); }}>Kiểm tra kết quả {pending.current?.kind === 'booking' ? 'booking' : 'báo giá'}</button>}
       {quoteProblem && <p role="alert" className="cp-notice cp-error">{quoteProblem}</p>}
-      {quote && <div className="pb-quote"><div className="pw-panel-heading"><h3>Chi tiết cước mô phỏng</h3><span role="timer" aria-label="Thời hạn báo giá">{quote.usable && remaining > 0 ? `${Math.floor(remaining / 60).toString().padStart(2, '0')}:${(remaining % 60).toString().padStart(2, '0')}` : 'Báo giá không còn hiệu lực'}</span></div>{quote.quote.feeLines.map(line => <div className="pb-fee-line" key={line.parcelNumber}><span><strong>Kiện {line.parcelNumber}</strong><small>Thực {line.actualGrams / 1000} kg · Tính cước {line.chargeableGrams / 1000} kg</small>{(() => { const parts = quotedFeeBreakdown(quote.quote, line, catalog.tariff); return parts && <small>Cước đầu: {pilotMoney(parts.base)}{parts.steps > 0 ? ` + ${parts.steps} bậc tiếp: ${pilotMoney(parts.additional)}` : ''}</small>; })()}</span><strong>{pilotMoney(line.feeVnd)}</strong></div>)}<div className="pb-total"><span>Tổng cước mô phỏng</span><strong>{pilotMoney(quote.quote.totalVnd)}</strong></div>{quotedCash !== undefined && <div className="pb-fee-line">
+      {quote && <div className="pb-quote"><div className="pw-panel-heading"><h3>Chi tiết cước mô phỏng{quotedService && ' · ' + roadServices[quotedService]}</h3><span role="timer" aria-label="Thời hạn báo giá">{quote.usable && remaining > 0 ? `${Math.floor(remaining / 60).toString().padStart(2, '0')}:${(remaining % 60).toString().padStart(2, '0')}` : 'Báo giá không còn hiệu lực'}</span></div>{quote.quote.feeLines.map(line => <div className="pb-fee-line" key={line.parcelNumber}><span><strong>Kiện {line.parcelNumber}</strong><small>Thực {line.actualGrams / 1000} kg · Tính cước {line.chargeableGrams / 1000} kg</small>{(() => { const parts = quotedFeeBreakdown(quote.quote, line, quotedTariff ?? catalog.tariff); return parts && <small>Cước đầu: {pilotMoney(parts.base)}{parts.steps > 0 ? ` + ${parts.steps} bậc tiếp: ${pilotMoney(parts.additional)}` : ''}</small>; })()}</span><strong>{pilotMoney(line.feeVnd)}</strong></div>)}<div className="pb-total"><span>Tổng cước mô phỏng</span><strong>{pilotMoney(quote.quote.totalVnd)}</strong></div>{quotedCash !== undefined && <div className="pb-fee-line">
         <span>Người nhận trả khi giao đủ kiện<small>Thu hộ COD · tiền mặt mô phỏng</small></span>
         <strong>{pilotMoney(quotedCash)}</strong>
       </div>}<dl className="se-facts pb-policy-summary"><div><dt>Người trả cước</dt><dd>Người gửi</dd></div><div><dt>Phụ phí / dịch vụ bổ sung</dt><dd>{quote.pickup ? pilotMoney(quote.pickup.surchargeVnd) : 'Không áp dụng'}</dd></div>{quote.pickup && <div><dt>Lấy hàng theo lịch</dt><dd>{pickupTimeLabel(quote.pickup)}</dd></div>}<div><dt>Thuế / chứng từ</dt><dd>Cước mô phỏng, không phải hóa đơn thuế</dd></div><div><dt>ETA</dt><dd>Chưa có cam kết thời gian giao</dd></div></dl><p className="pw-small">Trọng lượng tính cước do Backend xác nhận: lớn hơn giữa trọng lượng thực và quy đổi, làm tròn lên từng {catalog.tariff.stepGrams} g/kiện. Giá trị khai báo không phải bảo hiểm.</p><p className="pb-unpaid">Sau xác nhận: chờ bàn giao · UNPAID, chưa thu tiền.</p><p className="pw-small">Kiểm tra thông tin trước khi đặt. Booking không đồng nghĩa Carrier đã nhận hoặc đã giao hàng. {quote.quote.tariffVersion} · {quote.quote.route.datasetVersion}.</p><button className="pw-primary" disabled={!canBook} onClick={() => { void book(); }}>Xác nhận đặt vận đơn mô phỏng</button></div>}
@@ -254,7 +280,7 @@ function ShipmentDetail({ id }: { id: string }) {
         {tab === 3 && data.pickup ? source.value?.state === 'AT_STATION'
           ? <><h2>Đã bàn giao tại Station</h2><p>Station đã nhận đủ {data.shipment.parcels.length} kiện. Không cần bàn giao lại.</p></>
           : <><h2>Lấy hàng tại địa chỉ người gửi</h2><ShipmentPickup key={data.shipment.id} shipment={data.shipment} /></> : [1, 2, 3, 5, 7].includes(tab) ? <HandlingDetail shipment={data.shipment} tab={tab} source={source} onViewTracking={() => focusTab(detailTabs.indexOf('tracking'))} /> : tab === 0 ? <>
-          <h2>{data.shipment.input.reference ?? 'Thông tin vận đơn'}</h2><dl className="se-facts"><div><dt>Ngày Booking</dt><dd>{shipmentDate(data.shipment.createdAt)}</dd></div><div><dt>Dịch vụ / tuyến</dt><dd>Đường bộ tiêu chuẩn · {data.shipment.quote.route.originCode} → {data.shipment.quote.route.destinationCode}</dd></div><div><dt>Hình thức bàn giao</dt><dd>{data.pickup ? 'Lịch lúc đặt đơn · ' + pickupTimeLabel(data.pickup) : 'Station Drop-off · ' + data.shipment.quote.route.dropOffCode}</dd></div><div><dt>Số kiện</dt><dd>{data.shipment.parcels.length}</dd></div><div><dt>ETA</dt><dd>Chưa có cam kết thời gian giao</dd></div></dl>
+          <h2>{data.shipment.input.reference ?? 'Thông tin vận đơn'}</h2><dl className="se-facts"><div><dt>Ngày Booking</dt><dd>{shipmentDate(data.shipment.createdAt)}</dd></div><div><dt>Dịch vụ / tuyến</dt><dd>{serviceLabel(bookedService(data.shipment.quote.tariffVersion))} · {routeName(data.shipment.quote.route.originCode, data.shipment.quote.route.destinationCode)}</dd></div><div><dt>Hình thức bàn giao</dt><dd>{data.pickup ? 'Lịch lúc đặt đơn · ' + pickupTimeLabel(data.pickup) : counterName(data.shipment.quote.route.dropOffCode ?? '')}</dd></div><div><dt>Số kiện</dt><dd>{data.shipment.parcels.length}</dd></div><div><dt>ETA</dt><dd>Chưa có cam kết thời gian giao</dd></div></dl>
           {(['sender', 'recipient'] as const).map((kind, i) => <div key={kind} className="sd-contact-summary"><h3>{i === 0 ? 'Người gửi' : 'Người nhận'} · Địa chỉ tự khai, chưa xác minh</h3><p>{data.shipment.input[kind].name} · {data.shipment.input[kind].phone}</p><address>{data.shipment.input[kind].address.addressLine}, {data.shipment.input[kind].address.locality}, {data.shipment.input[kind].address.administrativeArea}</address></div>)}
           {data.shipment.input.instructions && <p className="se-review-note"><strong>Ghi chú:</strong> {data.shipment.input.instructions}</p>}<p className="pw-small">Thông tin được chụp tại Booking; thay đổi sổ địa chỉ không sửa vận đơn này. Customer không thể trực tiếp sửa Tracking hoặc hủy Shipment sau tiếp nhận.</p>
         </> : tab === 4 ? <>

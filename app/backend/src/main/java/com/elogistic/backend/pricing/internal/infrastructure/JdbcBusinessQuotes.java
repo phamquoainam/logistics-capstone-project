@@ -59,6 +59,23 @@ public final class JdbcBusinessQuotes implements BusinessQuotes {
     @Override public Optional<Contract> contract(Access a){return jdbc.query("SELECT id,organization_id,version,tariff_version,state,effective_from,effective_to FROM pricing.organization_pilot_contract WHERE organization_id=? ORDER BY version DESC LIMIT 1",(r,n)->new Contract(r.getObject(1,UUID.class),r.getObject(2,UUID.class),r.getLong(3),r.getString(4),r.getString(5),r.getTimestamp(6).toInstant(),r.getTimestamp(7)==null?null:r.getTimestamp(7).toInstant()),org(a)).stream().findFirst();}
     private Contract active(Access a){var c=contract(a).orElseThrow(()->fail(PILOT_DISABLED));Instant now=clock.instant();if(!c.state().equals("ACTIVE")||now.isBefore(c.effectiveFrom())||(c.effectiveTo()!=null&&!now.isBefore(c.effectiveTo())))throw fail(PILOT_DISABLED);return c;}
     @Override public PilotQuotes.Rules rules(Access a){var c=active(a);return protection.issuedRules(c.tariffVersion(),clock.instant()).orElseThrow(()->fail(PILOT_DISABLED));}
+    private boolean supplemented(Contract c,String tariff,Instant issued,Instant now) {
+        return protection.serviceBookingEnabled() && Boolean.TRUE.equals(jdbc.queryForObject("""
+            SELECT EXISTS(SELECT FROM pricing.organization_contract_service
+             WHERE contract_id=? AND contract_version=? AND organization_id=? AND tariff_version=?
+               AND effective_from<=? AND effective_to>?)
+            """,Boolean.class,c.id(),c.version(),c.organizationId(),tariff,Timestamp.from(issued),Timestamp.from(now)));
+    }
+    @Override public Map<RoadService,PilotQuotes.Rules> dropOffOffers(Access a) {
+        var c=active(a);
+        var now=clock.instant();
+        var offers=new EnumMap<RoadService,PilotQuotes.Rules>(RoadService.class);
+        protection.dropOffOffers(now).forEach((service,rules)->{
+            if (supplemented(c,rules.version(),now,now)) offers.put(service,rules);
+        });
+        a.requireCurrent();
+        return Map.copyOf(offers);
+    }
     private Quote row(ResultSet r,int ignored)throws SQLException{return new Quote(r.getObject("id",UUID.class),r.getObject("organization_id",UUID.class),r.getObject("facility_id",UUID.class),r.getObject("creator_account_id",UUID.class),r.getObject("organization_preparation_id",UUID.class),r.getLong("organization_preparation_version"),r.getObject("contract_id",UUID.class),r.getLong("contract_version"),r.getString("tariff_version"),new PilotQuotes.Route(r.getString("coverage_version"),r.getString("origin_code"),r.getString("destination_code"),r.getString("classification"),r.getString("drop_off_code")),Arrays.asList(JSON.readValue(r.getString("parcel_facts"),PilotQuotes.Parcel[].class)),Arrays.asList(JSON.readValue(r.getString("fee_lines"),PilotQuotes.Line[].class)),r.getLong("total_vnd"),"SIMULATION_NOT_TAX_INVOICE",r.getTimestamp("created_at").toInstant(),r.getTimestamp("expires_at").toInstant(),r.getObject("consumed_by",UUID.class),selection(r),JdbcPilotQuoteStore.readPickup(r));}
     @Override public Quote get(Access a,UUID id){var rows=jdbc.query("SELECT * FROM pricing.pilot_quote WHERE owner_type='BUSINESS' AND organization_id=? AND id=?",this::row,org(a),id);if(rows.size()!=1)throw fail(RESOURCE_NOT_FOUND);Quote q=rows.getFirst();permit(a,q.facilityId());
         if(q.codSelection()!=null) codPolicy().requireReadable(a,q);
@@ -79,7 +96,13 @@ public final class JdbcBusinessQuotes implements BusinessQuotes {
             a.requireCurrent();
         }
         var old=prior(a,key);if(old.isPresent()){var r=old.get();permit(a,r.facility());byte[] actual=hash(a,r.kid(),in);try{if(!MessageDigest.isEqual(actual,r.hash()))throw fail(IDEMPOTENCY_CONFLICT);}finally{Arrays.fill(actual,(byte)0);Arrays.fill(r.hash(),(byte)0);}return get(a,r.target());}
-        var c=active(a);var rules=rules(a);List<PilotQuotes.Line> lines;
+        var c=active(a);
+        if ("LOCAL".equals(in.route().classification()) && (in.pickup()!=null || in.codAmountVnd()!=null)) throw fail(UNSUPPORTED_ROUTE);
+        if (in.serviceCode()!=null || "LOCAL".equals(in.route().classification()))
+            Objects.requireNonNullElse(in.serviceCode(),RoadService.ROAD_STANDARD).requireOutbound(in.route());
+        var rules=in.serviceCode()==null ? rules(a) : dropOffOffers(a).get(in.serviceCode());
+        if (rules==null) throw fail(UNSUPPORTED_ROUTE);
+        List<PilotQuotes.Line> lines;
         try{lines=RoadTariffCalculation.calculate(rules,in.route().classification(),in.parcels());}catch(IllegalArgumentException invalid){throw fail(PARCEL_NOT_ELIGIBLE);}
         long total=0;for(var l:lines)total=Math.addExact(total,l.feeVnd());Instant now=clock.instant().truncatedTo(ChronoUnit.MICROS);UUID target=UUID.randomUUID();var route=in.route();String kid=protection.activeKey();
         var schedule = pickup.issue(a, route, in.pickup(), rules, now);
@@ -122,7 +145,7 @@ public final class JdbcBusinessQuotes implements BusinessQuotes {
             if(q.consumedBy()!=null || now.isBefore(q.createdAt()) || !now.isBefore(q.expiresAt()))return false;
             codPolicy().requireBookable(a,q,now);
         }
-        return q.consumedBy()==null&&!now.isBefore(q.createdAt())&&now.isBefore(q.expiresAt())&&c.isPresent()&&c.get().state().equals("ACTIVE")&&c.get().id().equals(q.contractId())&&c.get().version()==q.contractVersion()&&c.get().tariffVersion().equals(q.tariffVersion())&&!now.isBefore(c.get().effectiveFrom())&&(c.get().effectiveTo()==null||now.isBefore(c.get().effectiveTo()))
+        return q.consumedBy()==null&&!now.isBefore(q.createdAt())&&now.isBefore(q.expiresAt())&&c.isPresent()&&c.get().state().equals("ACTIVE")&&c.get().id().equals(q.contractId())&&c.get().version()==q.contractVersion()&&(c.get().tariffVersion().equals(q.tariffVersion())||supplemented(c.get(),q.tariffVersion(),q.createdAt(),now))&&!now.isBefore(c.get().effectiveFrom())&&(c.get().effectiveTo()==null||now.isBefore(c.get().effectiveTo()))
             && (q.pickupSelection() == null ? q.route().dropOffCode() != null
                 : protection.issuedRules(q.tariffVersion(),q.createdAt()).filter(r ->
                     pickup.valid(a,q.route(),q.pickupSelection(),r,now,q.createdAt(),q.expiresAt(),q.parcels(),

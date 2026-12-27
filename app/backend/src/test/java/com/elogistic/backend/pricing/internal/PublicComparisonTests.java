@@ -42,6 +42,29 @@ class PublicComparisonTests {
         verifyNoMoreInteractions(store);
     }
 
+    private static PilotQuotes.Rules local(String version,long first,long step) {
+        return new PilotQuotes.Rules(version,25000,3000,38000,5000,500,5000,5,20000,1000,2000,900,
+            "SIMULATION_NOT_TAX_INVOICE",new PilotQuotes.LocalRate(first,step));
+    }
+    @Test void provincialCardsUseEachParcelsOwnStepsInTestOnly() {
+        env.setProperty("shipping.pilot.comparison-enabled", "true");
+        assertThrows(PilotQuoteFailure.class,()->estimates("ARGO-ROAD-TARIFF-1").estimate("ROAD_ECO","LOCAL",parcels));
+        env.setProperty("shipping.pilot.service-booking-enabled","true");
+        var prices=estimates("ARGO-ROAD-TARIFF-1");
+        assertThrows(PilotQuoteFailure.class,()->prices.estimate("ROAD_ECO","LOCAL",parcels));
+        var standard=store.rules(clock.instant());
+        when(store.rules(clock.instant())).thenReturn(local(standard.version(),19000,2500));
+        when(store.dropOffOffers(clock.instant())).thenReturn(java.util.Map.of(
+                com.elogistic.backend.pricing.api.RoadService.ROAD_ECO,local("ARGO-ROAD-ECO-1",15000,2000),
+                com.elogistic.backend.pricing.api.RoadService.ROAD_EXPRESS,local("ARGO-ROAD-EXPRESS-1",26000,3500)));
+        assertEquals(53000,prices.estimate("ROAD_ECO","LOCAL",parcels).totalVnd());
+        assertEquals(67000,prices.estimate("ROAD_STANDARD","LOCAL",parcels).totalVnd());
+        assertEquals(92000,prices.estimate("ROAD_EXPRESS","LOCAL",parcels).totalVnd());
+        assertFalse(prices.estimate("ROAD_EXPRESS","LOCAL",parcels).bookingAllowed());
+        when(store.dropOffOffers(clock.instant())).thenReturn(java.util.Map.of());
+        assertThrows(PilotQuoteFailure.class,()->prices.estimate("ROAD_ECO","INTRA",parcels));
+    }
+
     @Test void failsClosedOutsideOptedInPilotOrWhenTariffChanges() {
         var ordinary = estimates("ARGO-ROAD-TARIFF-1");
         assertTrue(ordinary.comparisonServices(ordinary.rules()).isEmpty());

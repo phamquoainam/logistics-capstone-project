@@ -20,7 +20,7 @@ public final class JdbcPilotHandling implements PilotHandling {
     private final boolean enabled,businessEnabled;
     private final String environment;
     private final JdbcPickupRequestReads pickup;
-    private final PilotLabelRenderer renderer=new PilotLabelRenderer();
+    private final com.elogistic.backend.pricing.api.HistoricalTariffServices tariffs;
 
     public JdbcPilotHandling(DataSource source,boolean enabled,String environment){this(source,enabled,environment,false);}
     public JdbcPilotHandling(DataSource source,boolean enabled,String environment,boolean businessEnabled){
@@ -36,6 +36,11 @@ public final class JdbcPilotHandling implements PilotHandling {
     /** Share the conditional Orders reader and its live policy with Booking and Dispatch. */
     public JdbcPilotHandling(DataSource source, JdbcPickupRequestReads pickup, boolean enabled,
                              String environment, boolean businessEnabled) {
+        this(source,pickup,enabled,environment,businessEnabled,null);
+    }
+    public JdbcPilotHandling(DataSource source, JdbcPickupRequestReads pickup, boolean enabled,
+                             String environment, boolean businessEnabled, com.elogistic.backend.pricing.api.HistoricalTariffServices tariffs) {
+        this.tariffs=tariffs;
         this.source=source;this.jdbc=new JdbcTemplate(source);shipments=new JdbcPilotShipmentStore(source);
         this.enabled=enabled&&Set.of("LOCAL","TEST").contains(environment);this.environment=environment;
         this.pickup=this.enabled ? pickup : null;
@@ -143,12 +148,12 @@ public final class JdbcPilotHandling implements PilotHandling {
         return jdbc.query("SELECT id,parcel_number,description,quantity,weight_grams,length_mm,width_mm,height_mm,declared_value_vnd FROM orders.pilot_parcel WHERE shipment_id=? ORDER BY parcel_number",
             (r,n)->new PilotShipments.Parcel(r.getObject(1,UUID.class),r.getInt(2),new ShippingDrafts.Parcel(r.getString(3),r.getLong(4),r.getLong(5),r.getLong(6),r.getLong(7),r.getLong(8),r.getLong(9))),shipment);
     }
-    private record BusinessSnapshot(UUID org,UUID facility,String code,UUID quote,long total,ShippingDrafts.Input input,
+    private record BusinessSnapshot(String tariffVersion,UUID org,UUID facility,String code,UUID quote,long total,ShippingDrafts.Input input,
                                     com.elogistic.backend.pricing.api.PilotQuotes.Route route,Instant createdAt,List<PilotShipments.Parcel> parcels, boolean cod){}
     private BusinessSnapshot business(UUID id){
         var rows=jdbc.query("SELECT organization_id,facility_id,code,quote_id,total_vnd,draft_snapshot,quote_snapshot,created_at FROM orders.pilot_shipment WHERE owner_type='BUSINESS' AND id=?",
             (r,n)->{var q=JSON.readValue(r.getString("quote_snapshot"),BusinessQuotes.Quote.class);
-                return new BusinessSnapshot(r.getObject("organization_id",UUID.class),r.getObject("facility_id",UUID.class),r.getString("code"),r.getObject("quote_id",UUID.class),r.getLong("total_vnd"),
+                return new BusinessSnapshot(q.tariffVersion(),r.getObject("organization_id",UUID.class),r.getObject("facility_id",UUID.class),r.getString("code"),r.getObject("quote_id",UUID.class),r.getLong("total_vnd"),
                     JSON.readValue(r.getString("draft_snapshot"),ShippingDrafts.Input.class),q.route(),r.getTimestamp("created_at").toInstant(),parcels(id),q.codSelection()!=null);},id);
         if(rows.size()!=1)throw new PilotHandlingFailure(RESOURCE_NOT_FOUND);return rows.getFirst();
     }
@@ -161,15 +166,22 @@ public final class JdbcPilotHandling implements PilotHandling {
     @Override public CarrierCargo carrierAtStation(CarrierAccess a,UUID id){
         return stationCargo(a,id).cargo();
     }
-    private record StationCargo(CarrierCargo cargo, boolean cod) {}
+    @Override public com.elogistic.backend.pricing.api.RoadService carrierService(CarrierAccess actor,UUID shipment){
+        var facts=stationCargo(actor,shipment);
+        return com.elogistic.backend.pricing.api.HistoricalTariffServices.booked(tariffs,actor::requireCurrent,facts.tariffVersion());
+    }
+    private record StationCargo(CarrierCargo cargo, boolean cod, String tariffVersion) {}
     private StationCargo stationCargo(CarrierAccess a,UUID id){
         a.requireCurrent();joined();
         var kinds=jdbc.query("SELECT owner_type FROM orders.pilot_shipment WHERE id=? AND quote_snapshot#>>'{route,dropOffCode}'=?",(r,n)->r.getString(1),id,a.stationCode());
         if(kinds.size()!=1)throw new PilotHandlingFailure(RESOURCE_NOT_FOUND);
-        if("PERSONAL".equals(kinds.getFirst()))return new StationCargo(personal(atStation(a,id)),false);
+        if("PERSONAL".equals(kinds.getFirst())){
+            var cargo=atStation(a,id);
+            return new StationCargo(personal(cargo),false,cargo.shipment().quote().tariffVersion());
+        }
         if(!businessEnabled)throw new PilotHandlingFailure(INTAKE_POLICY_BLOCKED);
         var s=business(id);a.requireCurrent();
-        return new StationCargo(new CarrierCargo(id,s.code(),"BUSINESS",null,s.org(),s.facility(),s.quote(),s.total(),s.createdAt(),s.input(),s.route(),s.parcels(),projection(id,"BUSINESS",null,s.org(),s.parcels())),s.cod());
+        return new StationCargo(new CarrierCargo(id,s.code(),"BUSINESS",null,s.org(),s.facility(),s.quote(),s.total(),s.createdAt(),s.input(),s.route(),s.parcels(),projection(id,"BUSINESS",null,s.org(),s.parcels())),s.cod(),s.tariffVersion());
     }
     @Override public void carrierAccept(CarrierAccess a,UUID id,long expected,UUID acceptance,Instant occurredAt){
         var cargo=carrierAtStation(a,id);acceptable(cargo.handling(),expected,acceptance,occurredAt);
@@ -194,11 +206,12 @@ public final class JdbcPilotHandling implements PilotHandling {
         Map<UUID,Handling> result=new HashMap<>();for(var s:rows)result.put(s.id(),handling(s.id(),s.parcels(),events.getOrDefault(s.id(),List.of()),accepted.getOrDefault(s.id(),Set.of())));return Map.copyOf(result);
     }
     private static void one(int count){if(count!=1)throw new IllegalStateException("PILOT_TRACKING_WRITE_REQUIRED");}
-    @Override public byte[] label(ShippingDrafts.Access a,UUID shipment){var bytes=renderer.render(owned(a,shipment));a.requireCurrent();return bytes;}
-    @Override public byte[] stationLabel(CarrierAccess a,UUID shipment){var bytes=renderer.render(atStation(a,shipment).shipment());a.requireCurrent();return bytes;}
+    @Override public byte[] label(ShippingDrafts.Access a,UUID shipment){var s=owned(a,shipment);var bytes=PilotLabelRenderer.booked(tariffs,a::requireCurrent,s.quote().tariffVersion()).render(s);a.requireCurrent();return bytes;}
+    @Override public byte[] stationLabel(CarrierAccess a,UUID shipment){var s=atStation(a,shipment).shipment();var bytes=PilotLabelRenderer.booked(tariffs,a::requireCurrent,s.quote().tariffVersion()).render(s);a.requireCurrent();return bytes;}
     @Override public byte[] carrierLabel(CarrierAccess a,UUID shipment){
         var current=stationCargo(a,shipment);
         var s=current.cargo();
+        var renderer=PilotLabelRenderer.booked(tariffs,a::requireCurrent,current.tariffVersion());
         var bytes=renderer.render(s.shipmentCode(),s.input(),s.route(),s.parcels(),current.cod());
         a.requireCurrent();
         return bytes;

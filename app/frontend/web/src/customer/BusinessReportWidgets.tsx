@@ -1,3 +1,4 @@
+import { serviceLabel } from './pilot-locations';
 import { useEffect, useRef, useState } from 'react';
 import type { ReportBucket, ReportDimension, ReportHistory } from './business-report-data';
 import type { BusinessContext } from './business-data';
@@ -10,7 +11,7 @@ export const exact = (value: string) => BigInt(value).toLocaleString('vi-VN');
 export const reportMoney = (value: string | null) => value === null ? '—' : exact(value) + ' ₫';
 export const reportKg = (value: string) => { const n = BigInt(value); return exact((n / 1000n).toString()) + (n % 1000n ? ',' + (n % 1000n).toString().padStart(3, '0').replace(/0+$/, '') : '') + ' kg'; };
 export const shortId = (value: string) => value.slice(0, 8);
-export function dimensionLabel(dimension: string, row: ReportDimension) { return row.key === 'UNBOUND' ? dimension === 'facility' ? 'Chưa gắn kho' : 'Chưa khai báo kênh' : dimension === 'facility' ? 'Kho · ' + shortId(row.key) : dimension === 'creator' ? 'Thành viên · ' + shortId(row.key) : dimension === 'service' ? 'Đường bộ tiêu chuẩn' : row.label.replace('/', ' → '); }
+export function dimensionLabel(dimension: string, row: ReportDimension) { return row.key === 'UNBOUND' ? dimension === 'facility' ? 'Chưa gắn kho' : 'Chưa khai báo kênh' : dimension === 'facility' ? 'Kho · ' + shortId(row.key) : dimension === 'creator' ? 'Thành viên · ' + shortId(row.key) : dimension === 'service' ? serviceLabel(row.key) : row.label.replace('/', ' → '); }
 export function ReportTrend({ rows, mode = 'volume', drill }: { rows: ReportBucket[]; mode?: 'volume' | 'weight' | 'fees'; drill: (from: string, until: string) => void }) {
   const [active, setActive] = useState<number>();
   const values = rows.flatMap(row => mode === 'fees' ? [row.confirmedFeesVnd ?? '0', row.unpaidFeesVnd ?? '0'] : mode === 'weight' ? [row.actualGrams, row.chargeableGrams] : [row.shipments, row.parcels]), axis = chartAxis(values);

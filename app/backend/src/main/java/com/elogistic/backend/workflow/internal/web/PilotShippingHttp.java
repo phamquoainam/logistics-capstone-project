@@ -52,6 +52,7 @@ public final class PilotShippingHttp {
                     "quoteEnabled",quotes.enabled(),"bookingEnabled",quotes.enabled(),"coverage",coverage.catalog(s.context),
                     "tariff",quotes.rules(s),"paymentMethod","CASH_ON_HANDOVER","payer","SENDER",
                     "paymentCollectionEnabled",false));
+            if (quotes.enabled()) PickupShipping.offers(result,quotes.dropOffOffers(s),coverage,s.context);
             if (pickup != null && quotes.enabled()) result.put("pickupEnabled",true);
             return result;
         });
@@ -88,7 +89,7 @@ public final class PilotShippingHttp {
             var facts = d.input().parcels().stream().map(p -> new PilotQuotes.Parcel(
                     p.weightGrams(), p.lengthMm(), p.widthMm(), p.heightMm())).toList();
             var input = new PilotQuotes.Request(draft, version, selected, facts,
-                    body.get("ordinaryGoodsConfirmed").asBoolean(), choice);
+                    body.get("ordinaryGoodsConfirmed").asBoolean(), choice,PickupShipping.service(body));
             var priced = choice == null ? quotes.create(s, input, key) : PickupShipping.execute(() ->
                     quotes.create(PickupShipping.require(pickup).pricing(s, d, selected, choice), input, key));
             return quoteView(s, priced);

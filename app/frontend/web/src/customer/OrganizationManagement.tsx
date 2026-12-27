@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
+import { areaName } from './pilot-locations';
 import { Link, useSearchParams } from 'react-router-dom';
 import { customerClient, CustomerApiError } from './client';
 import type { BusinessContext } from './business-data';
@@ -30,20 +31,20 @@ export function OrganizationFilters({ query, data, apply }: { query: URLSearchPa
     if (!!from !== !!to) { setError('Chọn đủ ngày bắt đầu và ngày kết thúc.'); return; }
     if (to) { const until = offsetDate(to, 1); if (!until || !from || until <= from || (Date.parse(until) - Date.parse(from)) / 86400000 > 366) { setError('Khoảng ngày không hợp lệ hoặc vượt 366 ngày.'); return; } p.set('until', until); }
     if (p.has('origin') !== p.has('destination')) { setError('Chọn đủ vùng gửi và vùng nhận.'); return; }
-    if (p.has('origin') && !['SIM-A1/SIM-A2', 'SIM-A2/SIM-A1', 'SIM-A1/SIM-B1', 'SIM-B1/SIM-A1'].includes(p.get('origin') + '/' + p.get('destination'))) { setError('Tuyến này chưa được hỗ trợ. Hãy chọn tuyến có trong danh mục.'); return; }
+    if (p.has('origin') && !['SIM-A1/SIM-A2', 'SIM-A2/SIM-A1', 'SIM-A1/SIM-B1', 'SIM-B1/SIM-A1', 'SIM-A1/SIM-A3'].includes(p.get('origin') + '/' + p.get('destination'))) { setError('Tuyến này chưa được hỗ trợ. Hãy chọn tuyến có trong danh mục.'); return; }
     setError(''); apply(p);
   }
   const advanced = ['origin', 'destination', 'facilityId', 'creatorId', 'assignee', 'sourceChannel', 'batchId', 'obligation', 'handover', 'service'].some(key => query.has(key));
   return <form className="om-filters" onSubmit={submit}>
     <div className="om-filter-main"><label className="om-search-field">Tìm vận đơn<input name="search" maxLength={160} placeholder="Mã vận đơn / kiện, đơn nguồn, người nhận" defaultValue={value('search')} /></label><label>Từ ngày<input name="from" type="date" defaultValue={value('from')} /></label><label>Đến ngày<input name="to" type="date" defaultValue={offsetDate(value('until'), -1)} /></label><label>Sắp xếp<select name="sort" defaultValue={value('sort') || 'NEWEST'}><option value="NEWEST">Mới nhất</option><option value="OLDEST">Cũ nhất</option><option value="FEE_DESC">Cước giảm dần</option><option value="FEE_ASC">Cước tăng dần</option></select></label></div>
     <details className="om-advanced" open={advanced}><summary>Bộ lọc nâng cao</summary><div className="om-filter-grid">
-      {(['origin', 'destination'] as const).map(key => <label key={key}>{key === 'origin' ? 'Vùng gửi' : 'Vùng nhận'}<select name={key} defaultValue={value(key)}><option value="">Tất cả</option>{['SIM-A1', 'SIM-A2', 'SIM-B1'].map(area => <option key={area}>{area}</option>)}</select></label>)}
+      {(['origin', 'destination'] as const).map(key => <label key={key}>{key === 'origin' ? 'Vùng gửi' : 'Vùng nhận'}<select name={key} defaultValue={value(key)}><option value="">Tất cả</option>{['SIM-A1', 'SIM-A2', 'SIM-B1'].map(area => <option key={area} value={area}>{areaName(area)}</option>)}</select></label>)}
       <IdSelect name="facilityId" label="Kho" value={value('facilityId')} options={items.flatMap(i => i.source.facilityId ? [i.source.facilityId] : [])} />
       <IdSelect name="creatorId" label="Người tạo" value={value('creatorId')} options={items.map(i => i.record.shipment.creatorAccountId)} />
       <IdSelect name="assignee" label="Phụ trách nội bộ" value={value('assignee')} options={items.flatMap(i => i.assignment.assigneeAccountId ? [i.assignment.assigneeAccountId] : [])} none="Chưa phân công" />
       <label>Kênh tạo đơn<input name="sourceChannel" maxLength={40} defaultValue={value('sourceChannel')} placeholder="Ví dụ: WEB, CUA_HANG" /></label>
       <IdSelect name="batchId" label="Đợt nhập" value={value('batchId')} options={items.flatMap(i => i.source.importJobIds)} />
-      <label>Dịch vụ<select name="service" defaultValue={value('service')}><option value="">Tất cả</option><option value="ROAD_STANDARD">Đường bộ tiêu chuẩn</option></select></label>
+      <label>Dịch vụ<select name="service" defaultValue={value('service')}><option value="">Tất cả</option><option value="ROAD_STANDARD">Đường bộ tiêu chuẩn</option><option value="ROAD_ECO">ECO · Tiết kiệm</option><option value="ROAD_EXPRESS">EXPRESS · Nhanh</option></select></label>
       <label>Phương thức bàn giao<select name="handover" defaultValue={value('handover')}><option value="">Tất cả</option><option value="DROP_OFF">Gửi tại điểm bàn giao</option></select></label>
       <label>Nghĩa vụ cước<select name="obligation" defaultValue={value('obligation')}><option value="">Tất cả</option><option value="UNPAID">Chưa thanh toán</option></select></label>
     </div><p className="se-hint">Kho và đợt nhập là dữ liệu Merchant; không phải đợt Carrier nhận hàng. COD, Pickup và danh mục cửa hàng/đối tác chưa được kết nối.</p></details>

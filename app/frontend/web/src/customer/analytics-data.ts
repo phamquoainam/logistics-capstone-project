@@ -1,3 +1,6 @@
+import { roadServices } from './pilot-locations';
+type ServiceCode = keyof typeof roadServices;
+
 export const metricDefinitions = {
   BOOKED_SHIPMENTS: { title: 'Vận đơn đã đặt', unit: 'SHIPMENT', dimension: 'shipments', description: 'Số vận đơn đã Booking trong kỳ; mỗi vận đơn chỉ tính một lần.' },
   AWAITING_HANDOVER: { title: 'Chờ bàn giao', unit: 'SHIPMENT', dimension: 'status', description: 'Vận đơn đặt trong kỳ chưa có sự kiện Carrier tiếp nhận được ghi nhận.' },
@@ -13,10 +16,10 @@ export type AnalyticsReport = {
   period: { startInclusive: string; endExclusive: string; previousStartInclusive: string | null; previousEndExclusive: string | null };
   metrics: AnalyticsMetric[]; status: { key: 'WAITING_FOR_HANDOVER' | 'AT_STATION'; shipments: string }[];
   volume: { date: string; shipments: string; confirmedFeeVnd: string; unpaidVnd: string }[];
-  services: { code: 'ROAD_STANDARD'; shipments: string; confirmedFeeVnd: string }[];
+  services: { code: ServiceCode; shipments: string; confirmedFeeVnd: string }[];
   routes: { datasetVersion: string; origin: string; destination: string; shipments: string; confirmedFeeVnd: string }[];
   parcels: { count: string; multiParcelShipments: string; weight: { key: string; parcels: string }[] };
-  shipments: { total: string; page: number; size: 20; hasNext: boolean; items: { id: string; code: string; bookedAt: string; status: 'WAITING_FOR_HANDOVER' | 'AT_STATION'; service: 'ROAD_STANDARD'; origin: string; destination: string; parcels: string; weightGrams: string; confirmedFeeVnd: string; unpaidVnd: string }[] };
+  shipments: { total: string; page: number; size: 20; hasNext: boolean; items: { id: string; code: string; bookedAt: string; status: 'WAITING_FOR_HANDOVER' | 'AT_STATION'; service: ServiceCode; origin: string; destination: string; parcels: string; weightGrams: string; confirmedFeeVnd: string; unpaidVnd: string }[] };
 };
 
 export type ShippingReport = { schemaVersion: 'PERSONAL_REPORTS_1'; report: AnalyticsReport; acceptanceTiming: { sampleShipments: string; totalDurationMillis: string; minimumMillis: string | null; maximumMillis: string | null }; parcelWeights: { actualGrams: string; chargeableGrams: string } };
@@ -45,7 +48,7 @@ function list(v: unknown, max: number): asserts v is unknown[] { check(Array.isA
 function text(v: unknown, max = 64): asserts v is string { check(typeof v === 'string' && v.length > 0 && v.length <= max && !/[\u0000-\u001f\u007f]/.test(v)); }
 const sum = (values: string[]) => values.reduce((n, v) => n + BigInt(v), 0n);
 const status = (v: unknown) => v === 'WAITING_FOR_HANDOVER' || v === 'AT_STATION';
-const route = (a: unknown, b: unknown) => ['SIM-A1/SIM-A2', 'SIM-A2/SIM-A1', 'SIM-A1/SIM-B1', 'SIM-B1/SIM-A1'].includes(a + '/' + b);
+const route = (a: unknown, b: unknown) => ['SIM-A1/SIM-A2', 'SIM-A2/SIM-A1', 'SIM-A1/SIM-B1', 'SIM-B1/SIM-A1', 'SIM-A1/SIM-A3'].includes(a + '/' + b);
 
 /** Reject malformed/cross-context payloads before components can treat them as valid or zero. */
 export function parseAnalytics(v: unknown): AnalyticsReport {
@@ -68,12 +71,12 @@ export function parseAnalytics(v: unknown): AnalyticsReport {
   list(v.status, 2); check(v.status.length === 2); const statuses = new Set();
   for (const s of v.status) { object(s, ['key', 'shipments']); check(status(s.key) && !statuses.has(s.key)); statuses.add(s.key); integer(s.shipments); }
   list(v.volume, 366); for (const p of v.volume) { object(p, ['date', 'shipments', 'confirmedFeeVnd', 'unpaidVnd']); date(p.date); integer(p.shipments); integer(p.confirmedFeeVnd); integer(p.unpaidVnd); }
-  list(v.services, 1); for (const s of v.services) { object(s, ['code', 'shipments', 'confirmedFeeVnd']); check(s.code === 'ROAD_STANDARD'); integer(s.shipments); integer(s.confirmedFeeVnd); }
-  list(v.routes, 4); const routes = new Set(); for (const r of v.routes) { object(r, ['datasetVersion', 'origin', 'destination', 'shipments', 'confirmedFeeVnd']); check(r.datasetVersion === 'ARGO-SIM-COVERAGE-1' && route(r.origin, r.destination) && !routes.has(r.origin + '/' + r.destination)); routes.add(r.origin + '/' + r.destination); integer(r.shipments); integer(r.confirmedFeeVnd); }
+  list(v.services, 3); const services = new Set<string>(); for (const s of v.services) { object(s, ['code', 'shipments', 'confirmedFeeVnd']); check(typeof s.code === 'string' && Object.hasOwn(roadServices, s.code) && !services.has(s.code)); services.add(s.code); integer(s.shipments); integer(s.confirmedFeeVnd); }
+  list(v.routes, 5); const routes = new Set(); for (const r of v.routes) { object(r, ['datasetVersion', 'origin', 'destination', 'shipments', 'confirmedFeeVnd']); check(r.datasetVersion === 'ARGO-SIM-COVERAGE-1' && route(r.origin, r.destination) && !routes.has(r.origin + '/' + r.destination)); routes.add(r.origin + '/' + r.destination); integer(r.shipments); integer(r.confirmedFeeVnd); }
   object(v.parcels, ['count', 'multiParcelShipments', 'weight']); integer(v.parcels.count); integer(v.parcels.multiParcelShipments); list(v.parcels.weight, 3); check(v.parcels.weight.length === 3);
   const weights = new Set(); for (const w of v.parcels.weight) { object(w, ['key', 'parcels']); check(['UP_TO_500G', 'UP_TO_5KG', 'OVER_5KG'].includes(String(w.key)) && !weights.has(w.key)); weights.add(w.key); integer(w.parcels); }
   object(v.shipments, ['total', 'page', 'size', 'hasNext', 'items']); integer(v.shipments.total); check(Number.isInteger(v.shipments.page) && Number(v.shipments.page) >= 0 && Number(v.shipments.page) <= 500 && v.shipments.size === 20 && typeof v.shipments.hasNext === 'boolean'); list(v.shipments.items, 20);
-  const shipments = new Set(); for (const s of v.shipments.items) { object(s, ['id', 'code', 'bookedAt', 'status', 'service', 'origin', 'destination', 'parcels', 'weightGrams', 'confirmedFeeVnd', 'unpaidVnd']); check(typeof s.id === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(s.id) && !shipments.has(s.id)); shipments.add(s.id); text(s.code); check(/^AP-SIM-[a-f0-9]{32}$/.test(s.code)); instant(s.bookedAt); check(status(s.status) && s.service === 'ROAD_STANDARD' && route(s.origin, s.destination)); for (const field of ['parcels', 'weightGrams', 'confirmedFeeVnd', 'unpaidVnd']) integer(s[field]); check(BigInt(String(s.parcels)) >= 1n && BigInt(String(s.parcels)) <= 5n); }
+  const shipments = new Set(); for (const s of v.shipments.items) { object(s, ['id', 'code', 'bookedAt', 'status', 'service', 'origin', 'destination', 'parcels', 'weightGrams', 'confirmedFeeVnd', 'unpaidVnd']); check(typeof s.id === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(s.id) && !shipments.has(s.id)); shipments.add(s.id); text(s.code); check(/^AP-SIM-[a-f0-9]{32}$/.test(s.code)); instant(s.bookedAt); check(status(s.status) && typeof s.service === 'string' && Object.hasOwn(roadServices, s.service) && route(s.origin, s.destination)); for (const field of ['parcels', 'weightGrams', 'confirmedFeeVnd', 'unpaidVnd']) integer(s[field]); check(BigInt(String(s.parcels)) >= 1n && BigInt(String(s.parcels)) <= 5n); }
   const report = v as unknown as AnalyticsReport, metric = (id: MetricId) => BigInt(report.metrics.find(m => m.id === id)!.value), total = BigInt(report.shipments.total);
   check(total === metric('BOOKED_SHIPMENTS') && sum(report.status.map(s => s.shipments)) === total && sum(report.routes.map(r => r.shipments)) === total && sum(report.services.map(s => s.shipments)) === total && sum(report.volume.map(p => p.shipments)) === total);
   check(metric('AWAITING_HANDOVER') === BigInt(report.status.find(s => s.key === 'WAITING_FOR_HANDOVER')!.shipments) && metric('ACCEPTED_SHIPMENTS') === BigInt(report.status.find(s => s.key === 'AT_STATION')!.shipments));

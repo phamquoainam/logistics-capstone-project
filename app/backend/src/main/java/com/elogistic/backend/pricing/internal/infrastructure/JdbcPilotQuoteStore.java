@@ -15,16 +15,47 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import tools.jackson.databind.json.JsonMapper;
 public final class JdbcPilotQuoteStore implements PilotQuoteStore {
     private static final JsonMapper JSON=JsonMapper.builder().build();private final DataSource source;private final JdbcTemplate jdbc;private final Map<String,SecretKeySpec> keys;private final String active;
-    public JdbcPilotQuoteStore(DataSource source,Map<String,byte[]> supplied,String active){this.source=source;jdbc=new JdbcTemplate(source);if(supplied==null||supplied.isEmpty()||supplied.size()>16||!supplied.containsKey(active))throw new IllegalArgumentException("PILOT_QUOTE_KEYS_INVALID");Map<String,SecretKeySpec> copy=new HashMap<>();supplied.forEach((id,key)->{if(id==null||!id.matches("[A-Za-z0-9_-]{1,64}")||key==null||key.length!=32||Arrays.equals(key,new byte[32]))throw new IllegalArgumentException("PILOT_QUOTE_KEYS_INVALID");copy.put(id,new SecretKeySpec(key,"HmacSHA256"));});keys=Map.copyOf(copy);this.active=active;}
+    public JdbcPilotQuoteStore(DataSource source,Map<String,byte[]> supplied,String active){
+        this(source,supplied,active,false);
+    }
+    private final boolean serviceBooking;
+    public JdbcPilotQuoteStore(DataSource source,Map<String,byte[]> supplied,String active,boolean serviceBooking){
+        this.serviceBooking=serviceBooking;
+        this.source=source;jdbc=new JdbcTemplate(source);if(supplied==null||supplied.isEmpty()||supplied.size()>16||!supplied.containsKey(active))throw new IllegalArgumentException("PILOT_QUOTE_KEYS_INVALID");Map<String,SecretKeySpec> copy=new HashMap<>();supplied.forEach((id,key)->{if(id==null||!id.matches("[A-Za-z0-9_-]{1,64}")||key==null||key.length!=32||Arrays.equals(key,new byte[32]))throw new IllegalArgumentException("PILOT_QUOTE_KEYS_INVALID");copy.put(id,new SecretKeySpec(key,"HmacSHA256"));});keys=Map.copyOf(copy);this.active=active;}
     private void joined(){if(!TransactionSynchronizationManager.isActualTransactionActive()||!TransactionSynchronizationManager.hasResource(source))throw new IllegalStateException("PILOT_QUOTE_ADMISSION_TRANSACTION_REQUIRED");}
     @Override public String canonical(Request input){return JSON.writeValueAsString(input);}
     @Override public String activeKey(){return active;}
     @Override public byte[] fingerprint(String kid,UUID owner,String input){if(owner==null||input==null||!keys.containsKey(kid))throw new IllegalArgumentException("PILOT_QUOTE_FINGERPRINT_INVALID");try{var mac=Mac.getInstance("HmacSHA256");mac.init(keys.get(kid));for(String v:List.of("pricing-pilot-quote-v1",kid,owner.toString(),input)){byte[] bytes=v.getBytes(StandardCharsets.UTF_8);try{mac.update(ByteBuffer.allocate(4).putInt(bytes.length).array());mac.update(bytes);}finally{Arrays.fill(bytes,(byte)0);}}return mac.doFinal();}catch(java.security.GeneralSecurityException failure){throw new IllegalStateException("PILOT_QUOTE_PROTECTION_UNAVAILABLE");}}
     @Override public void lockOwner(UUID owner){joined();jdbc.query("SELECT pg_advisory_xact_lock(hashtextextended(CAST(? AS text),730020))",(r,n)->0,owner.toString());}
-    @Override public Rules rules(Instant now){joined();var values=jdbc.query("SELECT version,intra_first_vnd,intra_step_vnd,inter_first_vnd,inter_step_vnd,step_grams,volumetric_divisor,max_parcels,max_actual_grams,max_dimension_mm,max_girth_mm,quote_ttl_seconds,tax_treatment FROM pricing.pilot_tariff_version WHERE service_code='ROAD_STANDARD' AND effective_from=(SELECT max(effective_from) FROM pricing.pilot_tariff_version WHERE service_code='ROAD_STANDARD' AND effective_from<=? AND (effective_to IS NULL OR effective_to>?))",(r,n)->new Rules(r.getString(1),r.getLong(2),r.getLong(3),r.getLong(4),r.getLong(5),r.getInt(6),r.getInt(7),r.getInt(8),r.getInt(9),r.getInt(10),r.getInt(11),r.getInt(12),r.getString(13)),Timestamp.from(now),Timestamp.from(now));if(values.size()!=1)throw new PilotQuoteFailure(PilotQuoteFailure.Code.PILOT_DISABLED);return values.getFirst();}
+    @Override public Rules rules(Instant now){joined();var values=jdbc.query("SELECT version,intra_first_vnd,intra_step_vnd,inter_first_vnd,inter_step_vnd,step_grams,volumetric_divisor,max_parcels,max_actual_grams,max_dimension_mm,max_girth_mm,quote_ttl_seconds,tax_treatment,to_jsonb(t)->>'local_first_vnd',to_jsonb(t)->>'local_step_vnd' FROM pricing.pilot_tariff_version t WHERE service_code='ROAD_STANDARD' AND effective_from=(SELECT max(effective_from) FROM pricing.pilot_tariff_version WHERE service_code='ROAD_STANDARD' AND effective_from<=? AND (effective_to IS NULL OR effective_to>?))",this::readRules,Timestamp.from(now),Timestamp.from(now));if(values.size()!=1)throw new PilotQuoteFailure(PilotQuoteFailure.Code.PILOT_DISABLED);return values.getFirst();}
+    private Rules readRules(ResultSet r,int row)throws SQLException {
+        var local=serviceBooking && r.getString(14)!=null && r.getString(15)!=null
+            ? new LocalRate(r.getLong(14),r.getLong(15)) : null;
+        return new Rules(r.getString(1),r.getLong(2),r.getLong(3),r.getLong(4),r.getLong(5),r.getInt(6),
+            r.getInt(7),r.getInt(8),r.getInt(9),r.getInt(10),r.getInt(11),r.getInt(12),r.getString(13),local);
+    }
+    boolean serviceBookingEnabled() { return serviceBooking; }
+
+    @Override public Map<RoadService,Rules> dropOffOffers(Instant now) {
+        joined();
+        if (!serviceBooking) return Map.of();
+        var offers = new EnumMap<RoadService,Rules>(RoadService.class);
+        var cards = jdbc.query("""
+            SELECT service_code,version FROM pricing.pilot_tariff_version t
+            WHERE service_code IN ('ROAD_ECO','ROAD_EXPRESS') AND effective_from=(
+              SELECT max(effective_from) FROM pricing.pilot_tariff_version
+              WHERE service_code=t.service_code AND effective_from<=? AND (effective_to IS NULL OR effective_to>?))
+            """, (r,n)->Map.entry(RoadService.valueOf(r.getString(1)),r.getString(2)),Timestamp.from(now),Timestamp.from(now));
+        for (var card:cards) {
+            var rules=issuedRules(card.getValue(),now).orElseThrow(()->new PilotQuoteFailure(PilotQuoteFailure.Code.PILOT_DISABLED));
+            if (offers.put(card.getKey(),rules)!=null) throw new PilotQuoteFailure(PilotQuoteFailure.Code.PILOT_DISABLED);
+        }
+        return Map.copyOf(offers);
+    }
+
     @Override public Optional<Rules> issuedRules(String version,Instant issuedAt){
         joined();
-        return jdbc.query("SELECT version,intra_first_vnd,intra_step_vnd,inter_first_vnd,inter_step_vnd,step_grams,volumetric_divisor,max_parcels,max_actual_grams,max_dimension_mm,max_girth_mm,quote_ttl_seconds,tax_treatment FROM pricing.pilot_tariff_version WHERE version=? AND effective_from<=? AND (effective_to IS NULL OR effective_to>?)",(r,n)->new Rules(r.getString(1),r.getLong(2),r.getLong(3),r.getLong(4),r.getLong(5),r.getInt(6),r.getInt(7),r.getInt(8),r.getInt(9),r.getInt(10),r.getInt(11),r.getInt(12),r.getString(13)),version,Timestamp.from(issuedAt),Timestamp.from(issuedAt)).stream().findFirst();
+        return jdbc.query("SELECT version,intra_first_vnd,intra_step_vnd,inter_first_vnd,inter_step_vnd,step_grams,volumetric_divisor,max_parcels,max_actual_grams,max_dimension_mm,max_girth_mm,quote_ttl_seconds,tax_treatment,to_jsonb(t)->>'local_first_vnd',to_jsonb(t)->>'local_step_vnd' FROM pricing.pilot_tariff_version t WHERE version=? AND effective_from<=? AND (effective_to IS NULL OR effective_to>?)",this::readRules,version,Timestamp.from(issuedAt),Timestamp.from(issuedAt)).stream().findFirst();
     }
     /** Select a fixed statement by method. Legacy inserts never reference a future column. */
     enum QuoteInsert {

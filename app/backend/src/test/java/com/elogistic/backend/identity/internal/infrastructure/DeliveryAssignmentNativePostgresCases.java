@@ -21,6 +21,47 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Real owning commands/Identity/PG after genuine fresh Booking and two receiving legs.
  * Token verifier and scan observations remain component fixtures, never Mobile/UAT. */
 final class DeliveryAssignmentNativePostgresCases {
+    static void roadRelease(DataSource source, JdbcOperationalStaffAdmission issuer, JdbcCourierAdmission courier,
+                            UUID site, UUID driver, List<StationParcelReads.Label> labels) throws Exception {
+        var policy=new DeliveryRestrictionReads.Policy("M3-OPS09A-LOCAL-20261204","1");
+        var physical=new JdbcDestinationDeliveryFacts(source,true,"TEST");
+        var parcels=new JdbcStationParcelReads(source,true);
+        var terminal=new JdbcTerminalDeliveryFacts(source,"TEST",()->true);
+        var assignments=new JdbcDeliveryAssignments(source,"TEST",()->true);
+        var routing=new JdbcStationParcelRoutingReads(source,parcels,new JdbcHistoricalTariffServices(source,true),true);
+        var restrictions=new JdbcDeliveryRestrictionReads(source,true,()->Optional.of(policy));
+        var commands=new DeliveryAssignmentCommands(assignments,physical,routing,restrictions,policy,terminal);
+        var items=issuer.execute("scoped-issued-ops",UUID.randomUUID(),c->physical.list(ops(issuer,c),site,null,null,50,v->
+            v.page().items().stream().filter(i->labels.stream().anyMatch(l->l.parcelId().equals(i.parcelId())
+                && l.shipmentId().equals(i.shipmentId())))
+            .map(i->new DeliveryAssignments.Item(new StationParcelReads.Binding(i.parcelId(),i.shipmentId()),i.custodyVersion())).toList()));
+        assertEquals(2,items.size());
+        var create=new DeliveryAssignments.Create(driver,items);
+        var created=issuer.execute("scoped-issued-ops",UUID.randomUUID(),c->commands.execute(ops(issuer,c),site,UUID.randomUUID(),create));
+        assertEquals(DeliveryAssignments.State.ASSIGNED,created.assignment().state());
+        var ref=new StationDeliveryRelease.Reference(created.assignment().id(),created.assignment().version());
+        var port=new JdbcStationDeliveryRelease(source,"TEST",()->true);
+        var release=new StationDeliveryReleaseCommands(port,assignments,parcels,routing,restrictions,policy,terminal,null,Optional.empty());
+        StationReleaseWorkflowPostgresCases.Call station=(key,command,ignored)->issuer.execute("scoped-issued-ops",UUID.randomUUID(),
+            c->release.ops(releaseOps(issuer,c),site,key,command));
+        StationReleaseWorkflowPostgresCases.Call mobile=(key,command,ignored)->courier.execute("assignment-courier",UUID.randomUUID(),
+            c->release.courier(releaseCourier(courier,c),key,command));
+        for (var label:labels) {
+            var scan=StationReleaseWorkflowPostgresCases.scan(ref,label);
+            station.run(UUID.randomUUID(),scan,null);
+            mobile.run(UUID.randomUUID(),scan,null);
+        }
+        var confirm=new StationDeliveryRelease.Command(ref,StationDeliveryRelease.Operation.CONFIRM,null,true);
+        var ready=mobile.run(UUID.randomUUID(),confirm,null).workspace();
+        assertTrue(ready.courierConfirmed());
+        assertNull(ready.completed());
+        var key=UUID.randomUUID();
+        var movement=station.run(key,confirm,null).workspace().completed();
+        assertNotNull(movement);
+        assertTrue(station.run(key,confirm,null).receipt().replayed());
+        CourierCompletionWriterPostgresCases.roadPod(source,courier,port,ref,labels);
+    }
+
     /** DSP-01-N03: two independently admitted dispatchers contend for the same physical load. */
     private static DeliveryAssignments.Assignment raceDispatchers(AdminOnboardingPostgresFixture fixture,
             DataSource source, CurrentLegCommandPostgresCases.Scope scope, IdentitySessions sessions,

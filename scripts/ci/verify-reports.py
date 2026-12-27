@@ -3287,6 +3287,20 @@ REQUIRED[BASE + 'workflow.internal.web.StationReturnPlanningHttpTests'] = [
 
 ]
 
+REQUIRED[BASE + 'pricing.internal.PublicComparisonTests'] = [
+    'appliesEachCardPerParcelWithoutIssuingQuotes',
+    'provincialCardsUseEachParcelsOwnStepsInTestOnly',
+    'failsClosedOutsideOptedInPilotOrWhenTariffChanges',
+]
+REQUIRED[BASE + 'workflow.internal.web.RoadBookingTests'] = [
+    'measurementsRequireExactScanAndPreserveTheWeightBracket',
+    'cutoffUsesTheLocalAcceptanceTimeAndNeverBookingTime',
+]
+REQUIRED[IDENTITY_GRANTS].insert(
+    REQUIRED[IDENTITY_GRANTS].index('networkPersistentExceptionsPreserveFinanceAndAuthorization'),
+    'roadServiceBookingIsolated',
+)
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source', required=True)

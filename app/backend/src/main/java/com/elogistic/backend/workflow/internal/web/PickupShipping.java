@@ -10,6 +10,9 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import com.elogistic.backend.pricing.api.PickupSelection;
 import com.elogistic.backend.pricing.api.PilotQuotes;
+import com.elogistic.backend.pricing.api.RoadService;
+import com.elogistic.backend.merchant.api.customer.PilotCoverage;
+import com.elogistic.backend.identity.api.customer.CustomerAdmission;
 import com.elogistic.backend.workflow.internal.PickupBookingWorkflow;
 import java.time.Instant;
 import java.util.Map;
@@ -25,6 +28,35 @@ final class PickupShipping {
 
     static final Set<String> QUOTE = Set.of("originCode", "destinationCode", "ordinaryGoodsConfirmed");
     private static final Set<String> PICKUP = Set.of("originCode", "destinationCode", "ordinaryGoodsConfirmed", "pickup");
+
+    private static final Set<String> SERVICE = Set.of("originCode","destinationCode","ordinaryGoodsConfirmed","serviceCode");
+
+    static void offers(Map<String,Object> result, Map<RoadService,PilotQuotes.Rules> rates,
+                       PilotCoverage coverage,CustomerAdmission.Context context) {
+        if (result.get("tariff") instanceof PilotQuotes.Rules standard && standard.local()!=null
+            && !coverage.published(context,RoadService.ROAD_STANDARD.name(),"SIM-A1","SIM-A3"))
+            result.put("tariff", standard.withoutLocal());
+        if (rates.isEmpty()) return;
+        var published=new java.util.EnumMap<RoadService,PilotQuotes.Rules>(RoadService.class);
+        rates.forEach((service,rules)->{
+            if (coverage.published(context,service.name(),"SIM-A1","SIM-A2")) {
+                boolean local=rules.local()!=null && coverage.published(context,service.name(),"SIM-A1","SIM-A3");
+                published.put(service,local ? rules : rules.withoutLocal());
+            }
+        });
+        if (!published.isEmpty()) result.put("dropOffOffers",published);
+    }
+
+    static RoadService service(JsonNode body) {
+        if (!body.has("serviceCode")) return null;
+        if (!body.get("serviceCode").isString() || !SERVICE.equals(body.propertyNames()))
+            throw problem(400,"VALIDATION_FAILED");
+        return switch (body.get("serviceCode").asString()) {
+            case "ROAD_ECO" -> RoadService.ROAD_ECO;
+            case "ROAD_EXPRESS" -> RoadService.ROAD_EXPRESS;
+            default -> throw problem(400,"VALIDATION_FAILED");
+        };
+    }
 
     record Query(String origin, String destination, int page) {}
 
@@ -44,7 +76,7 @@ final class PickupShipping {
 
     static boolean validShape(JsonNode value, Set<String> expected) {
         return value != null && value.isObject() && (value.propertyNames().equals(expected)
-                || QUOTE.equals(expected) && value.propertyNames().equals(PICKUP));
+                || QUOTE.equals(expected) && (value.propertyNames().equals(PICKUP) || value.propertyNames().equals(SERVICE)));
     }
 
     static PickupSelection.Choice choice(JsonNode body) {

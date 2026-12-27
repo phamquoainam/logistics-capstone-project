@@ -25,7 +25,9 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.core.StreamReadFeature;
 @Configuration @Profile("customer")
 public class PilotPricingConfiguration {
-    @Bean @DependsOnDatabaseInitialization JdbcPilotQuoteStore pilotQuoteStore(DataSource source,Environment env){Map<String,byte[]> keys=new HashMap<>();try{var root=JsonMapper.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).build().readTree(env.getRequiredProperty("merchant.customer-profile.receipt-keys"));if(!root.isObject()||root.isEmpty()||root.size()>16)throw new IllegalArgumentException();for(var e:root.properties()){if(!e.getValue().isString())throw new IllegalArgumentException();String encoded=e.getValue().asString();byte[] key=Base64.getDecoder().decode(encoded);if(!Base64.getEncoder().encodeToString(key).equals(encoded))throw new IllegalArgumentException();keys.put(e.getKey(),key);}return new JdbcPilotQuoteStore(source,keys,env.getRequiredProperty("merchant.customer-profile.current-receipt-key"));}catch(Exception invalid){throw new IllegalStateException("PILOT_PRICING_CONFIGURATION_INVALID");}finally{keys.values().forEach(k->Arrays.fill(k,(byte)0));}}
+    @Bean @DependsOnDatabaseInitialization JdbcPilotQuoteStore pilotQuoteStore(DataSource source,Environment env){Map<String,byte[]> keys=new HashMap<>();try{var root=JsonMapper.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).build().readTree(env.getRequiredProperty("merchant.customer-profile.receipt-keys"));if(!root.isObject()||root.isEmpty()||root.size()>16)throw new IllegalArgumentException();for(var e:root.properties()){if(!e.getValue().isString())throw new IllegalArgumentException();String encoded=e.getValue().asString();byte[] key=Base64.getDecoder().decode(encoded);if(!Base64.getEncoder().encodeToString(key).equals(encoded))throw new IllegalArgumentException();keys.put(e.getKey(),key);}return new JdbcPilotQuoteStore(source,keys,env.getRequiredProperty("merchant.customer-profile.current-receipt-key"),
+            enabled(env) && "TEST".equals(env.getProperty("shipping.pilot.environment"))
+            && env.getProperty("shipping.pilot.service-booking-enabled",Boolean.class,false));}catch(Exception invalid){throw new IllegalStateException("PILOT_PRICING_CONFIGURATION_INVALID");}finally{keys.values().forEach(k->Arrays.fill(k,(byte)0));}}
     private static boolean enabled(Environment env){return Set.of("LOCAL","TEST").contains(env.getProperty("shipping.pilot.environment","DISABLED"))&&"SANDBOX".equals(env.getProperty("customer.rollout"))&&!env.acceptsProfiles(Profiles.of("production","prod"));}
     @Bean
     @ConditionalOnProperty(name="shipping.pilot.pickup-enabled", havingValue="true")
@@ -73,6 +75,8 @@ public class PilotPricingConfiguration {
             ? List.of(new PilotEstimateApplication.Rate("ROAD_ECO", "ARGO-ROAD-ECO-1", 20000, 2500, 30000, 4000),
                       new PilotEstimateApplication.Rate("ROAD_EXPRESS", "ARGO-ROAD-EXPRESS-1", 33000, 4000, 50000, 6500))
             : List.<PilotEstimateApplication.Rate>of();
-        return new PilotEstimateApplication(store, clock, pilot, comparisons);
+        boolean published=pilot && "TEST".equals(env.getProperty("shipping.pilot.environment"))
+                && env.getProperty("shipping.pilot.service-booking-enabled",Boolean.class,false);
+        return new PilotEstimateApplication(store,clock,pilot,comparisons,published);
     }
 }

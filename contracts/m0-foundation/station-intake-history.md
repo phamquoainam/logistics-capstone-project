@@ -1,5 +1,20 @@
 # OPS-02.b — current actor initial intake receipt
 
+### SERVICE-DB-1 · isolated PostgreSQL TEST
+
+With `Accept: application/vnd.argopost.station-cargo.v2+json`, the Operator
+shipment view identifies the booked service from the original tariff edition.
+For ECO and EXPRESS, `POST /api/v1/ops/sites/{siteId}/shipments/{id}/acceptance`
+requires `measurements` alongside `scanIds` and `inspection`. Supply exactly
+one object per scanned parcel, with `scanId` and positive integer `weightGrams`,
+`lengthMm`, `widthMm`, `heightMm`. A change of chargeable 500 g band blocks
+acceptance. A successful acceptance binds the measurements to its receipt and
+custody in the same transaction. Reuse the original key and identical facts
+for recovery. The service deadline `firstAttemptDue` requires complete intake
+evidence. STANDARD retains its existing input. The receipt lookup below is unchanged.
+
+### Receipt lookup
+
 This additive LOCAL/TEST read completes the existing S1 initial Station intake
 consumer. It uses the accepted M0-v1 OPERATIONS session and existing SITE_READ +
 STATION_INTAKE assignments. It does not activate the broader blocked spec011
