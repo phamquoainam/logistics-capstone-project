@@ -129,7 +129,11 @@ final class CounterBookingPostgresCases {
     private final long version;
     private final java.util.function.Consumer<Boolean> changeDuty;
 
-    CounterBookingPostgresCases(DataSource source, AccessGrant ops, UUID station, java.util.function.Consumer<Boolean> changeDuty) {
+    private final Runnable grantShortDuty;
+
+    CounterBookingPostgresCases(DataSource source, AccessGrant ops, UUID station,
+            java.util.function.Consumer<Boolean> changeDuty, Runnable grantShortDuty) {
+        this.grantShortDuty = grantShortDuty;
         this.ops = ops;
         this.changeDuty = changeDuty;
         this.station = station;
@@ -512,10 +516,6 @@ final class CounterBookingPostgresCases {
                 """,Boolean.class,station,ops.accountId()))) throw new SecurityException("COUNTER_DUTY_REQUIRED");
     }
 
-    void expiredDuty() {
-        assertThrows(SecurityException.class,this::requirePaymentDuty);
-    }
-
     private void verifyCash(UUID obligation, UUID shipment, UUID quote) {
         var enabled = new java.util.concurrent.atomic.AtomicBoolean(true);
         var source = db.getDataSource();
@@ -557,8 +557,24 @@ final class CounterBookingPostgresCases {
         }));
         // The independent negative probe always rolls back even if the guard is missing.
         assertAll(missingDuty, () -> {
+            grantShortDuty.run();
+            try {
+                transaction.executeWithoutResult(s -> {
+                    s.setRollbackOnly();
+                    cash.record(issuer,payment);
+                    db.execute("SELECT pg_sleep(2.05)");
+                    denied("42501",()->db.execute("SET CONSTRAINTS finance.verify_station_entries IMMEDIATE"));
+                });
+                assertThrows(SecurityException.class,this::requirePaymentDuty);
+            } finally {
+                changeDuty.accept(true);
+            }
             changeDuty.accept(false);
             try {
+                for (long received : new long[]{amount-1,amount+1}) {
+                    var incorrect = new CounterFreightPayments.Command(obligation,randomUUID(),received);
+                    assertThrows(IllegalStateException.class,()->transaction.execute(s -> cash.record(issuer,incorrect)));
+                }
                 transaction.executeWithoutResult(s -> {
                     cash.record(issuer,payment);
                     assertThrows(IllegalStateException.class,()->cash.byOriginalKey(reader,counter,2,key));

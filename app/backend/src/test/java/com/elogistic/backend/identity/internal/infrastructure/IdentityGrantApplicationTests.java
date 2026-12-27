@@ -468,17 +468,14 @@ class IdentityGrantApplicationTests {
                     } catch (Exception failed) {
                         throw new AssertionError("J3_DUTY_CHANGE_FAILED",failed);
                     }
+                }, () -> {
+                    var start=clock.instant();
+                    try {
+                        nwsAssignmentWindow(operator,actor,station,duty,false,start,start.plusSeconds(2),0);
+                    } catch (Exception failed) {
+                        throw new AssertionError("J3_SHORT_DUTY_FAILED",failed);
+                    }
                 });
-                var start=clock.instant();
-                var end=start.plusSeconds(2);
-                nwsAssignmentWindow(operator,actor,station,duty,false,start,end,0);
-                long wait=System.nanoTime()+TimeUnit.SECONDS.toNanos(5);
-                while(clock.instant().isBefore(end)) {
-                    assertTrue(System.nanoTime()<wait,"J3_DUTY_EXPIRY_DEADLINE");
-                    Thread.sleep(50);
-                }
-                verify.expiredDuty();
-                nwsAssignment(operator,actor,station,duty,true,clock);
                 verify.currentRevision();
                 assertEquals(2,new org.springframework.jdbc.core.JdbcTemplate(source).queryForObject("""
                         SELECT count(*) FROM dispatch.operational_site_assignment

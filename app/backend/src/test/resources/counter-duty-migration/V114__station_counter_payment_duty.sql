@@ -88,4 +88,26 @@ BEGIN
           'dispatch.configure_local_operational_assignment(uuid,uuid,uuid,text,text,timestamptz,timestamptz,bigint,text)','EXECUTE')
     THEN RAISE EXCEPTION 'COUNTER_DUTY_ACL_MISMATCH' USING ERRCODE='42501'; END IF;
 END $closure$;
+-- The existing BEFORE and deferred triggers share this INVOKER function.
+-- lock_counter_revision has acquired the grant writer's shared transaction lock.
+DO $payment_duty$
+DECLARE
+    payment regprocedure := 'finance.guard_station_payment()'::regprocedure;
+    body text := pg_get_functiondef(payment);
+    marker text := 'IF proof.input_fingerprint IS DISTINCT FROM due.counter_input_fingerprint';
+BEGIN
+    IF NOT EXISTS (SELECT FROM pg_proc WHERE oid=payment AND proowner=current_user::regrole
+                   AND NOT prosecdef AND proconfig @> ARRAY['search_path=pg_catalog'])
+       OR array_length(string_to_array(body,marker),1) IS DISTINCT FROM 2
+       OR strpos(body,'dispatch.lock_counter_revision(') NOT BETWEEN 1 AND strpos(body,marker)-1
+    THEN RAISE EXCEPTION 'COUNTER_PAYMENT_GUARD_MISMATCH' USING ERRCODE='42501'; END IF;
+    EXECUTE replace(body,marker,$check$IF NOT EXISTS (
+        SELECT FROM dispatch.operational_site_assignment a
+        WHERE a.site_id=NEW.site_id AND a.account_id=NEW.actor_id
+          AND a.permission='FREIGHT_PAYMENT_RECORD' AND a.state='ACTIVE'
+          AND isfinite(a.effective_from) AND isfinite(a.effective_to)
+          AND a.effective_from<=clock_timestamp() AND clock_timestamp()<a.effective_to
+    ) THEN RAISE EXCEPTION 'COUNTER_DUTY_REQUIRED' USING ERRCODE='42501'; END IF;
+    $check$ || marker);
+END $payment_duty$;
 RESET ROLE;
