@@ -580,11 +580,13 @@ final class LinehaulReceivingCommandPostgresCases {
             for(var proof:loads.values())end=proof.station().bound(end);
             var scope=new CurrentLegCommandPostgresCases.Scope(administration,workforce,assignments,request,end);
             var lease=NativeCodFinalLease.forFixture(fixture,source,scope);
+            boolean checkCourier=Boolean.getBoolean("test.bl501.courier-reads");
             var movements=new HashSet<UUID>();
             try(lease;
                 var priorOps=CurrentLegCommandPostgresCases.deliveryLogin(source,IdentitySessionStorage.OPS,dispatcher,clock);
                 var priorDriver=CurrentLegCommandPostgresCases.deliveryLogin(source,IdentitySessionStorage.COURIER,mobile,clock)){
-                lease.openReleaseOnly(staff,driver,destination,end);
+                if(checkCourier)lease.open(staff,driver,destination,end);
+                else lease.openReleaseOnly(staff,driver,destination,end);
                 try(var login=CurrentLegCommandPostgresCases.deliveryLogin(source,IdentitySessionStorage.OPS,dispatcher,clock);
                     var driverLogin=CurrentLegCommandPostgresCases.deliveryLogin(source,IdentitySessionStorage.COURIER,mobile,clock)){
                     lease.requireRotated(staff,priorOps.access().sessionId(),priorOps.access().authVersion(),login.access());
@@ -595,8 +597,16 @@ final class LinehaulReceivingCommandPostgresCases {
                         assertTrue(movements.add(DeliveryAssignmentNativePostgresCases.releaseBatchPair(fixture,source,
                                 destination,driver,ops,courier,dispatcher,load.getKey(),load.getValue(),end)));
                 }
+                if(checkCourier){
+                    var checks=new LinkedHashMap<StationDeliveryRelease.Reference,List<StationParcelReads.Label>>();
+                    loads.forEach((labels,proof)->assertNull(checks.put(
+                            new StationDeliveryRelease.Reference(proof.assignment().assignmentId(),1),labels)));
+                    CourierCompletionCustomerNativeHttpsRuntime.checkReleasedBatch(fixture,source,mobile,end,checks);
+                    System.out.println("BL501_THREE_COURIER_HTTPS_READS_VERIFIED");
+                }
             } finally {
-                if(lease.closedAndVerified())System.out.println("BL501_RELEASE_TWO_REVOKED_VERIFIED");
+                if(lease.closedAndVerified())System.out.println(checkCourier
+                        ?"BL501_FIN02_FIVE_REVOKED_VERIFIED":"BL501_RELEASE_TWO_REVOKED_VERIFIED");
             }
             assertTrue(lease.closedAndVerified());
             assertEquals(3,movements.size());

@@ -83,6 +83,32 @@ final class CourierCompletionCustomerNativeHttpsRuntime {
                          Instant originalAuthorityUntil,CourierNativeHttpsPreparation prepared,
                          CourierNativeHttpsHost.Consumer consumer,
                          ReleasedCompletionCohortConsumer.ReleaseStep releaseStep)throws Exception {
+        return withHost(fixture,source,released,reference,labels,login,password,originalAuthorityUntil,
+                prepared,consumer,releaseStep,Map.of());
+    }
+
+    // Read-only gate before device work. Each pair must be discoverable under the real Courier login.
+    static void checkReleasedBatch(AdminOnboardingPostgresFixture fixture, DataSource source,
+            CourierNativeHttpsHost.Credentials mobile, Instant until,
+            Map<StationDeliveryRelease.Reference,List<StationParcelReads.Label>> checks) throws Exception {
+        assertTrue(Boolean.getBoolean("test.pod.full-application"));
+        assertEquals(3,checks.size());
+        assertEquals(3,checks.values().stream().map(NativeCodCohortProof::shipment).distinct().count());
+        assertEquals(6,checks.values().stream().flatMap(List::stream).map(StationParcelReads.Label::parcelId).distinct().count());
+        var first=checks.entrySet().iterator().next();
+        try(var prepared=CourierNativeHttpsPreparation.forRun("")) {
+            withHost(fixture,source,null,first.getKey(),first.getValue(),mobile.login(),mobile.password(),
+                    until,prepared,null,null,Map.copyOf(checks));
+        }
+    }
+
+    private static NativeCodCohortProof.Receipt withHost(AdminOnboardingPostgresFixture fixture,DataSource source,
+                         JdbcStationDeliveryRelease released,StationDeliveryRelease.Reference reference,
+                         List<StationParcelReads.Label> labels,String login,String password,
+                         Instant originalAuthorityUntil,CourierNativeHttpsPreparation prepared,
+                         CourierNativeHttpsHost.Consumer consumer,
+                         ReleasedCompletionCohortConsumer.ReleaseStep releaseStep,
+                         Map<StationDeliveryRelease.Reference,List<StationParcelReads.Label>> checks)throws Exception {
         assertEquals(2,labels.size());assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());
         assertTrue(Instant.now().isBefore(Objects.requireNonNull(originalAuthorityUntil)),"ORIGINAL_COHORT_AUTHORITY_EXPIRED");
         var baseline=CourierCompletionWriterPostgresCases.unrelated(fixture);
@@ -139,7 +165,7 @@ final class CourierCompletionCustomerNativeHttpsRuntime {
                 properties.put("shipping.pilot.delivery-assignments-policy-version","1");
                 properties.put("PG_DB_URL",fixture.database().url());properties.put("PG_RUNTIME_USER",fixture.database().runtime());properties.put("PG_RUNTIME_PASSWORD",fixture.database().runtimePassword());
             }
-            var original = direct == null && loadOnly == null ? null :
+            var original = direct == null && loadOnly == null && checks.isEmpty() ? null :
                     NativeCodCohortProof.configure(source, labels, properties, baseline);
             if (loadOnly != null) loadOnly.requireOriginal(original);
             var until = NativeCodCohortProof.deadline(originalAuthorityUntil,original);
@@ -157,6 +183,17 @@ final class CourierCompletionCustomerNativeHttpsRuntime {
                     .environment(environment).logStartupInfo(false).initializers(c->{c.getBeanFactory().registerSingleton("dataSource",source);c.getBeanFactory().registerSingleton("identityHttpClock",Clock.systemUTC());c.getBeanFactory().registerSingleton("ownedReleasedDeliveryAssignments",released);}).run();
                 var client=HttpClient.newBuilder().sslContext(tls).connectTimeout(Duration.ofSeconds(5)).followRedirects(HttpClient.Redirect.NEVER).build()) {
                 if(fullApplication)System.out.println("NATIVE_FULL_BACKEND_JAR_MAIN_CLASSES_MATCH_NO_TEST_CLASSPATH_OR_INJECTED_RELEASE_PROVIDER");
+                if (!checks.isEmpty()) {
+                    assertTrue(fullApplication && consumer==null && releaseStep==null);
+                    for(var entry:checks.entrySet()) {
+                        var booked=NativeCodCohortProof.readOriginal(source,NativeCodCohortProof.shipment(entry.getValue()));
+                        assertEquals(original.from(),booked.from());
+                        assertEquals(original.until(),booked.until());
+                        verifyNativeReadiness(client,origin,entry.getKey(),entry.getValue(),login,password,until,booked,null);
+                    }
+                    assertEquals(baseline,CourierCompletionWriterPostgresCases.unrelated(fixture));
+                    return null;
+                }
                 var initial = fullApplication ? verifyNativeReadiness(client,origin,reference,labels,login,password,
                         until,loadOnly==null ? original : null,loadOnly) : null;
                 issued.activate(fullApplication?full::isAlive:host::isActive,until);
