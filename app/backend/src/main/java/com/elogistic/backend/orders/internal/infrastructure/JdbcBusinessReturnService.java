@@ -59,21 +59,15 @@ public final class JdbcBusinessReturnService implements ReturnRoutingReads.Servi
                 SELECT jsonb_build_object('id',s.quote_snapshot->'id',
                          'tariffVersion',s.quote_snapshot->'tariffVersion','route',s.quote_snapshot->'route')::text
                 FROM orders.pilot_shipment s
-                JOIN orders.organization_booking_receipt b
-                  ON b.target_id=s.id AND b.organization_id=s.organization_id AND b.facility_id=s.facility_id
-                 AND b.preparation_id=s.organization_preparation_id AND b.quote_id=s.quote_id
-                JOIN orders.shipment_action_revision a ON a.shipment_id=s.id AND a.current_booking_ref=b.operation_key
+                JOIN orders.shipment_action_revision a ON a.shipment_id=s.id
+                JOIN pricing.pilot_quote q ON q.id=s.quote_id AND q.consumed_by=s.id AND q.owner_type=s.owner_type
                 WHERE a.action_id=? AND a.revision=? AND a.kind='RETURN' AND a.decision='APPROVED'
                   AND a.origin_kind='DROP_OFF' AND a.origin_ref=? AND a.origin_version=?
-                  AND s.id=? AND s.owner_type='BUSINESS' AND s.booking_state='CONFIRMED'
-                  AND s.organization_preparation_id=? AND s.organization_preparation_version=? AND s.quote_id=?
-                  AND s.quote_snapshot->>'id'=s.quote_id::text AND s.quote_snapshot->>'consumedBy'=s.id::text
-                  AND s.quote_snapshot->>'organizationId'=s.organization_id::text
-                  AND s.quote_snapshot->>'facilityId'=s.facility_id::text
-                  AND s.quote_snapshot->>'preparationId'=s.organization_preparation_id::text
-                  AND s.quote_snapshot->>'preparationVersion'=s.organization_preparation_version::text
+                  AND s.id=? AND s.booking_state='CONFIRMED'
+                  AND a.source_ref=? AND a.source_version=? AND s.quote_id=?
+                  AND to_jsonb(q)->>'cod_selection' IS NULL AND to_jsonb(q)->>'pickup_selection' IS NULL
                   AND jsonb_typeof(s.quote_snapshot->'tariffVersion')='string'
-                """, (r,n) -> r.getString(1), selected.authorization().id(), selected.authorization().version(),
+                """ + JdbcBusinessReturnHandoverReads.ORIGINAL_BOOKING, (r,n) -> r.getString(1), selected.authorization().id(), selected.authorization().version(),
                 point.originalStation().id(), point.originalStation().version(), selected.shipmentId(),
                 route.preparation().id(), route.preparation().version(), route.quoteId());
         if (snapshots.size()!=1) throw unavailable();

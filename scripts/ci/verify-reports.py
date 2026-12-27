@@ -3290,6 +3290,7 @@ REQUIRED[IDENTITY_GRANTS] += RETURN_ELIGIBILITY_PG_REQUIRED
 REQUIRED[BASE + 'orders.internal.ReturnSourceConfigurationTests'] = [
     'owningCoverageAndIsolatedEnvironmentRemainRequired',
     'fileMustMatchPinnedDigestAndExactCheckpointSchema',
+    'personalReviewRequiresIndependentClearanceAndExactParcelPair',
     'configurationIsDefaultOffAndNeverCreatesFallbackCoverage',
 ]
 REQUIRED[BASE + 'workflow.internal.web.StationReturnApprovalHttpTests'] = [

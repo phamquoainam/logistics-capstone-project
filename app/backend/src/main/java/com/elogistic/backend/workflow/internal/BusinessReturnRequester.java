@@ -24,6 +24,13 @@ public final class BusinessReturnRequester implements RequesterAccess {
         this.merchants=Objects.requireNonNull(merchants);this.owners=Objects.requireNonNull(owners);
     }
     @Override public void requireCurrent(Object resource,OriginalRequester requester) {
+        requireAccount(resource,requester.accountId(),requester);
+    }
+    @Override public void requirePersonal(Object resource,
+            com.elogistic.backend.orders.api.ReturnHandoverReads.Personal owner) {
+        requireAccount(resource,owner.ownerId(),null);
+    }
+    private void requireAccount(Object resource, UUID accountId, OriginalRequester requester) {
         var thread=Thread.currentThread();
         Runnable bound=()->{
             if(resource==null || resource!=TransactionSynchronizationManager.getResource(source)
@@ -31,13 +38,13 @@ public final class BusinessReturnRequester implements RequesterAccess {
                     || !TransactionSynchronizationManager.isSynchronizationActive())throw unavailable();
         };
         bound.run();
-        var owner=owners.initialOwnerReference(new ShipmentNoticeRecipients.Access() {
+        var owner=requester==null ? accountId : owners.initialOwnerReference(new ShipmentNoticeRecipients.Access() {
             public void requireCurrent(Object actual,UUID organization) {
                 bound.run();if(actual!=resource || !requester.organizationId().equals(organization))throw unavailable();
             }
             public boolean eligibleAccount(UUID account){throw unavailable();}
         },requester.organizationId()).orElseThrow(BusinessReturnRequester::unavailable);
-        var accounts=java.util.stream.Stream.of(requester.accountId(),owner).distinct().toList();
+        var accounts=java.util.stream.Stream.of(accountId,owner).distinct().toList();
         identities.read(new CustomerRecipientEligibility.References() {
             public void requireCurrent(Object actual){bound.run();if(actual!=resource)throw unavailable();}
             public void requireReferenced(UUID account){if(!accounts.contains(account))throw unavailable();}
@@ -46,6 +53,7 @@ public final class BusinessReturnRequester implements RequesterAccess {
             var held=view.subjects().stream().filter(CustomerRecipientEligibility.Subject::eligible)
                     .map(CustomerRecipientEligibility.Subject::accountId).collect(java.util.stream.Collectors.toUnmodifiableSet());
             if(held.size()!=accounts.size() || !held.containsAll(accounts))throw unavailable();
+            if (requester==null) return true; // Identity retains the account lock and recheck.
             var membership=membership(requester,owner,held,bound);
             // Identity keeps its private subject recheck. Never retain the public Identity view.
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {

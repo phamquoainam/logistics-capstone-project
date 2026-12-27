@@ -112,28 +112,45 @@ public final class JdbcBusinessReturnHandoverReads implements ReturnHandoverRead
         @Override public String toString() { return "ReturnProof[redacted]"; }
     }
 
-    // V95.19 guards the committed parent and handback lineage. Require both original parcels,
-    // the original Business receipt and the current V69/V71 revisions, even after the callback.
+    // Keep the sender and original receipt bound to the approved action in both route and handover reads.
+    static final String ORIGINAL_BOOKING = """
+              AND ((s.owner_type='BUSINESS' AND s.organization_preparation_id=a.source_ref
+                AND s.organization_preparation_version=a.source_version
+                AND s.quote_snapshot->>'organizationId'=s.organization_id::text
+                AND s.quote_snapshot->>'facilityId'=s.facility_id::text
+                AND s.quote_snapshot->>'preparationId'=s.organization_preparation_id::text
+                AND s.quote_snapshot->>'preparationVersion'=s.organization_preparation_version::text
+                AND EXISTS (SELECT FROM orders.organization_booking_receipt b
+                  WHERE b.target_id=s.id AND b.operation_key=a.current_booking_ref
+                    AND b.organization_id=s.organization_id AND b.facility_id=s.facility_id
+                    AND b.preparation_id=a.source_ref AND b.quote_id=s.quote_id))
+              OR (s.owner_type='PERSONAL' AND s.owner_id=a.requester_id
+                AND s.organization_id IS NULL AND s.facility_id IS NULL
+                AND s.draft_id=a.source_ref AND s.draft_version=a.source_version
+                AND s.quote_snapshot->>'accountId'=s.owner_id::text
+                AND s.quote_snapshot->>'draftId'=s.draft_id::text
+                AND s.quote_snapshot->>'draftVersion'=s.draft_version::text
+                AND EXISTS (SELECT FROM orders.pilot_booking_receipt b
+                  WHERE b.shipment_id=s.id AND b.owner_id=s.owner_id AND b.operation_key=a.current_booking_ref
+                    AND b.draft_id=s.draft_id AND b.draft_version=s.draft_version AND b.quote_id=s.quote_id)))
+              AND s.quote_snapshot->>'id'=s.quote_id::text AND s.quote_snapshot->>'consumedBy'=s.id::text
+            """;
+
     static Proof load(JdbcTemplate jdbc,Revision ref) {
         return jdbc.query("""
                 SELECT a.revision_id,a.requester_id,a.source_ref,a.source_version,a.shipment_id,s.quote_id,
-                       s.organization_id,s.facility_id,a.origin_ref,a.origin_version,i.parcel_id
+                       s.owner_type,s.owner_id,s.organization_id,s.facility_id,a.origin_ref,a.origin_version,i.parcel_id
                 FROM orders.shipment_action_revision a
                 JOIN orders.shipment_action_revision p ON p.action_id=a.action_id AND p.revision=1
                 JOIN orders.shipment_action_item i ON i.revision_id=a.revision_id AND i.shipment_id=a.shipment_id
                 JOIN orders.shipment_action_item j ON j.revision_id=p.revision_id AND j.parcel_id=i.parcel_id
                   AND j.restriction_revision=i.restriction_revision AND i.previous_decision_ref=j.revision_id
-                JOIN orders.pilot_shipment s ON s.id=a.shipment_id AND s.owner_type='BUSINESS'
-                  AND s.booking_state='CONFIRMED' AND s.organization_preparation_id=a.source_ref
-                  AND s.organization_preparation_version=a.source_version
-                JOIN orders.organization_booking_receipt b ON b.target_id=s.id AND b.operation_key=a.current_booking_ref
-                  AND b.organization_id=s.organization_id AND b.facility_id=s.facility_id
-                  AND b.preparation_id=a.source_ref AND b.quote_id=s.quote_id
-                JOIN pricing.pilot_quote q ON q.id=s.quote_id AND q.consumed_by=s.id AND q.owner_type='BUSINESS'
+                JOIN orders.pilot_shipment s ON s.id=a.shipment_id AND s.booking_state='CONFIRMED'
+                JOIN pricing.pilot_quote q ON q.id=s.quote_id AND q.consumed_by=s.id AND q.owner_type=s.owner_type
                 JOIN orders.delivery_restriction_revision r ON r.parcel_id=i.parcel_id AND r.shipment_id=i.shipment_id
-                  AND r.revision=i.restriction_revision AND r.booking_operation_key=b.operation_key
+                  AND r.revision=i.restriction_revision AND r.booking_operation_key=a.current_booking_ref
                 JOIN orders.terminal_delivery_revision t ON t.parcel_id=i.parcel_id AND t.shipment_id=i.shipment_id
-                  AND t.booking_operation_key=b.operation_key
+                  AND t.booking_operation_key=a.current_booking_ref
                 JOIN orders.terminal_delivery_source ts ON ts.reference=t.source_reference AND ts.environment='TEST'
                   AND ts.schema_version='TERMINAL_DELIVERY_SOURCE_1'
                   AND ts.policy_reference='M4-CURRENT-DELIVERY-FACTS-20261206' AND ts.policy_version='1'
@@ -165,6 +182,7 @@ public final class JdbcBusinessReturnHandoverReads implements ReturnHandoverRead
                   AND NOT EXISTS (SELECT FROM orders.terminal_delivery_revision n WHERE n.parcel_id=i.parcel_id AND n.revision>t.revision)
                   AND NOT EXISTS (SELECT FROM orders.delivery_attempt d WHERE d.parcel_id=i.parcel_id)
                   AND NOT EXISTS (SELECT FROM orders.delivery_pod_evidence e WHERE e.parcel_id=i.parcel_id)
+                """ + ORIGINAL_BOOKING + """
                 ORDER BY i.parcel_id
                 """,rs->{
             if (!rs.next()) throw denied();
@@ -173,7 +191,8 @@ public final class JdbcBusinessReturnHandoverReads implements ReturnHandoverRead
             var shipment=rs.getObject("shipment_id",UUID.class);
             var booking=new Booking(new Revision(rs.getObject("source_ref",UUID.class),rs.getLong("source_version")),
                     rs.getObject("quote_id",UUID.class),shipment,
-                    new Business(rs.getObject("organization_id",UUID.class),rs.getObject("facility_id",UUID.class)),
+                    "PERSONAL".equals(rs.getString("owner_type")) ? new Personal(rs.getObject("owner_id",UUID.class))
+                            : new Business(rs.getObject("organization_id",UUID.class),rs.getObject("facility_id",UUID.class)),
                     new DropOff(new Revision(rs.getObject("origin_ref",UUID.class),rs.getLong("origin_version"))));
             var first=new Binding(rs.getObject("parcel_id",UUID.class),shipment);
             if (!rs.next() || !revision.equals(rs.getObject("revision_id",UUID.class))) throw denied();

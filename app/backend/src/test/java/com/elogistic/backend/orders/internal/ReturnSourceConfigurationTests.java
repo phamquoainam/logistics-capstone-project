@@ -53,6 +53,28 @@ class ReturnSourceConfigurationTests {
         assertThrows(IllegalStateException.class,()->ReturnSourceConfiguration.checkpoint(directory,digest));
         assertThrows(IllegalStateException.class,()->ReturnSourceConfiguration.checkpoint(directory.resolve("missing.json"),digest));
     }
+    @Test void personalReviewRequiresIndependentClearanceAndExactParcelPair() throws Exception {
+        var env=isolated().withProperty("shipping.pilot.return-source-personal-review","true");
+        assertFalse(ReturnSourceConfiguration.current(env));
+        env.setProperty("shipping.pilot.return-source-exclusive-v38","false");
+        assertTrue(ReturnSourceConfiguration.current(env));
+        var file=directory.resolve("review.json");
+        var owner=UUID.randomUUID();
+        var reviewer=UUID.randomUUID();
+        var items=List.of(UUID.randomUUID(),UUID.randomUUID());
+        var original=JsonMapper.builder().build().writeValueAsString(Map.of("database","argopost_admin_uat_"+"a".repeat(12),
+                "firstTransaction",123,"owner",owner,"reviewer",reviewer,"shipment",UUID.randomUUID(),
+                "booking",UUID.randomUUID(),"parcels",items,"disputes","CLEAR","evidenceSha256","b".repeat(64)));
+        Files.writeString(file,original);
+        String digest=sha(file);
+        assertEquals(Set.copyOf(items),ReturnSourceConfiguration.personalReview(file,digest).parcels());
+        for(var changed:List.of(original.replace("CLEAR","OPEN"),original.replace(reviewer.toString(),owner.toString()),
+                original.replace(items.getFirst().toString(),items.getLast().toString()),original.replace("argopost_admin_uat_","legacy_"))) {
+            Files.writeString(file,changed);
+            assertThrows(IllegalStateException.class,()->ReturnSourceConfiguration.personalReview(file,digest));
+            assertThrows(IllegalStateException.class,()->ReturnSourceConfiguration.personalReview(file,sha(file)));
+        }
+    }
     @Test void configurationIsDefaultOffAndNeverCreatesFallbackCoverage() {
         var source=mock(DataSource.class);
         try(var app=new AnnotationConfigApplicationContext()) {

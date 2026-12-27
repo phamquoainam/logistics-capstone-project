@@ -286,6 +286,15 @@ final class ReturnRecipientSchemaPostgresCases {
         var mixed=Flyway.configure().configuration(forward.getConfiguration()).locations(locations.toArray(String[]::new)).target("106").load();
         assertEquals(1,mixed.migrate().migrationsExecuted);mixed.validate();assertEquals(0,mixed.migrate().migrationsExecuted);
         assertEquals(authority,jdbc.queryForObject(reader,String.class));
+        locations.add("classpath:return-personal-test");
+        var testOnly=new HashMap<>(mixed.getConfiguration().getPlaceholders());
+        testOnly.put("isolatedRestore","true");
+        var amended=Flyway.configure().configuration(mixed.getConfiguration()).locations(locations.toArray(String[]::new))
+                .placeholders(testOnly).target("116").load();
+        assertEquals(1,amended.migrate().migrationsExecuted);
+        amended.validate();
+        assertEquals(0,amended.migrate().migrationsExecuted);
+        assertEquals(authority,jdbc.queryForObject(reader,String.class));
     }
 
     static void roadServices(Database db,Flyway baseline)throws Exception {
