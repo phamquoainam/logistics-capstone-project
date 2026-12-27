@@ -25,17 +25,20 @@ public final class JdbcPublicShipmentTracking implements PublicShipmentTracking 
         if(!enabled || !TransactionSynchronizationManager.isActualTransactionActive()
             || !TransactionSynchronizationManager.hasResource(source))throw new Failure(Code.PUBLIC_TRACKING_UNAVAILABLE);
     }
-    private Reference reference(UUID id){
-        var rows=jdbc.query("SELECT public_tracking_reference FROM orders.pilot_shipment WHERE id=?",
-            (r,n)->r.getString(1),id);
+    // V62 generates an opaque reference for every shipment. Only approved customer types may publish it.
+    private static final String PUBLIC_OWNER_FILTER = " AND owner_type IN ('PERSONAL','BUSINESS')";
+
+    private Reference reference(UUID id, String ownerType){
+        var rows=jdbc.query("SELECT public_tracking_reference FROM orders.pilot_shipment WHERE id=? AND owner_type=?",
+            (r,n)->r.getString(1),id,ownerType);
         if(rows.size()!=1 || !valid(rows.getFirst()))throw new Failure(Code.PUBLIC_TRACKING_UNAVAILABLE);
         return new Reference(rows.getFirst());
     }
     @Override public Reference personalReference(ShippingDrafts.Access access,UUID id){
-        access.requireCurrent();joined();handling.self(access,id);var result=reference(id);access.requireCurrent();return result;
+        access.requireCurrent();joined();handling.self(access,id);var result=reference(id,"PERSONAL");access.requireCurrent();return result;
     }
     @Override public Reference businessReference(BusinessPreparations.Access access,UUID id){
-        access.requireCurrent();joined();handling.businessSelf(access,id);var result=reference(id);access.requireCurrent();return result;
+        access.requireCurrent();joined();handling.businessSelf(access,id);var result=reference(id,"BUSINESS");access.requireCurrent();return result;
     }
     private static boolean valid(String reference){return reference!=null && reference.matches("APT-[0-9a-f]{64}");}
     private record Shipment(UUID id,Instant bookedAt){}
@@ -44,7 +47,7 @@ public final class JdbcPublicShipmentTracking implements PublicShipmentTracking 
         joined();
         if(!TransactionSynchronizationManager.isCurrentTransactionReadOnly())throw new Failure(Code.PUBLIC_TRACKING_UNAVAILABLE);
         if(!valid(reference))throw new Failure(Code.LOOKUP_NOT_FOUND);
-        var rows=jdbc.query("SELECT id,created_at FROM orders.pilot_shipment WHERE public_tracking_reference=?",
+        var rows=jdbc.query("SELECT id,created_at FROM orders.pilot_shipment WHERE public_tracking_reference=?" + PUBLIC_OWNER_FILTER,
             (r,n)->new Shipment(r.getObject(1,UUID.class),r.getTimestamp(2).toInstant()),reference);
         if(rows.isEmpty())throw new Failure(Code.LOOKUP_NOT_FOUND);
         if(rows.size()!=1)throw new Failure(Code.PUBLIC_TRACKING_UNAVAILABLE);
@@ -72,7 +75,7 @@ public final class JdbcPublicShipmentTracking implements PublicShipmentTracking 
     }
     private record Binding(UUID shipmentId,Set<UUID> parcelIds){}
     private Binding binding(String reference){
-        var rows=jdbc.query("SELECT id FROM orders.pilot_shipment WHERE public_tracking_reference=? AND booking_state='CONFIRMED'",(r,n)->r.getObject(1,UUID.class),reference);
+        var rows=jdbc.query("SELECT id FROM orders.pilot_shipment WHERE public_tracking_reference=? AND booking_state='CONFIRMED'" + PUBLIC_OWNER_FILTER,(r,n)->r.getObject(1,UUID.class),reference);
         if(rows.size()!=1)throw new Failure(Code.PUBLIC_TRACKING_UNAVAILABLE);
         var parcels=jdbc.query("SELECT id FROM orders.pilot_parcel WHERE shipment_id=?",(r,n)->r.getObject(1,UUID.class),rows.getFirst());
         if(parcels.isEmpty()||parcels.size()>200||new HashSet<>(parcels).size()!=parcels.size())throw new Failure(Code.PUBLIC_TRACKING_UNAVAILABLE);

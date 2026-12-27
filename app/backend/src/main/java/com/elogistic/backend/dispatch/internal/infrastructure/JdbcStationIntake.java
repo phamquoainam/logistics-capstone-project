@@ -1,6 +1,7 @@
 package com.elogistic.backend.dispatch.internal.infrastructure;
 
 import com.elogistic.backend.dispatch.api.StationIntake;
+import com.elogistic.backend.identity.api.staff.OperationalStaffAdmission;
 import com.elogistic.backend.orders.api.*;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -24,8 +25,14 @@ public final class JdbcStationIntake implements StationIntake,com.elogistic.back
     private final PilotHandling handling;private final boolean businessEnabled;
     private final boolean roadCalendar;
     private final Optional<BiConsumer<UUID,List<UUID>>> cancellationCheck;
-    private record Facts(UUID id,Instant createdAt,List<UUID> parcels,PilotHandling.Handling state,String ownerType,UUID org,String station,String domain){}
-    private static Facts facts(PilotHandling.Cargo c){return new Facts(c.shipment().id(),c.shipment().createdAt(),c.shipment().parcels().stream().map(PilotShipments.Parcel::id).toList(),c.handling(),"PERSONAL",null,c.dropOffCode(),"");}
+    private record Facts(UUID id, Instant createdAt, List<UUID> parcels, long version, String state,
+                         List<PilotHandling.ParcelState> labels, String ownerType, String station, String domain) {
+        Facts(UUID id, Instant createdAt, List<UUID> parcels, PilotHandling.Handling status,
+              String ownerType, String station, String domain) {
+            this(id,createdAt,parcels,status.version(),status.state(),status.parcels(),ownerType,station,domain);
+        }
+    }
+    private static Facts facts(PilotHandling.Cargo c){return new Facts(c.shipment().id(),c.shipment().createdAt(),c.shipment().parcels().stream().map(PilotShipments.Parcel::id).toList(),c.handling(),"PERSONAL",c.dropOffCode(),"");}
     private record Saved(String operation,byte[] hash,UUID target,UUID shipment) {}
     public JdbcStationIntake(DataSource source,Clock clock,boolean enabled,String environment){this(source,clock,enabled,environment,null);}
     public JdbcStationIntake(DataSource source,Clock clock,boolean enabled,String environment,com.elogistic.backend.identity.api.staff.OperationalStaffAdmission operations){this(source,clock,enabled,environment,operations,null,false);}
@@ -97,13 +104,17 @@ public final class JdbcStationIntake implements StationIntake,com.elogistic.back
     @Override public Scan scan(Access a,String station,PilotHandling.Cargo cargo,String barcode,UUID key){if(cargo==null)throw fail(RESOURCE_NOT_FOUND);return scanFacts(a,station,facts(cargo),barcode,key);}
     private Scan scanFacts(Access a,String station,Facts cargo,String barcode,UUID key){
         var permission=authorize(a,station);if(cargo==null||!station.equals(cargo.station()))throw fail(RESOURCE_NOT_FOUND);
-        var parcel=cargo.state().parcels().stream().filter(p->p.barcode().equals(barcode)).findFirst().orElseThrow(()->fail(RESOURCE_NOT_FOUND));String canonical=cargo.domain()+"SCAN|"+cargo.id()+"|"+parcel.parcelId();
+        var parcel=cargo.labels().stream().filter(p->p.barcode().equals(barcode)).findFirst().orElseThrow(()->fail(RESOURCE_NOT_FOUND));
+        return scanParcel(a,station,permission,cargo,parcel.parcelId(),barcode,key);
+    }
+    private Scan scanParcel(Access a,String station,Authority permission,Facts cargo,UUID parcel,String barcode,UUID key){
+        String canonical=cargo.domain()+"SCAN|"+cargo.id()+"|"+parcel;
         var replay=saved(a,station,key,"SCAN",canonical);if(replay.isPresent())return readScan(a,station,replay.get().target());
         requireOpen(cargo);
-        if(cargo.state().version()!=0)throw fail(ALREADY_ACCEPTED);
-        var existing=jdbc.query("SELECT * FROM dispatch.pilot_intake_scan WHERE actor_id=? AND station_code=? AND parcel_id=?",this::scanRow,a.actorId(),station,parcel.parcelId());Instant time=now();if(time.isBefore(cargo.createdAt()))throw fail(PARCEL_SET_INCOMPLETE);Scan result;
+        if(cargo.version()!=0)throw fail(ALREADY_ACCEPTED);
+        var existing=jdbc.query("SELECT * FROM dispatch.pilot_intake_scan WHERE actor_id=? AND station_code=? AND parcel_id=?",this::scanRow,a.actorId(),station,parcel);Instant time=now();if(time.isBefore(cargo.createdAt()))throw fail(PARCEL_SET_INCOMPLETE);Scan result;
         if(existing.isEmpty()){
-            result=new Scan(UUID.randomUUID(),cargo.id(),parcel.parcelId(),barcode,station,time);
+            result=new Scan(UUID.randomUUID(),cargo.id(),parcel,barcode,station,time);
             one(jdbc.update("INSERT INTO dispatch.pilot_intake_scan(id,actor_id,assignment_id,station_code,shipment_id,parcel_id,scanned_at,request_id,environment,provenance,operational_assignment_id,site_version_id,site_id) VALUES (?,?,?,?,?,?,?,?,?,'SIMULATION',?,?,?)",result.id(),a.actorId(),permission.siteId()==null?permission.id():null,station,result.shipmentId(),result.parcelId(),Timestamp.from(time),a.requestId(),environment,permission.siteId()==null?null:permission.id(),permission.siteVersionId(),permission.siteId()));audit(a,station,"SCAN",result.id(),result.shipmentId(),time);a.meaningfulAction();
         }else result=existing.getFirst();
         receipt(a,station,key,"SCAN",canonical,result.id(),result.shipmentId(),time);authorize(a,station);return result;
@@ -137,7 +148,7 @@ public final class JdbcStationIntake implements StationIntake,com.elogistic.back
             var rows=jdbc.query("SELECT id,shipment_id,station_code,occurred_at FROM dispatch.pilot_intake_acceptance WHERE id=? AND actor_id=? AND station_code=?",(r,n)->new Acceptance(r.getObject(1,UUID.class),r.getObject(2,UUID.class),r.getString(3),r.getTimestamp(4).toInstant(),false),replay.get().target(),a.actorId(),station);if(rows.size()!=1)throw new IllegalStateException("STATION_RECEIPT_BINDING_REQUIRED");return rows.getFirst();
         }
         requireOpen(cargo);
-        if(cargo.state().version()!=expected)throw fail(PRECONDITION_STALE);if(expected!=0||!cargo.state().state().equals("WAITING_FOR_HANDOVER"))throw fail(ALREADY_ACCEPTED);
+        if(cargo.version()!=expected)throw fail(PRECONDITION_STALE);if(expected!=0||!"WAITING_FOR_HANDOVER".equals(cargo.state()))throw fail(ALREADY_ACCEPTED);
         var required=new HashSet<>(cargo.parcels());var observed=new ArrayList<Scan>();
         for(UUID id:scanIds){var scan=readScan(a,station,id);if(!scan.shipmentId().equals(cargo.id())||scan.scannedAt().isBefore(cargo.createdAt())||scan.scannedAt().isAfter(now()))throw fail(PARCEL_SET_INCOMPLETE);observed.add(scan);}
         if(observed.size()!=required.size()||!new HashSet<>(observed.stream().map(Scan::parcelId).toList()).equals(required))throw fail(PARCEL_SET_INCOMPLETE);
@@ -145,7 +156,13 @@ public final class JdbcStationIntake implements StationIntake,com.elogistic.back
         // The counter cutoff applies to new intake only, after original-key receipt recovery.
         requireCounterHours(time,roadCalendar,!measurements.isEmpty());
         var result=new Acceptance(UUID.randomUUID(),cargo.id(),station,time,true);
-        one(jdbc.update("INSERT INTO dispatch.pilot_intake_acceptance(id,shipment_id,actor_id,assignment_id,station_code,parcel_count,occurred_at,request_id,expected_version,inspection,policy_version,environment,provenance,operational_assignment_id,site_version_id,site_id,owner_type) VALUES (?,?,?,?,?,?,?,?,0,'MATCHED',?,?,'SIMULATION',?,?,?,?)",result.id(),result.shipmentId(),a.actorId(),permission.siteId()==null?permission.id():null,station,required.size(),Timestamp.from(time),a.requestId(),"BUSINESS".equals(cargo.ownerType())?"BR13-BUSINESS-INTAKE-01":"BR13-LOCAL-INTAKE-01",environment,permission.siteId()==null?null:permission.id(),permission.siteVersionId(),permission.siteId(),cargo.ownerType()));
+        var policy = switch (cargo.ownerType()) {
+            case "PERSONAL" -> "BR13-LOCAL-INTAKE-01";
+            case "BUSINESS" -> "BR13-BUSINESS-INTAKE-01";
+            case "WALK_IN" -> "BR13-WALK-IN-INTAKE-01";
+            default -> throw fail(INTAKE_POLICY_BLOCKED);
+        };
+        one(jdbc.update("INSERT INTO dispatch.pilot_intake_acceptance(id,shipment_id,actor_id,assignment_id,station_code,parcel_count,occurred_at,request_id,expected_version,inspection,policy_version,environment,provenance,operational_assignment_id,site_version_id,site_id,owner_type) VALUES (?,?,?,?,?,?,?,?,0,'MATCHED',?,?,'SIMULATION',?,?,?,?)",result.id(),result.shipmentId(),a.actorId(),permission.siteId()==null?permission.id():null,station,required.size(),Timestamp.from(time),a.requestId(),policy,environment,permission.siteId()==null?null:permission.id(),permission.siteVersionId(),permission.siteId(),cargo.ownerType()));
         for(var scan:observed)one(jdbc.update("INSERT INTO dispatch.pilot_custody(acceptance_id,parcel_id,scan_id,shipment_id,station_code,actor_id,occurred_at) VALUES (?,?,?,?,?,?,?)",result.id(),scan.parcelId(),scan.id(),result.shipmentId(),station,a.actorId(),Timestamp.from(time)));
         if (!measurements.isEmpty()) for (var scan:observed) {
             var m=measurements.get(scan.id());
@@ -194,12 +211,64 @@ public final class JdbcStationIntake implements StationIntake,com.elogistic.back
         var a=operational(c,site);var facts=carrierFacts(a,cargo);
         var accepted=jdbc.query("SELECT id,occurred_at FROM dispatch.pilot_intake_acceptance WHERE shipment_id=? AND actor_id=? AND station_code=? AND site_id=?",(r,n)->new Acceptance(r.getObject(1,UUID.class),facts.id(),a.code,r.getTimestamp(2).toInstant(),false),facts.id(),a.actorId(),a.code,site);
         if(accepted.isEmpty()){authorize(a,a.code);return new OwnHistory(facts.id(),a.code,null);}
-        if(accepted.size()!=1||!"AT_STATION".equals(facts.state().state()))throw new IllegalStateException("STATION_HISTORY_BINDING_REQUIRED");
+        if(accepted.size()!=1||!"AT_STATION".equals(facts.state()))throw new IllegalStateException("STATION_HISTORY_BINDING_REQUIRED");
         var acceptance=accepted.getFirst();
         var receipts=jdbc.query("SELECT operation,target_id,shipment_id FROM dispatch.pilot_intake_receipt WHERE actor_id=? AND station_code=? AND operation='ACCEPT' AND shipment_id=? AND target_id=?",(r,n)->new Receipt(r.getString(1),r.getObject(2,UUID.class),r.getObject(3,UUID.class),"COMMITTED"),a.actorId(),a.code,facts.id(),acceptance.id());
         var parcels=jdbc.query("SELECT parcel_id,scan_id,station_code FROM dispatch.pilot_custody WHERE acceptance_id=? AND shipment_id=? AND actor_id=? AND station_code=? AND occurred_at=? ORDER BY parcel_id",(r,n)->new HeldParcel(r.getObject(1,UUID.class),r.getObject(2,UUID.class),r.getString(3)),acceptance.id(),facts.id(),a.actorId(),a.code,Timestamp.from(acceptance.occurredAt()));
         if(receipts.size()!=1||parcels.isEmpty()||parcels.size()>5||parcels.size()!=facts.parcels().size()||!new HashSet<>(parcels.stream().map(HeldParcel::parcelId).toList()).equals(new HashSet<>(facts.parcels())))throw new IllegalStateException("STATION_HISTORY_BINDING_REQUIRED");
         authorize(a,a.code);return new OwnHistory(facts.id(),a.code,new ReceiptDetail(receipts.getFirst(),a.actorId(),acceptance.occurredAt(),parcels));
+    }
+
+    // The admitted J3 workflow verifies the locked revision, original Booking, consumed
+    // Quote and committed cash. Only Dispatch owns scans, receipt replay and custody.
+    private Facts walkInFacts(OpsAccess actor, CounterBookingReads.Booking booking, CounterStationIntake.Access access) {
+        var scope = booking.scope();
+        var resource = TransactionSynchronizationManager.getResource(source);
+        operations.requireCurrent(actor.context,resource);
+        if (!"TEST".equals(environment) || !(scope.counter() instanceof CounterBookingReads.Station station)
+                || !actor.site.equals(station.station().id()) || !actor.actorId().equals(scope.operator())
+                || !booking.nonCod() || !booking.ordinaryGoods()) throw fail(INTAKE_POLICY_BLOCKED);
+        access.requireIntake(resource,booking);
+        boolean accepted = Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS(SELECT FROM dispatch.pilot_intake_acceptance WHERE shipment_id=?)",
+                Boolean.class,booking.shipment()));
+        return new Facts(booking.shipment(),booking.bookedAt(),
+                booking.parcels().stream().map(StationParcelReads.Binding::parcelId).toList(),
+                accepted ? 1 : 0,accepted ? "AT_STATION" : "WAITING_FOR_HANDOVER",List.of(),
+                "WALK_IN",actor.code,"WALK_IN|"+scope.transaction().id()+"|"+scope.transaction().version()+"|");
+    }
+
+    public Scan scanWalkIn(OperationalStaffAdmission.Context context, UUID site, CounterBookingReads.Booking booking,
+                           CounterStationIntake orders, CounterStationIntake.Access access, String barcode, UUID key) {
+        var actor = operational(context,site);
+        var current = walkInFacts(actor,booking,access);
+        var parcel = orders.resolve(access,booking,barcode);
+        if (!booking.parcels().contains(parcel)) throw fail(RESOURCE_NOT_FOUND);
+        return scanParcel(actor,actor.code,authorize(actor,actor.code),current,parcel.parcelId(),barcode,key);
+    }
+
+    public Acceptance acceptWalkIn(OperationalStaffAdmission.Context context, UUID site, CounterBookingReads.Booking booking,
+                                   CounterStationIntake orders, CounterStationIntake.Access access,
+                                   List<UUID> ids, String inspection, UUID key) {
+        var actor = operational(context,site);
+        var current = walkInFacts(actor,booking,access);
+        var accepted = acceptFacts(actor,actor.code,current,ids,0,inspection,key);
+        if (accepted.newlyCommitted()) orders.append(new CounterStationIntake.Accepted() {
+            public void requireBooking(Object physical, CounterBookingReads.Scope selected) {
+                operations.requireCurrent(context,physical);
+                access.requireBooking(physical,selected);
+            }
+            public void requireIntake(Object physical, CounterBookingReads.Booking selected) {
+                operations.requireCurrent(context,physical);
+                if (!booking.equals(selected)) throw fail(INTAKE_POLICY_BLOCKED);
+                access.requireIntake(physical,selected);
+            }
+            public CounterStationIntake.Acceptance requireAcceptance(Object physical, CounterBookingReads.Booking selected) {
+                requireIntake(physical,selected);
+                return new CounterStationIntake.Acceptance(accepted.id(),0,actor.code,accepted.occurredAt());
+            }
+        },booking);
+        return accepted;
     }
 
     private Facts carrierFacts(OpsAccess a,PilotHandling.CarrierCargo supplied){
@@ -208,7 +277,8 @@ public final class JdbcStationIntake implements StationIntake,com.elogistic.back
         if(!c.equals(supplied))throw fail(VALIDATION_FAILED);
         if("BUSINESS".equals(c.ownerType())&&!businessEnabled)throw fail(INTAKE_POLICY_BLOCKED);
         String domain="BUSINESS".equals(c.ownerType())?"BUSINESS|"+c.organizationId()+"|"+c.facilityId()+"|"+c.quoteId()+"|"+c.parcels().stream().map(p->p.id().toString()).sorted().collect(java.util.stream.Collectors.joining(","))+"|":"";
-        return new Facts(c.shipmentId(),c.createdAt(),c.parcels().stream().map(PilotShipments.Parcel::id).toList(),c.handling(),c.ownerType(),c.organizationId(),a.code,domain);
+        if(!Set.of("PERSONAL","BUSINESS").contains(c.ownerType()))throw fail(INTAKE_POLICY_BLOCKED);
+        return new Facts(c.shipmentId(),c.createdAt(),c.parcels().stream().map(PilotShipments.Parcel::id).toList(),c.handling(),c.ownerType(),a.code,domain);
     }
     @Override public Scan scan(com.elogistic.backend.identity.api.staff.OperationalStaffAdmission.Context c,UUID site,PilotHandling.CarrierCargo cargo,String barcode,UUID key){var a=operational(c,site);return scanFacts(a,a.code,carrierFacts(a,cargo),barcode,key);}
     @Override public Acceptance accept(com.elogistic.backend.identity.api.staff.OperationalStaffAdmission.Context c,UUID site,PilotHandling.CarrierCargo cargo,List<UUID> ids,long expected,String inspection,UUID key){var a=operational(c,site);return acceptFacts(a,a.code,carrierFacts(a,cargo),ids,expected,inspection,key);}
