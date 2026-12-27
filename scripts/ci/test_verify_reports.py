@@ -2515,7 +2515,7 @@ class LinehaulPlanningInventoryTests(unittest.TestCase):
 class StationRoutingInventoryTests(unittest.TestCase):
     def test_routing_sources_and_both_database_inventories_match_exact_cases(self):
         root = Path(__file__).resolve().parents[2] / 'app/backend/src/test/java'
-        self.assertEqual(16, sum(map(len, reports.STATION_ROUTING_UNIT_REQUIRED.values())))
+        self.assertEqual(17, sum(map(len, reports.STATION_ROUTING_UNIT_REQUIRED.values())))
         self.assertEqual(14, len(reports.REQUIRED[reports.STATION_NETWORK_ROUTES]))
         suites = {**reports.STATION_ROUTING_UNIT_REQUIRED,
                   reports.STATION_NETWORK_ROUTES: reports.REQUIRED[reports.STATION_NETWORK_ROUTES]}

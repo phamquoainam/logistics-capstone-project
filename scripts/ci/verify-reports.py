@@ -1042,11 +1042,11 @@ REQUIRED[BASE + 'workflow.internal.web.CustomerLinehaulTrackingHttpTests'] = [
 ]
 STATION_ROUTING_UNIT_REQUIRED = {
     BASE + 'orders.internal.infrastructure.StationParcelRoutingReadsTests': [
-        'pickupNeedsItsOwnStationEventWithoutChangingBookedDropOffOrReroute',
         'personalAndBusinessKeepHistoricalServiceAndBookedRouteWithoutPrivateData',
         'missingMismatchedEventQuoteOrServiceBindingCannotReturnRouting',
         'currentAuthorityHoldingAndHandlingAreRecheckedAcrossBothOwnerReads',
         'malformedSnapshotFailsClosedWithoutInventingCurrentRouteEligibility',
+        'pickupNeedsItsOwnStationEventWithoutChangingBookedDropOffOrReroute',
         'ownerLocalBeanExposesRoutingOnlyWithinMatchingSortingSandbox',
         'tripRoutingIsImmutableOrderedPrivateAndSeparateFromHistoricalIntake',
         'tripRoutingRequiresExactActiveReadCommittedResource',
