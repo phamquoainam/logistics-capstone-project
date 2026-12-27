@@ -19,7 +19,7 @@ import org.springframework.jdbc.datasource.ConnectionHolder;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-/** One fresh isolated TEST Booking. Attests source coverage, never a clear control
+/** Fresh isolated TEST Bookings. Attests source coverage, never a clear control
  * or a freight balance. No default bean, HTTP, grants or reviewer impersonation. */
 public final class FreshCodReviewCoverage implements JdbcBusinessCodBookings.FreshCoverage {
     private record Issued(ConnectionHolder holder, Thread thread, JdbcCodReviewEvidence.Scope scope) {}
@@ -29,11 +29,19 @@ public final class FreshCodReviewCoverage implements JdbcBusinessCodBookings.Fre
     private final ReconciliationReadTransaction transactions;
     private final JdbcCodReviewEvidence store;
     private Issued issued;
-    private record Committed(JdbcCodReviewEvidence.Scope scope, JdbcCodReviewEvidence.Document origin) {}
-    private Committed committed;
+    private record Committed(JdbcCodReviewEvidence.Scope scope, JdbcCodReviewEvidence.Document origin,
+                             java.util.Set<UUID> parcels) {}
+    private final java.util.Map<UUID,Committed> committed=new java.util.HashMap<>();
+    private final int maxBookings;
     private boolean uncertain;
 
     public FreshCodReviewCoverage(DataSource source, UUID organization) {
+        this(source,organization,1);
+    }
+
+    public FreshCodReviewCoverage(DataSource source, UUID organization, int maxBookings) {
+        if(maxBookings<1) throw new Unavailable();
+        this.maxBookings=maxBookings;
         this.organization=Objects.requireNonNull(organization);
         if (organization.equals(new UUID(0,0))) throw new Unavailable();
         this.source=Objects.requireNonNull(source);
@@ -77,12 +85,26 @@ public final class FreshCodReviewCoverage implements JdbcBusinessCodBookings.Fre
     }
 
     @Override public void bind(Object resource, UUID organization, UUID shipment, UUID obligation) {
+        // The historical probe only accepts its original two-parcel cohort.
+        if(maxBookings!=1)throw new Unavailable();
+        bind(resource,organization,shipment,obligation,java.util.Set.of());
+    }
+
+    @Override public void bindBooking(Object resource,UUID organization,
+            com.elogistic.backend.finance.api.CourierCodCollections.Terms terms) {
+        var parcels=java.util.Set.copyOf(terms.bookedParcelIds());
+        if(parcels.isEmpty() || parcels.size()!=terms.bookedParcelIds().size())throw new Unavailable();
+        bind(resource,organization,terms.shipmentId(),terms.obligation().id(),parcels);
+    }
+
+    private void bind(Object resource,UUID organization,UUID shipment,UUID obligation,java.util.Set<UUID> parcels) {
         var holder=transactions.current();
         try {
             if (resource!=holder || !this.organization.equals(organization)) throw new Unavailable();
             var claim=new Issued(holder,Thread.currentThread(),new JdbcCodReviewEvidence.Scope(organization,shipment,obligation));
             synchronized(this) {
-                if (issued!=null || committed!=null || uncertain) throw new Unavailable();
+                if (issued!=null || committed.size()>=maxBookings || committed.containsKey(obligation)
+                        || uncertain) throw new Unavailable();
                 issued=claim;
             }
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
@@ -101,7 +123,7 @@ public final class FreshCodReviewCoverage implements JdbcBusinessCodBookings.Fre
                 }
                 @Override public void afterCommit() {
                     synchronized(FreshCodReviewCoverage.this) {
-                        committed=new Committed(claim.scope(),captured);
+                        committed.put(obligation,new Committed(claim.scope(),captured,parcels));
                     }
                 }
             });
@@ -122,13 +144,17 @@ public final class FreshCodReviewCoverage implements JdbcBusinessCodBookings.Fre
     /** Rebind only the committed Booking document. No live access or connection
      * crosses the Booking boundary. This is not a CONTROL or BALANCE result. */
     public void requireCommitted(Object resource, UUID shipment, UUID obligation) {
+        committedBooking(resource,shipment,obligation);
+    }
+
+    private Committed committedBooking(Object resource,UUID shipment,UUID obligation) {
         var holder=transactions.current();
         try {
             var connection=holder.getConnection();
             var owner=Thread.currentThread();
             var scope=new JdbcCodReviewEvidence.Scope(organization,shipment,obligation);
             Committed basis;
-            synchronized(this) { basis=uncertain || issued!=null ? null : committed; }
+            synchronized(this) { basis=uncertain || issued!=null ? null : committed.get(obligation); }
             if (resource!=holder || basis==null || !basis.scope().equals(scope)) throw new Unavailable();
             Runnable check=()->{
                 if (owner!=Thread.currentThread() || holder!=transactions.current()
@@ -139,6 +165,7 @@ public final class FreshCodReviewCoverage implements JdbcBusinessCodBookings.Fre
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override public void beforeCommit(boolean readOnly) { check.run(); }
             });
+            return basis;
         } catch (RuntimeException | Error failure) {
             holder.setRollbackOnly();
             throw failure;
@@ -227,7 +254,6 @@ public final class FreshCodReviewCoverage implements JdbcBusinessCodBookings.Fre
                AND m.xmin IS DISTINCT FROM pg_current_xact_id_if_assigned()::xid
                AND t.xmin IS DISTINCT FROM pg_current_xact_id_if_assigned()::xid
                AND z.xmin IS DISTINCT FROM pg_current_xact_id_if_assigned()::xid
-               AND (SELECT count(*) FROM finance.cod_collection_item WHERE collection_id=c.id)=2
             """,(r,n)->new CommittedRemittance(r.getObject(1,UUID.class),r.getObject(2,UUID.class),
                 r.getObject(3,UUID.class),r.getObject(4,UUID.class),r.getObject(5,UUID.class),
                 r.getObject(6,UUID.class),r.getObject(7,UUID.class),r.getObject(8,UUID.class),
@@ -235,7 +261,19 @@ public final class FreshCodReviewCoverage implements JdbcBusinessCodBookings.Fre
                 r.getObject(12,UUID.class),r.getLong(13),r.getLong(14),r.getTimestamp(15).toInstant()),
             organization,shipment,obligation);
         if(rows.size()!=1)throw new Unavailable();
+        requireParcelSet(obligation,rows.getFirst().collection());
         return rows.getFirst();
+    }
+
+    private void requireParcelSet(UUID obligation,UUID collection) {
+        Committed basis;
+        synchronized(this){basis=uncertain || issued!=null?null:committed.get(obligation);}
+        if(basis==null)throw new Unavailable();
+        var rows=jdbc.queryForList("SELECT parcel_id FROM finance.cod_collection_item WHERE collection_id=?",
+                UUID.class,collection);
+        var actual=java.util.Set.copyOf(rows);
+        if(actual.size()!=rows.size() || (basis.parcels().isEmpty() ? actual.size()!=2 : !basis.parcels().equals(actual)))
+            throw new Unavailable();
     }
 
     /** TEST composition references, never HTTP inputs or a claim of source completeness. */
@@ -267,15 +305,53 @@ public final class FreshCodReviewCoverage implements JdbcBusinessCodBookings.Fre
     public void installReviewedWorkflow(org.springframework.context.ConfigurableApplicationContext host,
             ReviewedSources files,java.util.Map<Binding,Assignment> selected,
             ReviewedFreightCharges.Participants people,ReviewedFreightCharges.PayoutReview identity) {
+        installReviewedWorkflow(host,java.util.List.of(new CaseFile(files,selected,people)),identity);
+    }
+
+    public record CaseFile(ReviewedSources files,java.util.Map<Binding,Assignment> selected,
+                           ReviewedFreightCharges.Participants people) {
+        public CaseFile { selected=java.util.Map.copyOf(selected); }
+        @Override public String toString(){return "CaseFile[redacted]";}
+    }
+
+    public void installReviewedWorkflow(org.springframework.context.ConfigurableApplicationContext host,
+            java.util.List<CaseFile> cases,ReviewedFreightCharges.PayoutReview identity) {
         var beans=host.getBeanFactory();
-        if(host.isActive() || beans.getSingleton("dataSource")!=source
+        if(cases.isEmpty() || identity==null || host.isActive() || beans.getSingleton("dataSource")!=source
                 || beans.getBeanNamesForType(com.elogistic.backend.finance.api.CodReviewRecords.class,true,false).length!=0
                 || beans.getBeanNamesForType(CodControlRevisions.class,true,false).length!=0)
             throw new Unavailable();
-        var assignments=java.util.Map.copyOf(selected);
+        var documents=new java.util.HashMap<UUID,java.util.function.Function<Command,Dossier>>();
+        var controls=new java.util.HashSet<UUID>();
+        var obligations=new java.util.HashSet<UUID>();
+        var anchor=cases.getFirst().files();
+        for(var entry:cases){
+            var files=entry.files();
+            var lookup=lookup(files,entry.selected(),entry.people());
+            var controlId=files.shipmentControls().document().id();
+            if(!files.organizationControls().equals(anchor.organizationControls()) || !files.day().equals(anchor.day())
+                    || !files.until().equals(anchor.until()) || !obligations.add(files.obligation())
+                    || documents.put(controlId,lookup)!=null || documents.put(files.balance().document().id(),lookup)!=null)
+                throw new Unavailable();
+            controls.add(controlId);
+        }
+        var source=documents.get(anchor.shipmentControls().document().id());
+        installReviewWorkflow(host,command->documents.getOrDefault(command.evidence(),ignored->null).apply(command),identity);
+        installControlWorkflow(host,command->controls.contains(command.evidence())?
+                documents.get(command.evidence()).apply(command):null,command->{
+            var ref=anchor.organizationControls().document();
+            if(!command.evidence().equals(ref.id()) || command.evidenceVersion()!=ref.version()) return null;
+            var proof=anchor.shipmentControls().document();
+            var original=source.apply(new Command(command.binding(),proof.id(),proof.version()));
+            return original==null?null:new OrganizationDossier(original,ref.value(),anchor.organizationControls().value(),0);
+        },identity);
+    }
+
+    private java.util.function.Function<Command,Dossier> lookup(ReviewedSources files,
+            java.util.Map<Binding,Assignment> assignments,ReviewedFreightCharges.Participants people) {
         Committed basis;
-        synchronized(this){basis=uncertain || issued!=null?null:committed;}
-        if(files==null || people==null || identity==null || basis==null || assignments.isEmpty()
+        synchronized(this){basis=uncertain || issued!=null || files==null?null:committed.get(files.obligation());}
+        if(files==null || people==null || basis==null || assignments.isEmpty()
                 || !organization.equals(people.organization())
                 || !people.controlReviewer().equals(people.balanceReviewer())
                 || !files.shipment().equals(basis.scope().shipment())
@@ -301,11 +377,13 @@ public final class FreshCodReviewCoverage implements JdbcBusinessCodBookings.Fre
         }
         // The immutable source references are shared across separate finite
         // record/recovery admissions. Keys and operations remain distinct.
-        java.util.function.BiFunction<Command,Kind,Dossier> file=(command,kind)->{
+        return command->{
             var assigned=assignments.get(command.binding());
             if(assigned==null)return null;
             var control=files.shipmentControls();
+            var kind=command.evidence().equals(control.document().id())?Kind.CONTROL:Kind.BALANCE;
             var document=kind==Kind.CONTROL?control.document():files.balance().document();
+            if(!command.evidence().equals(document.id()) || command.evidenceVersion()!=document.version())return null;
             var review=new Review(basis.scope(),basis.origin(),document.value(),files.day(),
                     people.controlReviewer(),kind==Kind.CONTROL?1:2,0,kind,files.until(),
                     kind==Kind.CONTROL?control.value():null,kind==Kind.BALANCE?files.balance().value():null,
@@ -314,23 +392,6 @@ public final class FreshCodReviewCoverage implements JdbcBusinessCodBookings.Fre
             return new Dossier(assigned,review,files.restrictionsAndDisputes().value(),
                     files.paymentsAndAdjustments().value(),files.deductions().value(),people);
         };
-        java.util.function.Function<Command,Dossier> shipment=command->{
-            var ref=files.shipmentControls().document();
-            return command.evidence().equals(ref.id()) && command.evidenceVersion()==ref.version()
-                    ?file.apply(command,Kind.CONTROL):null;
-        };
-        java.util.function.Function<Command,OrganizationDossier> org=command->{
-            var ref=files.organizationControls().document();
-            var original=file.apply(command,Kind.CONTROL);
-            return original!=null && command.evidence().equals(ref.id()) && command.evidenceVersion()==ref.version()
-                    ?new OrganizationDossier(original,ref.value(),files.organizationControls().value(),0):null;
-        };
-        installReviewWorkflow(host,command->{
-            var ref=files.balance().document();
-            return command.evidence().equals(ref.id()) && command.evidenceVersion()==ref.version()
-                    ?file.apply(command,Kind.BALANCE):shipment.apply(command);
-        },identity);
-        installControlWorkflow(host,shipment,org,identity);
     }
 
     /** Only the internal Finance reviewer supplies these versioned history documents.
@@ -504,8 +565,8 @@ public final class FreshCodReviewCoverage implements JdbcBusinessCodBookings.Fre
                 throw new SecurityException();
             var proof=file.sealed();
             var scope=proof.scope();
-            requireCommitted(holder,scope.shipment(),scope.obligation());
-            if(!committed.origin().equals(proof.coverage()) || !scope.organization().equals(organization)
+            var basis=committedBooking(holder,scope.shipment(),scope.obligation());
+            if(!basis.origin().equals(proof.coverage()) || !scope.organization().equals(organization)
                     || !reference.id().equals(command.evidence())
                     || reference.version()!=command.evidenceVersion()) throw new Unavailable();
             identity.requireCurrent(holder,file.people(),java.util.Optional.empty());
@@ -525,8 +586,8 @@ public final class FreshCodReviewCoverage implements JdbcBusinessCodBookings.Fre
         var r=proof.roster();
         var cutoff=new com.elogistic.backend.finance.internal.domain.CodReconciliationDay(
                 proof.day(),SettlementTestConfiguration.ZONE).cutoff();
-        if (!Boolean.TRUE.equals(jdbc.queryForObject("""
-            SELECT count(*)=1 FROM finance.cod_obligation o
+        var receipts=jdbc.queryForList("""
+            SELECT c.id FROM finance.cod_obligation o
             JOIN finance.cod_collection c ON c.obligation_id=o.id AND c.environment=o.environment
             JOIN finance.cod_remittance_item i ON i.collection_id=c.id AND i.previous_request_id IS NULL
             JOIN finance.cod_remittance_request m ON m.id=i.request_id AND m.environment=c.environment
@@ -546,9 +607,10 @@ public final class FreshCodReviewCoverage implements JdbcBusinessCodBookings.Fre
               AND c.xmin IS DISTINCT FROM pg_current_xact_id_if_assigned()::xid
               AND m.xmin IS DISTINCT FROM pg_current_xact_id_if_assigned()::xid
               AND t.xmin IS DISTINCT FROM pg_current_xact_id_if_assigned()::xid
-              AND (SELECT count(*) FROM finance.cod_collection_item WHERE collection_id=c.id)=2
-            """,Boolean.class,s.organization(),s.shipment(),s.obligation(),r.collector(),r.submitter(),
-                r.cashier(),java.sql.Timestamp.from(cutoff)))) throw new Unavailable();
+            """,UUID.class,s.organization(),s.shipment(),s.obligation(),r.collector(),r.submitter(),
+                r.cashier(),java.sql.Timestamp.from(cutoff));
+        if(receipts.size()!=1)throw new Unavailable();
+        requireParcelSet(s.obligation(),receipts.getFirst());
     }
 
     private static String digest(String original) {

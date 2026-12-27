@@ -153,6 +153,22 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 
 ## 9. Test cases — runtime acceptance
 
+**DEC-19 · Nhiều vận đơn cùng Merchant (BL-501).** Trong TEST cô lập, dùng cùng
+`FreshCodReviewCoverage(dataSource, organization, maxBookings)` từ Booking đến
+đóng kỳ. Hạn mức mặc định là một đơn. Truyền trực tiếp đối tượng này để giữ
+đúng tập kiện của từng Booking. Gắn `installReviewedWorkflow` với một
+`CaseFile` cho từng nghĩa vụ, cùng chứng từ kiểm soát tổ chức, từng cặp hồ sơ
+CONTROL/BALANCE riêng. `ReviewedFreightCharges.installCommittedBalances`
+nhận phân công theo Shipment. Thiếu hồ sơ phải dừng. Không dùng đồng hồ E
+dành cho một đơn để đổi ngày của nhiều đơn.
+
+Kiểm tra trước và đúng mốc 00:00 giờ Việt Nam. Dùng hai vận đơn đủ điều kiện
+và một vận đơn có HOLD riêng. Đối chiếu từng dòng, tổng COD và các khoản cước
+đã duyệt. Khoản bị giữ phải hiện khi đối soát và không được chi hoặc trừ cước.
+Kiểm cả HOLD phát sinh sau chốt kỳ, trước khi lập quyết toán. Khi mất phản hồi,
+tra biên nhận gốc và đối chiếu bảng kê Merchant. Phải có đúng một lần chi mô phỏng
+thành công cho quyết toán có số ròng dương.
+
 **Dữ liệu:** test account đúng scope và account đối chứng; tạo upstream bằng luồng nghiệp vụ thật hoặc fixture chỉ cho scoped tests. Kịch bản U01 dưới đây giữ phạm vi liên module của V2; nếu có read-back downstream chưa sẵn sàng, kiểm output của task trước và kiểm downstream tại increment/milestone ghi ở mục 2. Không tick parent DONE nếu tiêu chí bắt buộc của parent còn thiếu.
 
 | Case | Precondition | Steps / input | Expected result |

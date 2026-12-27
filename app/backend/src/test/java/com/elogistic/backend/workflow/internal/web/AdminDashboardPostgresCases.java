@@ -1317,17 +1317,18 @@ assertEquals(applicant,jdbc.queryForObject("SELECT account_id FROM merchant.memb
     }
     public UUID verifyCodOriginalBooking()throws Exception{ return verifyCodOriginalBooking(null); }
     public UUID verifyCodOriginalBooking(com.elogistic.backend.finance.internal.infrastructure.CodReviewEvidencePostgresCases proof)throws Exception{
-        return verifyCodOriginalBooking(proof,false);
+        return verifyCodOriginalBooking(proof,false,1);
     }
     /** Original Finance facts issue coverage; no synthetic reviewer/document. */
-    public UUID verifyCodFreshCoverage()throws Exception{ return verifyCodOriginalBooking(null,true); }
+    public UUID verifyCodFreshCoverage()throws Exception{ return verifyCodOriginalBooking(null,true,1); }
+    public void verifyCodMultipleCoverage()throws Exception{ verifyCodOriginalBooking(null,true,2); }
     private UUID verifyCodOriginalBooking(com.elogistic.backend.finance.internal.infrastructure.CodReviewEvidencePostgresCases proof,
-            boolean originalCoverage)throws Exception{
+            boolean originalCoverage,int limit)throws Exception{
         db.flyway("91",REALM).migrate();
         db.flyway("91",REALM).validate();
         if(proof!=null || originalCoverage) com.elogistic.backend.finance.internal.infrastructure.CodReviewEvidencePostgresCases.migrate(codUpgradeFixture(),REALM,false);
         UUID customer=customer(),org=UUID.randomUUID();
-        var coverage=originalCoverage?new com.elogistic.backend.finance.internal.infrastructure.FreshCodReviewCoverage(source,org):null;
+        var coverage=originalCoverage?new com.elogistic.backend.finance.internal.infrastructure.FreshCodReviewCoverage(source,org,limit):null;
         db.ownerExecute("SET argopost.operator_environment='TEST';SELECT merchant.configure_local_workspace('"+UUID.randomUUID()+"','PROVISION','"+org+"','Synthetic organization','"+customer+"','OWNER',ARRAY['dashboard.read','shipment.draft.read','shipment.draft.write','shipment.quote','shipment.book','shipment.finance.read'],'Synthetic isolated fixture');SELECT pricing.configure_local_business_contract('"+UUID.randomUUID()+"','"+org+"','ACTIVATE',0,'Synthetic isolated approved tariff')");
         var protection=new BusinessPreparationProtection(Map.of("v1",key()),"v1");
         var workspaces=new com.elogistic.backend.merchant.internal.infrastructure.JdbcBusinessWorkspaces(source,true,"TEST");
@@ -1338,8 +1339,11 @@ assertEquals(applicant,jdbc.queryForObject("SELECT account_id FROM merchant.memb
                 final UUID request=UUID.randomUUID();public UUID actorAccountId(){return customer;}public UUID requestId(){return request;}public UUID organizationId(){return org;}public com.elogistic.backend.merchant.api.customer.BusinessWorkspaces.Scope scope(){return scope;}public void requireCurrent(){scope.requireCurrent();}public void meaningfulAction(){requireCurrent();}public void requirePermission(String permission,UUID facility){requireCurrent();assertTrue(scope.permits(permission,facility),"CANONICAL_MERCHANT_PERMISSION_REQUIRED");}
             }
             var a=new BusinessAccess();var drafts=new JdbcBusinessPreparations(source,clock,protection);var contact=new ShippingDrafts.Contact("Synthetic Business Contact","0901234567",new ShippingDrafts.Address("VN","Synthetic Area","Synthetic Locality","Synthetic business address"));var parcels=List.of(new ShippingDrafts.Parcel("Synthetic business box",1,500,100,100,100,0),new ShippingDrafts.Parcel("Second box",1,600,100,100,100,0));
-            var draft=drafts.create(a,new BusinessPreparations.Input(null,"WEB","SYNTHETIC-ORDER","SYNTHETIC",null,contact,contact,parcels),UUID.randomUUID());
-            var booked=com.elogistic.backend.workflow.internal.CodQuotePostgresProbe.book(source,key(),clock,a,drafts,protection,draft.id(),draft.version(),bookingKey,attempt==1,
+            var orderRef=limit>1?"SYNTHETIC-ORDER-"+attempt:"SYNTHETIC-ORDER";
+            var draft=drafts.create(a,new BusinessPreparations.Input(null,"WEB",orderRef,"SYNTHETIC",null,contact,contact,parcels),UUID.randomUUID());
+            var booked=com.elogistic.backend.workflow.internal.CodQuotePostgresProbe.book(source,key(),clock,a,drafts,protection,draft.id(),draft.version(),
+                    limit>1?UUID.randomUUID():bookingKey,attempt==1,
+                    limit>1?java.util.Optional.of(coverage):
                     proof==null && coverage==null?java.util.Optional.empty():java.util.Optional.of((resource,organization,order,obligation)->{
                         assertSame(TransactionSynchronizationManager.getResource(source),resource);
                         assertEquals(org,organization);
@@ -1353,6 +1357,26 @@ assertEquals(applicant,jdbc.queryForObject("SELECT account_id FROM merchant.memb
                     }));
             return booked;
         }));
+        if(limit>1) {
+            var denied=com.elogistic.backend.finance.api.CodReconciliationReceipts.Unavailable.class;
+            var tx=new TransactionTemplate(new JdbcTransactionManager(source));
+            UUID first=operation.apply(0),second=operation.apply(2);
+            assertNotEquals(first,second);
+            UUID due=jdbc.queryForObject("SELECT id FROM finance.cod_obligation WHERE shipment_id=?",UUID.class,first);
+            UUID other=jdbc.queryForObject("SELECT id FROM finance.cod_obligation WHERE shipment_id=?",UUID.class,second);
+            assertNotEquals(due,other);
+            tx.executeWithoutResult(t->{
+                var resource=TransactionSynchronizationManager.getResource(source);
+                coverage.requireCommitted(resource,first,due);
+                coverage.requireCommitted(resource,second,other);
+            });
+            assertThrows(denied,()->tx.executeWithoutResult(t->coverage.requireCommitted(
+                    TransactionSynchronizationManager.getResource(source),first,other)));
+            assertThrows(denied,()->operation.apply(3));
+            for(String table:List.of("orders.pilot_shipment","finance.cod_obligation","finance.cod_review_evidence"))
+                assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM "+table+" WHERE organization_id=?",Integer.class,org));
+            return first;
+        }
         if(proof!=null || originalCoverage) {
             var missing=assertThrows(IllegalStateException.class,()->operation.apply(2));
             assertEquals("COD_FRESH_BOOKING_UNAVAILABLE",missing.getMessage());

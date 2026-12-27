@@ -420,6 +420,10 @@ public class SettlementPeriodTests {
         verifySettlementHost(true);
     }
 
+    @Test void reviewedSettlementPaysTwoDistinctFreightsOnceAndExcludesHeldShipment() {
+        verifySettlementHost(true,true);
+    }
+
     @Test void reviewedFreightRequiresExactCurrentCoverageEvenAfterApproval() {
         settlementTables();
         var quote=freightTables();
@@ -545,11 +549,19 @@ public class SettlementPeriodTests {
     }
 
     private void verifySettlementHost(boolean reviewedFreight) {
+        verifySettlementHost(reviewedFreight,false);
+    }
+
+    private void verifySettlementHost(boolean reviewedFreight,boolean multiple) {
         settlementTables();
         simulatedReceiptTable();
         var env = testPolicy();
-        long expectedFreight=reviewedFreight ? 53000 : 15;
-        long expectedNet=reviewedFreight ? 97000 : 135;
+        long expectedFreight=multiple ? 79000 : reviewedFreight ? 53000 : 15;
+        long expectedNet=multiple ? 141000 : reviewedFreight ? 97000 : 135;
+        var secondCharge=randomUUID();
+        var secondReview=new JdbcFreightDeductionApproval.Review(randomUUID(),1);
+        var another=db.queryForObject("select shipment_id from finance.cod_obligation where id=?",UUID.class,second);
+        var secondApproval=new Binding(org,another,secondCharge,FreightAdjustmentAccess.Action.APPROVE,randomUUID());
         var active = new java.util.concurrent.atomic.AtomicReference<Balance>();
         var denyReview = new java.util.concurrent.atomic.AtomicBoolean();
         var issued = new java.util.ArrayList<CodSettlementAccess.Assignment>();
@@ -557,10 +569,20 @@ public class SettlementPeriodTests {
             host.setEnvironment(env);
             host.registerBean(javax.sql.DataSource.class, () -> source);
             if (reviewedFreight) {
-                singleMatchedShipment();
+                if (multiple) reviewedLines(another,secondReview);
+                else singleMatchedShipment();
                 active.set(balance(freightTables(),0,0,53000,Control.CLEAR));
+                if (multiple) db.update("""
+                    insert into finance.pilot_shipping_obligation
+                    select ?,shipment_id,organization_id,quote_id,26000,'BUSINESS','BR13-BUSINESS-LOCAL-01',
+                        'VND','SENDER','CASH_ON_HANDOVER','UNPAID',?,1 from finance.cod_obligation where id=?
+                    """,secondCharge,end,second);
+                var planned=new ReviewedFreightCharges.Participants(org,reviewer,reviewer,courier,courier,cashier,
+                        closer,assignment.actorId(),executor,payoutDuty,1);
+                var other=ReviewedFreightCharges.committedBalances(source,another,planned);
                 host.registerBean(JdbcFreightDeductionApproval.Balances.class, () -> (resource, document, review) -> {
                     assertSame(TransactionSynchronizationManager.getResource(source), resource);
+                    if (multiple && document.shipment().equals(another)) return other.locked(resource,document,review);
                     assertTrue(document.equals(approveFreight) || document.equals(freight));
                     assertEquals(evidence,review);
                     return active.get();
@@ -600,6 +622,20 @@ public class SettlementPeriodTests {
                 var receipt=tx.execute(s -> freightService.approve(assigned,approveFreight,evidence));
                 assertEquals(receipt,tx.execute(s -> freightService.receipt(assigned,findFreight,evidence)).orElseThrow());
                 assertEquals(1,freightCount());
+                if (multiple) {
+                    assertThrows(IllegalStateException.class,()->tx.execute(s -> periods.summarize(proof,org,date)));
+                    // Late HOLD excludes this shipment alone. Missing evidence on a clear shipment still blocks.
+                    tx.executeWithoutResult(s -> {
+                        control(second,2,true);
+                        var partial=periods.preview(proof,org,date);
+                        assertEquals(97000,partial.netVnd());
+                        assertEquals(List.of(first),partial.items().stream().map(item->item.obligation()).toList());
+                        s.setRollbackOnly();
+                    });
+                    var secondReceipt=tx.execute(s -> freightService.approve(assigned,secondApproval,secondReview));
+                    assertEquals(26000,secondReceipt.approvedVnd());
+                    assertEquals(2,freightCount());
+                }
             }
             var preview = tx.execute(s -> periods.summarize(proof, org, date));
             assertEquals(new SettlementFreight(expectedFreight, 0, 0, expectedFreight), SettlementFreight.preview(preview));
@@ -636,7 +672,7 @@ public class SettlementPeriodTests {
                     tx.execute(s -> gateway.recover(signer, request)).status());
             assertEquals(0, db.queryForObject("select count(*) from finance.cod_simulated_payout_receipt", Integer.class));
             if (reviewedFreight) {
-                assertEquals(List.of(signer.issued),issued);
+                assertEquals(Collections.nCopies(multiple ? 2 : 1,signer.issued),issued);
                 denyReview.set(true);
                 assertThrows(SecurityException.class,()->tx.execute(s -> posting.post(signer,original,intent.reference())));
                 assertEquals(0,db.queryForObject("select count(*) from finance.cod_simulated_payout_receipt",Integer.class));
@@ -648,7 +684,7 @@ public class SettlementPeriodTests {
                 }));
                 assertEquals(0,db.queryForObject("select count(*) from finance.cod_simulated_payout_receipt",Integer.class));
                 assertEquals(0,db.queryForObject("select count(*) from finance.cod_review_evidence where kind='REVOKE'",Integer.class));
-                assertEquals(List.of(signer.issued,signer.issued),issued);
+                assertEquals(Collections.nCopies(multiple ? 4 : 2,signer.issued),issued);
                 var before=active.get();
                 assertThrows(IllegalStateException.class,()->tx.executeWithoutResult(s -> {
                     posting.post(signer, original, intent.reference());
@@ -660,7 +696,7 @@ public class SettlementPeriodTests {
             }
             var result = tx.execute(s -> posting.post(signer, original, intent.reference()));
             // Request, revoked proof, changed balance and final posting all check the same payer.
-            if (reviewedFreight) assertEquals(List.of(signer.issued,signer.issued,signer.issued,signer.issued),issued);
+            if (reviewedFreight) assertEquals(Collections.nCopies(multiple ? 8 : 4,signer.issued),issued);
             // A posting without a reconciled result event cannot discharge the reserved freight.
             assertEquals(reserved, SettlementFreight.history(tx.execute(s ->
                     histories.onDate(new Proof(executor, read), org, date)).orElseThrow()));
@@ -673,9 +709,36 @@ public class SettlementPeriodTests {
             var statement = tx.execute(s -> merchant.onDate(() -> org, date)).orElseThrow();
             assertEquals(Payment.PAID, statement.payment());
             assertEquals(expectedNet, statement.netVnd());
-            assertEquals(1, db.queryForObject("select count(*) from finance.cod_settlement_deduction", Integer.class));
+            assertEquals(multiple ? 2 : 1, db.queryForObject("select count(*) from finance.cod_settlement_deduction", Integer.class));
+            if (multiple) {
+                assertEquals(220000,statement.grossVnd());
+                assertEquals(79000,statement.deductionsVnd());
+                assertEquals(Set.of(another,freight.shipment()),statement.shipments().stream()
+                        .map(item->item.shipment()).collect(java.util.stream.Collectors.toSet()));
+                var foreign=randomUUID();
+                assertTrue(tx.execute(s -> merchant.onDate(()->foreign, date)).isEmpty());
+            }
             assertEquals(1, db.queryForObject("select count(*) from finance.cod_simulated_payout_receipt", Integer.class));
         }
+    }
+
+    // H2 query fixture only. Two eligible shipments and one excluded from the closed period.
+    private void reviewedLines(UUID another,JdbcFreightDeductionApproval.Review secondReview) {
+        singleMatchedShipment();
+        db.update("update finance.cod_reconciliation_period set matched_vnd=220000");
+        db.update("update finance.cod_obligation set amount_vnd=70000 where id=?",second);
+        db.update("update finance.cod_reconciliation_line set outcome='MATCHED',exclusion_reason=null,expected_vnd=70000,collected_vnd=70000,accepted_vnd=70000 where obligation_id=?",second);
+        db.update("update finance.cod_reconciliation_line set exclusion_reason='FINANCIAL_HOLD',accepted_vnd=expected_vnd where outcome='EXCLUDED'");
+        var control=db.queryForObject("select evidence_id from finance.cod_control_revision where obligation_id=?",UUID.class,second);
+        db.update("""
+            insert into finance.cod_review_evidence
+            (id,organization_id,shipment_id,obligation_id,revision,kind,source_id,source_version,actor_id,
+             business_date,valid_until,disputed,held,restricted,charge_vnd,paid_vnd,deducted_vnd)
+            values (random_uuid(),?,?,?,1,'COVERAGE',random_uuid(),1,null,null,null,null,null,null,null,null,null),
+                   (random_uuid(),?,?,?,2,'CONTROL',?,1,?,?,?,false,false,false,null,null,null),
+                   (?,?,?,?,3,'BALANCE',random_uuid(),1,?,?,?,null,null,null,26000,0,0)
+            """,org,another,second,org,another,second,control,reviewer,date,
+            end.plusSeconds(86400),secondReview.sourceReceipt(),org,another,second,reviewer,date,end.plusSeconds(86400));
     }
 
     // H2 query fixture only. One eligible shipment and no allocation of excluded lines.

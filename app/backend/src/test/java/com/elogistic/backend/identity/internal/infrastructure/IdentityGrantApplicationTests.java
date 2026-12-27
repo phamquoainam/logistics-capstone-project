@@ -5079,6 +5079,9 @@ class IdentityGrantApplicationTests {
             cases.verifyCodFreshCoverage();
         }
         try(var cases=adminDashboardCases()) {
+            cases.verifyCodMultipleCoverage();
+        }
+        try(var cases=adminDashboardCases()) {
             var review=new com.elogistic.backend.finance.internal.infrastructure.CodReviewEvidencePostgresCases(cases.codSource());
             review.verify(cases.verifyCodOriginalBooking(review));
         }

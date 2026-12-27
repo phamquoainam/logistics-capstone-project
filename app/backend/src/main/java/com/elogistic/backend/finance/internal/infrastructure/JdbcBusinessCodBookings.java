@@ -22,6 +22,9 @@ public final class JdbcBusinessCodBookings implements CodBookings {
     @FunctionalInterface
     public interface FreshCoverage {
         void bind(Object resource, UUID organization, UUID shipment, UUID obligation);
+        default void bindBooking(Object resource, UUID organization, Terms terms) {
+            bind(resource,organization,terms.shipmentId(),terms.obligation().id());
+        }
     }
 
     public JdbcBusinessCodBookings(DataSource source, String environment) {
@@ -58,7 +61,7 @@ public final class JdbcBusinessCodBookings implements CodBookings {
         try {
             if (count!=1) throw unavailable();
             coverage.ifPresent(issuer -> {
-                issuer.bind(holder,captured.organizationId(),terms.shipmentId(),reference.id());
+                issuer.bindBooking(holder,captured.organizationId(),terms);
                 tx.requireCurrent();
                 // A returned callback alone cannot attest that a document was persisted.
                 if (!Boolean.TRUE.equals(jdbc.queryForObject("""

@@ -32,9 +32,9 @@ public class ReconciliationPreviewTestConfiguration {
         if (originals.isEmpty()) return sources; // Existing storage-only preview probes.
         if (originals.size()!=1 || !originals.getFirst().owns(db,stores.getFirst())) throw new Unavailable();
         return (scope,day,obligations)->{
-            if (obligations.size()!=1) throw new Unavailable();
-            var due=obligations.getFirst();
-            originals.getFirst().requireCommitted(scope.resource(),due.shipment(),due.id());
+            if (obligations.isEmpty()) throw new Unavailable();
+            for(var due:obligations)
+                originals.getFirst().requireCommitted(scope.resource(),due.shipment(),due.id());
             return sources.verify(scope,day,obligations);
         };
     }
