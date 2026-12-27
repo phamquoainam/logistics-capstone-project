@@ -259,7 +259,10 @@ final class NativeCodCohortProof {
         private List<Label> pending;
         private Proof observed;
 
-        Batch(DataSource source,FreshCodReviewCoverage coverage) {
+        private final NativeCounterDesk desk;
+
+        Batch(DataSource source,FreshCodReviewCoverage coverage,NativeCounterDesk desk) {
+            this.desk=desk;
             this.source=source;
             this.coverage=coverage;
             this.tx=new TransactionTemplate(new JdbcTransactionManager(source));
@@ -379,6 +382,15 @@ final class NativeCodCohortProof {
         }
 
         synchronized int completed(){return committed.size();}
+
+        void afterHost(Map<String,String> baseline) throws Exception {
+            if(desk==null)return;
+            var verified=requireComplete();
+            require(baseline.equals(previous));
+            var receipts=new LinkedHashMap<Original,Receipt>();
+            committed.forEach((id,p)->receipts.put(p.original(),verified.get(id)));
+            desk.completeBatch(coverage,Map.copyOf(receipts),previous);
+        }
 
         synchronized Map<UUID,Receipt> requireComplete() {
             require(pending==null && committed.keySet().equals(originals.keySet()));

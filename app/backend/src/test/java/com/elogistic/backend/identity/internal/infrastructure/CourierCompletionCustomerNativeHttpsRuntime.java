@@ -238,9 +238,10 @@ final class CourierCompletionCustomerNativeHttpsRuntime {
                         assertEquals(3,batch.requireComplete().size());
                         issued.requireCurrent();
                         System.out.println("BL501_THREE_NATIVE_RECEIPTS_SIX_PODS_VERIFIED");
-                    }
-                    return null;
-                }
+                    } else return null;
+                    device=null;
+                    release=null;
+                } else {
                 var initial = fullApplication ? verifyNativeReadiness(client,origin,reference,labels,login,password,
                         until,loadOnly==null ? original : null,loadOnly) : null;
                 issued.activate(fullApplication?full::isAlive:host::isActive,until);
@@ -287,9 +288,14 @@ final class CourierCompletionCustomerNativeHttpsRuntime {
                 } else {
                     consumer.accept(issued);
                 }
-
+                }
             }
             assertThrows(IllegalStateException.class,issued::requireCurrent,"A closed Host is never reusable Native authority");
+            if(!checks.isEmpty()) {
+                assertEquals(baseline,CourierCompletionWriterPostgresCases.unrelated(fixture));
+                batch.afterHost(baseline);
+                return null;
+            }
             if (device != null) {
                 assertEquals(observed.get(), NativeCodCohortProof.verify(source,reference,labels,original,release));
                 var committed = CourierCompletionWriterPostgresCases.unrelated(fixture);

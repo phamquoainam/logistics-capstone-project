@@ -57,6 +57,11 @@ final class NativeCodFinalAcceptance {
         }
     }
 
+    static void requireCounterBatch(boolean assignments,String device,boolean businessClock){
+        if(!assignments || !"BL501_THREE".equals(device) || businessClock)
+            throw new IllegalStateException("BL501_ORIGINAL_DEVICE_REQUIRED");
+    }
+
     static CourierNativeHttpsPreparation prepareBatch() throws Exception {
         assertEquals("OWNER_DELEGATED",System.getenv("E_ANDROID_OPERATOR"));
         assertEquals("BL501_THREE",System.getProperty("test.bl501.device"));
@@ -66,6 +71,16 @@ final class NativeCodFinalAcceptance {
         assertEquals("load_entry.py",controller.getFileName().toString());
         NativeCounterWeb.validated("BL501_COLLECTION_ENTRY");
         var home=controller.getParent();
+        if(Boolean.getBoolean("test.bl501.counter")){
+            assertFalse(Boolean.getBoolean("test.e.business-clock"));
+            requireOperators(System.getenv("E_MANUAL_OPERATOR"),System.getenv("E_ANDROID_OPERATOR"),
+                    System.getenv("E_WEB_OPERATOR"));
+            assertNull(System.getenv("E_COUNTER_CHECK"));
+            NativeCounterWeb.validated("E_COUNTER_OPERATOR");
+            NativeCounterWeb.validated("E_COUNTER_INDEX");
+            assertTrue(System.getenv("E_COUNTER_ASSETS_SHA256").matches("[a-fA-F0-9]{64}"));
+            assertEquals(home.resolve("counter_login.py"),NativeCounterWeb.validated("E_COUNTER_LOGIN"));
+        }
         var prepared=home.resolve("prepared");
         var check=CourierNativeHttpsPreparation.load(prepared);
         requireApk(home,check);

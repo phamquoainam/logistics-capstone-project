@@ -9,6 +9,14 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class NativeCodFinalLeaseTests {
+    @Test void batchCounterRequiresOriginalThreeAssignmentsRealDeviceAndRealDeadline(){
+        NativeCodFinalAcceptance.requireCounterBatch(true,"BL501_THREE",false);
+        assertThrows(IllegalStateException.class,()->NativeCodFinalAcceptance.requireCounterBatch(false,"BL501_THREE",false));
+        assertThrows(IllegalStateException.class,()->NativeCodFinalAcceptance.requireCounterBatch(true,null,false));
+        assertThrows(IllegalStateException.class,()->NativeCodFinalAcceptance.requireCounterBatch(true,"E_FINAL_SINGLE",false));
+        assertThrows(IllegalStateException.class,()->NativeCodFinalAcceptance.requireCounterBatch(true,"BL501_THREE",true));
+    }
+
     @Test void counterDisplayBindsTheOriginalStationAndOrganizationWithoutChangingOtherAssets()throws Exception{
         var site=UUID.randomUUID();var org=UUID.randomUUID();var name="Final \"TEST\"";
         var input="{\"site\":`UNBOUND_FINAL_STATION`,\"name\":`UNBOUND_STATION_NAME`,"

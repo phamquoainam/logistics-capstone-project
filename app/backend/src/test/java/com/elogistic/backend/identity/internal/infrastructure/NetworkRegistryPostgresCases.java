@@ -406,6 +406,9 @@ final class NetworkRegistryPostgresCases {
     }
     void businessCodThroughAssignment() throws Exception {
         assertTrue(Boolean.getBoolean("test.pod.full-application"));
+        if(Boolean.getBoolean("test.bl501.counter"))
+            NativeCodFinalAcceptance.requireCounterBatch(Boolean.getBoolean("test.bl501.assignments"),
+                    System.getProperty("test.bl501.device"),Boolean.getBoolean("test.e.business-clock"));
         if(Boolean.getBoolean("test.bl501.assignments"))batchHost(ReceivingCase.COD_BATCH_ASSIGNMENT,null);
         else genuineOpenBookingAndCustodyRejectNetworkChanges(true,false,ReceivingCase.COD_ASSIGNMENT);
     }

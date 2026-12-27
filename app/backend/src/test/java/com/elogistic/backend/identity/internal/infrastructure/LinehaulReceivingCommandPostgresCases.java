@@ -579,7 +579,7 @@ final class LinehaulReceivingCommandPostgresCases {
             if(!Boolean.getBoolean("test.bl501.release-web"))return;
             var end=until;
             for(var proof:loads.values())end=proof.station().bound(end);
-            var scope=new CurrentLegCommandPostgresCases.Scope(administration,workforce,assignments,request,end);
+            var scope=new CurrentLegCommandPostgresCases.Scope(administration,workforce,assignments,request,end,android);
             var lease=NativeCodFinalLease.forFixture(fixture,source,scope);
             boolean checkCourier=Boolean.getBoolean("test.bl501.courier-reads");
             var movements=new HashSet<UUID>();
@@ -602,8 +602,10 @@ final class LinehaulReceivingCommandPostgresCases {
                     var checks=new LinkedHashMap<StationDeliveryRelease.Reference,List<StationParcelReads.Label>>();
                     loads.forEach((labels,proof)->assertNull(checks.put(
                             new StationDeliveryRelease.Reference(proof.assignment().assignmentId(),1),labels)));
+                    var desk=Boolean.getBoolean("test.bl501.counter")
+                            ?new NativeCounterDesk(fixture,source,scope,lease,staff,driver,destination,dispatcher,mobile):null;
                     CourierCompletionCustomerNativeHttpsRuntime.checkReleasedBatch(fixture,source,mobile,end,checks,
-                            new NativeCodCohortProof.Batch(source,coverage),android);
+                            new NativeCodCohortProof.Batch(source,coverage,desk),android);
                     System.out.println("BL501_THREE_COURIER_HTTPS_READS_VERIFIED");
                 }
             } finally {

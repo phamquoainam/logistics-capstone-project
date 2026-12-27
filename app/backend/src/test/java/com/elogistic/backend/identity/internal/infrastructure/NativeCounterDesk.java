@@ -144,11 +144,11 @@ final class NativeCounterDesk {
         }
     }
 
-    /** BL-501 only. The isolated host supplies its existing Cashier. Never reuse the single-order clock. */
+    /** One independent cashier for all three collections. The original deadline stays in force. */
     void completeBatch(com.elogistic.backend.finance.internal.infrastructure.FreshCodReviewCoverage coverage,
             Map<NativeCodCohortProof.Original,NativeCodCohortProof.Receipt> received,
-            Map<String,String> baseline,UUID cashier,CourierNativeHttpsHost.Credentials clerk) throws Exception {
-        if(consumed || coverage==null || clerk==null || received==null || received.size()!=3
+            Map<String,String> baseline) throws Exception {
+        if(consumed || coverage==null || received==null || received.size()!=3
                 || Boolean.getBoolean("test.e.business-clock") || scope.financeReady()!=null)
             throw NativeCodRemittance.denied();
         consumed=true;
@@ -157,9 +157,10 @@ final class NativeCounterDesk {
         prepared.requireCurrent();
         delivery.close();
         if(!delivery.closedAndVerified())throw NativeCodRemittance.denied();
-        var page=roster();
-        if(page.nextCursor()!=null || page.items().size()!=1 || !"ACTIVE".equals(page.items().getFirst().accountStatus())
-                || !page.items().getFirst().accountId().equals(cashier))throw NativeCodRemittance.denied();
+        NativeCodRemittance.schema(fixture.database(),fixture.realm());
+        var clerk=new CourierNativeHttpsHost.Credentials("isolated-cashier@example.invalid",
+                PostgresTestcontainersSupport.password());
+        var cashier=invite(clerk);
         verifyDelta(baseline,CourierCompletionWriterPostgresCases.unrelated(fixture),false);
         var proof=NativeCodRemittance.afterBatchCollection(source,delivery,ops,driver,cashier,site,coverage,
                 receipts,scope.until());
@@ -170,6 +171,7 @@ final class NativeCounterDesk {
         trace.put("deadline",proof.end().toString());
         trace.put("fin02Revoked",5);
         trace.put("matchedPod",6);
+        trace.put("helper",prepared.metadata.get("helperSha256"));
         trace.put("collectionDigests",receipts.values().stream().map(r->digest(r.collectionId())).sorted().toList());
         recordEvidence(output,"batch-collection",trace);
         observe(proof,cashier,clerk,null,baseline,output,trace,()->NativeCodRemittance.batchAtCounter(
