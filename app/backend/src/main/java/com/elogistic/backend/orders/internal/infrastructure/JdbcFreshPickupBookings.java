@@ -75,7 +75,9 @@ public final class JdbcFreshPickupBookings implements FreshPickupBookings {
                                    WHERE newer.slot_id=t.slot_id AND newer.revision>t.revision)
                    AND t.effective_from<=statement_timestamp() AND statement_timestamp()<t.ends_at
                    AND t.capacity > (SELECT count(*) FROM orders.pickup_request_revision r
-                        WHERE r.slot_id=t.slot_id AND r.operation<>'CANCEL'
+                        JOIN merchant.pickup_slot_revision occupied ON (occupied.slot_id,occupied.revision)=(r.slot_id,r.slot_version)
+                        WHERE (occupied.station_id,occupied.area_code,occupied.starts_at,occupied.ends_at) =
+                              (t.station_id,t.area_code,t.starts_at,t.ends_at) AND r.operation<>'CANCEL'
                           AND NOT EXISTS (SELECT FROM orders.pickup_request_revision newer
                                 WHERE newer.request_id=r.request_id AND newer.revision>r.revision))
                 """, (row,n) -> new Ref(row.getObject(1,UUID.class),row.getLong(2)), ids, environment);
@@ -98,7 +100,7 @@ public final class JdbcFreshPickupBookings implements FreshPickupBookings {
         // A request moved or cancelled on a later revision no longer occupies its old slot.
         Boolean free = jdbc.queryForObject("""
                 WITH target AS (
-                    SELECT slot_id, revision, environment, effective_from, ends_at, capacity,
+                    SELECT slot_id, revision, environment, effective_from, station_id, area_code, starts_at, ends_at, capacity,
                            pg_catalog.hashtextextended('merchant.pickup_slot_revision/v1:' || slot_id::text,0) AS key
                       FROM merchant.pickup_slot_revision WHERE slot_id=? ORDER BY revision DESC LIMIT 1
                 )
@@ -112,7 +114,9 @@ public final class JdbcFreshPickupBookings implements FreshPickupBookings {
                               AND l.classid::bigint=((t.key >> 32) & 4294967295)
                               AND l.objid::bigint=(t.key & 4294967295))
                        AND t.capacity > (SELECT count(*) FROM orders.pickup_request_revision r
-                            WHERE r.slot_id=t.slot_id AND r.operation<>'CANCEL'
+                            JOIN merchant.pickup_slot_revision occupied ON (occupied.slot_id,occupied.revision)=(r.slot_id,r.slot_version)
+                        WHERE (occupied.station_id,occupied.area_code,occupied.starts_at,occupied.ends_at) =
+                              (t.station_id,t.area_code,t.starts_at,t.ends_at) AND r.operation<>'CANCEL'
                               AND NOT EXISTS (SELECT FROM orders.pickup_request_revision newer
                                     WHERE newer.request_id=r.request_id AND newer.revision>r.revision)))
                 """, Boolean.class, slot.id(), slot.version(), environment);

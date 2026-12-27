@@ -21,12 +21,17 @@ public enum RoadService {
 
     /** Reverse coverage is for returns only. No fallback to the base rate. */
     public void requireOutbound(PilotQuotes.Route route) {
+        requireOutbound(route,false);
+    }
+    public void requireOutbound(PilotQuotes.Route route, boolean pickup) {
+        if (pickup && "LOCAL".equals(route.classification()))
+            throw new PilotQuoteFailure(PilotQuoteFailure.Code.UNSUPPORTED_ROUTE);
         if ("LOCAL".equals(route.classification())) {
             if (!new PilotQuotes.Route("ARGO-SIM-COVERAGE-1","SIM-A1","SIM-A3","LOCAL","SIM-DROP-A1").equals(route))
                 throw new PilotQuoteFailure(PilotQuoteFailure.Code.UNSUPPORTED_ROUTE);
             return;
         }
-        if (this!=ROAD_STANDARD && !new PilotQuotes.Route("ARGO-SIM-COVERAGE-1","SIM-A1","SIM-A2","INTRA","SIM-DROP-A1").equals(route))
+        if (this!=ROAD_STANDARD && !new PilotQuotes.Route("ARGO-SIM-COVERAGE-1","SIM-A1","SIM-A2","INTRA",pickup ? null : "SIM-DROP-A1").equals(route))
             throw new PilotQuoteFailure(PilotQuoteFailure.Code.UNSUPPORTED_ROUTE);
     }
 

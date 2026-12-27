@@ -35,7 +35,7 @@ public final class PilotQuoteApplication implements PilotQuotes {
         store.lockOwner(a.accountId());String input=store.canonical(request);var previous=store.byKey(a.accountId(),key);
         if(previous.isPresent()){var prior=previous.get();byte[] actual=store.fingerprint(prior.keyId(),a.accountId(),input),stored=prior.hash();try{if(!MessageDigest.isEqual(actual,stored))throw fail(IDEMPOTENCY_CONFLICT);}finally{Arrays.fill(actual,(byte)0);Arrays.fill(stored,(byte)0);}a.requireCurrent();return prior.quote();}
         if (request.serviceCode()!=null || "LOCAL".equals(r.classification()))
-            Objects.requireNonNullElse(request.serviceCode(),RoadService.ROAD_STANDARD).requireOutbound(r);
+            Objects.requireNonNullElse(request.serviceCode(),RoadService.ROAD_STANDARD).requireOutbound(r,request.pickup()!=null);
         Rules rules=request.serviceCode()==null ? store.rules(clock.instant()) : dropOffOffers(a).get(request.serviceCode());
         if(rules==null) throw fail(UNSUPPORTED_ROUTE);
         List<Line> lines;try{lines=RoadTariffCalculation.calculate(rules,r.classification(),request.parcels());}catch(IllegalArgumentException invalid){throw fail(PARCEL_NOT_ELIGIBLE);}long total=0;for(var line:lines)total=Math.addExact(total,line.feeVnd());Instant now=clock.instant().truncatedTo(ChronoUnit.MICROS);

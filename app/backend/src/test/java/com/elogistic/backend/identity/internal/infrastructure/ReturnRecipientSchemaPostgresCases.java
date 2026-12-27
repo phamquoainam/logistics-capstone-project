@@ -310,8 +310,8 @@ final class ReturnRecipientSchemaPostgresCases {
                 .locations(locations.toArray(String[]::new)).placeholders(params).target("107").load().migrate());
         params.put("isolatedRoadTestDatabase",jdbc.queryForObject("SELECT current_database()",String.class));
         var services=Flyway.configure().configuration(mixed.getConfiguration()).locations(locations.toArray(String[]::new))
-                .placeholders(params).target("108").load();
-        assertEquals(2,services.migrate().migrationsExecuted);
+                .placeholders(params).target("109").load();
+        assertEquals(3,services.migrate().migrationsExecuted);
         services.validate();
         assertEquals(0,services.migrate().migrationsExecuted);
         assertEquals(before,jdbc.queryForObject(acl,String.class));

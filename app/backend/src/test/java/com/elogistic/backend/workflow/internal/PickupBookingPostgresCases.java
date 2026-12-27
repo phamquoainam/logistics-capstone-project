@@ -51,7 +51,7 @@ public final class PickupBookingPostgresCases {
     private final UUID customer, organization;
     private final PickupSelection.Choice choice;
     private final PilotQuotes.Route route = new PilotQuotes.Route("ARGO-SIM-COVERAGE-1","SIM-A1","SIM-A2","INTRA",null);
-    private final BookedService service = new BookedService(route.datasetVersion(),"ROAD_STANDARD","SIM-A1","SIM-A2");
+    private final BookedService service;
     private final AtomicReference<PickupAssignmentHistory.History> assignment = new AtomicReference<>();
     private final AtomicBoolean policyActive = new AtomicBoolean(true);
     private final AtomicBoolean interrupt = new AtomicBoolean();
@@ -77,6 +77,10 @@ public final class PickupBookingPostgresCases {
             b.weightGrams(), b.lengthMm(), b.widthMm(), b.heightMm())).toList();
 
     private PickupBookingPostgresCases(DataSource source, UUID customer, UUID org, UUID slot) {
+        this(source,customer,org,slot,null);
+    }
+    private PickupBookingPostgresCases(DataSource source, UUID customer, UUID org, UUID slot,RoadService selected) {
+        service=new BookedService(route.datasetVersion(),selected==null?"ROAD_STANDARD":selected.name(),"SIM-A1","SIM-A2");
         this.source = source;
         this.customer = customer;
         organization = org;
@@ -93,8 +97,8 @@ public final class PickupBookingPostgresCases {
         var baselines = new JdbcCurrentDeliveryFacts(source,new JdbcDestinationDeliveryFacts(source,true,"TEST"),
                 terminal,"TEST",() -> true);
         this.baselines = new FreshDeliveryBaselineWorkflow(terminal,baselines);
-        store = new JdbcPilotQuoteStore(source,keys,"v1");
-        var tariffVersion = tx.execute(s -> store.rules(clock.instant()).version());
+        store = new JdbcPilotQuoteStore(source,keys,"v1",selected!=null);
+        var tariffVersion = tx.execute(s -> pickupRules().version());
         workflow = new PickupBookingWorkflow(source, new JdbcOperationsCoverageReads(source,true,"TEST"),
                 new JdbcCarrierNetworkReads(source,clock),new JdbcFreshPickupBookings(source,"TEST",
                 () -> Optional.of("PICKUP-TEST-1"),restrictions),this.baselines,
@@ -140,7 +144,7 @@ public final class PickupBookingPostgresCases {
         public boolean eligibleAccount(UUID account) { return customer.equals(account); }
     }
 
-    private final class Business implements BusinessPreparations.Access, BusinessQuotes.Access {
+    private final class Business implements BusinessPreparations.Access, BusinessQuotes.Access, com.elogistic.backend.finance.api.BusinessObligations.Access {
         final UUID request = randomUUID();
         final BusinessWorkspaces.Scope scope;
         Business(BusinessWorkspaces.Scope scope) { this.scope = scope; }
@@ -156,8 +160,13 @@ public final class PickupBookingPostgresCases {
         }
     }
 
+    private PilotQuotes.Rules pickupRules() {
+        var code=RoadService.valueOf(service.serviceCode());
+        return code==RoadService.ROAD_STANDARD ? store.rules(clock.instant()) : store.dropOffOffers(clock.instant()).get(code);
+    }
+
     private PickupPricing policy() {
-        var tariff = store.rules(clock.instant());
+        var tariff = pickupRules();
         return new PickupPricing("TEST",List.of(new PickupRate(service.serviceCode(),tariff.version(),
                 new PickupFee("PICKUP-TEST-1",0),Instant.EPOCH,null)));
     }
@@ -258,6 +267,82 @@ public final class PickupBookingPostgresCases {
         http.pickup(workflow);
         http.deliveryBaselines(baselines);
         return http;
+    }
+
+    public static void roadPickup(DataSource source,UUID customer,List<UUID> orgs) throws Exception {
+        var jdbc=new JdbcTemplate(source);
+        var counters=new ArrayList<PickupBookingPostgresCases>();
+        for(var product:RoadService.values()){
+            var slot=jdbc.queryForObject("SELECT slot_id FROM merchant.pickup_slot_revision WHERE service_code=?",UUID.class,product.name());
+            counters.add(new PickupBookingPostgresCases(source,customer,orgs.get(product==RoadService.ROAD_EXPRESS?1:0),slot,product));
+        }
+        for(int i=0;i<9;i++){
+            var owner=counters.get(i%counters.size());
+            var code=RoadService.valueOf(owner.service.serviceCode());
+            boolean personal=i%2==0;
+            var op=personal ? owner.tx.execute(s->owner.roadPersonal(code)) : owner.scoped(a->owner.roadBusiness(a,code));
+            var shipment=personal ? owner.bookPersonal(op).id() : owner.bookBusiness(op).id();
+            assertEquals(code.name(),jdbc.queryForObject("""
+                SELECT t.service_code FROM orders.pickup_request_revision r
+                JOIN orders.pilot_shipment s ON s.id=r.shipment_id JOIN pricing.pilot_quote q ON q.id=s.quote_id
+                JOIN pricing.pilot_tariff_version t ON t.version=q.tariff_version
+                WHERE s.id=? AND r.revision=1 AND q.pickup_selection->>'serviceCode'=t.service_code
+                AND q.pickup_selection->>'surchargeVnd'='0' AND q.cod_selection IS NULL
+                """,String.class,shipment));
+        }
+        var ready = new CountDownLatch(2);
+        var go = new CountDownLatch(1);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var last = counters.stream().filter(c->!c.service.serviceCode().equals("ROAD_STANDARD")).map(owner->{
+                var op=owner.scoped(a->owner.roadBusiness(a,RoadService.valueOf(owner.service.serviceCode())));
+                return pool.submit(()->{
+                    ready.countDown();
+                    assertTrue(go.await(10,TimeUnit.SECONDS));
+                    try { return owner.bookBusiness(op); }
+                    catch(RuntimeException denied) {
+                        assertEquals("PICKUP_SLOT_UNAVAILABLE",denied.getMessage());
+                        return null;
+                    }
+                });
+            }).toList();
+            assertTrue(ready.await(10,TimeUnit.SECONDS));
+            go.countDown();
+            assertNotEquals(last.getFirst().get(20,TimeUnit.SECONDS)==null,last.getLast().get(20,TimeUnit.SECONDS)==null);
+        }
+        for(var owner:counters) {
+            RoadService product=RoadService.valueOf(owner.service.serviceCode());
+            assertEquals("PICKUP_SLOT_UNAVAILABLE",assertThrows(RuntimeException.class,()->owner.tx.execute(s->
+                    owner.roadPersonal(product))).getMessage());
+            if(product!=RoadService.ROAD_STANDARD) owner.scoped(actor->owner.roadCod(actor,product));
+        }
+        assertEquals(10,jdbc.queryForObject("SELECT count(*) FROM orders.pickup_request_revision",Integer.class));
+        System.out.println("SHARED_PICKUP_10_OF_10");
+    }
+
+    private UUID roadCod(Business actor,RoadService product) {
+        var draft=preparations.create(actor,new BusinessPreparations.Input(null,"WEB",randomUUID().toString(),
+            "COD",null,contact,contact,boxes),randomUUID());
+        return CodQuotePostgresProbe.book(source,keys.get("v1"),clock,actor,preparations,
+            new BusinessPreparationProtection(keys,"v1"),draft.id(),draft.version(),randomUUID(),false,Optional.empty(),product);
+    }
+
+    private Operation roadPersonal(RoadService code){
+        var actor=new Personal();
+        var draft=new ShippingDraftApplication(drafts,new ProtectedShippingDraftFingerprints(keys,"v1"),clock)
+            .create(actor,new ShippingDrafts.Input("Pickup",null,contact,contact,boxes),randomUUID());
+        var quotes=new PilotQuoteApplication(store,clock,true,policy());
+        var q=quotes.create(workflow.pricing(actor,draft,route,choice),
+            new PilotQuotes.Request(draft.id(),draft.version(),route,facts,true,choice,code),randomUUID());
+        return new Operation(new Ref(draft.id(),draft.version()),q.id(),randomUUID());
+    }
+
+    private Operation roadBusiness(Business actor,RoadService code){
+        var draft=preparations.create(actor,new BusinessPreparations.Input(null,"WEB",randomUUID().toString(),
+            "Pickup",null,contact,contact,boxes),randomUUID());
+        var quotes=new JdbcBusinessQuotes(source,store,clock,true,policy());
+        var q=quotes.create(workflow.pricing(actor,draft,route,choice),
+            new BusinessQuotes.Request(draft.id(),draft.version(),null,route,facts,true,null,choice,code),randomUUID());
+        return new Operation(new Ref(draft.id(),draft.version()),q.id(),randomUUID());
     }
 
     private void assertRoadFreight(int expected) {

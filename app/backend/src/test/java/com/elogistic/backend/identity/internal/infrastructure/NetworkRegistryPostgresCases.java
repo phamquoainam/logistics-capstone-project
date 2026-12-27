@@ -135,6 +135,14 @@ final class NetworkRegistryPostgresCases {
                             authority.executeNetwork(request,c->coverage.publish(c,UUID.randomUUID(),draft.targetId(),1,"Verified service route"));
                         }
                     }
+                    var day=active.atZone(ZoneId.of("Asia/Ho_Chi_Minh")).toLocalDate().plusDays(2);
+                    var start=day.atTime(9,0).atZone(ZoneId.of("Asia/Ho_Chi_Minh")).toInstant();
+                    for(String service:List.of("ROAD_STANDARD","ROAD_ECO","ROAD_EXPRESS")){
+                        var slotId=UUID.randomUUID();
+                        db.ownerExecute("INSERT INTO merchant.pickup_slot_revision VALUES ('"+slotId+"',1,'TEST',"
+                            +"'ARGO-SIM-COVERAGE-1','SIM-A1','"+service+"','"+sites.get("A1")+"',1,"
+                            +"'Asia/Ho_Chi_Minh','"+start+"','"+start.plusSeconds(3600)+"','"+active+"',NULL,10)");
+                    }
                     var deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(12);
                     while(networkTime(jdbc).isBefore(active)) {
                         assertTrue(System.nanoTime()<deadline,"Service routes not effective");
@@ -192,8 +200,10 @@ final class NetworkRegistryPostgresCases {
                 return;
             }
             var trackingChecks=new java.util.ArrayList<Runnable>();
+            var roadOrgs=new java.util.ArrayList<UUID>();
             for(String code:road?List.of("ROAD_ECO","ROAD_EXPRESS"):List.of("ROAD_STANDARD")) {
                 var org = UUID.randomUUID();
+                if(road) roadOrgs.add(org);
                 var name=road ? (code.equals("ROAD_ECO")?"An Phu Trading TEST":"Binh Hai Goods TEST") : "Synthetic Pickup organization";
                 db.ownerExecute("SET argopost.operator_environment='TEST';SELECT merchant.configure_local_workspace('"
                         +UUID.randomUUID()+"','PROVISION','"+org+"','"+name+"','"+customer
@@ -213,6 +223,7 @@ final class NetworkRegistryPostgresCases {
                 trackingChecks.forEach(Runnable::run);
                 System.out.println("ROAD_FLOW_POD=8 TRACKING=4 NOTICE=4");
             }
+            if(road) com.elogistic.backend.workflow.internal.PickupBookingPostgresCases.roadPickup(source,customer,roadOrgs);
         }
     }
 

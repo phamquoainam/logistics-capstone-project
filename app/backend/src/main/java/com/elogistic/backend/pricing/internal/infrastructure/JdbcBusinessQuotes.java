@@ -99,7 +99,7 @@ public final class JdbcBusinessQuotes implements BusinessQuotes {
         var c=active(a);
         if ("LOCAL".equals(in.route().classification()) && (in.pickup()!=null || in.codAmountVnd()!=null)) throw fail(UNSUPPORTED_ROUTE);
         if (in.serviceCode()!=null || "LOCAL".equals(in.route().classification()))
-            Objects.requireNonNullElse(in.serviceCode(),RoadService.ROAD_STANDARD).requireOutbound(in.route());
+            Objects.requireNonNullElse(in.serviceCode(),RoadService.ROAD_STANDARD).requireOutbound(in.route(),in.pickup()!=null);
         var rules=in.serviceCode()==null ? rules(a) : dropOffOffers(a).get(in.serviceCode());
         if (rules==null) throw fail(UNSUPPORTED_ROUTE);
         List<PilotQuotes.Line> lines;

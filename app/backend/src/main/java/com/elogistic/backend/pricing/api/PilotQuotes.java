@@ -21,7 +21,6 @@ public interface PilotQuotes {
         }
         public Request {
             if (serviceCode == RoadService.ROAD_STANDARD) serviceCode = null; // Preserve original operation fingerprints.
-            if (serviceCode != null && pickup != null) throw new IllegalArgumentException("DROP_OFF_ONLY");
             parcels=List.copyOf(parcels);
         }
     }

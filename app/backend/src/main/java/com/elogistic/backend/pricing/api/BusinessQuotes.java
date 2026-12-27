@@ -55,7 +55,6 @@ public interface BusinessQuotes {
         }
         public Request {
             if (serviceCode == RoadService.ROAD_STANDARD) serviceCode = null;
-            if (serviceCode != null && (pickup != null || codAmountVnd != null)) throw new IllegalArgumentException("NON_COD_DROP_OFF_ONLY");
             if (pickup != null && codAmountVnd != null) throw new IllegalArgumentException("COD_DROP_OFF_REQUIRED");
             parcels=List.copyOf(parcels);
         }
