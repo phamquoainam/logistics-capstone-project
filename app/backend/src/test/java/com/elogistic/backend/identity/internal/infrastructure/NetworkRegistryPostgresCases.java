@@ -394,18 +394,22 @@ final class NetworkRegistryPostgresCases {
         return List.copyOf(pairs);
     }
     void businessCodBatchThroughIntake(BatchContinuation next)throws Exception {
+        batchHost(ReceivingCase.COD_INTAKE_REVIEW,Objects.requireNonNull(next));
+    }
+    private void batchHost(ReceivingCase mode,BatchContinuation next)throws Exception {
         if(finalDevice!=null || financeContinuation!=null || completionConsumer!=ReleasedCompletionCohortConsumer.DEFAULT
                 || Boolean.getBoolean("test.e.business-clock") || !System.getProperty("test.pod.final-mode","").isEmpty()
                 || Boolean.getBoolean("test.return-source"))
             throw new IllegalStateException("BL501_FRESH_ORIGINAL_HOST_REQUIRED");
-        genuineOpenBookingAndCustodyRejectNetworkChanges(true,false,ReceivingCase.COD_INTAKE_REVIEW,null,
-                LinehaulIncidentReportPostgresCases.ReceivingProof.NONE,null,Objects.requireNonNull(next));
+        genuineOpenBookingAndCustodyRejectNetworkChanges(true,false,mode,null,
+                LinehaulIncidentReportPostgresCases.ReceivingProof.NONE,null,next);
     }
     void businessCodThroughAssignment() throws Exception {
         assertTrue(Boolean.getBoolean("test.pod.full-application"));
-        genuineOpenBookingAndCustodyRejectNetworkChanges(true,false,ReceivingCase.COD_ASSIGNMENT);
+        if(Boolean.getBoolean("test.bl501.assignments"))batchHost(ReceivingCase.COD_BATCH_ASSIGNMENT,null);
+        else genuineOpenBookingAndCustodyRejectNetworkChanges(true,false,ReceivingCase.COD_ASSIGNMENT);
     }
-    private enum ReceivingCase { COD_ASSIGNMENT,COD_INTAKE,COD_INTAKE_REVIEW,REROUTE_APPROVAL,REROUTE_CONTEXT,INCIDENT_ASSIGNMENT,INCIDENT,NONE,CURRENT,HISTORICAL,NEGATIVE,FRESH_SOURCE,FRESH_BUSINESS_SOURCE,ASSIGNMENT,RELEASE,RELEASE_WORKFLOW,RELEASE_WORKFLOW_BUSINESS,COMPLETION,COMPLETION_BUSINESS,MANIFEST_CUSTODY }
+    private enum ReceivingCase { COD_BATCH_ASSIGNMENT,COD_ASSIGNMENT,COD_INTAKE,COD_INTAKE_REVIEW,REROUTE_APPROVAL,REROUTE_CONTEXT,INCIDENT_ASSIGNMENT,INCIDENT,NONE,CURRENT,HISTORICAL,NEGATIVE,FRESH_SOURCE,FRESH_BUSINESS_SOURCE,ASSIGNMENT,RELEASE,RELEASE_WORKFLOW,RELEASE_WORKFLOW_BUSINESS,COMPLETION,COMPLETION_BUSINESS,MANIFEST_CUSTODY }
     void genuineLinehaulIncidentNativeHost(LinehaulIncidentReportPostgresCases.NativeConsumer consumer)throws Exception{
         genuineOpenBookingAndCustodyRejectNetworkChanges(false,false,ReceivingCase.INCIDENT_ASSIGNMENT,Objects.requireNonNull(consumer));
     }
@@ -451,7 +455,9 @@ final class NetworkRegistryPostgresCases {
         if(receivingProof!=LinehaulIncidentReportPostgresCases.ReceivingProof.NONE)assertEquals(ReceivingCase.REROUTE_APPROVAL,mode);
 
         boolean codAssignment=mode==ReceivingCase.COD_ASSIGNMENT;
-        boolean codCoverage=mode==ReceivingCase.COD_INTAKE_REVIEW||codAssignment;
+        boolean batchAssignment=mode==ReceivingCase.COD_BATCH_ASSIGNMENT;
+        Instant batchUntil=batchAssignment?Instant.now().plusSeconds(900).truncatedTo(java.time.temporal.ChronoUnit.MICROS):null;
+        boolean codCoverage=mode==ReceivingCase.COD_INTAKE_REVIEW||codAssignment||batchAssignment;
         if(finalDevice!=null && !codAssignment)throw new IllegalStateException("E_ONLY");
         boolean reroute=mode==ReceivingCase.REROUTE_CONTEXT||mode==ReceivingCase.REROUTE_APPROVAL;
         boolean receiving=mode!=ReceivingCase.NONE&&mode!=ReceivingCase.INCIDENT_ASSIGNMENT&&!reroute,historicalReceiving=mode==ReceivingCase.HISTORICAL,freshRestrictions=reroute||codAssignment||codCoverage||mode==ReceivingCase.COD_INTAKE||mode==ReceivingCase.FRESH_SOURCE||mode==ReceivingCase.FRESH_BUSINESS_SOURCE||mode==ReceivingCase.ASSIGNMENT||mode==ReceivingCase.RELEASE||mode==ReceivingCase.RELEASE_WORKFLOW||mode==ReceivingCase.RELEASE_WORKFLOW_BUSINESS||mode==ReceivingCase.COMPLETION||mode==ReceivingCase.COMPLETION_BUSINESS||mode==ReceivingCase.MANIFEST_CUSTODY;
@@ -487,7 +493,7 @@ final class NetworkRegistryPostgresCases {
                 // This scenario genuinely needs destination Ops TRANSFER_READ.
                 // Configure the registered receiving capability before any work;
                 // never weaken Workforce capability rules or inject a Site row.
-                var hubConfig=reroute?new CarrierNetworkCommands.SiteConfiguration(hubBase.name(),hubBase.locationText(),hubBase.areaCode(),hubBase.latitude(),hubBase.longitude(),hubBase.timezone(),hubBase.operatingHours(),List.of("SITE_READ","LINEHAUL_RECEIVING"),hubBase.state(),hubBase.effectiveFrom(),hubBase.effectiveTo()):hubBase;
+                var hubConfig=(reroute||batchAssignment)?new CarrierNetworkCommands.SiteConfiguration(hubBase.name(),hubBase.locationText(),hubBase.areaCode(),hubBase.latitude(),hubBase.longitude(),hubBase.timezone(),hubBase.operatingHours(),List.of("SITE_READ","LINEHAUL_RECEIVING"),hubBase.state(),hubBase.effectiveFrom(),hubBase.effectiveTo()):hubBase;
                 var hub=authority.executeNetwork(request,c->registry.createSite(c,UUID.randomUUID(),new CarrierNetworkCommands.SiteInput("OPEN-WORK-HUB-A2","HUB",hubConfig),"Owned genuine intake Hub prerequisite"));
                 var input=new CarrierNetworkCommands.LinkInput(station.targetId(),hub.targetId(),"ROAD_STANDARD","ARGO-SIM-COVERAGE-1","SIM-A1","SIM-DROP-A1",starts.plusSeconds(2),null);
                 var link=authority.executeNetwork(request,c->registry.createLink(c,UUID.randomUUID(),input,"Owned genuine intake link prerequisite"));
@@ -507,7 +513,7 @@ final class NetworkRegistryPostgresCases {
                 // Coverage keeps one pool/store for the owning fixture lifetime.
                 // Other cases retain their existing Browser-local pool.
                 var financeCoverage=codCoverage?new com.elogistic.backend.finance.internal.infrastructure.FreshCodReviewCoverage(
-                        source,organization,batch==null?1:3):null;
+                        source,organization,batch==null&&!batchAssignment?1:3):null;
                 if(completionConsumer instanceof ReturnCompletionPostgresCases returns) {
                     returns.prepare(fixture,source,organization);
                     S003CustomerBrowserRuntime.runOperations(source,fixture.operationsTestOperator(),station.targetId(),freshRestrictions,organization,false,null,returns);
@@ -522,14 +528,23 @@ final class NetworkRegistryPostgresCases {
                             Class.forName("com.elogistic.backend.finance.internal.infrastructure.JdbcCodReviewEvidence")).length);
                     }
                     assertFalse(lifetime.isClosed(),"NEXT_HOST_MUST_NOT_CLOSE_FINANCE_DATASOURCE");
-                    if(batch!=null){
+                    if(batch!=null||batchAssignment){
                         var tx=new org.springframework.transaction.support.TransactionTemplate(
                                 new org.springframework.jdbc.support.JdbcTransactionManager(source));
                         var originals=Objects.requireNonNull(tx.execute(t->financeCoverage.originalBatch()));
                         requireIntakePairs(fixture,source,originals);
                         assertEquals(0,jdbc.queryForObject(
                                 "SELECT count(*) FROM finance.cod_review_evidence WHERE kind<>'COVERAGE'",Integer.class));
-                        batch.accept(fixture,source,organization,station.targetId(),hub.targetId(),financeCoverage,originals);
+                        if(batchAssignment) {
+                            var publishing=new JdbcCoverageAdministration(source,authority,true);
+                            var effective=Instant.now().plusSeconds(4).truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+                            var route=new CoverageAdministration.Configuration("ARGO-SIM-COVERAGE-1","ROAD_STANDARD",
+                                    "SIM-A1","SIM-A2",station.targetId(),hub.targetId(),link.targetId(),effective,batchUntil);
+                            var draft=authority.executeNetwork(request,c->publishing.create(c,UUID.randomUUID(),route,"Owned batch Sorting route"));
+                            authority.executeNetwork(request,c->publishing.publish(c,UUID.randomUUID(),draft.targetId(),1,"Owned batch route publication"));
+                            new LinehaulReceivingCommandPostgresCases().assignBatch(fixture,source,password,
+                                    station.targetId(),hub.targetId(),authority,registry,request,financeCoverage,effective,batchUntil);
+                        } else batch.accept(fixture,source,organization,station.targetId(),hub.targetId(),financeCoverage,originals);
                         assertFalse(lifetime.isClosed(),"BL501_ISSUER_LIFETIME");
                         assertEquals(originals,tx.execute(t->financeCoverage.originalBatch()));
                         return;

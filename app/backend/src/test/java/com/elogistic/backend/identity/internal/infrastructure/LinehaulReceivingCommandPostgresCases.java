@@ -490,6 +490,92 @@ final class LinehaulReceivingCommandPostgresCases {
     }
     /** Registry commands only, after actual component Receiving; no fabricated
      * customer coverage, handling version, custody or another physical event. */
+    // BL-501 isolated fixture only. Same Ops and Courier as the single-order setup, no release grants.
+    void assignBatch(AdminOnboardingPostgresFixture fixture,DataSource source,String password,
+            UUID origin,UUID hub,AdminCommandAdmission network,CarrierNetworkCommands registry,UUID networkRequest,
+            com.elogistic.backend.finance.internal.infrastructure.FreshCodReviewCoverage coverage,
+            Instant effective,Instant until)throws Exception {
+        assertTrue(coverage.batchConfigured() && Instant.now().isBefore(until));
+        CourierCompletionStoragePostgresCases.requireReviewedHistory(fixture.database());
+        var pairs=NetworkRegistryPostgresCases.requireIntakePairs(fixture,source,
+                new TransactionTemplate(new DataSourceTransactionManager(source)).execute(t->coverage.originalBatch()));
+        var leg=physicalNextLegRegistry(fixture,hub,network,registry,networkRequest,true);
+        UUID destination=leg.destination();
+        long routeDeadline=System.nanoTime()+Duration.ofSeconds(10).toNanos();
+        while(Instant.now().isBefore(effective)||Instant.now().isBefore(leg.effectiveFrom())) {
+            assertTrue(System.nanoTime()<routeDeadline && Instant.now().isBefore(until));
+            Thread.sleep(25);
+        }
+        var system=new IdentitySessions(new JdbcIdentitySessionStore(source),new ProtectedSessionCredentials(),(o,r,s,p)->{},Clock.systemUTC());
+        try(var root=system.loginIdentity(new IdentitySessionCommands.Login(username(fixture,fixture.rootAccount()),password,UUID.randomUUID()))){
+            var claim=root.access();UUID request=UUID.randomUUID();
+            CurrentSessionAdmission requests=(operation,id)->{
+                if(operation!=CurrentSessionAdmission.Operation.CURRENT_SESSION||!request.equals(id))
+                    throw new IdentityCommandFailure(IdentityCommandFailure.Code.SESSION_INVALID);
+                return new CurrentSessionAdmission.Context(claim.sessionId(),claim.accountId(),claim.authVersion(),claim.issuedAt(),claim.expiresAt());
+            };
+            var administration=new JdbcStaffAdministration(source,requests,Clock.systemUTC(),"TEST");
+            var workforce=new JdbcWorkforceCommands(source,administration,fixture.protection());
+            var assignments=new JdbcWorkforceSiteAssignments(source);
+            String staffName="sorting-"+UUID.randomUUID()+"@example.invalid";
+            String driverName="driver-"+UUID.randomUUID()+"@example.invalid";
+            UUID staff=AssignmentPermissionCompatibilityPostgresCases.activate(source,fixture,workforce,request,
+                    staffName,password,WorkforceCommands.Purpose.OPERATIONS);
+            UUID driver=LinehaulPlanningCommandPostgresCases.invite(fixture,source,password,driverName,request,workforce);
+            var dispatcher=new CourierNativeHttpsHost.Credentials(staffName,password);
+            var mobile=new CourierNativeHttpsHost.Credentials(driverName,password);
+            for(UUID site:List.of(origin,hub)) {
+                for(String permission:List.of("SITE_READ","STATION_INVENTORY_READ","STATION_SORT_WRITE","STATION_MANIFEST_READ",
+                        "STATION_MANIFEST_WRITE","STATION_MANIFEST_SEAL","TRANSFER_READ","TRANSFER_PREPARE","TRANSFER_HANDOVER"))
+                    LinehaulPlanningCommandPostgresCases.grant(source,request,staff,site,permission,until,administration,workforce,assignments);
+                for(String permission:List.of("SITE_READ","LINEHAUL_TRIP_READ","LINEHAUL_HANDOVER"))
+                    LinehaulPlanningCommandPostgresCases.grant(source,request,driver,site,permission,until,administration,workforce,assignments);
+            }
+            for(String permission:List.of("RECEIVING_READ","RECEIVING_CONFIRM","DELIVERY_ELIGIBILITY_READ"))
+                LinehaulPlanningCommandPostgresCases.grant(source,request,staff,hub,permission,until,administration,workforce,assignments);
+            var previous=LinehaulPlanningCommandPostgresCases.grant(source,request,driver,origin,"LINEHAUL_TRANSPORT",until,administration,workforce,assignments);
+            LinehaulPlanningCommandPostgresCases.grant(source,request,driver,hub,"LINEHAUL_TRANSPORT",until,administration,workforce,assignments);
+            var ready=CurrentLegCommandPostgresCases.transportBatch(fixture,source,origin,hub,destination,staff,dispatcher,
+                    driver,mobile,until,coverage,()->{
+                // Retire the origin transport lease before moving the same driver to the third site.
+                administration.execute(request,driver,c->{
+                    var input=new WorkforceCommands.ScopeMutation(driver,previous.version(),"REVOKE_SITE",null,
+                            previous.id(),null,null,null,"Completed origin transport lease");
+                    var plan=workforce.prepareScope(c,UUID.randomUUID(),input);
+                    return assignments.revoke(StationSortingCommandPostgresCases.grantAccess(c,plan),previous.version());
+                });
+                for(String permission:List.of("SITE_READ","STATION_INVENTORY_READ","RECEIVING_READ","RECEIVING_CONFIRM",
+                        "DELIVERY_ELIGIBILITY_READ","DELIVERY_ASSIGNMENT_READ","DELIVERY_ASSIGNMENT_WRITE"))
+                    LinehaulPlanningCommandPostgresCases.grant(source,request,staff,destination,permission,until,administration,workforce,assignments);
+                for(String permission:List.of("SITE_READ","LINEHAUL_TRIP_READ","LINEHAUL_TRANSPORT","DELIVERY_ASSIGNMENT_READ"))
+                    LinehaulPlanningCommandPostgresCases.grant(source,request,driver,destination,permission,until,administration,workforce,assignments);
+            });
+            var batch=new NativeCodStation.Batch(coverage,ready);
+            var assigned=new HashSet<UUID>();
+            var clock=new CurrentLegCommandPostgresCases.NextLegClock(source,ZoneOffset.UTC);
+            for(var proof:ready) {
+                var shipment=proof.create().items().getFirst().binding().shipmentId();
+                var labels=pairs.stream().filter(pair->shipment.equals(NativeCodCohortProof.shipment(pair))).findFirst().orElseThrow();
+                var original=NativeCodCohortProof.readOriginal(source,shipment);
+                var deadline=NativeCodCohortProof.deadline(until,original);
+                assertTrue(Instant.now().isBefore(deadline));
+                try(var login=CurrentLegCommandPostgresCases.deliveryLogin(source,IdentitySessionStorage.OPS,dispatcher,clock);
+                    var driverLogin=CurrentLegCommandPostgresCases.deliveryLogin(source,IdentitySessionStorage.COURIER,mobile,clock)){
+                    var ops=StationSortingCommandPostgresCases.admission(source,login.access(),clock);
+                    var courier=DeliveryAssignmentNativePostgresCases.onwardCourier(source,driver,driverLogin.access());
+                    var result=DeliveryAssignmentNativePostgresCases.assignCodAfterReceiving(fixture,source,destination,
+                            proof.trip(),proof.confirmKey(),labels,original,staff,ops,dispatcher,driver,courier,deadline,batch);
+                    assertTrue(assigned.add(Objects.requireNonNull(result.assignment().assignmentId())));
+                    assertNull(result.assignment().movementId());
+                }
+            }
+            assertEquals(3,assigned.size());
+            assertTrue(Instant.now().isBefore(until));
+            assertEquals(0,new JdbcTemplate(source).queryForObject("SELECT count(*) FROM finance.cod_collection",Integer.class));
+            System.out.println("BL501_THREE_WEB_ASSIGNMENTS_VERIFIED");
+        }
+    }
+
     private record PhysicalLeg(UUID destination,UUID link,Instant effectiveFrom){}
     private PhysicalLeg physicalNextLegRegistry(AdminOnboardingPostgresFixture fixture,UUID hub,
         AdminCommandAdmission network,CarrierNetworkCommands registry,UUID request,boolean freshRestrictions)throws Exception{

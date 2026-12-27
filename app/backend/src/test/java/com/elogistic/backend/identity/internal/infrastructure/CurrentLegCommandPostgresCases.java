@@ -252,7 +252,9 @@ final class CurrentLegCommandPostgresCases {
     static List<ReadyForAssignment> transportBatch(AdminOnboardingPostgresFixture fixture,DataSource source,
             UUID station,UUID hub,UUID destination,UUID staff,CourierNativeHttpsHost.Credentials dispatcher,
             UUID driver,CourierNativeHttpsHost.Credentials mobile,Instant until,
-            com.elogistic.backend.finance.internal.infrastructure.FreshCodReviewCoverage coverage) throws Exception {
+            com.elogistic.backend.finance.internal.infrastructure.FreshCodReviewCoverage coverage,
+            Runnable switchToFinal) throws Exception {
+        Objects.requireNonNull(switchToFinal);
         if(station.equals(hub) || hub.equals(destination) || station.equals(destination) || staff.equals(driver)
                 || Boolean.getBoolean("test.onward.transfer-create-recovery-web-main")
                 || Boolean.getBoolean("test.onward.transfer-driver-outage-web-main")
@@ -265,6 +267,10 @@ final class CurrentLegCommandPostgresCases {
         var all=pairs.stream().flatMap(List::stream).toList();
         var ready=new ArrayList<ReadyForAssignment>();
         for(boolean first:List.of(true,false)) {
+            if(!first) {
+                if(!Instant.now().isBefore(until))throw new IllegalStateException("BL501_EXPIRED");
+                switchToFinal.run();
+            }
             UUID from=first?station:hub,to=first?hub:destination;
             int offset=0;
             for(var labels:pairs) {
