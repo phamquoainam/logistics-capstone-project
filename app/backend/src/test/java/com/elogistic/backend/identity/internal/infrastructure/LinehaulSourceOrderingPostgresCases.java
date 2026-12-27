@@ -222,10 +222,16 @@ final class LinehaulSourceOrderingPostgresCases {
                             credential.issuedAt(),credential.expiresAt());
                 },(r,s)->assertEquals(credential.sessionId(),s),Clock.systemUTC(),()->true);
                 UUID slot=UUID.randomUUID();
-                f.database().ownerExecute("INSERT INTO merchant.pickup_slot_revision SELECT '"+slot+"',1,environment,"
-                        +"dataset_version,area_code,service_code,station_id,station_version,zone_id,"
-                        +"transaction_timestamp()+interval '6 seconds',transaction_timestamp()+interval '90 seconds',"
-                        +"effective_from,effective_to,capacity FROM merchant.pickup_slot_revision WHERE service_code='ROAD_ECO'");
+                // Two consecutive disposable shifts. No adjustment to business time or recorded events.
+                f.database().ownerExecute("""
+                        INSERT INTO merchant.pickup_slot_revision
+                        SELECT window_id,1,environment,dataset_version,area_code,service_code,station_id,station_version,
+                               zone_id,transaction_timestamp()+starts,transaction_timestamp()+ends,effective_from,effective_to,capacity
+                        FROM merchant.pickup_slot_revision CROSS JOIN
+                          (VALUES ('%s'::uuid,interval '6 seconds',interval '20 seconds'),
+                                  (gen_random_uuid(),interval '20 seconds',interval '26 seconds')) windows(window_id,starts,ends)
+                        WHERE service_code='ROAD_ECO'
+                        """.formatted(slot));
                 PickupBookingPostgresCases.recoverPickup(source,customer,organization,slot,origin,driver,dispatcher,courier);
                 return 0;
             }
