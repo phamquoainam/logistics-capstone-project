@@ -2848,6 +2848,7 @@ PICKUP_COMPOSITION_REQUIRED = {
         'selectionConflictsReturnSafeReasonsWithoutRecordingActivity',
     ],
     BASE + 'workflow.internal.web.PickupShippingTests': [
+        'roadServiceDoesNotReplacePickupOrPermitPickupWithCod',
         'exactSlotChoiceDistinguishesPickupFromLegacyDropOff',
         'invalidOrCallerPricedSelectionsCannotFallBackToDropOff',
         'quoteResponsesHideRoutingProofAndFailuresDoNotExposeInternalData',
