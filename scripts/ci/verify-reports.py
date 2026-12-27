@@ -1793,6 +1793,8 @@ REQUIRED[BASE + 'orders.internal.infrastructure.PublicShipmentTrackingTests'] = 
     'publicCredentialNeverDecodesInternalOrLegacyIdentifiers',
     'disabledUnjoinedAndWritableTransactionsCannotReadPublicProjection',
     'referenceDisclosureRequiresExistingOwnerOrBusinessScopeAndRechecks',
+    'unapprovedOwnersNeverDiscloseGeneratedReferencesOrReachPublicMilestones',
+    'ownerReferenceCannotCrossPersonalAndBusinessEvenWhenHandlingReturns',
     'repeatedReadCannotGenerateReferenceEventCustodyOrFinancialEffects',
     'deliveryVersionPublishesOnlyWholeSetCoarseFactAndPreservesLegacyVersions',
     'deliveryVersionRejectsDuplicateNonfinalAndUnavailableFactsWithoutChangingKnownReferenceBehavior',
@@ -2263,6 +2265,30 @@ REQUIRED[BASE + 'finance.internal.infrastructure.JdbcCourierCodPendingTests'] = 
     'refusesUnboundTransactionOrOtherEnvironment',
     'returnsOnlyServerTermsForCompleteAuthorizedLoad',
     'revocationAfterInsertRollsBackBothObligationAndCallingTransaction',
+]
+REQUIRED[BASE + 'finance.internal.domain.SimulatedFreightEntriesTests'] = [
+    'cashAndOutstandingRefundBalanceAtOneStation',
+    'bindsBothSidesToTheSameObligationShipmentQuoteAndAmount',
+    'rejectsSelfExecutionForeignReceiptAndStaleOrMissingApproval',
+    'rejectsMissingWrongOrExhaustedFreightEvidence',
+]
+REQUIRED[BASE + 'workflow.internal.CounterStationInputTests'] = [
+    'normalizedContactAndRotatedKeyPreserveTheOriginalProof',
+    'bindsRevisionOperatorStationRouteAndService',
+    'bindsExplicitNullsContactsAndOrderedParcelDetails',
+    'onlyVerifiedStandardGoodsProjectToAnonymousPricingFacts',
+    'noCounterReadsOrQuotesOutsideTheirOriginalTestTransaction',
+    'rejectsPartnerCodMissingProofAndInvalidInputs',
+]
+REQUIRED[BASE + 'workflow.internal.CounterIntakeDocumentsTests'] = [
+    'readsStationAndPartnerDocumentsAfterQuoteExpiryWithoutRepricing',
+    'rejectsMissingDuplicateAndForeignBookingParcels',
+    'deniesAnotherPartnerAssignmentOperatorOrUnsupportedBookingBeforeQuoteLookup',
+    'failsBeforePaymentForUnconsumedExpiredOrRepricedQuote',
+    'refusesForeignOriginalKeyPointRevisionAmountOrImpossibleReceiptTime',
+    'missingReceiptOrUncheckedProviderNeverPermitsProjection',
+    'admissionIsBoundToOriginalThreadResourceAndOneOwnerRead',
+    'revokedBeforeReadDuringMissingPaymentOrDuringProjectionAborts',
 ]
 REQUIRED[BASE + 'finance.internal.infrastructure.JdbcOriginalCodReceiptsTests'] = [
     'foreignActorOriginalKeyOrEnvironmentNeverReturnsPendingOrSuccess',
@@ -2848,6 +2874,8 @@ PICKUP_COMPOSITION_REQUIRED = {
         'bothPickupAudiencesCanStartWithoutSharingEligibilityOrPublishingStationCommands',
     ],
     BASE + 'workflow.internal.web.PickupPoolHttpTests': [
+        'recoveryUsesCurrentStationAndOriginalConsentAndNeverActsOnRead',
+        'recoveryRejectsForgedAuthorityWrongScopeAndRevocation',
         'candidatesBindTheExactRequestAndOnlyExposeIdAndDisplayName',
         'replacementDirectoryRequiresBothPartsOfThePredecessor',
         'directoryRejectsUnknownOrAmbiguousSelectionAndAdmissionChanges',
