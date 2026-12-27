@@ -99,7 +99,8 @@ export function PilotBookingPanel({ draft, onEdit, preferredRoute, business, exi
   const session = useSyncExternalStore(customerClient.subscribe, customerClient.getSnapshot);
   const route = catalog?.coverage.routes.find(r => r.originCode === origin && r.destinationCode === destination);
   const local = route?.classification === 'LOCAL';
-  const offers = origin === 'SIM-A1' && (destination === 'SIM-A2' || local) && !pickup && !collectCash
+  const offers = origin === 'SIM-A1' && (destination === 'SIM-A2' || local)
+    && ((!pickup && !collectCash) || (destination === 'SIM-A2' && catalog?.roadOptionsEnabled))
     ? catalog?.dropOffOffers : undefined;
   const card = service ? offers?.[service] : catalog?.tariff;
   const selectedTariff = local && (!card?.local || pickup || collectCash) ? undefined : card;
@@ -189,7 +190,7 @@ export function PilotBookingPanel({ draft, onEdit, preferredRoute, business, exi
           <div><label htmlFor="pilot-service">Dịch vụ vận chuyển</label>
             <select id="pilot-service" value={service ?? 'ROAD_STANDARD'} onChange={e => {
               setService(e.target.value === 'ROAD_STANDARD' ? undefined : e.target.value as ExtraService);
-              setQuote(undefined);
+              selectSlot();
             }}>
               <option value="ROAD_STANDARD">{roadServices.ROAD_STANDARD}</option>
               {(['ROAD_ECO', 'ROAD_EXPRESS'] as const).filter(code => (local ? offers?.[code]?.local : offers?.[code]) || service === code).map(code =>
@@ -209,7 +210,7 @@ export function PilotBookingPanel({ draft, onEdit, preferredRoute, business, exi
           </div>
         </div>}
         {pickup ? (route && catalog.pickupEnabled
-          ? <PickupSchedule key={[draft.id, draft.version, origin, destination].join('/')} draft={draft}
+          ? <PickupSchedule key={[draft.id, draft.version, origin, destination, service].join('/')} draft={draft} service={service}
               business={business} origin={origin} destination={destination} selected={slot} onSelect={selectSlot} />
           : <p role="alert">Lịch lấy hàng hiện không khả dụng.</p>)
           : <p>Gửi tại <strong>{route ? counterName(route.dropOffCode) : 'điểm chưa xác định'}</strong> · Mô phỏng</p>}

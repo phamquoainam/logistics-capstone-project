@@ -4,6 +4,7 @@ import com.elogistic.backend.pricing.api.PublicPilotEstimates;
 import com.elogistic.backend.pricing.internal.application.PilotEstimateApplication;
 import com.elogistic.backend.pricing.api.BusinessQuotes;
 import com.elogistic.backend.pricing.api.PickupPolicy;
+import com.elogistic.backend.pricing.api.RoadService;
 import com.elogistic.backend.pricing.internal.domain.PickupPricing;
 import com.elogistic.backend.pricing.internal.domain.QuoteSnapshotPolicy.PickupFee;
 import com.elogistic.backend.pricing.internal.domain.QuoteSnapshotPolicy.PickupRate;
@@ -45,7 +46,9 @@ public class PilotPricingConfiguration {
                 "ROAD_STANDARD", env.getRequiredProperty("shipping.pilot.pickup-tariff-version"),
                 env.getRequiredProperty("shipping.pilot.pickup-surcharge-vnd",Long.class),
                 Instant.parse(env.getRequiredProperty("shipping.pilot.pickup-effective-from")),
-                Instant.parse(env.getRequiredProperty("shipping.pilot.pickup-effective-to")));
+                Instant.parse(env.getRequiredProperty("shipping.pilot.pickup-effective-to")),
+                env.getProperty("shipping.pilot.service-booking-enabled",Boolean.class,false)
+                && env.getProperty("shipping.pilot.road-options-enabled",Boolean.class,false));
         // The V88 LOCAL/TEST contract authorizes only this amount. Never default a missing rate.
         if (policy.surchargeVnd()!=0) throw new IllegalStateException("PICKUP_RATE_UNAPPROVED");
         return policy;
@@ -55,7 +58,12 @@ public class PilotPricingConfiguration {
         if (policy == null) return PickupPricing.disabled();
         var rate = new PickupRate(policy.service(),policy.tariffVersion(),
                 new PickupFee(policy.version(),policy.surchargeVnd()),policy.startsAt(),policy.endsAt());
-        return new PickupPricing(policy.environment(), List.of(rate));
+        if (!policy.roadOptions()) return new PickupPricing(policy.environment(), List.of(rate));
+        var rates = new ArrayList<>(List.of(rate));
+        for (var service : List.of(RoadService.ROAD_ECO, RoadService.ROAD_EXPRESS))
+            rates.add(new PickupRate(service.name(),service.pilotVersion(),
+                    new PickupFee(policy.version(),policy.surchargeVnd()),policy.startsAt(),policy.endsAt()));
+        return new PickupPricing(policy.environment(), rates);
     }
 
     @Bean PilotQuotes pilotQuotes(JdbcPilotQuoteStore store,Environment env,

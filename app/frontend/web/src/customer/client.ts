@@ -65,7 +65,7 @@ export type PickupSlot = PickupTime & { slotId: string; slotVersion: number };
 export type PickupSummary = PickupTime & { surchargeVnd: number };
 export type PickupPage = { items: PickupSlot[]; page: number; hasMore: boolean };
 export type ExtraService = 'ROAD_ECO' | 'ROAD_EXPRESS';
-export type PilotCatalog = { dropOffOffers?: Partial<Record<ExtraService, PilotCatalog['tariff']>>; pickupEnabled?: true; simulation: true; serviceCode: 'ROAD_STANDARD'; quoteEnabled: true; bookingEnabled: true; coverage: { datasetVersion: string; namespace: string; provenance: 'SIMULATION'; effectiveFrom: string; areas: { code: string; region: string; label: string; dropOffCode: string }[]; routes: PilotRoute[] }; tariff: { local?: { firstVnd: number; stepVnd: number }; version: string; intraFirstVnd: number; intraStepVnd: number; interFirstVnd: number; interStepVnd: number; stepGrams: number; volumetricDivisor: number; maxParcels: number; maxActualGrams: number; maxDimensionMm: number; maxGirthMm: number; ttlSeconds: number; taxTreatment: 'SIMULATION_NOT_TAX_INVOICE' }; paymentMethod: 'CASH_ON_HANDOVER'; payer: 'SENDER'; paymentCollectionEnabled: false };
+export type PilotCatalog = { roadOptionsEnabled?: true; dropOffOffers?: Partial<Record<ExtraService, PilotCatalog['tariff']>>; pickupEnabled?: true; simulation: true; serviceCode: 'ROAD_STANDARD'; quoteEnabled: true; bookingEnabled: true; coverage: { datasetVersion: string; namespace: string; provenance: 'SIMULATION'; effectiveFrom: string; areas: { code: string; region: string; label: string; dropOffCode: string }[]; routes: PilotRoute[] }; tariff: { local?: { firstVnd: number; stepVnd: number }; version: string; intraFirstVnd: number; intraStepVnd: number; interFirstVnd: number; interStepVnd: number; stepGrams: number; volumetricDivisor: number; maxParcels: number; maxActualGrams: number; maxDimensionMm: number; maxGirthMm: number; ttlSeconds: number; taxTreatment: 'SIMULATION_NOT_TAX_INVOICE' }; paymentMethod: 'CASH_ON_HANDOVER'; payer: 'SENDER'; paymentCollectionEnabled: false };
 export type PilotQuote = { id: string; accountId: string; draftId: string; draftVersion: number; tariffVersion: string; route: Omit<PilotRoute, 'dropOffCode'> & { dropOffCode: string | null }; parcels: { weightGrams: number; lengthMm: number; widthMm: number; heightMm: number }[]; feeLines: { parcelNumber: number; actualGrams: number; chargeableGrams: number; feeVnd: number }[]; totalVnd: number; taxTreatment: 'SIMULATION_NOT_TAX_INVOICE'; createdAt: string; expiresAt: string; consumedBy: string | null };
 export type PilotQuoteView = { pickup?: PickupSummary; quote: PilotQuote; usable: boolean; serverTime: string };
 export type BusinessQuote = Omit<PilotQuote, 'accountId' | 'draftId' | 'draftVersion'> & { organizationId: string; facilityId: string | null; creatorAccountId: string; preparationId: string; preparationVersion: number; contractId: string; contractVersion: number };
@@ -330,10 +330,11 @@ export function createCustomerClient(ports: Ports = { fetch: (...args) => fetch(
   }
   function quoteBody(originCode: string, destinationCode: string, ordinaryGoodsConfirmed: boolean, slot?: PickupSlot, serviceCode?: ExtraService) {
     const facts = { originCode, destinationCode, ordinaryGoodsConfirmed };
-    if (serviceCode && (slot || !['ROAD_ECO', 'ROAD_EXPRESS'].includes(serviceCode))) throw new CustomerApiError('VALIDATION_FAILED');
+    if (serviceCode && (!['ROAD_ECO', 'ROAD_EXPRESS'].includes(serviceCode)
+        || (slot && (originCode !== 'SIM-A1' || destinationCode !== 'SIM-A2')))) throw new CustomerApiError('VALIDATION_FAILED');
     if (!slot) return serviceCode ? { ...facts, serviceCode } : facts;
     if (!uuid.test(slot.slotId) || !version(slot.slotVersion)) throw new CustomerApiError('VALIDATION_FAILED');
-    return { ...facts, pickup: { slotId: slot.slotId, slotVersion: slot.slotVersion } };
+    return { ...facts, ...(serviceCode ? { serviceCode } : {}), pickup: { slotId: slot.slotId, slotVersion: slot.slotVersion } };
   }
   function pilotQuote(v: unknown, owner = state.subject?.accountId, pickup = false): PilotQuote {
     if (!record(v) || !exact(v, ['id', 'accountId', 'draftId', 'draftVersion', 'tariffVersion', 'route', 'parcels', 'feeLines', 'totalVnd', 'taxTreatment', 'createdAt', 'expiresAt', 'consumedBy']) || typeof v.id !== 'string' || !uuid.test(v.id) || v.accountId !== owner || typeof v.draftId !== 'string' || !uuid.test(v.draftId) || !version(v.draftVersion) || !text(v.tariffVersion, 64) || !validRoute(v.route, pickup) || !money(v.totalVnd) || v.taxTreatment !== 'SIMULATION_NOT_TAX_INVOICE' || !date(v.createdAt) || !date(v.expiresAt) || Date.parse(v.expiresAt) - Date.parse(v.createdAt) !== 900000 || v.consumedBy !== null && (typeof v.consumedBy !== 'string' || !uuid.test(v.consumedBy)) || !Array.isArray(v.parcels) || !v.parcels.length || v.parcels.length > 5 || !Array.isArray(v.feeLines) || v.feeLines.length !== v.parcels.length) malformed();
@@ -345,6 +346,7 @@ export function createCustomerClient(ports: Ports = { fetch: (...args) => fetch(
     if (!v.parcels.every(p => record(p) && exact(p, ['weightGrams', 'lengthMm', 'widthMm', 'heightMm']) && Object.values(p).every(version)) || !v.feeLines.every((line, i) => record(line) && exact(line, ['parcelNumber', 'actualGrams', 'chargeableGrams', 'feeVnd']) && line.parcelNumber === i + 1 && line.actualGrams === (v.parcels as PilotQuote['parcels'])[i].weightGrams && version(line.chargeableGrams) && line.chargeableGrams % 500 === 0 && money(line.feeVnd)) || v.feeLines.reduce((sum, line) => sum + (line as { feeVnd: number }).feeVnd, 0) !== v.totalVnd) malformed();
   }
   function serviceFacts(v: Record<string, unknown>) {
+    if ('roadOptionsEnabled' in v && (v.roadOptionsEnabled !== true || !v.pickupEnabled || !('dropOffOffers' in v))) malformed();
     if (!('dropOffOffers' in v)) return;
     if (!record(v.dropOffOffers) || !record(v.tariff) || !v.quoteEnabled) malformed();
     const versions = new Set([v.tariff.version]);
@@ -759,12 +761,12 @@ export function createCustomerClient(ports: Ports = { fetch: (...args) => fetch(
       return { version: v.version, recordedAt: v.recordedAt };
     }),
     readPickupSlots: (draft: ShippingDraft | BusinessPreparation, originCode: string, destinationCode: string,
-                       page: number, context?: BusinessContext) => ports.lock(async () => {
+                       page: number, context?: BusinessContext, service?: ExtraService) => ports.lock(async () => {
       if (!uuid.test(draft.id) || !version(draft.version) || !Number.isInteger(page) || page < 0 || page > 9999
           || !text(originCode, 32) || !text(destinationCode, 32)
           || (context ? !('organizationId' in draft) || draft.organizationId !== context.organizationId
             : !('accountId' in draft) || draft.accountId !== state.subject?.accountId)) throw new CustomerApiError('VALIDATION_FAILED');
-      const path = draft.id + '/pickup-slots?' + new URLSearchParams({ originCode, destinationCode, page: String(page) });
+      const path = draft.id + '/pickup-slots?' + new URLSearchParams({ originCode, destinationCode, page: String(page), ...(service ? { serviceCode: service } : {}) });
       const result = context
         ? await businessPreparationRequest(context, 'shipment-preparations/' + path, 'GET', undefined, undefined, draft.version)
         : await pilotRead('shipment-drafts/' + path, 65536, draft.version);
@@ -773,7 +775,7 @@ export function createCustomerClient(ports: Ports = { fetch: (...args) => fetch(
     }),
     readBusinessCatalog: (context: BusinessContext) => ports.lock(async (): Promise<BusinessCatalog> => {
       const { value: v } = await businessPreparationRequest(context, 'shipping-catalog');
-      if (!record(v) || !exact(v, ['simulation', 'serviceCode', 'quoteEnabled', 'bookingEnabled', 'coverage', 'tariff', 'contract', 'paymentMethod', 'payer', 'paymentCollectionEnabled'], ['pickupEnabled','codMaximumVnd','dropOffOffers']) || ('codMaximumVnd' in v && !version(v.codMaximumVnd)) || Object.hasOwn(v, 'pickupEnabled') && v.pickupEnabled !== true || v.simulation !== true || v.serviceCode !== 'ROAD_STANDARD' || typeof v.quoteEnabled !== 'boolean' || typeof v.bookingEnabled !== 'boolean' || v.paymentMethod !== 'CASH_ON_HANDOVER' || v.payer !== 'SENDER' || v.paymentCollectionEnabled !== false) malformed();
+      if (!record(v) || !exact(v, ['simulation', 'serviceCode', 'quoteEnabled', 'bookingEnabled', 'coverage', 'tariff', 'contract', 'paymentMethod', 'payer', 'paymentCollectionEnabled'], ['pickupEnabled','codMaximumVnd','dropOffOffers','roadOptionsEnabled']) || ('codMaximumVnd' in v && !version(v.codMaximumVnd)) || Object.hasOwn(v, 'pickupEnabled') && v.pickupEnabled !== true || v.simulation !== true || v.serviceCode !== 'ROAD_STANDARD' || typeof v.quoteEnabled !== 'boolean' || typeof v.bookingEnabled !== 'boolean' || v.paymentMethod !== 'CASH_ON_HANDOVER' || v.payer !== 'SENDER' || v.paymentCollectionEnabled !== false) malformed();
       catalogFacts(v.coverage, v.tariff); serviceFacts(v); const c = v.contract;
       if (c !== null && (!record(c) || !exact(c, ['id', 'organizationId', 'version', 'tariffVersion', 'state', 'effectiveFrom', 'effectiveTo']) || typeof c.id !== 'string' || !uuid.test(c.id) || c.organizationId !== context.organizationId || !version(c.version) || !text(c.tariffVersion, 64) || !['ACTIVE', 'SUSPENDED'].includes(String(c.state)) || !date(c.effectiveFrom) || c.effectiveTo !== null && !date(c.effectiveTo))) malformed();
       if ((v.quoteEnabled || v.bookingEnabled) && (!record(c) || c.state !== 'ACTIVE' || !record(v.tariff) || c.tariffVersion !== v.tariff.version)) malformed(); return v as BusinessCatalog;
@@ -782,7 +784,7 @@ export function createCustomerClient(ports: Ports = { fetch: (...args) => fetch(
       if (draft.organizationId !== context.organizationId || !uuid.test(draft.id)) throw new CustomerApiError('VALIDATION_FAILED');
       const slot = typeof selection === 'number' ? undefined : selection;
       const codAmountVnd = typeof selection === 'number' ? selection : undefined;
-      if (codAmountVnd !== undefined && (service || !version(codAmountVnd))) throw new CustomerApiError('VALIDATION_FAILED');
+      if (codAmountVnd !== undefined && (!version(codAmountVnd) || (service && (originCode !== 'SIM-A1' || destinationCode !== 'SIM-A2')))) throw new CustomerApiError('VALIDATION_FAILED');
       const r = await businessPreparationRequest(context, 'shipment-preparations/' + draft.id + '/quotes', 'POST', {
         ...quoteBody(originCode, destinationCode, ordinaryGoodsConfirmed, slot, service),
         ...(codAmountVnd === undefined ? {} : { codAmountVnd }),
@@ -946,7 +948,7 @@ export function createCustomerClient(ports: Ports = { fetch: (...args) => fetch(
     }),
     readPilotCatalog: () => ports.lock(async (): Promise<PilotCatalog> => {
       const { value: v } = await pilotRead('shipping-catalog');
-      if (!record(v) || !exact(v, ['simulation', 'serviceCode', 'quoteEnabled', 'bookingEnabled', 'coverage', 'tariff', 'paymentMethod', 'payer', 'paymentCollectionEnabled'], ['pickupEnabled','dropOffOffers']) || Object.hasOwn(v, 'pickupEnabled') && v.pickupEnabled !== true || v.simulation !== true || v.serviceCode !== 'ROAD_STANDARD' || v.quoteEnabled !== true || v.bookingEnabled !== true || v.paymentMethod !== 'CASH_ON_HANDOVER' || v.payer !== 'SENDER' || v.paymentCollectionEnabled !== false || !record(v.coverage) || !record(v.tariff)) malformed();
+      if (!record(v) || !exact(v, ['simulation', 'serviceCode', 'quoteEnabled', 'bookingEnabled', 'coverage', 'tariff', 'paymentMethod', 'payer', 'paymentCollectionEnabled'], ['pickupEnabled','dropOffOffers','roadOptionsEnabled']) || Object.hasOwn(v, 'pickupEnabled') && v.pickupEnabled !== true || v.simulation !== true || v.serviceCode !== 'ROAD_STANDARD' || v.quoteEnabled !== true || v.bookingEnabled !== true || v.paymentMethod !== 'CASH_ON_HANDOVER' || v.payer !== 'SENDER' || v.paymentCollectionEnabled !== false || !record(v.coverage) || !record(v.tariff)) malformed();
       catalogFacts(v.coverage, v.tariff); serviceFacts(v); return v as PilotCatalog;
     }),
     createPilotQuote: (draft: string, version: number, originCode: string, destinationCode: string, ordinaryGoodsConfirmed: boolean, key: string, slot?: PickupSlot, service?: ExtraService) => ports.lock(async () => {

@@ -47,22 +47,36 @@ final class PickupShipping {
         if (!published.isEmpty()) result.put("dropOffOffers",published);
     }
 
+    private static final Set<String> SERVICE_PICKUP = Set.of("originCode","destinationCode","ordinaryGoodsConfirmed","pickup","serviceCode");
+
     static RoadService service(JsonNode body) {
         if (!body.has("serviceCode")) return null;
-        if (!body.get("serviceCode").isString() || !SERVICE.equals(body.propertyNames()))
+        if (!body.get("serviceCode").isString() || !(validShape(body,QUOTE)
+                || body.propertyNames().equals(Set.of("originCode","destinationCode","ordinaryGoodsConfirmed","codAmountVnd","serviceCode"))))
             throw problem(400,"VALIDATION_FAILED");
-        return switch (body.get("serviceCode").asString()) {
+        return extraService(body.get("serviceCode").asString());
+    }
+
+    private static RoadService extraService(String code) {
+        return switch (code) {
             case "ROAD_ECO" -> RoadService.ROAD_ECO;
             case "ROAD_EXPRESS" -> RoadService.ROAD_EXPRESS;
             default -> throw problem(400,"VALIDATION_FAILED");
         };
     }
 
-    record Query(String origin, String destination, int page) {}
+    record Query(String origin, String destination, int page, RoadService service) {}
+
+    static void requireRoadOptions(PickupBookingWorkflow pickup, RoadService service, PilotQuotes.Route route) {
+        if (service == null) return;
+        if (pickup == null || !pickup.roadOptions() || !"SIM-A1".equals(route.originCode())
+                || !"SIM-A2".equals(route.destinationCode()) || !"INTRA".equals(route.classification()))
+            throw problem(400,"VALIDATION_FAILED");
+    }
 
     static Query query(jakarta.servlet.http.HttpServletRequest request) {
         var params = request.getParameterMap();
-        if (!Set.of("originCode","destinationCode","page").containsAll(params.keySet())
+        if (!Set.of("originCode","destinationCode","page","serviceCode").containsAll(params.keySet())
                 || params.values().stream().anyMatch(values -> values.length != 1))
             throw problem(400, "VALIDATION_FAILED");
         String origin = request.getParameter("originCode");
@@ -71,12 +85,14 @@ final class PickupShipping {
         if (origin == null || destination == null || origin.isBlank() || destination.isBlank()
                 || origin.length() > 32 || destination.length() > 32
                 || page != null && !page.matches("0|[1-9][0-9]{0,3}")) throw problem(400, "VALIDATION_FAILED");
-        return new Query(origin, destination, page == null ? 0 : Integer.parseInt(page));
+        String code = request.getParameter("serviceCode");
+        return new Query(origin, destination, page == null ? 0 : Integer.parseInt(page), code == null ? null : extraService(code));
     }
 
     static boolean validShape(JsonNode value, Set<String> expected) {
         return value != null && value.isObject() && (value.propertyNames().equals(expected)
-                || QUOTE.equals(expected) && (value.propertyNames().equals(PICKUP) || value.propertyNames().equals(SERVICE)));
+                || QUOTE.equals(expected) && (value.propertyNames().equals(PICKUP) || value.propertyNames().equals(SERVICE)
+                || value.propertyNames().equals(SERVICE_PICKUP)));
     }
 
     static PickupSelection.Choice choice(JsonNode body) {

@@ -70,6 +70,7 @@ public final class BusinessShippingHttp {
             catch (IllegalStateException inactive) { /* ordinary Drop-off remains available */ }
         }
         if (pickup != null && Boolean.TRUE.equals(result.get("quoteEnabled"))) result.put("pickupEnabled",true);
+        if (pickup != null && pickup.roadOptions() && result.containsKey("dropOffOffers")) result.put("roadOptionsEnabled",true);
         return result;});}
     private Map<String,Object> quoteView(Scope a, BusinessQuotes.Quote q) {
         boolean usable;
@@ -110,8 +111,10 @@ public final class BusinessShippingHttp {
                 throw new BusinessPreparations.Failure("PRECONDITION_STALE");
             a.requirePermission("shipment.quote", d.facilityId());
             var selected = PickupShipping.route(route(a, query.origin(), query.destination()));
+            PickupShipping.requireRoadOptions(pickup,query.service(),selected);
+            var rules = query.service() == null ? quotes.rules(a) : quotes.dropOffOffers(a).get(query.service());
             return PickupShipping.execute(() -> PickupShipping.require(pickup)
-                    .schedule(a.preparation(), d, selected, quotes.rules(a), query.page()));
+                    .schedule(a.preparation(), d, selected, rules, query.page()));
         });
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(result);
     }
@@ -137,10 +140,12 @@ public final class BusinessShippingHttp {
             var selected=choice==null ? catalog : PickupShipping.route(catalog);
             var facts=d.input().parcels().stream().map(p -> new PilotQuotes.Parcel(
                     p.weightGrams(),p.lengthMm(),p.widthMm(),p.heightMm())).toList();
+            var service = PickupShipping.service(body);
+            if (choice != null || amount != null) PickupShipping.requireRoadOptions(pickup,service,selected);
             var input=new BusinessQuotes.Request(d.id(),d.version(),d.facilityId(),selected,facts,
-                    body.get("ordinaryGoodsConfirmed").asBoolean(),amount,choice,PickupShipping.service(body));
+                    body.get("ordinaryGoodsConfirmed").asBoolean(),amount,choice,service);
             var priced=choice==null ? quotes.create(a,input,key) : PickupShipping.execute(() ->
-                    quotes.create(PickupShipping.require(pickup).pricing(a.preparation(),d,selected,choice),input,key));
+                    quotes.create(PickupShipping.require(pickup).pricing(a.preparation(),d,selected,choice,service),input,key));
             return quoteView(a,priced);
         });
         var q=(BusinessQuotes.Quote)result.get("quote");

@@ -133,7 +133,7 @@ for (const serviceCode of ['ROAD_ECO', 'ROAD_EXPRESS']) {
       await route.fulfill({ json: { simulation: true, serviceCode: 'ROAD_STANDARD', quoteEnabled: true, bookingEnabled: true,
         tariff: { ...base, local: { firstVnd: 19000, stepVnd: 2500 } }, coverage: { datasetVersion: 'ARGO-SIM-COVERAGE-1', namespace: 'ARGO_SIMULATED_ADMIN_1',
           provenance: 'SIMULATION', effectiveFrom: new Date().toISOString(), areas, routes },
-        dropOffOffers: { [serviceCode]: { ...base, version, intraFirstVnd: price, intraStepVnd: express ? 4000 : 2500,
+        pickupEnabled: true, roadOptionsEnabled: true, dropOffOffers: { [serviceCode]: { ...base, version, intraFirstVnd: price, intraStepVnd: express ? 4000 : 2500,
           local: { firstVnd: express ? 26000 : 15000, stepVnd: express ? 3500 : 2000 },
           interFirstVnd: express ? 50000 : 30000, interStepVnd: express ? 6500 : 4000 } },
         paymentMethod: 'CASH_ON_HANDOVER', payer: 'SENDER', paymentCollectionEnabled: false } });
@@ -150,6 +150,18 @@ for (const serviceCode of ['ROAD_ECO', 'ROAD_EXPRESS']) {
     await expect(page.getByText(/Nội tỉnh ·/)).toContainText(express ? '26.000' : '15.000');
     await page.locator('#pilot-destination').selectOption('SIM-A2');
     await expect(service).toHaveValue(serviceCode);
+    const requests: (string | null)[] = [];
+    await page.route('**/pickup-slots?**', async route => {
+      requests.push(new URL(route.request().url()).searchParams.get('serviceCode'));
+      await route.fulfill({ json: { items: [slot], page: 0, hasMore: false }, headers: { 'Cache-Control': 'no-store' } });
+    });
+    await page.locator('#pilot-method').selectOption('pickup');
+    await page.getByLabel('Khung giờ lấy hàng').selectOption(slot.slotId);
+    await service.selectOption('ROAD_STANDARD');
+    await expect(page.getByLabel('Khung giờ lấy hàng')).toHaveValue('');
+    expect(requests).toEqual([serviceCode, null]);
+    await page.locator('#pilot-method').selectOption('drop-off');
+    await service.selectOption(serviceCode);
     const sent = page.waitForRequest(r => r.url().endsWith('/quotes'));
     await page.getByRole('button', { name: 'Lấy báo giá mô phỏng', exact: true }).click();
     expect((await sent).postDataJSON()).toEqual({ originCode: 'SIM-A1', destinationCode: 'SIM-A2', ordinaryGoodsConfirmed: true, serviceCode });
