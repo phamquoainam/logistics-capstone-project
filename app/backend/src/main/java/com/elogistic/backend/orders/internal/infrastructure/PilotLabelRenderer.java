@@ -76,7 +76,7 @@ public final class PilotLabelRenderer {
         String handover;
         if (pickup != null) {
             if (route.dropOffCode() != null || !pickup.areaCode().equals(route.originCode())
-                    || !"ROAD_STANDARD".equals(pickup.serviceCode()))
+                    || !service.name().equals(pickup.serviceCode()))
                 throw new IllegalArgumentException("LABEL_PICKUP_MISMATCH");
             handover = "Lấy hàng tại địa chỉ người gửi";
         } else {

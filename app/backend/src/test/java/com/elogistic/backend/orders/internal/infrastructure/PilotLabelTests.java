@@ -1,6 +1,9 @@
 package com.elogistic.backend.orders.internal.infrastructure;
 import com.elogistic.backend.orders.api.*;
 import com.elogistic.backend.pricing.api.PilotQuotes;
+import com.elogistic.backend.pricing.api.HistoricalTariffServices;
+import com.elogistic.backend.pricing.api.PickupSelection;
+import com.elogistic.backend.pricing.api.RoadService;
 import com.google.zxing.*;
 import com.google.zxing.client.j2se.BufferedImageLuminanceSource;
 import com.google.zxing.common.HybridBinarizer;
@@ -117,6 +120,24 @@ class PilotLabelTests {
         assertThrows(IllegalArgumentException.class, () -> renderer.render(s.code(),s.input(),route,s.parcels()));
         assertThrows(IllegalArgumentException.class, () -> renderer.render(s.code(),s.input(),route,s.parcels(),pickup,true));
         assertThrows(IllegalArgumentException.class, () -> renderer.render(s.code(),s.input(),q.route(),s.parcels(),pickup));
+        for (var service : List.of(RoadService.ROAD_ECO, RoadService.ROAD_EXPRESS)) {
+            var selection = new PickupSelection(pickup.slotId(), 1, "TEST", "SIM-A1", service.name(),
+                    pickup.zoneId(), pickup.startsAt(), pickup.endsAt(), pickup.stationId(), 1,
+                    pickup.coverageId(), 1, pickup.policyVersion(), 0L);
+            var road = PilotLabelRenderer.booked((access, version) ->
+                    new HistoricalTariffServices.Service(version, service.name()), () -> {}, service.pilotVersion());
+            assertThrows(IllegalArgumentException.class,
+                    () -> road.render(s.code(), s.input(), route, s.parcels(), pickup));
+            assertThrows(IllegalArgumentException.class,
+                    () -> renderer.render(s.code(), s.input(), route, s.parcels(), selection));
+            try (var pdf = Loader.loadPDF(road.render(s.code(), s.input(), route, s.parcels(), selection))) {
+                assertParcelBarcodes(pdf, s.parcels());
+                var text = new PDFTextStripper().getText(pdf);
+                assertEquals(2, text.split(service.name(), -1).length - 1);
+                assertEquals(2, text.split("Lấy hàng tại địa chỉ người gửi", -1).length - 1);
+                assertFalse(text.contains(selection.slotId().toString()));
+            }
+        }
     }
 
     @Test void bookedMultiParcelLabelsRenderVietnameseAndDecodeStableUniqueCode128()throws Exception{
