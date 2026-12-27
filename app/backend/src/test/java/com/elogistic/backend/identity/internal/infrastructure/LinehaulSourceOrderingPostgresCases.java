@@ -148,7 +148,18 @@ final class LinehaulSourceOrderingPostgresCases {
     }
 
     /** Disposable V107 cohort only. Staff and Courier use real scoped sessions, scans are component inputs. */
+    static void pickupRecovery(AdminOnboardingPostgresFixture f,DataSource source,String password,
+                               UUID customer,UUID organization)throws Exception {
+        assertEquals("true",System.getenv("ARGOPOST_PICKUP_RECOVERY_TEST"));
+        assertEquals(0,roadFlow(f,source,password,customer,organization));
+    }
+
     static int roadFlow(AdminOnboardingPostgresFixture f,DataSource source,String password)throws Exception {
+        return roadFlow(f,source,password,null,null);
+    }
+    private static int roadFlow(AdminOnboardingPostgresFixture f,DataSource source,String password,
+                                UUID customer,UUID organization)throws Exception {
+        boolean recovery=customer!=null;
         var jdbc=new JdbcTemplate(source);
         UUID origin=jdbc.queryForObject("SELECT id FROM dispatch.carrier_site WHERE code='SIM-DROP-A1'",UUID.class);
         UUID destination=jdbc.queryForObject("SELECT id FROM dispatch.carrier_site WHERE code='SIM-DROP-A2'",UUID.class);
@@ -162,8 +173,8 @@ final class LinehaulSourceOrderingPostgresCases {
                 return new CurrentSessionAdmission.Context(grant.sessionId(),grant.accountId(),grant.authVersion(),grant.issuedAt(),grant.expiresAt());
             };
             var admin=new JdbcStaffAdministration(source,requests,Clock.systemUTC(),"TEST");
-            var workforce=new JdbcWorkforceCommands(source,admin,f.protection());
-            var assignments=new JdbcWorkforceSiteAssignments(source);
+            var workforce=new JdbcWorkforceCommands(source,admin,f.protection(),()->false,false,recovery);
+            var assignments=new JdbcWorkforceSiteAssignments(source,false,recovery,false);
             staff=workforce.invite(request,UUID.randomUUID(),new WorkforceCommands.Invitation("Road counter",clerk,
                 WorkforceCommands.Purpose.OPERATIONS,"Isolated service intake")).targetId();
             var outbox=JdbcInvitationOutbox.operations(source,f.protection(),new JdbcInvitationOutbox.Policy(3,
@@ -179,16 +190,23 @@ final class LinehaulSourceOrderingPostgresCases {
             }finally{Arrays.fill(proof,(byte)0);}
             driver=LinehaulPlanningCommandPostgresCases.invite(f,source,password,courierName,request,workforce);
             var until=Instant.now().plusSeconds(900);
-            for(String permission:List.of("SITE_READ","STATION_INTAKE","STATION_INVENTORY_READ","STATION_SORT_WRITE",
-                    "STATION_MANIFEST_READ","STATION_MANIFEST_WRITE","STATION_MANIFEST_SEAL","TRANSFER_READ","TRANSFER_PREPARE","TRANSFER_HANDOVER"))
-                LinehaulPlanningCommandPostgresCases.grant(source,request,staff,origin,permission,until,admin,workforce,assignments);
-            for(String permission:List.of("SITE_READ","STATION_INVENTORY_READ","RECEIVING_READ","RECEIVING_CONFIRM","DELIVERY_ELIGIBILITY_READ",
-                    "DELIVERY_ASSIGNMENT_READ","DELIVERY_ASSIGNMENT_WRITE","DELIVERY_RELEASE"))
-                LinehaulPlanningCommandPostgresCases.grant(source,request,staff,destination,permission,until,admin,workforce,assignments);
-            for(String permission:List.of("DELIVERY_ASSIGNMENT_READ","DELIVERY_LOAD_CONFIRM","DELIVERY_CONFIRM"))
-                LinehaulPlanningCommandPostgresCases.grant(source,request,driver,destination,permission,until,admin,workforce,assignments);
-            for(var site:List.of(origin,destination))for(String permission:List.of("SITE_READ","LINEHAUL_TRIP_READ","LINEHAUL_TRANSPORT","LINEHAUL_HANDOVER"))
-                LinehaulPlanningCommandPostgresCases.grant(source,request,driver,site,permission,until,admin,workforce,assignments);
+            if (recovery) {
+                for(String permission:List.of("SITE_READ","PICKUP_ASSIGNMENT_READ","PICKUP_ASSIGNMENT_WRITE"))
+                    LinehaulPlanningCommandPostgresCases.grant(source,request,staff,origin,permission,until,admin,workforce,assignments);
+                for(String permission:List.of("SITE_READ","PICKUP_TASK_READ","PICKUP_CONFIRM"))
+                    LinehaulPlanningCommandPostgresCases.grant(source,request,driver,origin,permission,until,admin,workforce,assignments);
+            } else {
+                for(String permission:List.of("SITE_READ","STATION_INTAKE","STATION_INVENTORY_READ","STATION_SORT_WRITE",
+                        "STATION_MANIFEST_READ","STATION_MANIFEST_WRITE","STATION_MANIFEST_SEAL","TRANSFER_READ","TRANSFER_PREPARE","TRANSFER_HANDOVER"))
+                    LinehaulPlanningCommandPostgresCases.grant(source,request,staff,origin,permission,until,admin,workforce,assignments);
+                for(String permission:List.of("SITE_READ","STATION_INVENTORY_READ","RECEIVING_READ","RECEIVING_CONFIRM","DELIVERY_ELIGIBILITY_READ",
+                        "DELIVERY_ASSIGNMENT_READ","DELIVERY_ASSIGNMENT_WRITE","DELIVERY_RELEASE"))
+                    LinehaulPlanningCommandPostgresCases.grant(source,request,staff,destination,permission,until,admin,workforce,assignments);
+                for(String permission:List.of("DELIVERY_ASSIGNMENT_READ","DELIVERY_LOAD_CONFIRM","DELIVERY_CONFIRM"))
+                    LinehaulPlanningCommandPostgresCases.grant(source,request,driver,destination,permission,until,admin,workforce,assignments);
+                for(var site:List.of(origin,destination))for(String permission:List.of("SITE_READ","LINEHAUL_TRIP_READ","LINEHAUL_TRANSPORT","LINEHAUL_HANDOVER"))
+                    LinehaulPlanningCommandPostgresCases.grant(source,request,driver,site,permission,until,admin,workforce,assignments);
+            }
         }
         var sessions=IdentitySessions.staff(new JdbcIdentitySessionStore(source,IdentitySessionStorage.OPS),new ProtectedSessionCredentials(),(o,r,s,p)->{},Clock.systemUTC());
         var drivers=IdentitySessions.staff(new JdbcIdentitySessionStore(source,IdentitySessionStorage.COURIER),new ProtectedSessionCredentials(),(o,r,s,p)->{},Clock.systemUTC());
@@ -196,6 +214,21 @@ final class LinehaulSourceOrderingPostgresCases {
             var driverLogin=drivers.loginIdentity(new IdentitySessionCommands.Login(courierName,password,UUID.randomUUID()))){
             var ops=StationSortingCommandPostgresCases.admission(source,login.access());var access=driverLogin.access();
             var courier=new JdbcCourierAdmission(source,token->{assertEquals("scoped-source-driver",token);return new CustomerAccessVerifier.Claim(access.sessionId(),access.accountId(),access.authVersion(),access.issuedAt(),access.expiresAt());},(r,s)->assertEquals(access.sessionId(),s),Clock.systemUTC());
+            if (recovery) {
+                var credential=login.access();
+                var dispatcher=new JdbcOperationalStaffAdmission(source,token->{
+                    assertEquals("scoped-issued-ops",token);
+                    return new CustomerAccessVerifier.Claim(credential.sessionId(),staff,credential.authVersion(),
+                            credential.issuedAt(),credential.expiresAt());
+                },(r,s)->assertEquals(credential.sessionId(),s),Clock.systemUTC(),()->true);
+                UUID slot=UUID.randomUUID();
+                f.database().ownerExecute("INSERT INTO merchant.pickup_slot_revision SELECT '"+slot+"',1,environment,"
+                        +"dataset_version,area_code,service_code,station_id,station_version,zone_id,"
+                        +"transaction_timestamp()+interval '6 seconds',transaction_timestamp()+interval '90 seconds',"
+                        +"effective_from,effective_to,capacity FROM merchant.pickup_slot_revision WHERE service_code='ROAD_ECO'");
+                PickupBookingPostgresCases.recoverPickup(source,customer,organization,slot,origin,driver,dispatcher,courier);
+                return 0;
+            }
             var handling=new JdbcPilotHandling(source,null,true,"TEST",true,new com.elogistic.backend.pricing.internal.infrastructure.JdbcHistoricalTariffServices(source,true));
             var intake=new JdbcStationIntake(source,Clock.systemUTC(),true,"TEST",ops,handling,true);
             var http=new OperationalStationHttp(ops,()->new StaffRequestContext.Request(UUID.randomUUID(),"scoped-issued-ops"),

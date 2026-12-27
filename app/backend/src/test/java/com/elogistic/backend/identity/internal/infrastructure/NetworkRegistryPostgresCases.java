@@ -68,7 +68,8 @@ final class NetworkRegistryPostgresCases {
     void roadBookings() throws Exception { bookings(false,true); }
 
     private void bookings(boolean browser,boolean road) throws Exception {
-        boolean physical=road && "true".equals(System.getenv("ARGOPOST_ROAD_FLOW_TEST"));
+        boolean recovery=road && "true".equals(System.getenv("ARGOPOST_PICKUP_RECOVERY_TEST"));
+        boolean physical=road && ("true".equals(System.getenv("ARGOPOST_ROAD_FLOW_TEST")) || recovery);
         var realm = UUID.randomUUID();
         var password = PostgresTestcontainersSupport.password();
         try (var fixture = new AdminOnboardingPostgresFixture(container,realm,!physical)) {
@@ -109,7 +110,8 @@ final class NetworkRegistryPostgresCases {
                 var from = Instant.now().plusSeconds(5).truncatedTo(java.time.temporal.ChronoUnit.MICROS);
                 if (road) {
                     var hours=new LinkedHashMap<String,List<String>>();
-                    for (String day:List.of("MON","TUE","WED","THU","FRI","SAT","SUN")) hours.put(day,List.of("08:00-18:00"));
+                    for (String day:List.of("MON","TUE","WED","THU","FRI","SAT","SUN"))
+                        hours.put(day,List.of(recovery ? "00:00-23:59" : "08:00-18:00"));
                     var sites=new LinkedHashMap<String,UUID>();
                     for (String area:List.of("A1","A2","A3")) {
                         var name=area.equals("A1")?"Ben Nam - An Phu":area.equals("A3")?"Cho Moi - An Phu":"Dong Cang - Binh Hai";
@@ -219,11 +221,13 @@ final class NetworkRegistryPostgresCases {
                             +"AND t.service_code IN ('ROAD_ECO','ROAD_EXPRESS')")));
                 } else com.elogistic.backend.workflow.internal.PickupBookingPostgresCases.verify(source,customer,org,slot);
             }
-            if (physical && LinehaulSourceOrderingPostgresCases.roadFlow(fixture,source,password)==4) {
+            if (recovery) {
+                LinehaulSourceOrderingPostgresCases.pickupRecovery(fixture,source,password,customer,roadOrgs.getFirst());
+            } else if (physical && LinehaulSourceOrderingPostgresCases.roadFlow(fixture,source,password)==4) {
                 trackingChecks.forEach(Runnable::run);
                 System.out.println("ROAD_FLOW_POD=8 TRACKING=4 NOTICE=4");
             }
-            if(road) com.elogistic.backend.workflow.internal.PickupBookingPostgresCases.roadPickup(source,customer,roadOrgs);
+            if(road && !recovery) com.elogistic.backend.workflow.internal.PickupBookingPostgresCases.roadPickup(source,customer,roadOrgs);
         }
     }
 

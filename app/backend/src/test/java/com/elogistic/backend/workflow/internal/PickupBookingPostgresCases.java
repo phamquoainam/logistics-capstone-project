@@ -1,6 +1,12 @@
 package com.elogistic.backend.workflow.internal;
 
 import com.elogistic.backend.dispatch.api.PickupAssignmentHistory;
+import com.elogistic.backend.dispatch.api.PickupCourierSchedule;
+import com.elogistic.backend.dispatch.api.PickupAssignmentCommands;
+import com.elogistic.backend.identity.api.staff.OperationalStaffAdmission;
+import com.elogistic.backend.identity.api.staff.CourierAdmission;
+import com.elogistic.backend.identity.api.staff.StaffRequestContext;
+import com.elogistic.backend.workflow.internal.web.CourierPickupCommandsHttp;
 import com.elogistic.backend.identity.api.customer.CustomerAdmission;
 import com.elogistic.backend.identity.api.customer.CustomerRequestContext;
 import com.elogistic.backend.merchant.internal.infrastructure.JdbcPilotCoverage;
@@ -269,6 +275,93 @@ public final class PickupBookingPostgresCases {
         http.pickup(workflow);
         http.deliveryBaselines(baselines);
         return http;
+    }
+
+    /** Disposable V113 only. Each write goes through the issuing domain on its own transaction. */
+    public static void recoverPickup(DataSource source, UUID customer, UUID organization, UUID slot,
+            UUID stationId, UUID driver, OperationalStaffAdmission ops, CourierAdmission courier) throws Exception {
+        var pilot = new PickupBookingPostgresCases(source,customer,organization,slot,RoadService.ROAD_ECO);
+        var jdbc = pilot.jdbc;
+        var op = pilot.tx.execute(s -> pilot.roadPersonal(RoadService.ROAD_ECO));
+        var shipment = pilot.bookPersonal(op).id();
+        var station = new Ref(stationId,1);
+        var request = new Ref(jdbc.queryForObject(
+                "SELECT request_id FROM orders.pickup_request_revision WHERE shipment_id=?",UUID.class,shipment),1);
+        var slots = jdbc.query("""
+                SELECT slot_id,revision,starts_at,ends_at,zone_id FROM merchant.pickup_slot_revision
+                WHERE station_id=? AND service_code='ROAD_ECO' ORDER BY starts_at
+                """,(r,n) -> new Slot(new Ref(r.getObject(1,UUID.class),r.getLong(2)),
+                r.getTimestamp(3).toInstant(),r.getTimestamp(4).toInstant(),ZoneId.of(r.getString(5))),stationId);
+        assertEquals(slot,slots.getFirst().ref().id());
+        var schedule = new PickupCourierSchedule.Roster("TEST",1,slots.stream()
+                .map(s -> new PickupCourierSchedule.Shift(driver,station,s,10,List.of())).toList());
+        var network = new JdbcCarrierNetworkReads(source,Clock.systemUTC());
+        var eligibility = new PickupDispatchContext(new JdbcOperationsCoverageReads(source,true,"TEST"),
+                network,()->Optional.of(schedule));
+        var orders = new JdbcPickupRequestReads(source,"TEST",()->Optional.of("PICKUP-TEST-1"));
+        var commands = new JdbcPickupStationCommands(source,"TEST",()->Optional.of("PICKUP-TEST-1"),
+                PickupRequestLock.change(source),orders,network,eligibility);
+        var pool = new JdbcPickupPool(source,"TEST",()->true,orders,eligibility,network,()->false,true);
+        var operator = new PickupPoolWorkflow(ops,pool);
+        var assignment = ops.execute("scoped-issued-ops",randomUUID(),c->commands.assign(
+                PickupDispatchContext.dispatcher(ops,c),station,request,driver,randomUUID())).assignment();
+        var http=pilot.personalHttp(new PilotQuoteApplication(pilot.store,pilot.clock,true,pilot.tx.execute(s->pilot.policy())));
+        var id=shipment.toString();
+        assertNull(http.pickupStatus(id,pilot.version(1)).getBody().recovery());
+        var target=slots.getLast().ref();
+        var payload=Map.of("slotId",target.id(),"slotVersion",target.version());
+        assertThrows(RuntimeException.class,()->http.consentPickup(id,pilot.command(randomUUID(),request,payload)));
+        var deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(10);
+        while (jdbc.queryForObject("SELECT clock_timestamp()",java.sql.Timestamp.class).toInstant().isBefore(slots.getFirst().start())) {
+            assertTrue(System.nanoTime()<deadline);
+            Thread.sleep(50);
+        }
+        var failure=new CourierPickupCommandsHttp(courier,
+                ()->new StaffRequestContext.Request(randomUUID(),"scoped-source-driver"),commands);
+        var input=new MockHttpServletRequest();
+        input.addHeader("Idempotency-Key",randomUUID().toString());
+        input.addHeader("If-Match","\"1\"");
+        input.setContent(pilot.mapper.writeValueAsBytes(Map.of("reason","GOODS_NOT_READY")));
+        assertEquals("FAIL",failure.failure(assignment.id().toString(),input).getBody().get("kind"));
+        var staff = new StaffRequestContext.Request(randomUUID(),"scoped-issued-ops");
+        assertTrue(operator.recoveries(staff,station).isEmpty());
+        assertEquals(PickupAssignmentHistory.Recovery.AVAILABLE,http.pickupStatus(id,pilot.version(1)).getBody().recovery());
+        var key=randomUUID();
+        var receipt=http.consentPickup(id,pilot.command(key,request,payload)).getBody();
+        assertEquals(receipt,http.consentPickup(id,pilot.command(key,request,payload)).getBody());
+        var status=http.pickupStatus(id,pilot.version(1)).getBody();
+        assertEquals(1,status.version());
+        assertFalse(status.changeAllowed());
+        assertEquals(PickupAssignmentHistory.Recovery.PENDING,status.recovery());
+        var consent=operator.recoveries(staff,station).getFirst();
+        assertEquals(request.id(),consent.requestId());
+        var action=randomUUID();
+        assertThrows(PickupAssignmentCommands.Rejected.class,()->operator.confirm(staff,station,randomUUID(),action));
+        class Rollback extends RuntimeException {}
+        assertThrows(Rollback.class,()->ops.execute("scoped-issued-ops",randomUUID(),c->{
+            assertEquals(consent,pool.confirm(PickupDispatchContext.dispatcher(ops,c),station,consent.consentId(),action));
+            throw new Rollback();
+        }));
+        assertEquals(1,http.pickupStatus(id,pilot.version(1)).getBody().version());
+        assertEquals(consent,operator.confirm(staff,station,consent.consentId(),action));
+        assertEquals(consent,operator.confirm(staff,station,consent.consentId(),action));
+        assertThrows(PickupAssignmentCommands.Rejected.class,()->operator.confirm(staff,station,consent.consentId(),randomUUID()));
+        assertTrue(operator.recoveries(staff,station).isEmpty());
+        var next=http.pickupStatus(id,pilot.version(2)).getBody();
+        assertEquals(2,next.version());
+        assertEquals(slots.getLast().start(),next.startsAt());
+        assertFalse(next.changeAllowed());
+        assertNull(next.recovery());
+        var revised=new Ref(request.id(),2);
+        var second=ops.execute("scoped-issued-ops",randomUUID(),c->commands.assign(
+                PickupDispatchContext.dispatcher(ops,c),station,revised,driver,randomUUID())).assignment();
+        assertNotEquals(assignment,second);
+        assertEquals(List.of("ASSIGN","ASSIGN","BOOK","CLOSE","CONSENT"),jdbc.queryForList(
+                "SELECT kind FROM dispatch.pickup_assignment WHERE request_id=? ORDER BY kind",String.class,request.id()));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM dispatch.pilot_custody WHERE shipment_id=?",Integer.class,shipment));
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM dispatch.pickup_attempt WHERE shipment_id=? AND kind='FAIL'",Integer.class,shipment));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM dispatch.pickup_attempt WHERE shipment_id=? AND received",Integer.class,shipment));
+        System.out.println("PICKUP_FAILURE_CONSENT_CLOSE_REASSIGN=PASS");
     }
 
     public static void roadPickup(DataSource source,UUID customer,List<UUID> orgs) throws Exception {
