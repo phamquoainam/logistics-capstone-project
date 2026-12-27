@@ -183,6 +183,32 @@ describe('own Courier assignment source', () => {
     expect(await screen.findByTestId('home-tasks-empty')).toBeOnTheScreen();
     expect(api.getCourierDeliveryAssignments).toHaveBeenCalledTimes(2); service.dispose();
   });
+  it('hides stale loads until refresh succeeds and reads page one even with unchanged sites', async () => {
+    const next = '55555555-5555-4555-8555-5555a1b2c3d4';
+    const list = jest.fn()
+      .mockResolvedValueOnce({ items: [summary()], nextAfter: null })
+      .mockResolvedValueOnce({ items: [{ ...summary(), id: next }], nextAfter: null });
+    const api = { getCourierDeliveryAssignments: list } as unknown as CourierNativeApiClient;
+    const current = session(), { subject, sites } = current.getSnapshot();
+    const service = new CourierDeliveryAssignmentService(api, current);
+    let reject!: (error: Error) => void;
+    const reloadContext = jest.fn().mockImplementationOnce(() => new Promise<void>((_, fail) => { reject = fail; }))
+      .mockResolvedValueOnce(undefined);
+    const manager = { reloadContext } as unknown as CourierAuthSessionManager;
+    const screen = await render(<HomeScreen sessionManager={manager} subject={subject} sites={sites} deliveryAssignments={service} />);
+    expect(await screen.findByTestId('delivery-assignment-' + ID)).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId('home-refresh-button'));
+    expect(screen.queryByTestId('delivery-assignment-' + ID)).toBeNull();
+    await act(async () => { reject(new Error('network unavailable')); });
+    expect(screen.queryByTestId('delivery-assignment-' + ID)).toBeNull();
+    expect(list).toHaveBeenCalledTimes(1);
+    await fireEvent.press(screen.getByTestId('home-refresh-button'));
+    expect(await screen.findByTestId('delivery-assignment-' + next)).toBeOnTheScreen();
+    expect(screen.queryByTestId('delivery-assignment-' + ID)).toBeNull();
+    expect(list).toHaveBeenCalledTimes(2);
+    service.dispose();
+  });
+
   it('shows assigned work before expanding the current sites', async () => {
     const api = { getCourierDeliveryAssignments: jest.fn(async () => ({ items: [summary()], nextAfter: null })) } as unknown as CourierNativeApiClient;
     const current = session();
