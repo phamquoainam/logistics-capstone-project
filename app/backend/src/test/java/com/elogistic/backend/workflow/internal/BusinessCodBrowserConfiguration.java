@@ -46,7 +46,8 @@ public class BusinessCodBrowserConfiguration {
             env.getPropertySources().addFirst(new org.springframework.core.env.MapPropertySource("station",flags));
             ctx.setEnvironment(env);
             ctx.registerBean("identityHttpClock",Clock.class,Clock::systemUTC);
-            ctx.registerBean(javax.sql.DataSource.class,()->source);
+            // The fixture owns this pool through Web readback and grant revocation.
+            ctx.getBeanFactory().registerSingleton("dataSource",source);
             ctx.register(com.elogistic.backend.dispatch.internal.DestinationDeliveryConfiguration.class,
                     com.elogistic.backend.dispatch.internal.DeliveryAssignmentConfiguration.class,
                     com.elogistic.backend.dispatch.internal.StationDeliveryReleaseConfiguration.class,
