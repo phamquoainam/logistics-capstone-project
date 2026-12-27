@@ -25,6 +25,25 @@ test('inconsistent bucket totals duplicate metrics and foreign query fail closed
   const wrongQuery = adminReport({ ...query, grain: 'MONTH' });
   for (const v of [mismatch, duplicate, wrongQuery]) expect(() => parseDashboard(v, adminContext(), query)).toThrow('RESPONSE_INVALID');
 });
+test('cancelled bookings stay in history without counting as waiting or accepted', () => {
+  const report = adminReport(query), section = report.sections.find(s => s.key === 'SHIPMENTS')!;
+  section.metrics.find(m => m.key === 'WAITING_HANDOVER')!.value = '1';
+  section.series.filter(p => p.metric === 'WAITING_HANDOVER').at(-1)!.value = '1';
+  expect(() => parseDashboard(report, adminContext(), query)).toThrow('RESPONSE_INVALID');
+  section.reasonCode = 'BOOKING_COHORT_WITH_CANCELLATIONS';
+  expect(parseDashboard(report, adminContext(), query)).toEqual(report);
+  const page = adminRows(report, 'BOOKINGS'), row = page.items[0];
+  row.status = 'CANCELLED';
+  expect(parseShipments(page, report, 'BOOKINGS', 0, 20)).toEqual(page);
+  for (const metric of ['WAITING_HANDOVER', 'ACCEPTED'] as const) {
+    expect(() => parseShipments(page, report, metric, 0, 20)).toThrow('RESPONSE_INVALID');
+  }
+  const detail = adminOversight(report, row);
+  expect(parseShipmentOversight(detail, row, report)).toEqual(detail);
+  const accepted = adminOversight(report, adminRows(report, 'ACCEPTED').items[0]);
+  expect(() => parseShipmentOversight({ ...accepted, shipment: row }, row, report)).toThrow('RESPONSE_INVALID');
+});
+
 test('drill-through rejects PII fields wrong snapshot and wrong state before display', () => {
   const report = adminReport(query), valid = adminRows(report, 'ACCEPTED');
   expect(parseShipments(valid, report, 'ACCEPTED', 0, 20)).toEqual(valid);

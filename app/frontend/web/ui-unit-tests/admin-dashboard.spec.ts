@@ -306,6 +306,30 @@ test('KPI drill-through and back retain cohort without redundant dashboard reque
   await expect(page.getByRole('img', { name: 'Vận đơn đã đặt theo thời gian Booking' })).toBeVisible();
   expect(calls.filter(v => v.startsWith('/api/v1/admin/dashboard?'))).toHaveLength(1);
 });
+test('dashboard network uses current read-only sites even if reports fail, and fails closed on revocation', async ({ page, context }) => {
+  await fixture(context);
+  await context.route(origin + '/api/v1/admin/dashboard?**', route => route.fulfill({ status: 503 }));
+  let revoked = false;
+  const site = { id: '30000000-0000-4000-8000-000000000001', code: 'ST-A1', name: 'Bưu cục thử nghiệm', type: 'STATION', state: 'ACTIVE', version: 1, locationText: 'Điểm thử', areaCode: 'AREA-A', timezone: 'Asia/Ho_Chi_Minh', capabilities: ['SITE_READ'], provenance: 'SIMULATION', outgoing: [] };
+  await context.route(origin + '/api/v1/admin/carrier-sites**', route => {
+    expect(route.request().method()).toBe('GET');
+    const detail = new URL(route.request().url()).pathname.endsWith('/' + site.id);
+    return route.fulfill({ status: revoked ? 403 : 200, json: revoked ? { code: 'ACCESS_DENIED' } : detail ? site : { items: [site], total: 1, size: 20, page: 0 } });
+  });
+  await page.goto(origin + '/admin?tab=network');
+  await expect(page.getByText('1 địa điểm trong phạm vi hiện tại')).toBeVisible();
+  await expect(page.getByRole('form', { name: 'Bộ lọc điều hành' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Xem ST-A1' }).click();
+  await expect(page.getByRole('heading', { name: /Bưu cục thử nghiệm/ })).toBeVisible();
+  revoked = true;
+  await page.getByRole('button', { name: 'Xem ST-A1' }).click();
+  await expect(page.getByText('Quyền đọc mạng lưới không còn hiệu lực.')).toBeVisible();
+  await expect(page.getByText(/Bưu cục thử nghiệm/)).toHaveCount(0);
+  await page.getByRole('tab', { name: 'Platform Health', exact: true }).click();
+  await expect(page.getByText('Đang phản hồi', { exact: true })).toBeVisible();
+  await expect(page.locator('.ap-service-health [data-state="UNAVAILABLE"]')).toHaveCount(3);
+});
+
 test('filters apply once and protected financial and technical widgets are absent for limited roles', async ({ page, context }) => {
   const calls = await fixture(context, true); await page.goto(origin + '/admin');
   await expect(page.getByRole('button', { name: 'Vận đơn đã đặt: 3 vận đơn' })).toBeVisible();
@@ -315,6 +339,9 @@ test('filters apply once and protected financial and technical widgets are absen
   await page.getByRole('button', { name: '7 ngày', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Vận đơn đã đặt: 3 vận đơn' })).toBeVisible();
   expect(calls.filter(v => v.startsWith('/api/v1/admin/dashboard?'))).toHaveLength(2);
+  await page.goto(origin + '/admin?tab=network');
+  await expect(page.getByRole('heading', { name: 'Tab chưa được cấp quyền' })).toBeVisible();
+  expect(calls.some(path => path.startsWith('/api/v1/admin/carrier-sites'))).toBe(false);
 });
 test('expired selector blocks rows and requires explicit refresh instead of silently changing cohort', async ({ page, context }) => {
   const calls = await fixture(context, false, true); await page.goto(origin + '/admin');
