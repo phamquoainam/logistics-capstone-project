@@ -98,12 +98,12 @@ public final class PickupBookingPostgresCases {
                 terminal,"TEST",() -> true);
         this.baselines = new FreshDeliveryBaselineWorkflow(terminal,baselines);
         store = new JdbcPilotQuoteStore(source,keys,"v1",selected!=null);
-        var tariffVersion = tx.execute(s -> pickupRules().version());
+        var tariffVersion = tx.execute(s -> store.rules(clock.instant()).version());
         workflow = new PickupBookingWorkflow(source, new JdbcOperationsCoverageReads(source,true,"TEST"),
                 new JdbcCarrierNetworkReads(source,clock),new JdbcFreshPickupBookings(source,"TEST",
                 () -> Optional.of("PICKUP-TEST-1"),restrictions),this.baselines,
-                this::history, new PickupPolicy("TEST","PICKUP-TEST-1",service.serviceCode(),tariffVersion,
-                        0,Instant.EPOCH,clock.instant().plus(Duration.ofDays(30))),
+                this::history, new PickupPolicy("TEST","PICKUP-TEST-1","ROAD_STANDARD",tariffVersion,
+                        0,Instant.EPOCH,clock.instant().plus(Duration.ofDays(30)),selected!=null),
                 new JdbcSenderPickupRequests(source, new JdbcPickupRequestReads(source,"TEST",
                         () -> policyActive.get() ? Optional.of("PICKUP-TEST-1") : Optional.empty())));
         drafts = new JdbcShippingDraftStore(source);
@@ -281,6 +281,13 @@ public final class PickupBookingPostgresCases {
             var code=RoadService.valueOf(owner.service.serviceCode());
             boolean personal=i%2==0;
             var op=personal ? owner.tx.execute(s->owner.roadPersonal(code)) : owner.scoped(a->owner.roadBusiness(a,code));
+            var rates=owner.tx.execute(s->owner.policy());
+            var view=personal
+                    ? owner.personalHttp(new PilotQuoteApplication(owner.store,owner.clock,true,rates))
+                            .getQuote(op.quote().toString())
+                    : owner.businessHttp(new JdbcBusinessQuotes(source,owner.store,owner.clock,true,rates,null))
+                            .getQuote(owner.organization.toString(),op.quote().toString(),new MockHttpServletRequest("GET","/"));
+            assertEquals(true,view.get("usable"),code.name());
             var shipment=personal ? owner.bookPersonal(op).id() : owner.bookBusiness(op).id();
             assertEquals(code.name(),jdbc.queryForObject("""
                 SELECT t.service_code FROM orders.pickup_request_revision r
@@ -331,7 +338,7 @@ public final class PickupBookingPostgresCases {
         var draft=new ShippingDraftApplication(drafts,new ProtectedShippingDraftFingerprints(keys,"v1"),clock)
             .create(actor,new ShippingDrafts.Input("Pickup",null,contact,contact,boxes),randomUUID());
         var quotes=new PilotQuoteApplication(store,clock,true,policy());
-        var q=quotes.create(workflow.pricing(actor,draft,route,choice),
+        var q=quotes.create(workflow.pricing(actor,draft,route,choice,code),
             new PilotQuotes.Request(draft.id(),draft.version(),route,facts,true,choice,code),randomUUID());
         return new Operation(new Ref(draft.id(),draft.version()),q.id(),randomUUID());
     }
@@ -340,7 +347,7 @@ public final class PickupBookingPostgresCases {
         var draft=preparations.create(actor,new BusinessPreparations.Input(null,"WEB",randomUUID().toString(),
             "Pickup",null,contact,contact,boxes),randomUUID());
         var quotes=new JdbcBusinessQuotes(source,store,clock,true,policy());
-        var q=quotes.create(workflow.pricing(actor,draft,route,choice),
+        var q=quotes.create(workflow.pricing(actor,draft,route,choice,code),
             new BusinessQuotes.Request(draft.id(),draft.version(),null,route,facts,true,null,choice,code),randomUUID());
         return new Operation(new Ref(draft.id(),draft.version()),q.id(),randomUUID());
     }

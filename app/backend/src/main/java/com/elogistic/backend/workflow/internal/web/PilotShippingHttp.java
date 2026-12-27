@@ -116,7 +116,8 @@ public final class PilotShippingHttp {
                         ? catalog.equals(q.route()) && quotes.usable(s, q)
                         : pickup != null && PickupShipping.route(catalog).equals(q.route())
                         && PickupShipping.execute(() -> quotes.usable(pickup.pricing(
-                                s, draft, q.route(), q.pickupSelection().choice()), q)));
+                                s, draft, q.route(), q.pickupSelection().choice(),
+                                PickupShipping.quotedService(q.pickupSelection())), q)));
             } catch (ShippingDraftFailure missing) {
                 if (missing.code() != ShippingDraftFailure.Code.RESOURCE_NOT_FOUND) throw missing;
                 usable = false;

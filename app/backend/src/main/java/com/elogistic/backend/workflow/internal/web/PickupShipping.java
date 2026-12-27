@@ -57,6 +57,11 @@ final class PickupShipping {
         return extraService(body.get("serviceCode").asString());
     }
 
+    static RoadService quotedService(PickupSelection selection) {
+        return RoadService.ROAD_STANDARD.name().equals(selection.serviceCode())
+                ? null : extraService(selection.serviceCode());
+    }
+
     private static RoadService extraService(String code) {
         return switch (code) {
             case "ROAD_ECO" -> RoadService.ROAD_ECO;

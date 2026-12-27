@@ -87,11 +87,13 @@ public final class BusinessShippingHttp {
             if (usable) {
                 var d = drafts.get(a.preparation(),q.preparationId());
                 var selected = PickupShipping.route(route(a,q.route().originCode(),q.route().destinationCode()));
+                var service = PickupShipping.quotedService(q.pickupSelection());
+                var rules = service == null ? quotes.rules(a) : quotes.dropOffOffers(a).get(service);
                 usable = d.state().equals("DRAFT") && d.version() == q.preparationVersion()
                         && Objects.equals(d.facilityId(),q.facilityId()) && selected.equals(q.route())
+                        && rules != null && rules.version().equals(q.tariffVersion())
                         && PickupShipping.execute(() -> quotes.usable(pickup.pricing(
-                                a.preparation(),d,selected,q.pickupSelection().choice()),q))
-                        && quotes.rules(a).version().equals(q.tariffVersion());
+                                a.preparation(),d,selected,q.pickupSelection().choice(),service),q));
             }
         }
         if (q.codSelection() != null) return Map.of("quote", q, "usable", usable, "serverTime", clock.instant(),
