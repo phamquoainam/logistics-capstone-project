@@ -509,6 +509,21 @@ it.each(['covered', 'background', 'stale press'])('requires a fresh, visible rem
   expect(fetch).toHaveBeenCalledTimes(1);
 });
 
+it('directs the Courier to the cashier after losing the original command without issuing a new request', async () => {
+  const fetch = jest.fn().mockResolvedValueOnce(readReview()).mockResolvedValueOnce(readReview())
+    .mockRejectedValueOnce(new Error('lost'));
+  const previous = await signedIn(fetch, false, true);
+  const quote = await previous.service.reviewRemittance(actor, station.id, shift, [id(7)], active);
+  await expect(previous.service.submitRemittance(quote, [declaration], id(12), active)).rejects.toThrow();
+  expect(previous.service.remittanceKeys(actor, station.id)).toEqual([id(12)]);
+  await previous.session.logout();
+  const { service } = await signedIn(fetch, false, true);
+  const ui = await render(<CourierRemittanceSelectionPanel courierId={actor} sites={[station]} service={service} />);
+  expect(ui.getByText(/nhờ thu ngân tại trạm đối chiếu sổ ca\. Không nộp lại/)).toBeTruthy();
+  expect(ui.queryByText(/Tra biên nhận lần nộp/)).toBeNull();
+  expect(fetch.mock.calls.map(([route]) => route).filter(route => route === submitUrl)).toEqual([submitUrl]);
+});
+
 async function openReview(service: CourierDeliveryAssignmentService, keys = [id(7)]) {
   const ui = await render(<CourierRemittanceSelectionPanel courierId={actor} sites={[station]} service={service} />);
   const tap = async (label: string | RegExp) => fireEvent.press(await ui.findByText(label));
