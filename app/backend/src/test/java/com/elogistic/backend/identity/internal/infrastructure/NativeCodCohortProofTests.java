@@ -1,6 +1,7 @@
 package com.elogistic.backend.identity.internal.infrastructure;
 
 import com.elogistic.backend.orders.api.StationParcelReads.Label;
+import com.elogistic.backend.workflow.internal.StationInventoryQueries;
 import java.time.Instant;
 import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -40,6 +41,18 @@ class NativeCodCohortProofTests {
     }
     @Test void exactLabelsAndItems() {
         NativeCodCohortProof.requirePair(labels,List.of(two,one));
+        UUID station=UUID.randomUUID();
+        var held=labels.stream().map(label->new StationInventoryQueries.Item(label.parcelId(),
+                label.shipmentId(),label.barcode(),new StationInventoryQueries.Holder(station,"A"),null)).toList();
+        var page=new StationInventoryQueries.Page(station,held,2,null);
+        CurrentLegCommandPostgresCases.BatchLeg.check(page,station,labels.reversed());
+        assertThrows(AssertionError.class,()->CurrentLegCommandPostgresCases.BatchLeg.check(page,UUID.randomUUID(),labels));
+        assertThrows(AssertionError.class,()->CurrentLegCommandPostgresCases.BatchLeg.check(page,station,
+                List.of(first,new Label(two,UUID.randomUUID(),"B"))));
+        assertThrows(AssertionError.class,()->CurrentLegCommandPostgresCases.BatchLeg.check(
+                new StationInventoryQueries.Page(station,held,3,one),station,labels));
+        var expired=new CurrentLegCommandPostgresCases.BatchLeg(true,Instant.EPOCH,List.of(),labels);
+        assertThrows(IllegalStateException.class,expired::requireLive);
         for (var other:List.of(first,new Label(two,shipment,"A"),new Label(two,UUID.randomUUID(),"B")))
             assertThrows(IllegalStateException.class,()->NativeCodCohortProof.shipment(List.of(first,other)));
         for (var items:List.of(List.of(one),List.of(one,one),List.of(one,UUID.randomUUID()),List.of(two,one,one)))

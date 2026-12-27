@@ -375,6 +375,24 @@ final class NetworkRegistryPostgresCases {
                     UUID station,UUID hub,com.elogistic.backend.finance.internal.infrastructure.FreshCodReviewCoverage coverage,
                     Map<UUID,UUID> originals) throws Exception;
     }
+    static List<List<com.elogistic.backend.orders.api.StationParcelReads.Label>> requireIntakePairs(
+            AdminOnboardingPostgresFixture fixture,javax.sql.DataSource source,Map<UUID,UUID> originals) throws Exception {
+        var jdbc=new org.springframework.jdbc.core.JdbcTemplate(source);
+        assertEquals(3,originals.size());
+        var pairs=new ArrayList<List<com.elogistic.backend.orders.api.StationParcelReads.Label>>();
+        var baseline=CourierCompletionWriterPostgresCases.unrelated(fixture);
+        for(var order:new TreeMap<>(originals).entrySet()) {
+            var original=NativeCodCohortProof.readOriginal(source,order.getKey());
+            assertEquals(order.getValue(),original.obligation());
+            var labels=jdbc.queryForList("SELECT id FROM orders.pilot_parcel WHERE shipment_id=? ORDER BY id",
+                    UUID.class,order.getKey()).stream().map(id->
+                    new com.elogistic.backend.orders.api.StationParcelReads.Label(id,order.getKey(),
+                    com.elogistic.backend.orders.internal.infrastructure.PilotLabelRenderer.barcode(id))).toList();
+            NativeCodCohortProof.requireUnassigned(source,labels,original,baseline);
+            pairs.add(labels);
+        }
+        return List.copyOf(pairs);
+    }
     void businessCodBatchThroughIntake(BatchContinuation next)throws Exception {
         if(finalDevice!=null || financeContinuation!=null || completionConsumer!=ReleasedCompletionCohortConsumer.DEFAULT
                 || Boolean.getBoolean("test.e.business-clock") || !System.getProperty("test.pod.final-mode","").isEmpty()
@@ -508,16 +526,7 @@ final class NetworkRegistryPostgresCases {
                         var tx=new org.springframework.transaction.support.TransactionTemplate(
                                 new org.springframework.jdbc.support.JdbcTransactionManager(source));
                         var originals=Objects.requireNonNull(tx.execute(t->financeCoverage.originalBatch()));
-                        var baseline=CourierCompletionWriterPostgresCases.unrelated(fixture);
-                        for(var order:originals.entrySet()) {
-                            var original=NativeCodCohortProof.readOriginal(source,order.getKey());
-                            assertEquals(order.getValue(),original.obligation());
-                            var labels=jdbc.queryForList("SELECT id FROM orders.pilot_parcel WHERE shipment_id=?",
-                                    UUID.class,order.getKey()).stream().map(id->
-                                    new com.elogistic.backend.orders.api.StationParcelReads.Label(id,order.getKey(),
-                                    com.elogistic.backend.orders.internal.infrastructure.PilotLabelRenderer.barcode(id))).toList();
-                            NativeCodCohortProof.requireUnassigned(source,labels,original,baseline);
-                        }
+                        requireIntakePairs(fixture,source,originals);
                         assertEquals(0,jdbc.queryForObject(
                                 "SELECT count(*) FROM finance.cod_review_evidence WHERE kind<>'COVERAGE'",Integer.class));
                         batch.accept(fixture,source,organization,station.targetId(),hub.targetId(),financeCoverage,originals);
