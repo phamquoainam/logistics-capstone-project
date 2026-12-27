@@ -22,6 +22,7 @@ public final class JdbcStationIntake implements StationIntake,com.elogistic.back
     private record Authority(UUID id,long version,UUID siteId,UUID siteVersionId) {}
     private final com.elogistic.backend.identity.api.staff.OperationalStaffAdmission operations;
     private final PilotHandling handling;private final boolean businessEnabled;
+    private final boolean roadCalendar;
     private final Optional<BiConsumer<UUID,List<UUID>>> cancellationCheck;
     private record Facts(UUID id,Instant createdAt,List<UUID> parcels,PilotHandling.Handling state,String ownerType,UUID org,String station,String domain){}
     private static Facts facts(PilotHandling.Cargo c){return new Facts(c.shipment().id(),c.shipment().createdAt(),c.shipment().parcels().stream().map(PilotShipments.Parcel::id).toList(),c.handling(),"PERSONAL",null,c.dropOffCode(),"");}
@@ -30,18 +31,21 @@ public final class JdbcStationIntake implements StationIntake,com.elogistic.back
     public JdbcStationIntake(DataSource source,Clock clock,boolean enabled,String environment,com.elogistic.backend.identity.api.staff.OperationalStaffAdmission operations){this(source,clock,enabled,environment,operations,null,false);}
     public JdbcStationIntake(DataSource source,Clock clock,boolean enabled,String environment,
             com.elogistic.backend.identity.api.staff.OperationalStaffAdmission operations,PilotHandling handling,boolean businessEnabled) {
-        this(source,clock,enabled,environment,operations,handling,businessEnabled,Optional.empty());
+        this(source,clock,enabled,environment,operations,handling,businessEnabled,Optional.empty(),false);
     }
     /** Isolated TEST composition for bookings covered by the Orders cancellation source. */
     public JdbcStationIntake(DataSource source,Clock clock,boolean enabled,String environment,
             com.elogistic.backend.identity.api.staff.OperationalStaffAdmission operations,PilotHandling handling,
             boolean businessEnabled,BiConsumer<UUID,List<UUID>> cancellationCheck) {
-        this(source,clock,enabled,environment,operations,handling,businessEnabled,Optional.of(cancellationCheck));
+        this(source,clock,enabled,environment,operations,handling,businessEnabled,Optional.of(cancellationCheck),false);
         if (!"TEST".equals(environment)) throw new IllegalArgumentException("CANCELLATION_TEST_REQUIRED");
     }
-    private JdbcStationIntake(DataSource source,Clock clock,boolean enabled,String environment,
+    public JdbcStationIntake(DataSource source,Clock clock,boolean enabled,String environment,
             com.elogistic.backend.identity.api.staff.OperationalStaffAdmission operations,PilotHandling handling,
-            boolean businessEnabled,Optional<BiConsumer<UUID,List<UUID>>> cancellationCheck) {
+            boolean businessEnabled,Optional<BiConsumer<UUID,List<UUID>>> cancellationCheck,boolean roadCalendar) {
+        if ((roadCalendar || cancellationCheck.isPresent()) && !"TEST".equals(environment))
+            throw new IllegalArgumentException("INTAKE_TEST_POLICY_REQUIRED");
+        this.roadCalendar=roadCalendar;
         this.operations=operations;this.handling=handling;this.source=source;jdbc=new JdbcTemplate(source);
         this.clock=clock;this.enabled=enabled&&Set.of("LOCAL","TEST").contains(environment);
         this.environment=environment;this.businessEnabled=this.enabled&&businessEnabled;this.cancellationCheck=cancellationCheck;
@@ -63,6 +67,11 @@ public final class JdbcStationIntake implements StationIntake,com.elogistic.back
         }
     }
     private static PilotHandlingFailure fail(PilotHandlingFailure.Code code){return new PilotHandlingFailure(code);}
+    static void requireCounterHours(Instant time,boolean roadCalendar,boolean measured) {
+        if (!roadCalendar && !measured) return;
+        int hour=time.atZone(ZoneId.of("Asia/Ho_Chi_Minh")).getHour();
+        if (hour<8 || hour>=18) throw fail(INTAKE_POLICY_BLOCKED);
+    }
     private Instant now(){return clock.instant().truncatedTo(ChronoUnit.MICROS);}
     private void admitted(Access a){a.requireCurrent();if(!enabled)throw fail(INTAKE_POLICY_BLOCKED);if(!TransactionSynchronizationManager.isActualTransactionActive()||!TransactionSynchronizationManager.hasResource(source))throw new IllegalStateException("STATION_ADMISSION_TRANSACTION_REQUIRED");jdbc.execute("SELECT pg_advisory_xact_lock(730021,1)");}
     private Authority authorize(Access a,String station){
@@ -133,11 +142,8 @@ public final class JdbcStationIntake implements StationIntake,com.elogistic.back
         for(UUID id:scanIds){var scan=readScan(a,station,id);if(!scan.shipmentId().equals(cargo.id())||scan.scannedAt().isBefore(cargo.createdAt())||scan.scannedAt().isAfter(now()))throw fail(PARCEL_SET_INCOMPLETE);observed.add(scan);}
         if(observed.size()!=required.size()||!new HashSet<>(observed.stream().map(Scan::parcelId).toList()).equals(required))throw fail(PARCEL_SET_INCOMPLETE);
         Instant time=now();
-        if (!measurements.isEmpty()) {
-            // Match V107's isolated daily counter window, after original receipt recovery.
-            int hour=time.atZone(ZoneId.of("Asia/Ho_Chi_Minh")).getHour();
-            if (hour<8 || hour>=18) throw fail(INTAKE_POLICY_BLOCKED);
-        }
+        // The counter cutoff applies to new intake only, after original-key receipt recovery.
+        requireCounterHours(time,roadCalendar,!measurements.isEmpty());
         var result=new Acceptance(UUID.randomUUID(),cargo.id(),station,time,true);
         one(jdbc.update("INSERT INTO dispatch.pilot_intake_acceptance(id,shipment_id,actor_id,assignment_id,station_code,parcel_count,occurred_at,request_id,expected_version,inspection,policy_version,environment,provenance,operational_assignment_id,site_version_id,site_id,owner_type) VALUES (?,?,?,?,?,?,?,?,0,'MATCHED',?,?,'SIMULATION',?,?,?,?)",result.id(),result.shipmentId(),a.actorId(),permission.siteId()==null?permission.id():null,station,required.size(),Timestamp.from(time),a.requestId(),"BUSINESS".equals(cargo.ownerType())?"BR13-BUSINESS-INTAKE-01":"BR13-LOCAL-INTAKE-01",environment,permission.siteId()==null?null:permission.id(),permission.siteVersionId(),permission.siteId(),cargo.ownerType()));
         for(var scan:observed)one(jdbc.update("INSERT INTO dispatch.pilot_custody(acceptance_id,parcel_id,scan_id,shipment_id,station_code,actor_id,occurred_at) VALUES (?,?,?,?,?,?,?)",result.id(),scan.parcelId(),scan.id(),result.shipmentId(),station,a.actorId(),Timestamp.from(time)));
