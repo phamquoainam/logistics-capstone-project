@@ -49,12 +49,13 @@ test('Dispatcher creates one exact two-parcel assignment at the Final Station', 
   const { items: expectedItems, loadLabels } = checkedPair(input, await snapshot.json());
 
   const parcels = page.getByRole('table', { name: 'Kiện tại Station', exact: true });
-  await expect(parcels.getByRole('checkbox', { checked: false })).toHaveCount(2);
+  await expect(parcels.getByRole('checkbox', { checked: false })).toHaveCount(input.batchHeld?.length ?? 2);
   for (const label of loadLabels) {
     const row = parcels.getByRole('row').filter({ has: page.getByRole('cell', { name: label.barcode, exact: true }) });
     await expect(row.getByRole('cell', { name: 'Đủ điều kiện', exact: true })).toBeVisible();
     await row.getByRole('checkbox', { name: 'Chọn ' + label.barcode, exact: true }).check();
   }
+  await expect(parcels.getByRole('checkbox', { checked: true })).toHaveCount(2);
   const confirmation = page.getByRole('button', { name: 'Xác nhận phân công', exact: true });
   await expect(confirmation).toBeDisabled();
   await page.getByLabel('Courier đủ quyền', { exact: true }).selectOption(input.courier);

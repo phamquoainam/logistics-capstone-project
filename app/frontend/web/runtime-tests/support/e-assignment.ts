@@ -6,7 +6,7 @@ import type { ReleaseWorkspace } from '../../src/customer/station-delivery-relea
 
 type Label = { parcelId: string; shipmentId: string; barcode: string; custodyVersion: number };
 export type EScope = { siteId: string; siteCode: string; stationVersion: number; shipmentId: string;
-  courier: string; labels: readonly Label[] };
+  courier: string; labels: readonly Label[]; batchHeld?: readonly Label[] };
 
 export type ERelease = EScope & { codRelease: true; opsAccountId: string; assignment: string; version: number };
 export function checkPendingRelease(input: ERelease, before: ReleaseWorkspace) {
@@ -49,18 +49,28 @@ export function requireOpsSubject(expected: string, courier: string, raw: unknow
 export function checkedPair(scope: EScope, raw: unknown) {
   const { siteId, siteCode, stationVersion, shipmentId, labels, courier } = scope;
   const page = parseEligibilityPage(raw, siteId, siteCode, 25);
+  const batch = scope.batchHeld;
+  const count = batch === undefined ? 2 : 6;
   if (!assignmentUuid(courier) || !assignmentUuid(shipmentId) || page.site.version !== stationVersion
-      || page.totalHeld !== 2 || page.nextAfter !== null || page.items.length !== 2
+      || page.totalHeld !== count || page.nextAfter !== null || page.items.length !== count
       || !Array.isArray(labels) || labels.length !== 2 || new Set(labels.map(l => l.parcelId)).size !== 2)
     throw Error('E_SCOPE');
-  const items = page.items.map(row => {
+  if (batch !== undefined) {
+    if (!Array.isArray(batch) || batch.length !== count || new Set(batch.map(l => l.parcelId)).size !== count
+        || batch.some(l => batch.filter(x => x.shipmentId === l.shipmentId).length !== 2)
+        || page.items.some(row => !batch.some(l => l.parcelId === row.parcelId && l.shipmentId === row.shipmentId
+          && l.barcode === row.barcode && l.custodyVersion === row.custodyVersion))) throw Error('E_BATCH_SCOPE');
+  }
+  const pair = page.items.filter(row => row.shipmentId === shipmentId);
+  if (pair.length !== 2) throw Error('E_BINDING');
+  const items = pair.map(row => {
     const label = labels.find(l => l.parcelId === row.parcelId);
     if (!label || row.status !== 'ELIGIBLE' || row.shipmentId !== shipmentId
         || label.shipmentId !== shipmentId || row.barcode !== label.barcode
         || row.custodyVersion !== label.custodyVersion) throw Error('E_BINDING');
     return { binding: { parcelId: row.parcelId, shipmentId }, custodyVersion: row.custodyVersion };
   });
-  return { items, loadLabels: page.items.map(({ parcelId, shipmentId, barcode }) => ({ parcelId, shipmentId, barcode })) };
+  return { items, loadLabels: pair.map(({ parcelId, shipmentId, barcode }) => ({ parcelId, shipmentId, barcode })) };
 }
 
 export function checkCommand(items: AssignmentItem[], courierId: string, key: string | null, body: unknown) {

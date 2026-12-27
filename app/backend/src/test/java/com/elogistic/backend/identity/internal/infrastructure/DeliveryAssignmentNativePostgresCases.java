@@ -246,12 +246,21 @@ final class DeliveryAssignmentNativePostgresCases {
             NativeCodCohortProof.Original original,UUID staff,JdbcOperationalStaffAdmission ops,
             CourierNativeHttpsHost.Credentials dispatcher,UUID courier,JdbcCourierAdmission driver,
             java.time.Instant until)throws Exception {
+        return assignCodAfterReceiving(fixture,source,site,trip,receivingConfirmationKey,labels,
+                original,staff,ops,dispatcher,courier,driver,until,null);
+    }
+    static AssignedCod assignCodAfterReceiving(AdminOnboardingPostgresFixture fixture,DataSource source,
+            UUID site,UUID trip,UUID receivingConfirmationKey,List<StationParcelReads.Label> labels,
+            NativeCodCohortProof.Original original,UUID staff,JdbcOperationalStaffAdmission ops,
+            CourierNativeHttpsHost.Credentials dispatcher,UUID courier,JdbcCourierAdmission driver,
+            java.time.Instant until, NativeCodStation.Batch batch)throws Exception {
+        if(batch!=null)batch.requireReceipt(trip,receivingConfirmationKey);
         NativeCodCohortProof.requireUnassigned(source,labels,original,CourierCompletionWriterPostgresCases.unrelated(fixture));
         var workflow=new LinehaulReceivingWorkflow(ops,driver,new JdbcLinehaulTransport(source,true,"TEST"),
                 new JdbcLinehaulReceiving(source,true,"TEST"),new JdbcStationParcelReads(source,true));
         var receiving=NativeCodStation.recoverFinal(workflow,ops,staff,site,trip,receivingConfirmationKey,labels);
         var station=new NativeCodStation(source,ops,new JdbcDestinationDeliveryFacts(source,true,"TEST"),
-                staff,site,trip,receiving,labels,original);
+                staff,site,trip,receiving,labels,original,batch);
         var create=NativeCodStation.originalCreate(receiving,labels,courier);
         driver.execute("assignment-courier",UUID.randomUUID(),c->{
             assertEquals(courier,c.actor().accountId());
