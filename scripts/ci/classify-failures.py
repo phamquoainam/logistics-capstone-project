@@ -559,7 +559,7 @@ MAVEN_MAX_LINE_BYTES = 2048
 MAVEN_MAX_MARKERS = 4096
 # The 313 prior suites plus PublicComparisonTests and RoadBookingTests.
 # raw marker, pending-list, suite-name and output-byte bounds are unchanged.
-MAVEN_MAX_SUITES = 315
+MAVEN_MAX_SUITES = 319
 MAVEN_MAX_PENDING = 16
 MAVEN_MAX_OUTPUT_BYTES = 8192
 _MAVEN_SUITE = r'[A-Za-z_$][A-Za-z0-9_$]*(?:\.[A-Za-z_$][A-Za-z0-9_$]*)+'

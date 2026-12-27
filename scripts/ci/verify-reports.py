@@ -2302,7 +2302,7 @@ REQUIRED[BASE + 'finance.internal.infrastructure.JdbcOriginalCodReceiptsTests'] 
     'unconfirmedCashOrMismatchedAmountNeverProvesPayment',
 ]
 REQUIRED[BASE + 'finance.internal.infrastructure.ReconciliationJournalTests'] = [
-    'closesOnlyEligibleLineWhenAnotherShipmentIsOnHold',
+    'closesEligibleLinesWhenAnotherShipmentIsOnHold',
     'bindsExactCashParticipantsAndRetainsIndependentPendingLinesWithoutClosing',
     'caseAccessBindsPermissionScopeRevisionAndOriginalCommand',
     'closesOnePeriodAndRecoversOnlyTheOriginalReceipt',
@@ -2458,6 +2458,8 @@ REQUIRED[BASE + 'identity.internal.web.FinanceBrowserIssuerTests'] = [
     'routesKeepOrganizationActionOriginalKeyAndCurrentBrowserRequest',
 ]
 REQUIRED[BASE + 'identity.internal.infrastructure.NativeCodFinalLeaseTests'] = [
+    'batchDelegationRequiresIndependentWebApprovalAndExactBindings',
+    'batchCounterRequiresOriginalThreeAssignmentsRealDeviceAndRealDeadline',
     'counterDisplayBindsTheOriginalStationAndOrganizationWithoutChangingOtherAssets',
     'counterDisplayRejectsMissingForeignOrUnresolvedScopeBeforeServing',
     'reviewCoverageDoesNotSubstituteOrConflictWithTheOriginalCodPolicy',
