@@ -552,6 +552,7 @@ final class LinehaulReceivingCommandPostgresCases {
             });
             var batch=new NativeCodStation.Batch(coverage,ready);
             var assigned=new HashSet<UUID>();
+            var loads=new LinkedHashMap<List<StationParcelReads.Label>,DeliveryAssignmentNativePostgresCases.AssignedCod>();
             var clock=new CurrentLegCommandPostgresCases.NextLegClock(source,ZoneOffset.UTC);
             for(var proof:ready) {
                 var shipment=proof.create().items().getFirst().binding().shipmentId();
@@ -567,12 +568,40 @@ final class LinehaulReceivingCommandPostgresCases {
                             proof.trip(),proof.confirmKey(),labels,original,staff,ops,dispatcher,driver,courier,deadline,batch);
                     assertTrue(assigned.add(Objects.requireNonNull(result.assignment().assignmentId())));
                     assertNull(result.assignment().movementId());
+                    assertNull(loads.put(labels,result));
                 }
             }
             assertEquals(3,assigned.size());
             assertTrue(Instant.now().isBefore(until));
             assertEquals(0,new JdbcTemplate(source).queryForObject("SELECT count(*) FROM finance.cod_collection",Integer.class));
             System.out.println("BL501_THREE_WEB_ASSIGNMENTS_VERIFIED");
+            if(!Boolean.getBoolean("test.bl501.release-web"))return;
+            var end=until;
+            for(var proof:loads.values())end=proof.station().bound(end);
+            var scope=new CurrentLegCommandPostgresCases.Scope(administration,workforce,assignments,request,end);
+            var lease=NativeCodFinalLease.forFixture(fixture,source,scope);
+            var movements=new HashSet<UUID>();
+            try(lease;
+                var priorOps=CurrentLegCommandPostgresCases.deliveryLogin(source,IdentitySessionStorage.OPS,dispatcher,clock);
+                var priorDriver=CurrentLegCommandPostgresCases.deliveryLogin(source,IdentitySessionStorage.COURIER,mobile,clock)){
+                lease.openReleaseOnly(staff,driver,destination,end);
+                try(var login=CurrentLegCommandPostgresCases.deliveryLogin(source,IdentitySessionStorage.OPS,dispatcher,clock);
+                    var driverLogin=CurrentLegCommandPostgresCases.deliveryLogin(source,IdentitySessionStorage.COURIER,mobile,clock)){
+                    lease.requireRotated(staff,priorOps.access().sessionId(),priorOps.access().authVersion(),login.access());
+                    lease.requireRotated(driver,priorDriver.access().sessionId(),priorDriver.access().authVersion(),driverLogin.access());
+                    var ops=StationSortingCommandPostgresCases.admission(source,login.access(),clock);
+                    var courier=DeliveryAssignmentNativePostgresCases.onwardCourier(source,driver,driverLogin.access());
+                    for(var load:loads.entrySet())
+                        assertTrue(movements.add(DeliveryAssignmentNativePostgresCases.releaseBatchPair(fixture,source,
+                                destination,driver,ops,courier,dispatcher,load.getKey(),load.getValue(),end)));
+                }
+            } finally {
+                if(lease.closedAndVerified())System.out.println("BL501_RELEASE_TWO_REVOKED_VERIFIED");
+            }
+            assertTrue(lease.closedAndVerified());
+            assertEquals(3,movements.size());
+            assertEquals(0,new JdbcTemplate(source).queryForObject("SELECT count(*) FROM finance.cod_collection",Integer.class));
+            System.out.println("BL501_THREE_COMPONENT_COURIER_WEB_STATION_RELEASES_VERIFIED");
         }
     }
 

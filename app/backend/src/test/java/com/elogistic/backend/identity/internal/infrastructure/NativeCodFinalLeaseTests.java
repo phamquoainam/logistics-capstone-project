@@ -266,6 +266,24 @@ class NativeCodFinalLeaseTests {
         assertThrows(IllegalStateException.class,()->lease.open(ops,driver,site,until));
     }
     @Test void partialProvisionClosesEveryConfirmedGrant(){
+        var pair=new Probe();
+        var release=new NativeCodFinalLease(pair);
+        try(release){
+            release.openReleaseOnly(ops,driver,site,until);
+            assertEquals(List.of("DELIVERY_RELEASE","DELIVERY_LOAD_CONFIRM"),pair.granted.stream().map(Grant::permission).toList());
+            assertEquals(List.of(ops,driver),pair.granted.stream().map(Grant::accountId).toList());
+            assertTrue(pair.granted.stream().allMatch(g->site.equals(g.siteId()) && until.equals(g.effectiveTo())));
+            assertThrows(IllegalStateException.class,()->release.open(ops,driver,site,until));
+            release.requireRotated(driver,UUID.randomUUID(),9,access(UUID.randomUUID(),driver,10,until));
+        }
+        assertTrue(release.closedAndVerified());
+        assertEquals(pair.granted.reversed(),pair.closed);
+        assertThrows(IllegalStateException.class,release::requireDeliveryHandoff);
+        var partial=new Probe();partial.failOn=2;
+        assertThrows(IllegalStateException.class,()->{
+            try(var early=new NativeCodFinalLease(partial)){early.openReleaseOnly(ops,driver,site,until);}
+        });
+        assertEquals(partial.granted,partial.closed);
         for(int i=1;i<=5;i++){
             var p=new Probe();p.failOn=i;
             assertThrows(IllegalStateException.class,()->{

@@ -205,6 +205,11 @@ final class NativeCodStation {
         require(original.shipment().equals(NativeCodCohortProof.shipment(labels)));
     }
 
+    NativeCodStation afterReleaseGrant(JdbcOperationalStaffAdmission current) {
+        require(batch!=null);
+        return new NativeCodStation(source,current,physical,staff,site,trip,receipt,labels,original,batch);
+    }
+
     Instant bound(Instant until) { return NativeCodCohortProof.deadline(until,original); }
 
     // Normal final leg only. The original command proves the receipt, not current custody.
