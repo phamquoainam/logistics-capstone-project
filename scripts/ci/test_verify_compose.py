@@ -43,7 +43,7 @@ class PortableMigrationInventoryTests(unittest.TestCase):
                       'realmState': 'INACTIVE', 'accounts': 0, 'applicationGrants': 0, 'adminEnvironmentBound': True,
                       'staffEnvironmentBound': True, 'envBindReceipts': 1, 'envBindAudit': 1}
 
-    def verify(self, facts, bad_headers=False):
+    def verify(self, facts, bad_headers=False, detached=None):
         def run(command, **kwargs):
             self.assertEqual(['fixture-docker', 'compose', '-p', 'guard-fixture'], command[:4])
             args = command[4:]
@@ -53,6 +53,9 @@ class PortableMigrationInventoryTests(unittest.TestCase):
                 self.assertTrue(kwargs['input'].startswith('BEGIN READ ONLY;'))
                 self.assertTrue(kwargs['input'].rstrip().endswith('COMMIT;'))
                 out = json.dumps(facts)
+            elif args[:2] == ['exec', '-T'] and args[3:] == ['readlink', '/proc/self/ns/net']:
+                self.assertIn(args[2], ('backend', 'mail', 'scanner'))
+                out = 'net:[22]' if args[2] == detached else 'net:[11]'
             elif args == ['ps', '--format', 'json']:
                 out = '\n'.join(json.dumps({'Service': name, 'State': 'running', 'Health': 'healthy'}) for name in ('postgres', 'backend', 'web', 'mail', 'scanner'))
             elif args[:3] == ['exec', '-T', 'web']:
@@ -82,6 +85,14 @@ class PortableMigrationInventoryTests(unittest.TestCase):
         self.assertEqual(0, code)
         self.assertEqual('PASS', result['verification'])
         self.assertTrue(result['scriptsMatchSource'] and result['operatorBoundary'] and result['healthPass'] and result['responseHeadersPass'] and result['noAutomaticAccounts'])
+
+    def test_healthy_companions_on_stale_loopback_fail_verification(self):
+        for service in ('mail', 'scanner', 'backend'):
+            with self.subTest(service=service):
+                code, result = self.verify(self.facts, detached=service)
+                self.assertEqual(1, code)
+                self.assertFalse(result['sharedLoopback'])
+                self.assertFalse(result['healthPass'])
 
     def test_old_missing_or_unknown_future_migration_count_fails_closed(self):
         for count in (73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 90):

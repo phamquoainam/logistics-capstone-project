@@ -100,7 +100,11 @@ COMMIT;
     facts['database'] = database
     facts['deploymentId'] = meta['deploymentId']
     facts['noAutomaticAccounts'] = facts['accounts'] == 0 and facts['applicationGrants'] == 0 and facts['realmState'] == 'INACTIVE'
-    facts['healthPass'] = all(any(s['service'] == name and s['health'] == 'healthy' for s in facts['services']) for name in ['postgres', 'backend', 'web', 'mail', 'scanner'])
+    # A standalone backend restart can leave both companions on the old loopback.
+    networks = [run(['exec', '-T', service, 'readlink', '/proc/self/ns/net'])
+                for service in ('backend', 'mail', 'scanner')]
+    facts['sharedLoopback'] = networks[0].startswith('net:[') and len(set(networks)) == 1
+    facts['healthPass'] = facts['sharedLoopback'] and all(any(s['service'] == name and s['health'] == 'healthy' for s in facts['services']) for name in ['postgres', 'backend', 'web', 'mail', 'scanner'])
     facts['responseHeadersPass'] = verify_response_headers(run)
     passed = (facts['responseHeadersPass'] and int(facts['postgresVersion']) >= 180000 and int(facts['postgresVersion']) < 190000
               and facts['migrationCount'] == len(expected) == 89 and facts['migrationFailureCount'] == 0

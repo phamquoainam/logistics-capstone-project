@@ -208,6 +208,17 @@ default 8025). Mailpit shares the backend network namespace. Check who owns
 the port before retrying. Keep an existing installation's origin and volumes intact.
 For a new installation, select free, distinct ports before first boot.
 
+Mailpit and ClamAV share the backend's loopback network. Stop and start the
+project as a unit. A standalone backend restart can strand both services in
+the previous network namespace even while their own probes still pass.
+If the verifier reports `sharedLoopback=false` after such a restart, check
+the selected project and keep the same Compose files and environment.
+For an unchanged backend container, run `docker compose restart mail scanner`
+once the backend is ready. If the backend container was replaced, recreate
+both companions with `docker compose up -d --no-deps --force-recreate mail scanner`.
+Wait for healthy services and repeat verification before processing uploads
+or requesting email codes. Keep the named volumes.
+
 If the backend is unhealthy, inspect its latest probe on the selected project.
 
 ```sh
