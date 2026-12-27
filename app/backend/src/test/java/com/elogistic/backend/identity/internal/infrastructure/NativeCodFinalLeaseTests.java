@@ -54,6 +54,13 @@ class NativeCodFinalLeaseTests {
     @Test void reviewStoreUsesTheSameDataSourceAcrossExplicitHostLifetimes(){
         var source=org.mockito.Mockito.mock(javax.sql.DataSource.class);
         var coverage=new com.elogistic.backend.finance.internal.infrastructure.FreshCodReviewCoverage(source,UUID.randomUUID());
+        assertFalse(coverage.batchConfigured());
+        assertTrue(new com.elogistic.backend.finance.internal.infrastructure.FreshCodReviewCoverage(
+                source,UUID.randomUUID(),3).batchConfigured());
+        var single=new NetworkRegistryPostgresCases(null,ReleasedCompletionCohortConsumer.DEFAULT,null,
+                ignored->fail("cannot transfer a single-order continuation"));
+        assertThrows(IllegalStateException.class,()->single.businessCodBatchThroughIntake(
+                (fixture,db,org,station,hub,issuer,orders)->fail("wrong host")));
         Object original;
         try(var booking=new org.springframework.context.support.GenericApplicationContext()){
             booking.getBeanFactory().registerSingleton("dataSource",source);

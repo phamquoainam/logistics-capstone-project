@@ -214,6 +214,8 @@ public final class FreshCodReviewCoverage implements JdbcBusinessCodBookings.Fre
     }
 
     /** BL-501 only. Read the original issuer, never reconstruct coverage after a restart. */
+    public boolean batchConfigured() { return maxBookings==3; }
+
     public java.util.Map<UUID,UUID> originalBatch() {
         var holder=transactions.current();
         java.util.List<Committed> entries;

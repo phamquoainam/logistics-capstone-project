@@ -582,6 +582,12 @@ final class S003CustomerBrowserRuntime {
         node(web,directory,origin,inbox,pin,config,organization,shipment,parcels,codIntake,false);
     }
     private static void node(Path web,Path directory,String origin,InboxControl inbox,String pin,String config,UUID organization,UUID shipment,Set<UUID> parcels,boolean codIntake,boolean cancellation)throws Exception{
+        node(web,directory,origin,inbox,pin,config,organization,shipment,parcels,codIntake,cancellation,false);
+    }
+    private static void node(Path web,Path directory,String origin,InboxControl inbox,String pin,String config,UUID organization,UUID shipment,Set<UUID> parcels,boolean codIntake,boolean cancellation,boolean batch)throws Exception{
+        if(batch && (!codIntake || organization==null || !"playwright-operations-runtime.config.ts".equals(config)
+                || shipment!=null || Boolean.getBoolean("test.e.business-clock") || !parcels.isEmpty()))
+            throw new IllegalArgumentException("COD_BATCH_TEST_ONLY");
         if(cancellation && (codIntake || !"playwright-operations-runtime.config.ts".equals(config) || shipment!=null))throw new IllegalArgumentException("D_TEST_SCOPE");
         if(System.getenv("NODE_OPTIONS")!=null && !System.getenv("NODE_OPTIONS").isBlank())throw new IllegalStateException("UNTRUSTED_NODE_OPTIONS");
         Process check=new ProcessBuilder("node","--version").redirectErrorStream(true).start();try{String version=new String(check.getInputStream().readNBytes(128),StandardCharsets.UTF_8).strip();assertTrue(check.waitFor(10,TimeUnit.SECONDS));assertEquals("v24.13.0",version,"PINNED_BROWSER_NODE_REQUIRED");}finally{finishOwned(check);}
@@ -590,6 +596,8 @@ final class S003CustomerBrowserRuntime {
         env.put("S003_BROWSER_ORIGIN",origin);env.put("S003_BROWSER_INBOX",inbox.origin());env.put("S003_BROWSER_INBOX_NONCE",inbox.nonce);env.put("S003_BROWSER_CERT",directory.resolve("server-cert.pem").toString());env.put("S003_BROWSER_SPKI",pin);env.put("S003_BROWSER_PRIVATE_DIRECTORY",directory.toString());env.put("NODE_EXTRA_CA_CERTS",directory.resolve("server-cert.pem").toString());env.put("C04_SAFE_REPORT",directory.resolve("safe-browser-results.json").toString());
         env.remove("S003_OPERATIONS_BUSINESS_ORGANIZATION");
         env.remove("S003_COD_INTAKE");
+        env.remove("S003_COD_BATCH");
+        if(batch)env.put("S003_COD_BATCH","BL501");
         env.remove("S003_PRE_INTAKE_TEST");
         env.remove("S003_RETURN_SOURCE");
         if(Boolean.getBoolean("test.return-source")) {
@@ -836,6 +844,11 @@ final class S003CustomerBrowserRuntime {
         if(returns!=null && (organization==null || codIntake || coverage!=null || !freshRestrictions))throw new IllegalArgumentException("RETURN_SOURCE_SCOPE");
         if(codIntake)assertNotNull(organization);
         if(coverage!=null && !codIntake)throw new IllegalArgumentException("COD_COVERAGE_BOOKING_REQUIRED");
+        boolean batch=coverage instanceof com.elogistic.backend.finance.internal.infrastructure.FreshCodReviewCoverage original
+                && original.batchConfigured();
+        if(batch && (Boolean.getBoolean("test.e.business-clock") || !"".equals(System.getProperty("test.pod.final-mode",""))
+                || "1".equals(System.getenv("V1B_CAPTURE_OWNED_PG18"))))
+            throw new IllegalStateException("COD_BATCH_SEPARATE_FROM_SINGLE");
         if(organization!=null&&!freshRestrictions)throw new IllegalArgumentException("FRESH_BUSINESS_RESTRICTION_REQUIRED");
         Path root=Path.of("").toAbsolutePath().normalize().getParent().getParent(),web=root.resolve("app/frontend/web");
         Path directory=Files.createTempDirectory(Path.of(Objects.requireNonNull(System.getenv("TASK_C_PRIVATE_DIRECTORY"))),"operations-browser-");
@@ -863,10 +876,34 @@ final class S003CustomerBrowserRuntime {
                     if(codIntake)assertNotNull(context.getBean(com.elogistic.backend.workflow.internal.BusinessCodBooking.class));
                     if(coverage!=null)assertSame(coverage,context.getBean(com.elogistic.backend.finance.internal.infrastructure.JdbcBusinessCodBookings.FreshCoverage.class));
                     if(freshRestrictions)assertNotNull(context.getBean(com.elogistic.backend.workflow.internal.FreshDeliveryBaselineWorkflow.class));
-                    phase="BROWSER";node(web,directory,origin,control,pin,"playwright-operations-runtime.config.ts",organization,null,Set.of(),codIntake);granted.get(5,TimeUnit.SECONDS);
+                    phase="BROWSER";node(web,directory,origin,control,pin,"playwright-operations-runtime.config.ts",organization,null,Set.of(),codIntake,false,batch);granted.get(5,TimeUnit.SECONDS);
                     var result=JSON.readTree(Files.readAllBytes(directory.resolve("safe-browser-results.json")));assertEquals("passed",result.get("status").asString());assertEquals(1,result.get("passed").asInt());assertEquals(0,result.get("failed").asInt());
-                    var jdbc=new org.springframework.jdbc.core.JdbcTemplate(source);assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM dispatch.pilot_intake_acceptance WHERE actor_id=?",Integer.class,actor));assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM dispatch.pilot_custody",Integer.class));assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM finance.pilot_shipping_obligation WHERE state='UNPAID'",Integer.class));
-                    if(freshRestrictions)for(String table:List.of("dispatch.delivery_assignment_revision","orders.terminal_delivery_revision"))assertEquals(4,jdbc.queryForObject("SELECT count(*) FROM "+table+" WHERE observation='NONE' AND revision=1",Integer.class));
+                    var jdbc=new org.springframework.jdbc.core.JdbcTemplate(source);
+                    assertEquals(batch?3:1,jdbc.queryForObject("SELECT count(*) FROM dispatch.pilot_intake_acceptance WHERE actor_id=?",Integer.class,actor));
+                    assertEquals(batch?6:2,jdbc.queryForObject("SELECT count(*) FROM dispatch.pilot_custody",Integer.class));
+                    assertEquals(batch?3:2,jdbc.queryForObject("SELECT count(*) FROM finance.pilot_shipping_obligation WHERE state='UNPAID'",Integer.class));
+                    if(freshRestrictions)for(String table:List.of("dispatch.delivery_assignment_revision","orders.terminal_delivery_revision"))assertEquals(batch?6:4,jdbc.queryForObject("SELECT count(*) FROM "+table+" WHERE observation='NONE' AND revision=1",Integer.class));
+                    if(batch){
+                        var ids=JSON.readTree(Files.readAllBytes(directory.resolve("cod-batch-intake-private.json")));
+                        assertEquals(3,ids.size());
+                        var distinct=new java.util.HashSet<UUID>();
+                        for(var entry:ids) {
+                            var shipment=UUID.fromString(entry.required("shipmentId").asString());
+                            assertTrue(distinct.add(shipment));
+                            assertEquals(2,jdbc.queryForObject("""
+                                SELECT count(DISTINCT p.id) FROM dispatch.pilot_intake_acceptance a
+                                JOIN orders.pilot_shipment s ON s.id=a.shipment_id
+                                JOIN orders.pilot_parcel p ON p.shipment_id=s.id
+                                JOIN dispatch.pilot_custody h ON h.parcel_id=p.id AND h.acceptance_id=a.id
+                                    AND h.station_code='SIM-DROP-A1' AND h.actor_id=a.actor_id
+                                JOIN finance.cod_obligation o ON o.shipment_id=s.id AND o.organization_id=s.organization_id
+                                WHERE a.id=? AND a.actor_id=? AND a.shipment_id=? AND s.organization_id=?
+                                  AND a.environment='TEST' AND a.parcel_count=2 AND a.inspection='MATCHED'
+                                  AND o.environment='TEST' AND o.amount_vnd=345678
+                                """,Integer.class,UUID.fromString(entry.required("acceptanceId").asString()),actor,shipment,organization));
+                        }
+                        return;
+                    }
                     var trace=JSON.readTree(Files.readAllBytes(directory.resolve("personal-operations-trace.json")));UUID other=UUID.fromString(trace.get("otherShipmentId").asString());assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM dispatch.pilot_intake_scan WHERE shipment_id=?",Integer.class,other));assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM dispatch.pilot_intake_acceptance WHERE shipment_id=?",Integer.class,other));assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM orders.pilot_tracking_event WHERE shipment_id=?",Integer.class,other));assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM orders.pilot_parcel WHERE shipment_id=?",Integer.class,other));
                 }
             }

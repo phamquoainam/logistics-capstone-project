@@ -368,6 +368,21 @@ final class NetworkRegistryPostgresCases {
     void businessCodThroughIntakeWithReviewCoverage() throws Exception {
         genuineOpenBookingAndCustodyRejectNetworkChanges(true,false,ReceivingCase.COD_INTAKE_REVIEW);
     }
+    /** BL-501 owns one Browser, original issuer and database through the continuation.
+     * No single-E credential, clock or prepared marker can opt into this path. */
+    @FunctionalInterface interface BatchContinuation {
+        void accept(AdminOnboardingPostgresFixture fixture,javax.sql.DataSource source,UUID organization,
+                    UUID station,UUID hub,com.elogistic.backend.finance.internal.infrastructure.FreshCodReviewCoverage coverage,
+                    Map<UUID,UUID> originals) throws Exception;
+    }
+    void businessCodBatchThroughIntake(BatchContinuation next)throws Exception {
+        if(finalDevice!=null || financeContinuation!=null || completionConsumer!=ReleasedCompletionCohortConsumer.DEFAULT
+                || Boolean.getBoolean("test.e.business-clock") || !System.getProperty("test.pod.final-mode","").isEmpty()
+                || Boolean.getBoolean("test.return-source"))
+            throw new IllegalStateException("BL501_FRESH_ORIGINAL_HOST_REQUIRED");
+        genuineOpenBookingAndCustodyRejectNetworkChanges(true,false,ReceivingCase.COD_INTAKE_REVIEW,null,
+                LinehaulIncidentReportPostgresCases.ReceivingProof.NONE,null,Objects.requireNonNull(next));
+    }
     void businessCodThroughAssignment() throws Exception {
         assertTrue(Boolean.getBoolean("test.pod.full-application"));
         genuineOpenBookingAndCustodyRejectNetworkChanges(true,false,ReceivingCase.COD_ASSIGNMENT);
@@ -409,6 +424,12 @@ final class NetworkRegistryPostgresCases {
             LinehaulIncidentReportPostgresCases.NativeConsumer nativeConsumer,
             LinehaulIncidentReportPostgresCases.ReceivingProof receivingProof,
             ReleasedCompletionCohortConsumer.DeadlineAware completion) throws Exception {
+        genuineOpenBookingAndCustodyRejectNetworkChanges(handover,sourceOrdering,mode,nativeConsumer,receivingProof,completion,null);
+    }
+    private void genuineOpenBookingAndCustodyRejectNetworkChanges(boolean handover,boolean sourceOrdering,ReceivingCase mode,
+            LinehaulIncidentReportPostgresCases.NativeConsumer nativeConsumer,
+            LinehaulIncidentReportPostgresCases.ReceivingProof receivingProof,
+            ReleasedCompletionCohortConsumer.DeadlineAware completion,BatchContinuation batch) throws Exception {
         if(receivingProof!=LinehaulIncidentReportPostgresCases.ReceivingProof.NONE)assertEquals(ReceivingCase.REROUTE_APPROVAL,mode);
 
         boolean codAssignment=mode==ReceivingCase.COD_ASSIGNMENT;
@@ -467,7 +488,8 @@ final class NetworkRegistryPostgresCases {
                 // CSRF rechecks borrow a separate runtime connection while the Ops transaction is open.
                 // Coverage keeps one pool/store for the owning fixture lifetime.
                 // Other cases retain their existing Browser-local pool.
-                var financeCoverage=codCoverage?new com.elogistic.backend.finance.internal.infrastructure.FreshCodReviewCoverage(source,organization):null;
+                var financeCoverage=codCoverage?new com.elogistic.backend.finance.internal.infrastructure.FreshCodReviewCoverage(
+                        source,organization,batch==null?1:3):null;
                 if(completionConsumer instanceof ReturnCompletionPostgresCases returns) {
                     returns.prepare(fixture,source,organization);
                     S003CustomerBrowserRuntime.runOperations(source,fixture.operationsTestOperator(),station.targetId(),freshRestrictions,organization,false,null,returns);
@@ -482,6 +504,27 @@ final class NetworkRegistryPostgresCases {
                             Class.forName("com.elogistic.backend.finance.internal.infrastructure.JdbcCodReviewEvidence")).length);
                     }
                     assertFalse(lifetime.isClosed(),"NEXT_HOST_MUST_NOT_CLOSE_FINANCE_DATASOURCE");
+                    if(batch!=null){
+                        var tx=new org.springframework.transaction.support.TransactionTemplate(
+                                new org.springframework.jdbc.support.JdbcTransactionManager(source));
+                        var originals=Objects.requireNonNull(tx.execute(t->financeCoverage.originalBatch()));
+                        var baseline=CourierCompletionWriterPostgresCases.unrelated(fixture);
+                        for(var order:originals.entrySet()) {
+                            var original=NativeCodCohortProof.readOriginal(source,order.getKey());
+                            assertEquals(order.getValue(),original.obligation());
+                            var labels=jdbc.queryForList("SELECT id FROM orders.pilot_parcel WHERE shipment_id=?",
+                                    UUID.class,order.getKey()).stream().map(id->
+                                    new com.elogistic.backend.orders.api.StationParcelReads.Label(id,order.getKey(),
+                                    com.elogistic.backend.orders.internal.infrastructure.PilotLabelRenderer.barcode(id))).toList();
+                            NativeCodCohortProof.requireUnassigned(source,labels,original,baseline);
+                        }
+                        assertEquals(0,jdbc.queryForObject(
+                                "SELECT count(*) FROM finance.cod_review_evidence WHERE kind<>'COVERAGE'",Integer.class));
+                        batch.accept(fixture,source,organization,station.targetId(),hub.targetId(),financeCoverage,originals);
+                        assertFalse(lifetime.isClosed(),"BL501_ISSUER_LIFETIME");
+                        assertEquals(originals,tx.execute(t->financeCoverage.originalBatch()));
+                        return;
+                    }
                 }else try(var pool=runtimePool(source,"owned-s003-operations-browser")){
                     S003CustomerBrowserRuntime.runOperations(pool,fixture.operationsTestOperator(),station.targetId(),freshRestrictions,organization,codIntake);
                 }
