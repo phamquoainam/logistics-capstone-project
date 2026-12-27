@@ -15,7 +15,7 @@ public final class PickupCourierCapacity {
                 || slot == null || assigned == null || observed == null || !assigned.equals(observed.keySet()))
             throw unavailable();
         var shift = roster.shifts().stream().filter(row -> row.courier().equals(courier)
-                && row.station().equals(target.station()) && row.slot().equals(slot)).findFirst()
+                && row.covers(target.station(), slot)).findFirst()
                 .orElseThrow(PickupCourierCapacity::unavailable);
         int used = 0;
         var requests = new HashSet<UUID>();
@@ -25,7 +25,7 @@ public final class PickupCourierCapacity {
             if (other == null || !requests.add(work.request().id())) throw unavailable();
             if (other.ref().equals(slot.ref()) && !other.equals(slot)) throw unavailable();
             if (other.start().isBefore(slot.end()) && slot.start().isBefore(other.end())) {
-                if (!other.equals(slot) || !work.station().equals(target.station())) throw unavailable();
+                if (!shift.covers(work.station(), other)) throw unavailable();
                 used++;
             }
         }

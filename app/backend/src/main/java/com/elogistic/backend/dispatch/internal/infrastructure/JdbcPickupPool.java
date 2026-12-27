@@ -146,7 +146,7 @@ public final class JdbcPickupPool implements PickupPoolReads {
                            Function<UUID,Optional<String>> resolve) {
         // Every reader locks Couriers in the same order. Never expose an ineligible ID as the cursor.
         var ids = roster.shifts().stream()
-                .filter(shift -> shift.station().equals(query.station()) && slot.equals(shift.slot()))
+                .filter(shift -> shift.covers(query.station(), slot))
                 .map(PickupCourierSchedule.Shift::courier)
                 .filter(id -> !actor.equals(id) && (query.after() == null || id.toString().compareTo(query.after().toString()) > 0))
                 .sorted(Comparator.comparing(UUID::toString)).toList();

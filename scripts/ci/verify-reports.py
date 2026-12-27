@@ -2685,6 +2685,7 @@ PICKUP_COMPOSITION_REQUIRED = {
         'exactlyOneHistoryFactoryWithoutStationOrCourierCommands',
         'invalidOrAmbiguousDeploymentFailsBeforeDatabaseAccess',
         'missingOwningOrdersSourceDoesNotPublishPickupPorts',
+        'oneCourierShiftCountsOnlyExplicitServiceRevisionsInTheSameStationWindow',
         'changedPolicyOrEnvironmentRevokesExistingHistory',
     ],
     BASE + 'dispatch.internal.PickupReceivingConfigurationTests': [

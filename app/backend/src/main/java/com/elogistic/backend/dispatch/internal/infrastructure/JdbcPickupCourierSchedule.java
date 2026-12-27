@@ -45,7 +45,13 @@ public final class JdbcPickupCourierSchedule {
                         .contains(p.toLowerCase(Locale.ROOT)))
                 || !"SANDBOX".equals(settings.getProperty("customer.rollout"))) throw unavailable();
         try {
-            var roster = PickupReceivingHistory.JSON.readValue(settings.getRequiredProperty(prefix + "json"), Roster.class);
+            var json = PickupReceivingHistory.JSON;
+            var document = json.readTree(settings.getRequiredProperty(prefix + "json"));
+            // Earlier rosters list exactly one service per shift. Keep strict parsing of all other fields.
+            for (var shift : document.path("shifts"))
+                if (shift instanceof tools.jackson.databind.node.ObjectNode row && !row.has("sharedSlots"))
+                    row.putArray("sharedSlots");
+            var roster = json.treeToValue(document, Roster.class);
             if (roster == null || !roster.environment().equals(settings.getProperty("shipping.pilot.environment")))
                 throw unavailable();
             return Optional.of(roster);

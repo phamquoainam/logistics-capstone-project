@@ -258,6 +258,15 @@ Omission preserves STANDARD. Select a new slot after a service change. The quote
 POST binds the same service and slot version. Across all three services, one
 physical Station window admits at most ten requests, including concurrent bookings.
 
+On persistent TEST, one Courier shift at Bến Nam covers up to ten requests
+across STANDARD, ECO and EXPRESS. The roster names the primary slot and
+each additional slot ID and revision in `sharedSlots`. Omission retains
+the original single-slot restriction. Station ID/version, start, end and
+time zone must match. Matching times alone grant no eligibility. Assignment
+retains the booked slot, verifies that service's current publication and
+counts overlapping work under the existing Courier lock. Collection still
+requires server time inside the booked window.
+
 Business Drop-off may combine a published service with the existing authorized
 COD amount. Pickup and COD are mutually exclusive. Local Bến Nam → Chợ Mới
 remains non-COD Drop-off only. Booking, tariff, current contract and Station
