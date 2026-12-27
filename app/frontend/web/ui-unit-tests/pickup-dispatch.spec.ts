@@ -99,6 +99,51 @@ async function prepare(page: Page) {
   return { calls, state };
 }
 
+if (enabled && process.env.VITE_PICKUP_RECOVERY === '1') for (const outcome of ['lost', 'revoked']) {
+  test('Dispatcher confirms only the sender proposal at the current station · ' + outcome, async ({ page }) => {
+    await prepare(page);
+    const proposal = { consentId: changedId, requestId: id, requestVersion: 4,
+      start: '2027-03-03T04:00:00Z', end: '2027-03-03T05:00:00Z', zone: 'Asia/Ho_Chi_Minh' };
+    const keys: string[] = [];
+    const base = '/api/v1/ops/sites/' + site + '/pickup-recoveries';
+    await page.route('**' + base + '**', async route => {
+      const req = route.request(), url = new URL(req.url());
+      const headers = { 'Cache-Control': 'no-store' };
+      if (req.method() === 'GET') {
+        expect(url.pathname + url.search).toBe(base + '?stationVersion=1');
+        return route.fulfill({ headers, json: [proposal] });
+      }
+      expect(req.method()).toBe('POST');
+      expect(url.pathname + url.search).toBe(base + '/' + proposal.consentId);
+      expect(req.postDataJSON()).toEqual({ stationVersion: 1 });
+      keys.push(req.headers()['idempotency-key']);
+      if (outcome === 'revoked') return route.fulfill({ status: 403, headers, json: { code: 'FORBIDDEN' } });
+      if (keys.length === 1) return route.abort('failed');
+      return route.fulfill({ headers, json: proposal });
+    });
+    const panel = page.getByRole('region', { name: 'Đổi lịch sau lần lấy hàng không thành công' });
+    const load = panel.getByRole('button', { name: 'Xem đề xuất đổi lịch tại trạm' });
+    await load.click();
+    await expect(panel).toContainText(id);
+    expect(keys).toHaveLength(0);
+    await panel.getByRole('button', { name: 'Xác nhận đổi lịch' }).click();
+    if (outcome === 'revoked') {
+      await expect(panel).toContainText('Không thể đổi lịch');
+      await expect(panel.getByRole('button', { name: 'Gửi lại đúng yêu cầu' })).toHaveCount(0);
+      expect(keys).toHaveLength(1);
+    } else {
+      await expect(panel).toContainText('Chưa rõ kết quả');
+      await expect(load).toBeDisabled();
+      expect(keys).toHaveLength(1);
+      await panel.getByRole('button', { name: 'Gửi lại đúng yêu cầu' }).click();
+      await expect(panel).toContainText('Hãy phân công lại yêu cầu');
+      expect(keys[0]).toBeTruthy();
+      expect(keys).toEqual([keys[0], keys[0]]);
+    }
+    await expect(panel.getByRole('table')).toHaveCount(0);
+  });
+}
+
 if (enabled) test('Operations session check is announced before any Pickup data can appear', async ({ page }) => {
   let resume!: () => void;
   const gate = new Promise<void>(done => { resume = done; });
