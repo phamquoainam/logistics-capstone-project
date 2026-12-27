@@ -279,21 +279,24 @@ final class NativeCodCohortProof {
             if(!valid)throw new IllegalStateException("COD_ORIGINAL_BATCH_REQUIRED");
         }
 
-        synchronized Original configure(List<Label> labels,Map<String,Object> settings,Map<String,String> baseline) {
+        synchronized Original current(List<Label> labels) {
             var shipment=shipment(labels);
             require(pending==null && originals.containsKey(shipment) && !committed.containsKey(shipment));
-            require(WRITES.stream().allMatch(key->Objects.equals(baseline.get(key),
-                    previous==null?"EMPTY":previous.get(key))));
             check(null);
             var original=readOriginal(source,shipment);
             require(original.obligation().equals(originals.get(shipment)));
             requirePair(labels,new JdbcTemplate(source).queryForList(
                     "SELECT id FROM orders.pilot_parcel WHERE shipment_id=?",UUID.class,shipment));
             NativeCodPreflight.requireQuote(original.from(),original.until());
-            configurePolicy(settings,original.from(),original.until(),Instant.now());
+            return original;
+        }
+
+        synchronized void begin(List<Label> labels,Original original,Map<String,String> baseline) {
+            require(current(labels).equals(original));
+            require(WRITES.stream().allMatch(key->Objects.equals(baseline.get(key),
+                    previous==null?"EMPTY":previous.get(key))));
             pending=List.copyOf(labels);
             before=Map.copyOf(baseline);
-            return original;
         }
 
         synchronized Receipt reference(CourierNativeHttpsHost host,Original original,Workspace release) {

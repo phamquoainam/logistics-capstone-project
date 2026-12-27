@@ -601,7 +601,8 @@ final class LinehaulReceivingCommandPostgresCases {
                     var checks=new LinkedHashMap<StationDeliveryRelease.Reference,List<StationParcelReads.Label>>();
                     loads.forEach((labels,proof)->assertNull(checks.put(
                             new StationDeliveryRelease.Reference(proof.assignment().assignmentId(),1),labels)));
-                    CourierCompletionCustomerNativeHttpsRuntime.checkReleasedBatch(fixture,source,mobile,end,checks);
+                    CourierCompletionCustomerNativeHttpsRuntime.checkReleasedBatch(fixture,source,mobile,end,checks,
+                            new NativeCodCohortProof.Batch(source,coverage));
                     System.out.println("BL501_THREE_COURIER_HTTPS_READS_VERIFIED");
                 }
             } finally {

@@ -84,13 +84,14 @@ final class CourierCompletionCustomerNativeHttpsRuntime {
                          CourierNativeHttpsHost.Consumer consumer,
                          ReleasedCompletionCohortConsumer.ReleaseStep releaseStep)throws Exception {
         return withHost(fixture,source,released,reference,labels,login,password,originalAuthorityUntil,
-                prepared,consumer,releaseStep,Map.of());
+                prepared,consumer,releaseStep,Map.of(),null);
     }
 
     // Read-only gate before device work. Each pair must be discoverable under the real Courier login.
     static void checkReleasedBatch(AdminOnboardingPostgresFixture fixture, DataSource source,
             CourierNativeHttpsHost.Credentials mobile, Instant until,
-            Map<StationDeliveryRelease.Reference,List<StationParcelReads.Label>> checks) throws Exception {
+            Map<StationDeliveryRelease.Reference,List<StationParcelReads.Label>> checks,
+            NativeCodCohortProof.Batch batch) throws Exception {
         assertTrue(Boolean.getBoolean("test.pod.full-application"));
         assertEquals(3,checks.size());
         assertEquals(3,checks.values().stream().map(NativeCodCohortProof::shipment).distinct().count());
@@ -98,7 +99,7 @@ final class CourierCompletionCustomerNativeHttpsRuntime {
         var first=checks.entrySet().iterator().next();
         try(var prepared=CourierNativeHttpsPreparation.forRun("")) {
             withHost(fixture,source,null,first.getKey(),first.getValue(),mobile.login(),mobile.password(),
-                    until,prepared,null,null,Map.copyOf(checks));
+                    until,prepared,null,null,Collections.unmodifiableMap(new LinkedHashMap<>(checks)),batch);
         }
     }
 
@@ -108,7 +109,8 @@ final class CourierCompletionCustomerNativeHttpsRuntime {
                          Instant originalAuthorityUntil,CourierNativeHttpsPreparation prepared,
                          CourierNativeHttpsHost.Consumer consumer,
                          ReleasedCompletionCohortConsumer.ReleaseStep releaseStep,
-                         Map<StationDeliveryRelease.Reference,List<StationParcelReads.Label>> checks)throws Exception {
+                         Map<StationDeliveryRelease.Reference,List<StationParcelReads.Label>> checks,
+                         NativeCodCohortProof.Batch batch)throws Exception {
         assertEquals(2,labels.size());assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());
         assertTrue(Instant.now().isBefore(Objects.requireNonNull(originalAuthorityUntil)),"ORIGINAL_COHORT_AUTHORITY_EXPIRED");
         var baseline=CourierCompletionWriterPostgresCases.unrelated(fixture);
@@ -185,12 +187,22 @@ final class CourierCompletionCustomerNativeHttpsRuntime {
                 if(fullApplication)System.out.println("NATIVE_FULL_BACKEND_JAR_MAIN_CLASSES_MATCH_NO_TEST_CLASSPATH_OR_INJECTED_RELEASE_PROVIDER");
                 if (!checks.isEmpty()) {
                     assertTrue(fullApplication && consumer==null && releaseStep==null);
+                    var movements=new HashSet<UUID>();
+                    var couriers=new HashSet<UUID>();
+                    var sites=new HashSet<UUID>();
                     for(var entry:checks.entrySet()) {
-                        var booked=NativeCodCohortProof.readOriginal(source,NativeCodCohortProof.shipment(entry.getValue()));
+                        var booked=batch.current(entry.getValue());
                         assertEquals(original.from(),booked.from());
                         assertEquals(original.until(),booked.until());
-                        verifyNativeReadiness(client,origin,entry.getKey(),entry.getValue(),login,password,until,booked,null);
+                        var workspace=verifyNativeReadiness(client,origin,entry.getKey(),entry.getValue(),login,password,until,booked,null);
+                        NativeCodCohortProof.pair(workspace,entry.getKey(),entry.getValue(),booked);
+                        assertTrue(movements.add(Objects.requireNonNull(workspace.completed().movementId())));
+                        couriers.add(Objects.requireNonNull(workspace.load().courierId()));
+                        sites.add(Objects.requireNonNull(workspace.load().siteId()));
                     }
+                    assertEquals(1,couriers.size());
+                    assertEquals(1,sites.size());
+                    assertThrows(IllegalStateException.class,batch::requireComplete);
                     assertEquals(baseline,CourierCompletionWriterPostgresCases.unrelated(fixture));
                     return null;
                 }
