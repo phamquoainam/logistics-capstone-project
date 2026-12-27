@@ -259,7 +259,7 @@ public final class CodReviewEvidencePostgresCases {
     }
 
     // Scoped negative test. A complete-shaped case file is not a cash receipt.
-    private static void rejectUncollected(DataSource db,FreshCodReviewCoverage original,UUID org) {
+    private static void rejectUncollected(DataSource db,FreshCodReviewCoverage original,UUID org,int expected) {
         var sql=new JdbcTemplate(db);
         var reviewer=id();
         var bound=new Binding(Action.COD_CONTROL_RECORD,Operation.CONFIRM,org,id(),1,id());
@@ -268,14 +268,17 @@ public final class CodReviewEvidencePostgresCases {
         var roster=new Roster(driver,driver,id(),id(),id(),id());
         var people=new ReviewedFreightCharges.Participants(org,reviewer,reviewer,driver,driver,
                 roster.cashier(),roster.closer(),roster.approver(),roster.payer(),id(),1);
-        var proof=sql.queryForObject("""
+        var day=LocalDate.now(SettlementTestConfiguration.ZONE);
+        var until=Instant.now().truncatedTo(ChronoUnit.MICROS).plusSeconds(60);
+        var proofs=sql.query("""
                 SELECT shipment_id,obligation_id,source_id,source_version,encode(source_digest,'hex')
                 FROM finance.cod_review_evidence WHERE organization_id=? AND kind='COVERAGE'
                 """,(r,n)->new Review(new Scope(org,r.getObject(1,UUID.class),r.getObject(2,UUID.class)),
                         new Document(r.getObject(3,UUID.class),r.getLong(4),r.getString(5)),doc("2"),
-                        LocalDate.now(SettlementTestConfiguration.ZONE),reviewer,1,0,Kind.CONTROL,
-                        Instant.now().truncatedTo(ChronoUnit.MICROS).plusSeconds(60),
+                        day,reviewer,1,0,Kind.CONTROL,until,
                         new Controls(false,true,false),null,roster),org);
+        assertEquals(expected,proofs.size());
+        var proof=proofs.getFirst();
         var holds=doc("3");
         var payments=doc("4");
         var deductions=doc("5");
@@ -309,29 +312,56 @@ public final class CodReviewEvidencePostgresCases {
         // references installs the genuine owner adapters but cannot replace cash.
         java.util.function.Function<Document,FreshCodReviewCoverage.DocumentReference> ref=d->
                 new FreshCodReviewCoverage.DocumentReference(d.id(),d.version(),d.digest());
-        var files=new FreshCodReviewCoverage.ReviewedSources(proof.scope().shipment(),proof.scope().obligation(),
-                proof.day(),proof.until(),ref.apply(holds),ref.apply(payments),ref.apply(deductions),
-                new FreshCodReviewCoverage.ControlsFile(ref.apply(proof.document()),false,true,false),
-                new FreshCodReviewCoverage.ControlsFile(ref.apply(doc("e")),false,true,false),
-                new FreshCodReviewCoverage.BalanceFile(ref.apply(doc("f")),
-                        sql.queryForObject("SELECT amount_vnd FROM finance.pilot_shipping_obligation WHERE shipment_id=?",
-                                Long.class,proof.scope().shipment()),0,0));
+        var organizationFileRef=new FreshCodReviewCoverage.ControlsFile(ref.apply(doc("e")),false,true,false);
+        var cases=proofs.stream().map(item->{
+            var files=new FreshCodReviewCoverage.ReviewedSources(item.scope().shipment(),item.scope().obligation(),
+                    item.day(),item.until(),ref.apply(doc("3")),ref.apply(doc("4")),ref.apply(doc("5")),
+                    new FreshCodReviewCoverage.ControlsFile(ref.apply(item.document()),false,true,false),
+                    organizationFileRef,new FreshCodReviewCoverage.BalanceFile(ref.apply(doc("f")),
+                            sql.queryForObject("SELECT amount_vnd FROM finance.pilot_shipping_obligation WHERE shipment_id=?",
+                                    Long.class,item.scope().shipment()),0,0));
+            var key=item==proof?bound:new Binding(Action.COD_CONTROL_RECORD,Operation.CONFIRM,org,id(),1,id());
+            var issued=item==proof?actor:new CodCaseAccess.Assignment(reviewer,id(),1,key);
+            return new FreshCodReviewCoverage.CaseFile(files,java.util.Map.of(key,issued),people);
+        }).toList();
+        var files=cases.getFirst().files();
         try(var host=new org.springframework.context.support.GenericApplicationContext()){
             host.getBeanFactory().registerSingleton("dataSource",db);
             original.install(host);
-            original.installReviewedWorkflow(host,files,java.util.Map.of(bound,actor),people,
-                    (holder,participants,payer)->assertEquals(people,participants));
+            var admissions=new java.util.concurrent.atomic.AtomicInteger();
+            ReviewedFreightCharges.PayoutReview authority=(holder,participants,payer)->{
+                assertEquals(people,participants);
+                admissions.incrementAndGet();
+            };
+            assertThrows(Unavailable.class,()->original.installReviewedWorkflow(host,
+                    List.of(cases.getFirst(),cases.getFirst()),authority));
+            if(expected==1)original.installReviewedWorkflow(host,files,java.util.Map.of(bound,actor),people,authority);
+            else original.installReviewedWorkflow(host,cases,authority);
             assertThrows(Unavailable.class,()->original.installReviewedWorkflow(
                     host,files,java.util.Map.of(bound,actor),people,(holder,participants,payer)->{}));
             host.refresh();
             var records=host.getBean(com.elogistic.backend.finance.api.CodReviewRecords.class);
             assertNotNull(host.getBean(com.elogistic.backend.finance.api.CodControlRevisions.class));
-            assertThrows(Unavailable.class,()->new TransactionTemplate(new JdbcTransactionManager(db))
-                    .execute(t->records.record(access,command)));
+            for(var entry:cases){
+                var key=entry.selected().keySet().iterator().next();
+                var document=entry.files().shipmentControls().document();
+                var request=new Command(key,document.id(),document.version());
+                var own=new CodCaseAccess(){
+                    public Assignment requireCurrent(Object resource,Binding binding){
+                        assertSame(TransactionSynchronizationManager.getResource(db),resource);
+                        assertEquals(key,binding);
+                        return entry.selected().get(key);
+                    }
+                    public void requireDistinct(Object resource,Binding binding,List<UUID> others){fail("no cash");}
+                };
+                assertThrows(Unavailable.class,()->new TransactionTemplate(new JdbcTransactionManager(db))
+                        .execute(t->records.record(own,request)));
+            }
+            assertEquals(expected,admissions.get());
             assertThrows(Unavailable.class,()->original.installReviewedWorkflow(
                     host,files,java.util.Map.of(bound,actor),people,(holder,participants,payer)->{}));
         }
-        assertEquals(1,sql.queryForObject("SELECT count(*) FROM finance.cod_review_evidence WHERE kind='COVERAGE'",Integer.class));
+        assertEquals(expected,sql.queryForObject("SELECT count(*) FROM finance.cod_review_evidence WHERE kind='COVERAGE'",Integer.class));
         assertEquals(0,sql.queryForObject("SELECT count(*) FROM finance.cod_review_evidence WHERE kind<>'COVERAGE'",Integer.class));
         assertEquals(0,sql.queryForObject("SELECT count(*) FROM finance.cod_control_revision",Integer.class));
         assertThrows(Unavailable.class,()->new FreshCodReviewCoverage.OrganizationDossier(file,proof.document(),
@@ -345,12 +375,16 @@ public final class CodReviewEvidencePostgresCases {
                     assertEquals(people,participants);
                 })));
         assertFalse(TransactionSynchronizationManager.hasResource(original));
-        assertEquals(1,sql.queryForObject("SELECT count(*) FROM finance.cod_review_evidence",Integer.class));
+        assertEquals(expected,sql.queryForObject("SELECT count(*) FROM finance.cod_review_evidence",Integer.class));
         assertEquals(0,sql.queryForObject("SELECT count(*) FROM finance.cod_control_revision",Integer.class));
     }
 
     public static void verifyOriginalHost(DataSource db,FreshCodReviewCoverage original,UUID org) {
-        rejectUncollected(db,original,org);
+        verifyOriginalHost(db,original,org,1);
+    }
+
+    public static void verifyOriginalHost(DataSource db,FreshCodReviewCoverage original,UUID org,int expected) {
+        rejectUncollected(db,original,org,expected);
         try (var host=new org.springframework.context.annotation.AnnotationConfigApplicationContext()) {
             host.setEnvironment(previewEnvironment().withProperty("finance.reconciliation.read.enabled","true")
                     .withProperty("finance.reconciliation.close.enabled","true"));
@@ -366,7 +400,7 @@ public final class CodReviewEvidencePostgresCases {
             var close=host.getBean(com.elogistic.backend.finance.api.CodReconciliationClose.class);
             var receipts=host.getBean(com.elogistic.backend.finance.api.CodReconciliationReceipts.class);
             assertSame(receipts,host.getBean(com.elogistic.backend.finance.api.CodReconciliationHistory.class));
-            var date=LocalDate.now(SettlementTestConfiguration.ZONE).plusDays(1);
+            var date=LocalDate.now(SettlementTestConfiguration.ZONE).plusDays(expected==1?1:0);
             var command=new com.elogistic.backend.finance.api.CodReconciliationReceipts.Original(org,date,id(),"a".repeat(64));
             var tx=new TransactionTemplate(new JdbcTransactionManager(db));
             var actor=id();

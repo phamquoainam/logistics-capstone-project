@@ -260,37 +260,55 @@ public class ReconciliationJournalTests {
         return new Original(org,day.date(),randomUUID(),result.digest());
     }
 
-    @Test void closesOnlyEligibleLineWhenAnotherShipmentIsOnHold() {
+    private UUID countedShipment(UUID obligation,UUID parcel) {
+        UUID otherCash=randomUUID();
+        obligation(obligation,org);
+        db.update("insert into finance.cod_collection values(?,?,'TEST',?,100,?,true,'SIMULATED_CASH',random_uuid())",
+                otherCash,obligation,courier,day.start());
+        db.update("insert into finance.cod_remittance_item values(?,?,null,100,100)",request,otherCash);
+        db.update("insert into finance.cod_count_item values(?,?,100,100,null,0,0)",request,otherCash);
+        db.update("insert into finance.cod_collection_item values(?,?,?,?)",otherCash,parcel,randomUUID(),randomUUID());
+        return otherCash;
+    }
+
+    @Test void closesEligibleLinesWhenAnotherShipmentIsOnHold() {
         collect();
         submit(request,null,day.start());
         count(request,100,cashier);
-        UUID held=randomUUID(), otherCash=randomUUID(), otherParcel=randomUUID();
-        obligation(held,org);
-        db.update("insert into finance.cod_collection values(?,?,'TEST',?,100,?,true,'SIMULATED_CASH')",
-                otherCash,held,courier,day.start());
-        db.update("insert into finance.cod_remittance_item values(?,?,null,100,100)",request,otherCash);
-        db.update("insert into finance.cod_count_item values(?,?,100,100,null,0,0)",request,otherCash);
-        closeSchema();
-        review(held,2,reviewer,false,true,false);
         attachPair();
-        db.update("update finance.cod_collection set attempt_id=? where id=?",randomUUID(),otherCash);
-        db.update("insert into finance.cod_collection_item values(?,?,?,?)",otherCash,otherParcel,randomUUID(),randomUUID());
+        UUID second=randomUUID(), secondParcel=randomUUID(), held=randomUUID(), heldParcel=randomUUID();
+        var secondCash=countedShipment(second,secondParcel);
+        var heldCash=countedShipment(held,heldParcel);
+        closeSchema();
+        db.execute("alter table finance.cod_reconciliation_line add xmin bigint default 1");
+        review(held,2,reviewer,false,true,false);
         var checks=new JdbcReconciliationSources(source,access->{
             var receipt=access.requireCurrent(TransactionSynchronizationManager.getResource(source));
             if(receipt.collection().equals(cash))return List.of(timing(left),timing(right));
-            assertEquals(otherCash,receipt.collection());
-            return List.of(timing(otherParcel));
+            if(receipt.collection().equals(secondCash))return List.of(timing(secondParcel));
+            assertEquals(heldCash,receipt.collection());
+            return List.of(timing(heldParcel));
         },noPending);
         var writer=new JdbcReconciliationClose(source,"TEST",day.zone(),checks);
         var cmd=reviewed(checks);
         var receipt=tx.execute(s->writer.close(closing,cmd));
-        assertEquals(2,receipt.lines());
-        assertEquals(100,receipt.matchedVnd());
+        assertEquals(3,receipt.lines());
+        assertEquals(200,receipt.matchedVnd());
         assertEquals(receipt,tx.execute(s->writer.close(closing,cmd)));
         assertEquals("FINANCIAL_HOLD",db.queryForObject(
                 "select exclusion_reason from finance.cod_reconciliation_line where obligation_id=?",String.class,held));
         assertEquals("MATCHED",db.queryForObject(
                 "select outcome from finance.cod_reconciliation_line where obligation_id=?",String.class,due));
+        // Read the actual FIN-04 journal with the FIN-05 reader on the same database.
+        var accepted=tx.execute(s->JdbcSettlementPeriod.closed(db,day.zone(),org,day.date()));
+        assertEquals(receipt.period(),accepted.id());
+        assertEquals(receipt.matchedVnd(),accepted.total());
+        assertEquals(cmd.digest(),accepted.digest());
+        assertEquals(Set.of(due,second),accepted.lines().stream().map(line->line.obligation())
+                .collect(java.util.stream.Collectors.toSet()));
+        // A later clearance cannot change a closed period.
+        review(held,3,reviewer,false,false,false);
+        assertEquals(accepted,tx.execute(s->JdbcSettlementPeriod.closed(db,day.zone(),org,day.date())));
     }
 
     @Test void closesOnePeriodAndRecoversOnlyTheOriginalReceipt() {

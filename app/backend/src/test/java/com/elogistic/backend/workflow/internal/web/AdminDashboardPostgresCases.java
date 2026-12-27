@@ -1373,6 +1373,8 @@ assertEquals(applicant,jdbc.queryForObject("SELECT account_id FROM merchant.memb
             assertThrows(denied,()->tx.executeWithoutResult(t->coverage.requireCommitted(
                     TransactionSynchronizationManager.getResource(source),first,other)));
             assertThrows(denied,()->operation.apply(3));
+            com.elogistic.backend.finance.internal.infrastructure.CodReviewEvidencePostgresCases
+                    .verifyOriginalHost(source,coverage,org,limit);
             for(String table:List.of("orders.pilot_shipment","finance.cod_obligation","finance.cod_review_evidence"))
                 assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM "+table+" WHERE organization_id=?",Integer.class,org));
             return first;
