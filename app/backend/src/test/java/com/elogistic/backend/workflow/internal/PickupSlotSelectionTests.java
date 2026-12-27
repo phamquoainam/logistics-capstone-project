@@ -193,6 +193,15 @@ class PickupSlotSelectionTests {
         assertTrue(select(route, published, slot, expired, now).isEmpty());
     }
 
+    @Test void newSalesCloseAtStartWhileExistingPickupCanStillRun() {
+        assertTrue(select(route,published,slot,offer,slot.start().minusNanos(1)).isPresent());
+        assertTrue(select(route,published,slot,offer,slot.start()).isEmpty());
+        assertTrue(select(route,published,slot,offer,slot.end().minusNanos(1)).isEmpty());
+        assertTrue(PickupSlotSelection.serviceWindow(route,published,slot,offer,slot.start()).isPresent());
+        assertTrue(PickupSlotSelection.serviceWindow(route,published,slot,offer,slot.end().minusNanos(1)).isPresent());
+        assertTrue(PickupSlotSelection.serviceWindow(route,published,slot,offer,slot.end()).isEmpty());
+    }
+
     @Test void staleSlotOrChangedTimezoneCannotReuseTheDecision() {
         var stale = new Slot(new Ref(slot.ref().id(), 1), slot.start(), slot.end(), slot.zone());
         var wrongZone = new Slot(slot.ref(), slot.start(), slot.end(), ZoneId.of("UTC"));

@@ -65,7 +65,7 @@ final class PickupDispatchContext implements PickupEligibility {
         var route = new BookedService(booked.datasetVersion(), booked.serviceCode(),
                 booked.originAreaCode(), booked.destinationAreaCode());
         var slot = selected.slot();
-        class Booking implements OperationsCoverageReads.PickupAccess, CarrierNetworkReads.Access {
+        class Booking implements OperationsCoverageReads.BookedPickupAccess, CarrierNetworkReads.Access {
             boolean open = true;
             public void requireNetworkFacts() { requireCurrent(resource); }
             public void requireCurrent(Object physical) {

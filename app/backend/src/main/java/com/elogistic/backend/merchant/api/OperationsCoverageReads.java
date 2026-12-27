@@ -39,6 +39,9 @@ public interface OperationsCoverageReads {
         void requireSlot(Object resource, BookedService route, UUID slotId, long revision);
     }
 
+    /** Only Dispatch revalidating an already committed request may use the ongoing service window. */
+    interface BookedPickupAccess extends PickupAccess {}
+
     /** Trusted V88 configuration. Capacity here is a limit, never proof of a vacancy. */
     record PickupSlot(UUID id, long revision, UUID stationId, long stationVersion, String zone,
                       Instant startsAt, Instant endsAt, Instant effectiveFrom, Instant effectiveTo,

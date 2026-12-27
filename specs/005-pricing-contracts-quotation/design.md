@@ -254,6 +254,12 @@ The sender catalog advertises `roadOptionsEnabled: true` only when the TEST
 deployment enables road booking, Pickup and `shipping.pilot.road-options-enabled`
 and publishes a matching offer. The new switch defaults to off. The existing
 Pickup slot GET accepts an optional `serviceCode` of `ROAD_ECO` or `ROAD_EXPRESS`.
+New Pickup offers, quotes, Booking and rescheduling require server time
+strictly before the slot start. Recheck at commit under the existing slot
+lock. The original receipt remains recoverable. A booked assignment may
+still be served during its own window. This cutoff neither changes a
+committed request nor adds lead time or reduces shared capacity.
+
 Omission preserves STANDARD. Select a new slot after a service change. The quote
 POST binds the same service and slot version. Across all three services, one
 physical Station window admits at most ten requests, including concurrent bookings.

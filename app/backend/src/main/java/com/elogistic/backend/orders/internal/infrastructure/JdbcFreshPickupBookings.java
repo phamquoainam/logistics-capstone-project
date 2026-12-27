@@ -73,7 +73,7 @@ public final class JdbcFreshPickupBookings implements FreshPickupBookings {
                  WHERE t.slot_id=ANY(?::uuid[]) AND t.environment=?
                    AND NOT EXISTS (SELECT FROM merchant.pickup_slot_revision newer
                                    WHERE newer.slot_id=t.slot_id AND newer.revision>t.revision)
-                   AND t.effective_from<=statement_timestamp() AND statement_timestamp()<t.ends_at
+                   AND t.effective_from<=statement_timestamp() AND statement_timestamp()<t.starts_at
                    AND t.capacity > (SELECT count(*) FROM orders.pickup_request_revision r
                         JOIN merchant.pickup_slot_revision occupied ON (occupied.slot_id,occupied.revision)=(r.slot_id,r.slot_version)
                         WHERE (occupied.station_id,occupied.area_code,occupied.starts_at,occupied.ends_at) =
@@ -107,7 +107,7 @@ public final class JdbcFreshPickupBookings implements FreshPickupBookings {
                 SELECT EXISTS (
                     SELECT FROM target t
                      WHERE t.revision=? AND t.environment=?
-                       AND t.effective_from<=clock_timestamp() AND clock_timestamp()<t.ends_at
+                       AND t.effective_from<=clock_timestamp() AND clock_timestamp()<t.starts_at
                        AND EXISTS (SELECT FROM pg_catalog.pg_locks l
                             WHERE l.pid=pg_catalog.pg_backend_pid() AND l.locktype='advisory'
                               AND l.granted AND l.mode='ExclusiveLock' AND l.objsubid=1

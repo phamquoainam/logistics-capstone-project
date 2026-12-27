@@ -190,6 +190,9 @@ public final class JdbcOperationsCoverageReads implements OperationsCoverageRead
             void verifySource() {
                 transaction.run();
                 if (selected == null) throw fail(SERVICE_UNAVAILABLE);
+                // The participant retains the slot lock through commit. Recheck even for a same-slot revision.
+                if (!(access instanceof BookedPickupAccess) && !databaseTime().now().isBefore(selected.startsAt()))
+                    throw fail(SERVICE_UNAVAILABLE);
                 var refreshed = resolveBookedService(resource -> {
                     transaction.run();
                     if (resource != holder) throw fail(SERVICE_UNAVAILABLE);
@@ -265,7 +268,7 @@ public final class JdbcOperationsCoverageReads implements OperationsCoverageRead
                 SELECT slot_id,revision,station_id,station_version,zone_id,starts_at,ends_at,effective_from,effective_to,capacity
                   FROM merchant.pickup_slot_revision s
                  WHERE environment=? AND dataset_version=? AND area_code=? AND service_code=?
-                   AND effective_from<=statement_timestamp() AND statement_timestamp()<ends_at
+                   AND effective_from<=statement_timestamp() AND statement_timestamp()<starts_at
                    AND NOT EXISTS (SELECT FROM merchant.pickup_slot_revision newer
                                     WHERE newer.slot_id=s.slot_id AND newer.revision>s.revision)
                  ORDER BY starts_at,slot_id LIMIT ? OFFSET ?
