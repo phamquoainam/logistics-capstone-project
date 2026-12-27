@@ -335,8 +335,17 @@ public final class CodReviewEvidencePostgresCases {
             };
             assertThrows(Unavailable.class,()->original.installReviewedWorkflow(host,
                     List.of(cases.getFirst(),cases.getFirst()),authority));
+            if(expected==3) {
+                host.setEnvironment(previewEnvironment().withProperty("finance.settlement.payout.enabled","true"));
+                assertThrows(Unavailable.class,()->original.installReviewedBatch(host,List.of(),authority));
+                // An Organization-level HOLD cannot stand in for one independent Shipment HOLD.
+                assertThrows(Unavailable.class,()->original.installReviewedBatch(host,cases,authority));
+                assertThrows(Unavailable.class,()->original.installReviewedWorkflow(host,cases,authority));
+                assertEquals(0,admissions.get());
+            }
             if(expected==1)original.installReviewedWorkflow(host,files,java.util.Map.of(bound,actor),people,authority);
-            else original.installReviewedWorkflow(host,cases,authority);
+            // Exercise the inner source's independent cash guard even after admission failed.
+            else original.installFiles(host,cases,authority);
             assertThrows(Unavailable.class,()->original.installReviewedWorkflow(
                     host,files,java.util.Map.of(bound,actor),people,(holder,participants,payer)->{}));
             host.refresh();

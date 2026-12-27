@@ -402,6 +402,18 @@ public class SettlementPeriodTests {
 
     @Test void isolatedHostRequiresUniqueFreightCoverageAndExplicitTestActivation() {
         var env = testPolicy();
+        var batch=new FreshCodReviewCoverage(source,org,3);
+        var missing=com.elogistic.backend.finance.api.CodReconciliationReceipts.Unavailable.class;
+        try(var host=new org.springframework.context.support.GenericApplicationContext()){
+            host.setEnvironment(env);
+            host.getBeanFactory().registerSingleton("dataSource",source);
+            batch.install(host);
+            assertThrows(missing,()->batch.installReviewedBatch(host,List.of(),this::checkParticipants));
+            assertThrows(missing,()->tx.execute(t->batch.originalBatch()));
+            assertThrows(missing,()->tx.execute(t->batch.countedBatch()));
+            assertEquals(0,host.getBeanFactory().getBeanNamesForType(
+                    com.elogistic.backend.finance.api.CodReviewRecords.class,true,false).length);
+        }
         JdbcSettlementApproval.Charges provider = (resource, snapshot, reservation,payer) -> fail();
         assertThrows(IllegalStateException.class, () -> new SettlementTestConfiguration(env, List.of()));
         assertThrows(IllegalStateException.class, () -> new SettlementTestConfiguration(env, List.of(provider, provider)));

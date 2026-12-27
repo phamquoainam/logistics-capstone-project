@@ -1321,7 +1321,7 @@ assertEquals(applicant,jdbc.queryForObject("SELECT account_id FROM merchant.memb
     }
     /** Original Finance facts issue coverage; no synthetic reviewer/document. */
     public UUID verifyCodFreshCoverage()throws Exception{ return verifyCodOriginalBooking(null,true,1); }
-    public void verifyCodMultipleCoverage()throws Exception{ verifyCodOriginalBooking(null,true,2); }
+    public void verifyCodMultipleCoverage()throws Exception{ verifyCodOriginalBooking(null,true,3); }
     private UUID verifyCodOriginalBooking(com.elogistic.backend.finance.internal.infrastructure.CodReviewEvidencePostgresCases proof,
             boolean originalCoverage,int limit)throws Exception{
         db.flyway("91",REALM).migrate();
@@ -1360,24 +1360,26 @@ assertEquals(applicant,jdbc.queryForObject("SELECT account_id FROM merchant.memb
         if(limit>1) {
             var denied=com.elogistic.backend.finance.api.CodReconciliationReceipts.Unavailable.class;
             var tx=new TransactionTemplate(new JdbcTransactionManager(source));
-            UUID first=operation.apply(0),second=operation.apply(2);
-            assertNotEquals(first,second);
-            UUID due=jdbc.queryForObject("SELECT id FROM finance.cod_obligation WHERE shipment_id=?",UUID.class,first);
-            UUID other=jdbc.queryForObject("SELECT id FROM finance.cod_obligation WHERE shipment_id=?",UUID.class,second);
-            assertNotEquals(due,other);
-            tx.executeWithoutResult(t->{
-                var resource=TransactionSynchronizationManager.getResource(source);
-                coverage.requireCommitted(resource,first,due);
-                coverage.requireCommitted(resource,second,other);
-            });
+            var shipments=List.of(operation.apply(0),operation.apply(2),operation.apply(3));
+            assertEquals(limit,java.util.Set.copyOf(shipments).size());
+            var dues=shipments.stream().map(shipment->jdbc.queryForObject(
+                    "SELECT id FROM finance.cod_obligation WHERE shipment_id=?",UUID.class,shipment)).toList();
+            assertEquals(limit,java.util.Set.copyOf(dues).size());
+            var roster=tx.execute(t->coverage.originalBatch());
+            for(int i=0;i<limit;i++)assertEquals(dues.get(i),roster.get(shipments.get(i)));
             assertThrows(denied,()->tx.executeWithoutResult(t->coverage.requireCommitted(
-                    TransactionSynchronizationManager.getResource(source),first,other)));
-            assertThrows(denied,()->operation.apply(3));
+                    TransactionSynchronizationManager.getResource(source),shipments.getFirst(),dues.getLast())));
+            assertThrows(denied,()->tx.execute(t->coverage.countedBatch()));
+            assertThrows(denied,()->operation.apply(4));
             com.elogistic.backend.finance.internal.infrastructure.CodReviewEvidencePostgresCases
                     .verifyOriginalHost(source,coverage,org,limit);
             for(String table:List.of("orders.pilot_shipment","finance.cod_obligation","finance.cod_review_evidence"))
-                assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM "+table+" WHERE organization_id=?",Integer.class,org));
-            return first;
+                assertEquals(limit,jdbc.queryForObject("SELECT count(*) FROM "+table+" WHERE organization_id=?",Integer.class,org));
+            assertEquals(6,jdbc.queryForObject("""
+                    SELECT count(*) FROM orders.pilot_parcel p
+                    JOIN orders.pilot_shipment s ON s.id=p.shipment_id WHERE s.organization_id=?
+                    """,Integer.class,org));
+            return shipments.getFirst();
         }
         if(proof!=null || originalCoverage) {
             var missing=assertThrows(IllegalStateException.class,()->operation.apply(2));

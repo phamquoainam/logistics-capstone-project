@@ -173,6 +173,30 @@ class NativeCodFinalLeaseTests {
         lease.open(ops,driver,site,until);
         assertThrows(IllegalStateException.class,lease::requireDeliveryHandoff);
         lease.close();
+        var source=org.mockito.Mockito.mock(javax.sql.DataSource.class);
+        var coverage=new com.elogistic.backend.finance.internal.infrastructure.FreshCodReviewCoverage(
+                source,UUID.randomUUID(),3);
+        assertThrows(IllegalStateException.class,()->NativeCodRemittance.afterBatchCollection(
+                source,lease,ops,driver,UUID.randomUUID(),site,coverage,Map.of(),until));
+        var from=until.minusSeconds(600);
+        var first=new NativeCodCohortProof.Original(UUID.randomUUID(),UUID.randomUUID(),100000L,from,until);
+        var second=new NativeCodCohortProof.Original(UUID.randomUUID(),UUID.randomUUID(),120000L,from,until);
+        var receipt=new NativeCodCohortProof.Receipt(UUID.randomUUID(),from.plusSeconds(310));
+        var another=new NativeCodCohortProof.Receipt(UUID.randomUUID(),from.plusSeconds(311));
+        var third=new NativeCodCohortProof.Original(UUID.randomUUID(),UUID.randomUUID(),150000L,from,until);
+        var last=new NativeCodCohortProof.Receipt(UUID.randomUUID(),from.plusSeconds(312));
+        for(var invalid:List.of(
+                Map.of(first,receipt,second,another,third,receipt),
+                Map.of(first,receipt,second,another,new NativeCodCohortProof.Original(
+                        first.shipment(),third.obligation(),150000L,from,until),last),
+                Map.of(first,receipt,second,another,new NativeCodCohortProof.Original(
+                        third.shipment(),second.obligation(),150000L,from,until),last))) {
+            assertThrows(IllegalStateException.class,()->NativeCodRemittance.afterBatchCollection(
+                    source,lease,ops,driver,UUID.randomUUID(),site,coverage,invalid,until));
+            assertThrows(IllegalStateException.class,()->NativeCodRemittance.batchAtCounter(
+                    new org.springframework.jdbc.core.JdbcTemplate(source),ops,driver,UUID.randomUUID(),site,invalid,until));
+        }
+        org.mockito.Mockito.verifyNoInteractions(source);
         lease.requireDeliveryHandoff();
         assertThrows(IllegalStateException.class,lease::requireDeliveryHandoff);
         for(int i=1;i<=5;i++){

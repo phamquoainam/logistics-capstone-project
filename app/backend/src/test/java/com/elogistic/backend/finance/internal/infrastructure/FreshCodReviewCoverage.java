@@ -213,6 +213,50 @@ public final class FreshCodReviewCoverage implements JdbcBusinessCodBookings.Fre
         @Override public String toString(){return "CommittedRemittance[redacted]";}
     }
 
+    /** BL-501 only. Read the original issuer, never reconstruct coverage after a restart. */
+    public java.util.Map<UUID,UUID> originalBatch() {
+        var holder=transactions.current();
+        java.util.List<Committed> entries;
+        synchronized(this) {
+            if(maxBookings!=3 || uncertain || issued!=null || committed.size()!=3)throw new Unavailable();
+            entries=java.util.List.copyOf(committed.values());
+        }
+        var orders=new java.util.HashMap<UUID,UUID>();
+        var parcels=new java.util.HashSet<UUID>();
+        for(var item:entries) {
+            var scope=item.scope();
+            if(item.parcels().size()!=2 || orders.put(scope.shipment(),scope.obligation())!=null)
+                throw new Unavailable();
+            parcels.addAll(item.parcels());
+            requireCommitted(holder,scope.shipment(),scope.obligation());
+        }
+        if(parcels.size()!=6 || jdbc.queryForObject(
+                "SELECT count(*) FROM finance.cod_obligation WHERE organization_id=?",Integer.class,organization)!=3)
+            throw new Unavailable();
+        return java.util.Map.copyOf(orders);
+    }
+
+    /** One real remittance, count receipt and closed shift. No inference about controls or balances. */
+    public java.util.List<CommittedRemittance> countedBatch() {
+        var items=originalBatch().entrySet().stream().map(e->committedRemittance(e.getKey(),e.getValue())).toList();
+        var first=items.getFirst();
+        if(items.stream().map(CommittedRemittance::collection).distinct().count()!=3
+                || items.stream().anyMatch(i->!i.request().equals(first.request())
+                   || !i.countReceipt().equals(first.countReceipt()) || !i.shift().equals(first.shift())
+                   || !i.courier().equals(first.courier()) || !i.cashier().equals(first.cashier())
+                   || !i.manager().equals(first.manager()) || !i.station().equals(first.station())))
+            throw new Unavailable();
+        long amount=items.stream().mapToLong(CommittedRemittance::collectedVnd).reduce(0L,Math::addExact);
+        if(!Boolean.TRUE.equals(jdbc.queryForObject("""
+            SELECT EXISTS (SELECT FROM finance.cod_remittance_request r
+              JOIN finance.cod_cashier_shift_revision z ON z.shift_id=r.shift_id AND z.closed
+             WHERE r.id=? AND r.shift_id=? AND r.item_count=3 AND z.item_count=3
+               AND z.pending_count=0 AND z.discrepancy_count=0
+               AND z.due_vnd=? AND z.declared_vnd=? AND z.counted_vnd=? AND z.accepted_vnd=?)
+            """,Boolean.class,first.request(),first.shift(),amount,amount,amount,amount)))throw new Unavailable();
+        return items;
+    }
+
     /** Read the exact original cohort for the next phase. No new source, command or money write. */
     public CommittedRemittance committedRemittance(UUID shipment,UUID obligation) {
         var holder=transactions.current();
@@ -314,7 +358,62 @@ public final class FreshCodReviewCoverage implements JdbcBusinessCodBookings.Fre
         @Override public String toString(){return "CaseFile[redacted]";}
     }
 
+    /** BL-501 host, before refresh. Accept independently verified files only. Never select a
+     * held Shipment here or re-use one Shipment's control decision for the Organization. */
+    public void installReviewedBatch(org.springframework.context.ConfigurableApplicationContext host,
+            java.util.List<CaseFile> cases, ReviewedFreightCharges.PayoutReview identity) {
+        if(maxBookings!=3 || cases==null || cases.size()!=3 || identity==null || host==null
+                || host.isActive() || host.getBeanFactory().getSingleton("dataSource")!=source
+                || host.getBeanFactory().getSingleton("freshCodReviewCoverage")!=this
+                || Boolean.getBoolean("test.e.business-clock") || !SettlementTestConfiguration.enabled(host.getEnvironment()))
+            throw new Unavailable();
+        var verified=java.util.List.copyOf(cases);
+        var roster=new java.util.HashMap<UUID,ReviewedFreightCharges.Participants>();
+        int holds=0;
+        for(var entry:verified) {
+            if(entry.files()==null || entry.people()==null)throw new Unavailable();
+            var files=entry.files();
+            lookup(files,entry.selected(),entry.people());
+            var org=files.organizationControls();
+            var own=files.shipmentControls();
+            if(org.held() || org.disputed() || org.restricted() || own.disputed() || own.restricted()
+                    || roster.put(files.shipment(),entry.people())!=null)throw new Unavailable();
+            if(own.held())holds++;
+        }
+        if(holds!=1 || TransactionSynchronizationManager.isActualTransactionActive())throw new Unavailable();
+        var tx=new org.springframework.transaction.support.TransactionTemplate(
+                new org.springframework.jdbc.support.JdbcTransactionManager(source));
+        tx.executeWithoutResult(status->{
+            var counted=countedBatch();
+            var anchor=verified.getFirst().files();
+            var day=anchor.day();
+            var cutoff=new com.elogistic.backend.finance.internal.domain.CodReconciliationDay(
+                    day,SettlementTestConfiguration.ZONE).cutoff();
+            if(!anchor.until().isAfter(cutoff))throw new Unavailable();
+            // Keep the pre-cutoff preview available. The owning close command checks midnight.
+            if(!Boolean.TRUE.equals(jdbc.queryForObject("""
+                    SELECT to_regclass('finance.e_test_business_clock') IS NULL
+                       AND clock_timestamp()<?
+                    """,Boolean.class,
+                    java.sql.Timestamp.from(anchor.until()))))throw new Unavailable();
+            for(var item:counted) {
+                var people=roster.get(item.shipment());
+                if(people==null || !day.equals(item.closedAt().atZone(SettlementTestConfiguration.ZONE).toLocalDate())
+                        || !item.courier().equals(people.collector()) || !item.courier().equals(people.submitter())
+                        || !item.cashier().equals(people.cashier()))throw new Unavailable();
+            }
+        });
+        installFiles(host,verified,identity);
+        ReviewedFreightCharges.installCommittedBalances(host,roster);
+    }
+
     public void installReviewedWorkflow(org.springframework.context.ConfigurableApplicationContext host,
+            java.util.List<CaseFile> cases,ReviewedFreightCharges.PayoutReview identity) {
+        if(maxBookings==3)installReviewedBatch(host,cases,identity);
+        else installFiles(host,cases,identity);
+    }
+
+    void installFiles(org.springframework.context.ConfigurableApplicationContext host,
             java.util.List<CaseFile> cases,ReviewedFreightCharges.PayoutReview identity) {
         var beans=host.getBeanFactory();
         if(cases.isEmpty() || identity==null || host.isActive() || beans.getSingleton("dataSource")!=source

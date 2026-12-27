@@ -156,11 +156,26 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 **DEC-19 · Nhiều vận đơn cùng Merchant (BL-501).** Trong TEST cô lập, dùng cùng
 `FreshCodReviewCoverage(dataSource, organization, maxBookings)` từ Booking đến
 đóng kỳ. Hạn mức mặc định là một đơn. Truyền trực tiếp đối tượng này để giữ
-đúng tập kiện của từng Booking. Gắn `installReviewedWorkflow` với một
-`CaseFile` cho từng nghĩa vụ, cùng chứng từ kiểm soát tổ chức, từng cặp hồ sơ
-CONTROL/BALANCE riêng. `ReviewedFreightCharges.installCommittedBalances`
-nhận phân công theo Shipment. Thiếu hồ sơ phải dừng. Không dùng đồng hồ E
-dành cho một đơn để đổi ngày của nhiều đơn.
+đúng tập kiện của từng Booking. Không dùng đồng hồ E dành cho một đơn để đổi
+ngày của nhiều đơn. Giữ nguyên hạn quyền thực và chỉ dùng khoản thu mô phỏng.
+
+1. Cấu hình riêng lô TEST ba đơn với V98.7 và `maxBookings=3`. Tại Customer
+   Business, xác nhận ba đơn COD hai kiện cùng Merchant. Kiểm `originalBatch()`
+   trong transaction sau commit. Giữ cùng nguồn suốt lượt, không dựng lại
+   sau khi mất tiến trình. Trình chạy `E_FINAL_SINGLE` chỉ dành cho một đơn.
+2. Thao tác thật từ trạm đến Android. Mỗi đơn cần cùng Courier, đúng phân công
+   và Release cho hai kiện, hai POD được nhận và một biên nhận thu. Chuyển
+   ba biên nhận gốc cho `NativeCounterDesk.completeBatch` khi đã đủ sáu POD.
+   Kiểm thu hồi năm quyền giao trước khi dùng sáu quyền tại quầy.
+3. R19 phân một ca, R23 mở ca. Trên Android chọn cả ba khoản, gửi một lần.
+   R23 kiểm đếm riêng từng khoản và đóng ca. Đối chiếu `countedBatch()`
+   với một đề nghị, một biên nhận kiểm đếm, ba khoản đủ và một ca đã đóng.
+4. Trước cutoff, Finance đối chứng độc lập trên chứng từ có nguồn gốc.
+   Cần một kiểm soát tổ chức không bị chặn, hai vận đơn đủ điều kiện và
+   một HOLD riêng theo vận đơn. Gắn `installReviewedBatch` trước khi khởi
+   tạo host Finance với một `CaseFile` cho từng nghĩa vụ và hai hồ sơ
+   CONTROL/BALANCE riêng. Ghi và tra biên nhận bằng quyền hiện hành.
+   Thiếu nguồn phải dừng tại bước này. Không suy kết quả từ COD đã nộp đủ.
 
 Kiểm tra trước và đúng mốc 00:00 giờ Việt Nam. Dùng hai vận đơn đủ điều kiện
 và một vận đơn có HOLD riêng. Đối chiếu từng dòng, tổng COD và các khoản cước
