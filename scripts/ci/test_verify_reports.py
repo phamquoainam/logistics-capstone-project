@@ -446,7 +446,7 @@ class ReportGuardTests(unittest.TestCase):
         # One additional linehaul guard checks forward and unavailable return proofs.
         # Shared Pickup shift coverage adds one required case in both DB modes.
         for mode, passed, skipped in [('architecture', 24, 0), ('h2', 2486, 17),
-                                      ('postgres', 3204, 5), ('foundation', 5, 0)]:
+                                      ('postgres', 3205, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
@@ -1430,8 +1430,8 @@ class IdentityGrantApplicationInventoryTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[2]
         source = (root / 'app/backend/src/test/java/com/elogistic/backend/identity/internal/infrastructure/IdentityGrantApplicationTests.java').read_text(encoding='utf-8')
         methods = re.findall(r'@Test\s+void\s+(\w+)\s*\(', source)
-        self.assertEqual(16, len(reports.BASELINE_PG_REQUIRED))
-        self.assertEqual(16, len(set(reports.BASELINE_PG_REQUIRED)))
+        self.assertEqual(17, len(reports.BASELINE_PG_REQUIRED))
+        self.assertEqual(17, len(set(reports.BASELINE_PG_REQUIRED)))
         self.assertIn('roadServiceBookingIsolated', reports.REQUIRED[reports.IDENTITY_GRANTS])
         self.assertEqual(33 + 6 + 2 + 5 + 4 + 1, len(methods) - sum(m.startswith('adminDashboard') for m in reports.REQUIRED[reports.IDENTITY_GRANTS]) - len(reports.IDENTITY_AUTHORITY_PG_REQUIRED) - len(reports.IDENTITY_REALM_PG_REQUIRED) - len(reports.IDENTITY_PROVISION_PG_REQUIRED) - len(reports.IDENTITY_INVITATION_PG_REQUIRED) - len(reports.IDENTITY_ACTIVATION_PG_REQUIRED) - len(reports.IDENTITY_SESSION_PG_REQUIRED) - len(reports.IDENTITY_CURRENT_SESSION_PG_REQUIRED) - len(reports.IDENTITY_ADMIN_PG_REQUIRED) - len(reports.IDENTITY_HTTP_PG_REQUIRED) - len(reports.IDENTITY_AUTH_PG_REQUIRED) - len(reports.CUSTOMER_ADMISSION_PG_REQUIRED) - len(reports.ADMIN_P0_PG_REQUIRED) - len(reports.IAM_ONBOARDING_PG_REQUIRED) - len(reports.STAFF_DIRECTORY_PG_REQUIRED) - len(reports.SECURITY_EVENTS_PG_REQUIRED) - len(reports.IAM_OPERATIONS_PG_REQUIRED) - len(reports.CONFIGURATION_READ_PG_REQUIRED) - len(reports.ADMIN_NOTIFICATIONS_PG_REQUIRED) - len(reports.BASELINE_PG_REQUIRED) - len(reports.PRICING_SNAPSHOT_PG_REQUIRED) - len(reports.PUBLICATION_COVERAGE_PG_REQUIRED) - len(reports.PUBLIC_ESTIMATE_PG_REQUIRED) - len(reports.PRICING_PUBLICATION_PG_REQUIRED) - len(reports.TARIFF_PUBLISHER_PG_REQUIRED) - len(reports.COURIER_NATIVE_PG_REQUIRED) - len(reports.WORKFORCE_PG_REQUIRED) - len(reports.NETWORK_PG_REQUIRED) - len(reports.FINANCE_CHARGES_PG_REQUIRED) - len(reports.STATION_INVENTORY_PG_REQUIRED) - len(reports.STATION_SORTING_PG_REQUIRED) - len(reports.STATION_MANIFEST_PG_REQUIRED) - len(reports.LINEHAUL_PLANNING_PG_REQUIRED) - len(reports.LINEHAUL_HANDOVER_PG_REQUIRED) - len(reports.LINEHAUL_RECEIVING_PG_REQUIRED) - len(reports.DESTINATION_DELIVERY_PG_REQUIRED) - len(reports.ORDERS_RESTRICTION_PG_REQUIRED) - len(reports.DELIVERY_ASSIGNMENT_PG_REQUIRED) - len(reports.LINEHAUL_INCIDENT_PG_REQUIRED) - len(reports.CUR01_IDENTITY_HOOK_PG_REQUIRED) - len(reports.LINEHAUL_INCIDENT_HANDLING_PG_REQUIRED) - len(reports.LINEHAUL_REROUTE_PG_REQUIRED) - len(reports.PICKUP_BOOKING_PG_REQUIRED) - len(reports.RETURN_ELIGIBILITY_PG_REQUIRED))
         self.assertEqual(6, len(reports.COURIER_NATIVE_PG_REQUIRED))

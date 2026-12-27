@@ -815,6 +815,7 @@ BASELINE_PG_INSERTIONS = [
     ('adminNotificationsCurrentEventReplayReassignmentAndReadPurity', [
         'biaOwnershipSchemaBindsCarrierEventsToCanonicalOwners',
         'nwsV44DedicatedOperationsSchemaAndAudience',
+        'stationCounterOrdersRequiresCurrentVerifiedRevision',
         'nwsOperationsInvitationAndAudienceIsolation',
         'nwsNetworkOperatorReceiptAndRuntimeAclAreBound',
         'nwsOperationsOutboxFailureRetryAndCancellationArePurposeBound',
