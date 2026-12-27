@@ -13,7 +13,7 @@ export const shipmentStatusLabels = { BOOKED: 'Chờ bàn giao', AT_STATION: 'Đ
 export type Shipment = { id: string; code: string; ownerKind: 'PERSONAL' | 'BUSINESS'; bookedAt: string; status: keyof typeof shipmentStatusLabels; parcelCount: number };
 export type ShipmentPage = { items: Shipment[]; page: number; size: number; hasNext: boolean; snapshotId: string };
 export type PlatformStatus = { checkedAt: string; apiAvailability: 'UP' | 'UNAVAILABLE'; queues: { availability: string; metrics: Metric[] }; scheduledJobs: { availability: string; metrics: Metric[] }; integrationFailures: { availability: string; metrics: Metric[] } };
-export const metricLabels: Record<MetricKey, string> = { BOOKINGS: 'Vận đơn đã đặt', WAITING_HANDOVER: 'Chờ bàn giao', ACCEPTED: 'Đã tiếp nhận', PARCELS: 'Kiện hàng', CONFIRMED_FEES: 'Cước đã xác nhận', UNPAID_FEES: 'Cước chưa thanh toán' };
+export const metricLabels: Record<MetricKey, string> = { BOOKINGS: 'Vận đơn đã đặt', WAITING_HANDOVER: 'Chờ bàn giao', ACCEPTED: 'Đã tiếp nhận', PARCELS: 'Kiện hàng', CONFIRMED_FEES: 'Cước đã xác nhận', UNPAID_FEES: 'Cước chưa thanh toán khi đặt đơn' };
 const fail = (): never => { throw new AdminSessionError('RESPONSE_INVALID'); };
 function obj(value: unknown, keys: string[]): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return fail();

@@ -29,13 +29,14 @@ async function login(page: import('@playwright/test').Page) {
 }
 test('real SYSTEM HTTPS login reads confirmed PostgreSQL counts and exact unpaid obligations', async ({ page }) => {
   await login(page); await expect(page.getByRole('button', { name: 'Kiện hàng: 5 kiện' })).toBeVisible(); await expect(page.getByRole('button', { name: 'Đã tiếp nhận: 1 vận đơn' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Cước chưa thanh toán: 125.000 VND' })).toBeVisible(); await expect(page.getByRole('heading', { name: 'Tình trạng API quản trị' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Cước chưa thanh toán khi đặt đơn: 125.000 VND' })).toBeVisible(); await expect(page.getByRole('heading', { name: 'Tình trạng API quản trị' })).toBeVisible();
   await page.getByText('Nguồn dữ liệu & phạm vi thống kê', { exact: true }).click(); await expect(page.getByText('Nguồn nghiệp vụ chưa được triển khai').first()).toBeVisible(); await expect(page.getByText('Giao thành công', { exact: true })).toHaveCount(0);
   await page.screenshot({ path: resolve(directory!, 'admin-real-desktop.png'), fullPage: true, animations: 'disabled' });
   await expect(page.locator('.iw-nav-group')).toHaveCount(9);
   await expect(page.getByRole('tab')).toHaveCount(7);
   await page.getByRole('tab', { name: 'Finance Exposure', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Cước chưa thanh toán: 125.000 VND' })).toBeVisible();
+  await expect(page.getByText(/Cước gốc bao gồm cả đơn đã hủy/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Cước chưa thanh toán khi đặt đơn: 125.000 VND' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Vận đơn đã đặt: 2 vận đơn' })).toHaveCount(0);
   await page.getByRole('tab', { name: 'Merchant Queue', exact: true }).click();
   await expect(page.locator('[data-state="UNAVAILABLE"]')).toContainText('Chưa có nguồn hồ sơ');

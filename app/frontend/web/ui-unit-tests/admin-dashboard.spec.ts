@@ -333,7 +333,7 @@ test('dashboard network uses current read-only sites even if reports fail, and f
 test('filters apply once and protected financial and technical widgets are absent for limited roles', async ({ page, context }) => {
   const calls = await fixture(context, true); await page.goto(origin + '/admin');
   await expect(page.getByRole('button', { name: 'Vận đơn đã đặt: 3 vận đơn' })).toBeVisible();
-  await expect(page.getByText('Cước chưa thanh toán', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Cước chưa thanh toán khi đặt đơn', { exact: true })).toHaveCount(0);
   await expect(page.getByText('Tình trạng API quản trị', { exact: true })).toHaveCount(0);
   expect(calls.some(v => v.includes('/platform'))).toBe(false);
   await page.getByRole('button', { name: '7 ngày', exact: true }).click();
@@ -376,7 +376,8 @@ test('internal shell retains nine parent menus and distinguishes seven authorize
   await expect(accountMenu.getByRole('link', { name: 'Tài khoản & Công việc', exact: true })).toHaveAttribute('href', '/admin/account');
   await expect(page.getByRole('tab')).toHaveCount(7);
   await page.getByRole('tab', { name: 'Finance Exposure', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Cước chưa thanh toán: 125.000 VND' })).toBeVisible();
+  await expect(page.getByText(/Cước gốc bao gồm cả đơn đã hủy/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Cước chưa thanh toán khi đặt đơn: 125.000 VND' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Vận đơn đã đặt: 3 vận đơn' })).toHaveCount(0);
   await page.getByRole('tab', { name: 'Merchant Queue', exact: true }).click();
   await expect(page.locator('[data-state="UNAVAILABLE"]')).toContainText('Chưa có nguồn hồ sơ');
