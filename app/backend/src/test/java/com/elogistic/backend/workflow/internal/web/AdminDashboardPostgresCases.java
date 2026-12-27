@@ -132,13 +132,47 @@ public final class AdminDashboardPostgresCases implements AutoCloseable {
             new JdbcPilotObligations(source,time,true).recordUnpaid(access,booked.id(),quote.id(),booked.totalVnd());return booked;
         });
     }
-    void accept(PilotShipments.Shipment shipment)throws Exception{
+    private record Staff(UUID actorId,UUID requestId) implements StationIntake.Access,PilotHandling.CarrierAccess {
+        public String stationCode(){return "SIM-DROP-A1";}
+        public void requireCurrent(){assertTrue(TransactionSynchronizationManager.isActualTransactionActive());}
+        public void meaningfulAction(){requireCurrent();}
+    }
+    UUID accept(PilotShipments.Shipment shipment)throws Exception{
         // Current intake reader requires the approved owner-neutral V48 schema.
         // Preserve historical onboarding targets; upgrade only this live shipping fixture.
         db.flyway("latest",REALM).migrate();db.flyway("latest",REALM).validate();
         UUID staff=UUID.randomUUID();db.ownerExecute("SET argopost.operator_environment='TEST';SELECT dispatch.configure_pilot_station_staff('"+staff+"','SIM-DROP-A1','GRANT')");
-        record Staff(UUID actorId,UUID requestId) implements StationIntake.Access,PilotHandling.CarrierAccess {public String stationCode(){return "SIM-DROP-A1";}public void requireCurrent(){assertTrue(TransactionSynchronizationManager.isActualTransactionActive());}public void meaningfulAction(){requireCurrent();}}
         new TransactionTemplate(new JdbcTransactionManager(source)).execute(status->{var access=new Staff(staff,UUID.randomUUID());var handling=new JdbcPilotHandling(source,true,"TEST");var stations=new JdbcStationIntake(source,clock,true,"TEST");var cargo=handling.atStation(access,shipment.id());var scans=cargo.handling().parcels().stream().map(p->stations.scan(access,"SIM-DROP-A1",cargo,p.barcode(),UUID.randomUUID()).id()).toList();var accepted=stations.accept(access,"SIM-DROP-A1",cargo,scans,0,"MATCHED",UUID.randomUUID());handling.accept(access,shipment.id(),0,accepted.id(),accepted.occurredAt());return null;});
+        return staff;
+    }
+    private void verifyClosedCounter(UUID staff,UUID accepted,UUID waiting) {
+        var zone=ZoneId.of("Asia/Ho_Chi_Minh");
+        var close=LocalDate.now(clock.withZone(zone)).plusDays(1).atTime(18,0).atZone(zone).toInstant();
+        var handling=new JdbcPilotHandling(source,true,"TEST");
+        var stations=new JdbcStationIntake(source,Clock.fixed(close,zone),true,"TEST",null,handling,false,Optional.empty(),true);
+        var tx=new TransactionTemplate(new JdbcTransactionManager(source));
+        tx.executeWithoutResult(status->{
+            var access=new Staff(staff,UUID.randomUUID());
+            var site=access.stationCode();
+            var cargo=handling.atStation(access,waiting);
+            var scans=cargo.handling().parcels().stream()
+                .map(p->stations.scan(access,site,cargo,p.barcode(),UUID.randomUUID()).id()).toList();
+            assertEquals(PilotHandlingFailure.Code.INTAKE_POLICY_BLOCKED,assertThrows(PilotHandlingFailure.class,
+                ()->stations.accept(access,site,cargo,scans,0,"MATCHED",UUID.randomUUID())).code());
+            assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM dispatch.pilot_custody WHERE shipment_id=?",Integer.class,waiting));
+            status.setRollbackOnly(); // Keep the dashboard's waiting shipment untouched.
+        });
+        tx.executeWithoutResult(status->{
+            var access=new Staff(staff,UUID.randomUUID());
+            var site=access.stationCode();
+            var key=jdbc.queryForObject("SELECT operation_key FROM dispatch.pilot_intake_receipt WHERE shipment_id=? AND operation='ACCEPT'",UUID.class,accepted);
+            var receipt=stations.receipt(access,site,key);
+            var scans=stations.scans(access,site,accepted).stream().map(StationIntake.Scan::id).toList();
+            var replay=stations.accept(access,site,handling.atStation(access,accepted),scans,0,"MATCHED",key);
+            assertFalse(replay.newlyCommitted());
+            assertEquals(receipt.targetId(),replay.id());
+            assertEquals(scans.size(),jdbc.queryForObject("SELECT count(*) FROM dispatch.pilot_custody WHERE shipment_id=?",Integer.class,accepted));
+        });
     }
     private AdminCommandAdmission commandAdmission(UUID actor,Clock time)throws Exception{
         return commandAdmission(login(actor),time);
@@ -1214,7 +1248,9 @@ assertEquals(applicant,jdbc.queryForObject("SELECT account_id FROM merchant.memb
         }
     }
     public void canonicalBookingsParcelsAcceptanceFeesAndDrillthroughReconcileWithoutPii()throws Exception{
-        var first=book(customer(),3,clock);book(customer(),2,clock);accept(first);var browser=login(admin);
+        var first=book(customer(),3,clock);var waiting=book(customer(),2,clock);
+        verifyClosedCounter(accept(first),first.id(),waiting.id());
+        var browser=login(admin);
         var report=read(browser,"/api/v1/admin/dashboard?"+query());assertEquals(200,report.getStatus());assertEquals("2",metric(report,"BOOKINGS"));assertEquals("5",metric(report,"PARCELS"));assertEquals("1",metric(report,"ACCEPTED"));assertEquals("1",metric(report,"WAITING_HANDOVER"));assertEquals("125000",metric(report,"CONFIRMED_FEES"));assertEquals("125000",metric(report,"UNPAID_FEES"));
         var list=read(browser,listPath(query(),selector(report),"ACCEPTED"));assertEquals(200,list.getStatus());var items=JSON.readTree(list.getContentAsString()).get("items");assertEquals(1,items.size());assertEquals(first.id().toString(),items.get(0).get("id").asString());assertEquals(3,items.get(0).get("parcelCount").asInt());
         for(String body:List.of(report.getContentAsString(),list.getContentAsString()))for(String forbidden:List.of("Synthetic private","0901234567","recipient","sender","email","password","\"PAID\""))assertFalse(body.contains(forbidden),"PII_OR_UNSUPPORTED_METRIC");
