@@ -349,10 +349,16 @@ availability or prove new delivery.
    into an empty isolated volume. Match the server identity, database OID,
    current version, object permissions and business-table fingerprints before
    allowing test actions. A logical import alone cannot preserve those bindings.
-2. Reconstruct the historical SQL archive in a new directory from the repository
+2. Use a fresh checkout that preserves Git line endings. On Windows, clone with
+   `git clone --config core.autocrlf=false --single-branch --branch <release-ref> <source> <new-directory>`
+   and verify the exact release SHA before exporting. Changing this setting
+   after checkout leaves existing files unchanged. Some historical migrations
+   contain CRLF, so converting every file to LF also breaks archive hashes.
+   Reconstruct the historical SQL archive in a new directory from the repository
    root with `python scripts/runtime/export_restore_sql.py <new-directory>`.
    This offline step does not execute SQL or start a service. It reproduces
    the 105 historical files including the three pinned TEST variants. Validate
+   filenames and SHA-256 hashes against the preserved archive, then validate
    against the backup's Flyway history. V110 follows V108 on this path.
    V109 belongs exclusively to the disposable road-service fixture. Never
    substitute V109, edit history, or repair a checksum to match.
