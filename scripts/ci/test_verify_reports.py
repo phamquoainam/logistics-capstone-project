@@ -444,8 +444,9 @@ class ReportGuardTests(unittest.TestCase):
         # Seven dedicated Return recipient cases add one suite; inherited skips stay unchanged.
         # Three reviewed Return source/review/planning suites add12cases; no inherited test or skip is removed.
         # One additional linehaul guard checks forward and unavailable return proofs.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 2446, 17),
-                                      ('postgres', 3164, 5), ('foundation', 5, 0)]:
+        # Shared Pickup shift coverage adds one required case in both DB modes.
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 2447, 17),
+                                      ('postgres', 3165, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
