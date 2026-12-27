@@ -75,6 +75,31 @@ class NativeCodCohortProofTests {
         var after=new HashMap<>(before);
         before.forEach((k,v)->{if (v.equals("EMPTY")) after.put(k,"a".repeat(32));});
         NativeCodCohortProof.compare(before,after);
+        NativeCodCohortProof.Batch.requireDelta(before,after,0);
+        var second=new HashMap<>(after);
+        var third=new HashMap<>(after);
+        before.forEach((k,v)->{
+            if(v.equals("EMPTY")) {
+                second.put(k,"b".repeat(32));
+                third.put(k,"c".repeat(32));
+            }
+        });
+        NativeCodCohortProof.Batch.requireDelta(after,second,1);
+        NativeCodCohortProof.Batch.requireDelta(second,third,2);
+        assertThrows(IllegalStateException.class,()->NativeCodCohortProof.compare(after,second));
+        assertThrows(IllegalStateException.class,()->NativeCodCohortProof.Batch.requireDelta(after,second,0));
+        assertThrows(IllegalStateException.class,()->NativeCodCohortProof.Batch.requireDelta(before,after,1));
+        assertThrows(IllegalStateException.class,()->NativeCodCohortProof.Batch.requireDelta(second,third,3));
+        for(var key:before.keySet()) {
+            var wrong=new HashMap<>(second);
+            wrong.put(key,before.get(key).equals("EMPTY")?after.get(key):"changed");
+            assertThrows(IllegalStateException.class,()->NativeCodCohortProof.Batch.requireDelta(after,wrong,1));
+        }
+        var three=Map.of(shipment,UUID.randomUUID(),one,UUID.randomUUID(),two,UUID.randomUUID());
+        NativeCodCohortProof.Batch.requireOriginals(three);
+        for(var wrong:List.of(Map.of(one,shipment,two,shipment),Map.of(one,shipment,two,shipment,UUID.randomUUID(),UUID.randomUUID()),
+                Map.of(one,shipment,two,UUID.randomUUID(),UUID.randomUUID(),new UUID(0,0))))
+            assertThrows(IllegalStateException.class,()->NativeCodCohortProof.Batch.requireOriginals(wrong));
         for (var key:before.keySet()) {
             var changed=new HashMap<>(after);changed.put(key,before.get(key).equals("EMPTY")?"EMPTY":"another");
             assertThrows(IllegalStateException.class,()->NativeCodCohortProof.compare(before,changed));

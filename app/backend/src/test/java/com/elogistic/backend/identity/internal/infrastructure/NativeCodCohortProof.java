@@ -3,6 +3,9 @@ package com.elogistic.backend.identity.internal.infrastructure;
 import com.elogistic.backend.dispatch.api.StationDeliveryRelease.Reference;
 import com.elogistic.backend.dispatch.api.StationDeliveryRelease.Workspace;
 import com.elogistic.backend.orders.api.StationParcelReads.Label;
+import com.elogistic.backend.finance.internal.infrastructure.FreshCodReviewCoverage;
+import org.springframework.jdbc.support.JdbcTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import java.time.Instant;
 import java.util.*;
 import javax.sql.DataSource;
@@ -201,10 +204,15 @@ final class NativeCodCohortProof {
     // Repeat this same committed read after logout and host shutdown. Compare both receipts.
     static Receipt verify(DataSource source, Reference ref, List<Label> labels, Original original, Workspace release) {
         requireBinding(release,ref,labels,original);
-        var load = release.load();
-        NativeCodPreflight.requireQuote(original.from(),original.until());
         if (TransactionSynchronizationManager.isActualTransactionActive())
             throw new IllegalStateException("COD_OBSERVER_TRANSACTION_ACTIVE");
+        return readReceipt(source,ref,labels,original,release,1);
+    }
+
+    private static Receipt readReceipt(DataSource source, Reference ref, List<Label> labels,
+                                       Original original, Workspace release,int count) {
+        var load=release.load();
+        NativeCodPreflight.requireQuote(original.from(),original.until());
         var results=new JdbcTemplate(source).query("""
             SELECT i.parcel_id, c.id, c.collected_at FROM finance.cod_collection c
             JOIN finance.cod_obligation o ON o.id=c.obligation_id AND o.environment=c.environment
@@ -226,16 +234,164 @@ final class NativeCodCohortProof {
               AND c.cash_confirmed AND c.method='SIMULATED_CASH' AND c.received_vnd=o.amount_vnd
               AND a.delivered_attested AND a.occurred_at<=c.collected_at
               AND e.accepted_at<=c.collected_at AND e.retain_until>c.collected_at
-              AND (SELECT count(*) FROM finance.cod_collection)=1
-              AND (SELECT count(*) FROM finance.cod_collection_item)=2
-              AND (SELECT count(*) FROM orders.cod_delivery_attempt)=1
+              AND (SELECT count(*) FROM finance.cod_collection)=?
+              AND (SELECT count(*) FROM finance.cod_collection_item)=?
+              AND (SELECT count(*) FROM orders.cod_delivery_attempt)=?
             """,(rs,n)->new Item(rs.getObject(1,UUID.class),
                             new Receipt(rs.getObject(2,UUID.class),rs.getTimestamp(3).toInstant())),
                 original.shipment(),ref.assignmentId(),ref.assignmentVersion(),original.obligation(),
                 original.amountVnd(),load.courierId(),load.siteId(),release.completed().movementId(),
                 java.sql.Timestamp.from(release.completed().confirmedAt()),
-                java.sql.Timestamp.from(original.from()),java.sql.Timestamp.from(original.until()));
+                java.sql.Timestamp.from(original.from()),java.sql.Timestamp.from(original.until()),count,2*count,count);
         return receipt(labels,results);
+    }
+
+    /** One isolated issuer, one Courier, one sequential collection per original shipment. */
+    static final class Batch {
+        private record Proof(List<Label> labels,Original original,Workspace release,Receipt receipt) {}
+        private final DataSource source;
+        private final FreshCodReviewCoverage coverage;
+        private final TransactionTemplate tx;
+        private final Map<UUID,UUID> originals;
+        private final Map<UUID,Proof> committed=new LinkedHashMap<>();
+        private Map<String,String> previous;
+        private Map<String,String> before;
+        private List<Label> pending;
+        private Proof observed;
+
+        Batch(DataSource source,FreshCodReviewCoverage coverage) {
+            this.source=source;
+            this.coverage=coverage;
+            this.tx=new TransactionTemplate(new JdbcTransactionManager(source));
+            require(coverage.batchConfigured() && !TransactionSynchronizationManager.isActualTransactionActive());
+            originals=Map.copyOf(Objects.requireNonNull(tx.execute(t->coverage.originalBatch())));
+            requireOriginals(originals);
+            check(null);
+        }
+
+        static void requireOriginals(Map<UUID,UUID> originals) {
+            var ids=new HashSet<>(originals.keySet());
+            ids.addAll(originals.values());
+            require(originals.size()==3 && ids.size()==6 && !ids.contains(null) && !ids.contains(new UUID(0,0)));
+        }
+
+        private static void require(boolean valid) {
+            if(!valid)throw new IllegalStateException("COD_ORIGINAL_BATCH_REQUIRED");
+        }
+
+        synchronized Original configure(List<Label> labels,Map<String,Object> settings,Map<String,String> baseline) {
+            var shipment=shipment(labels);
+            require(pending==null && originals.containsKey(shipment) && !committed.containsKey(shipment));
+            require(WRITES.stream().allMatch(key->Objects.equals(baseline.get(key),
+                    previous==null?"EMPTY":previous.get(key))));
+            check(null);
+            var original=readOriginal(source,shipment);
+            require(original.obligation().equals(originals.get(shipment)));
+            requirePair(labels,new JdbcTemplate(source).queryForList(
+                    "SELECT id FROM orders.pilot_parcel WHERE shipment_id=?",UUID.class,shipment));
+            NativeCodPreflight.requireQuote(original.from(),original.until());
+            configurePolicy(settings,original.from(),original.until(),Instant.now());
+            pending=List.copyOf(labels);
+            before=Map.copyOf(baseline);
+            return original;
+        }
+
+        synchronized Receipt reference(CourierNativeHttpsHost host,Original original,Workspace release) {
+            host.requireCurrent();
+            requireReleased(release,host.reference(),host.labels(),original);
+            var receipt=verify(host.reference(),host.labels(),original,release);
+            host.requireCurrent();
+            return receipt;
+        }
+
+        synchronized Receipt verify(Reference ref,List<Label> labels,Original original,Workspace release) {
+            requireReleased(release,ref,labels,original);
+            pair(release,ref,labels,original);
+            var known=committed.get(original.shipment());
+            if(known!=null) {
+                require(pending==null && known.labels().equals(labels) && known.original().equals(original)
+                        && known.release().equals(release));
+                check(null);
+                return known.receipt();
+            }
+            require(labels.equals(pending) && original.obligation().equals(originals.get(original.shipment())));
+            var proof=new Proof(pending,original,release,null);
+            var receipt=check(proof);
+            proof=new Proof(pending,original,release,receipt);
+            require(observed==null || observed.equals(proof));
+            observed=proof;
+            return receipt;
+        }
+
+        // Every observation re-proves the earlier receipts, not just the expected row count.
+        private Receipt check(Proof next) {
+            require(!TransactionSynchronizationManager.isActualTransactionActive());
+            return tx.execute(t->{
+                require(originals.equals(coverage.originalBatch()));
+                var proofs=new ArrayList<>(committed.values());
+                if(next!=null)proofs.add(next);
+                int n=proofs.size();
+                var ids=new HashSet<UUID>();
+                var receipts=new HashSet<UUID>();
+                var movements=new HashSet<UUID>();
+                var assignments=new HashSet<UUID>();
+                Receipt result=null;
+                for(var proof:proofs) {
+                    var load=proof.release().load();
+                    var first=proofs.getFirst().release().load();
+                    require(first.siteId().equals(load.siteId()) && first.courierId().equals(load.courierId())
+                            && movements.add(proof.release().completed().movementId())
+                            && assignments.add(load.reference().assignmentId()) && ids.add(proof.original().shipment())
+                            && proof.original().equals(readCollected(source,proof.original().shipment())));
+                    result=readReceipt(source,load.reference(),proof.labels(),proof.original(),proof.release(),n);
+                    require(receipts.add(result.collectionId()) && (proof.receipt()==null || proof.receipt().equals(result)));
+                }
+                require(Boolean.TRUE.equals(new JdbcTemplate(source).queryForObject("""
+                    SELECT (SELECT count(*) FROM finance.cod_collection)=?
+                       AND (SELECT count(*) FROM orders.cod_delivery_attempt)=?
+                       AND (SELECT count(*) FROM finance.cod_collection_item)=?
+                       AND (SELECT count(DISTINCT pod_id) FROM finance.cod_collection_item)=?
+                       AND (SELECT count(DISTINCT parcel_id) FROM finance.cod_collection_item)=?
+                       AND (SELECT count(*) FROM orders.delivery_attempt)=?
+                       AND (SELECT count(*) FROM orders.delivery_pod_evidence)=?
+                       AND (SELECT count(*) FROM orders.delivery_pod_evidence
+                            WHERE screening_status='CLEAN' AND retain_until=accepted_at+interval '7 days')=?
+                    """,Boolean.class,n,n,n*2,n*2,n*2,n*2,n*2,n*2)));
+                return result;
+            });
+        }
+
+        synchronized void compare(Map<String,String> baseline,Map<String,String> after) {
+            require(observed!=null && before.equals(baseline) && observed.receipt().equals(check(observed)));
+            requireDelta(baseline,after,committed.size());
+            committed.put(observed.original().shipment(),observed);
+            previous=Map.copyOf(after);
+            pending=null;
+            observed=null;
+            before=null;
+        }
+
+        static void requireDelta(Map<String,String> baseline,Map<String,String> after,int completed) {
+            require(completed>=0 && completed<3);
+            var expected=new TreeMap<>(baseline);
+            for(var key:WRITES) {
+                String prior=baseline.get(key),current=after.get(key);
+                require(prior!=null && (completed==0?"EMPTY".equals(prior):prior.matches("[a-f0-9]{32}"))
+                        && current!=null && current.matches("[a-f0-9]{32}") && !current.equals(prior));
+                expected.put(key,current);
+            }
+            require(expected.equals(after));
+        }
+
+        synchronized int completed(){return committed.size();}
+
+        synchronized Map<UUID,Receipt> requireComplete() {
+            require(pending==null && committed.keySet().equals(originals.keySet()));
+            check(null);
+            var result=new HashMap<UUID,Receipt>();
+            committed.forEach((id,p)->result.put(id,p.receipt()));
+            return Map.copyOf(result);
+        }
     }
 
     static Receipt receipt(List<Label> labels,List<Item> rows) {
