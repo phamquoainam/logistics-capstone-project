@@ -607,6 +607,14 @@ ORGANIZATION_SUPPORT_MIGRATION_REQUIRED = ['organizationSupportV35PreservesV34Da
 CUSTOMER_MIGRATION_PG_REQUIRED += ORGANIZATION_SUPPORT_MIGRATION_REQUIRED
 REQUIRED[IDENTITY_MIGRATION] += ORGANIZATION_SUPPORT_MIGRATION_REQUIRED
 REQUIRED[BASE + 'orders.internal.domain.SupportCasePolicyTests'] = [
+    'slaUsesConfiguredContinuousUtcTargets',
+    'slaResponseDeadlineIsInclusiveAndLateCompletionStaysBreached',
+    'slaResolutionUsesItsOwnGenuineCompletionTime',
+    'slaHistoricalUnpublishedCasesNeverBecomeOnTimeByDefault',
+    'slaFirstResponseRequiresHumanPublicApprovedMessage',
+    'slaReopenPreservesOriginalResponsePolicyAndPriorCycle',
+    'slaPolicyPublicationCannotRecomputeExistingSnapshot',
+    'slaRejectsMissingInvalidPolicyAndNoncausalClockFacts',
     'normalizationPreservesVietnameseAndPersonalCompatibility', 'merchantNeverAcquiresCarrierLifecycleAuthority',
     'personalCategoriesDoNotExpandWithOrganizationContract', 'organizationSupportCannotBeEnabledByDefaultOrInProduction']
 CUSTOMER_ADMISSION_UNIT_REQUIRED['orders.internal.domain.SupportCasePolicyTests'] = REQUIRED[BASE + 'orders.internal.domain.SupportCasePolicyTests']
@@ -1034,6 +1042,7 @@ REQUIRED[BASE + 'workflow.internal.web.CustomerLinehaulTrackingHttpTests'] = [
 ]
 STATION_ROUTING_UNIT_REQUIRED = {
     BASE + 'orders.internal.infrastructure.StationParcelRoutingReadsTests': [
+        'pickupNeedsItsOwnStationEventWithoutChangingBookedDropOffOrReroute',
         'personalAndBusinessKeepHistoricalServiceAndBookedRouteWithoutPrivateData',
         'missingMismatchedEventQuoteOrServiceBindingCannotReturnRouting',
         'currentAuthorityHoldingAndHandlingAreRecheckedAcrossBothOwnerReads',
@@ -1291,6 +1300,7 @@ REQUIRED[STATION_SORTING_HTTP] = [
 DESTINATION_RESTRICTION_CHECKS = BASE + 'workflow.internal.DestinationRestrictionChecksTests'
 DESTINATION_PHYSICAL_UNIT_REQUIRED = {
     BASE + 'dispatch.internal.infrastructure.DestinationDeliveryFactsTests': [
+        'isolatedPickupArrivalRequiresOneLegPerPairAndCannotSupplyDeliveryAuthority',
         'defaultOffAndOtherEnvironmentsNeverAcquireAConnection',
         'actualWritableReadCommittedAndSynchronizationCannotBeForged',
         'missingNativeIdentityAndInvalidQueriesNeverReachOwnerSql',
@@ -1309,7 +1319,11 @@ DESTINATION_PHYSICAL_UNIT_REQUIRED = {
     ],
 }
 REQUIRED.update(DESTINATION_PHYSICAL_UNIT_REQUIRED)
+REQUIRED[BASE + 'dispatch.internal.infrastructure.StationIntakeCalendarTests'] = [
+    'standardAndMeasuredShareTheHalfOpenTestCalendar',
+]
 REQUIRED[BASE + 'workflow.internal.DestinationPhysicalChecksTests'] = [
+    'pickupReceivingCannotAuthorizeAnAssignmentEvenAtFinalStation',
     'receivedFinalStationMatchesOriginalBookedServiceAcrossHubOrigin',
     'receivedHubInFinalAreaRemainsIntermediate',
     'intakeWithoutReceivingCannotProveFinalDestination',
@@ -1391,6 +1405,7 @@ REQUIRED[DESTINATION_CURRENT_DELIVERY] = [
 
 
 REQUIRED[BASE + 'workflow.internal.DestinationDeliveryEligibilityWorkflowTests'] = [
+    'pickupAfterTransportRemainsVisibleButCannotEnterTheDeliveryPool',
     'codAcrossCursorChecksSameSiteProofWithoutExposingSibling',
     'missingOrConflictingOffPageSiblingNeverEntersPool',
     'financeLossCannotFallBackToNonCodRestrictions',
@@ -2260,6 +2275,7 @@ REQUIRED[BASE + 'finance.internal.infrastructure.JdbcOriginalCodReceiptsTests'] 
     'unconfirmedCashOrMismatchedAmountNeverProvesPayment',
 ]
 REQUIRED[BASE + 'finance.internal.infrastructure.ReconciliationJournalTests'] = [
+    'closesOnlyEligibleLineWhenAnotherShipmentIsOnHold',
     'bindsExactCashParticipantsAndRetainsIndependentPendingLinesWithoutClosing',
     'caseAccessBindsPermissionScopeRevisionAndOriginalCommand',
     'closesOnePeriodAndRecoversOnlyTheOriginalReceipt',
@@ -2298,6 +2314,7 @@ REQUIRED[BASE + 'finance.internal.infrastructure.ReconciliationJournalTests'] = 
     'stopsOnIncompleteOrSubstitutedReceiptsAndUnverifiedSources',
 ]
 REQUIRED[BASE + 'finance.internal.infrastructure.SettlementPeriodTests'] = [
+    'reviewedSettlementPaysTwoDistinctFreightsOnceAndExcludesHeldShipment',
     'approvalRejectsUnverifiedReplacedOrStaleInputsEvenAtSameNet',
     'approvalRequiresExactRevisionActorAndOrganizationEvenForZeroNet',
     'approvalRollsBackOnRevocationAfterAppendOrControlChangeAtCommit',
@@ -2782,6 +2799,7 @@ PICKUP_COMPOSITION_REQUIRED = {
         'readOperationsDoNotIssueConfirmationOrSurviveTheCallback',
     ],
     BASE + 'workflow.internal.PickupSlotSelectionTests': [
+        'newSalesCloseAtStartWhileExistingPickupCanStillRun',
         'pricingUsesTheLockedServerSlotAndRequiresVacancy',
         'lockedOfferBindsFullStationSetAndSlotRevision',
         'lockedOfferDeniesTruncatedChangedOrAmbiguousPages',
