@@ -91,13 +91,14 @@ final class CourierCompletionCustomerNativeHttpsRuntime {
     static void checkReleasedBatch(AdminOnboardingPostgresFixture fixture, DataSource source,
             CourierNativeHttpsHost.Credentials mobile, Instant until,
             Map<StationDeliveryRelease.Reference,List<StationParcelReads.Label>> checks,
-            NativeCodCohortProof.Batch batch) throws Exception {
+            NativeCodCohortProof.Batch batch,CourierNativeHttpsPreparation android) throws Exception {
         assertTrue(Boolean.getBoolean("test.pod.full-application"));
         assertEquals(3,checks.size());
         assertEquals(3,checks.values().stream().map(NativeCodCohortProof::shipment).distinct().count());
         assertEquals(6,checks.values().stream().flatMap(List::stream).map(StationParcelReads.Label::parcelId).distinct().count());
         var first=checks.entrySet().iterator().next();
-        try(var prepared=CourierNativeHttpsPreparation.forRun("")) {
+        try(var prepared=android!=null?android:CourierNativeHttpsPreparation.forRun("")) {
+            assertEquals(android!=null,System.getProperty("test.bl501.device")!=null);
             withHost(fixture,source,null,first.getKey(),first.getValue(),mobile.login(),mobile.password(),
                     until,prepared,null,null,Collections.unmodifiableMap(new LinkedHashMap<>(checks)),batch);
         }
@@ -187,6 +188,8 @@ final class CourierCompletionCustomerNativeHttpsRuntime {
                 if(fullApplication)System.out.println("NATIVE_FULL_BACKEND_JAR_MAIN_CLASSES_MATCH_NO_TEST_CLASSPATH_OR_INJECTED_RELEASE_PROVIDER");
                 if (!checks.isEmpty()) {
                     assertTrue(fullApplication && consumer==null && releaseStep==null);
+                    var workspaces=new LinkedHashMap<StationDeliveryRelease.Reference,StationDeliveryRelease.Workspace>();
+                    var originals=new LinkedHashMap<StationDeliveryRelease.Reference,NativeCodCohortProof.Original>();
                     var movements=new HashSet<UUID>();
                     var couriers=new HashSet<UUID>();
                     var sites=new HashSet<UUID>();
@@ -196,6 +199,8 @@ final class CourierCompletionCustomerNativeHttpsRuntime {
                         assertEquals(original.until(),booked.until());
                         var workspace=verifyNativeReadiness(client,origin,entry.getKey(),entry.getValue(),login,password,until,booked,null);
                         NativeCodCohortProof.pair(workspace,entry.getKey(),entry.getValue(),booked);
+                        workspaces.put(entry.getKey(),workspace);
+                        originals.put(entry.getKey(),booked);
                         assertTrue(movements.add(Objects.requireNonNull(workspace.completed().movementId())));
                         couriers.add(Objects.requireNonNull(workspace.load().courierId()));
                         sites.add(Objects.requireNonNull(workspace.load().siteId()));
@@ -204,6 +209,36 @@ final class CourierCompletionCustomerNativeHttpsRuntime {
                     assertEquals(1,sites.size());
                     assertThrows(IllegalStateException.class,batch::requireComplete);
                     assertEquals(baseline,CourierCompletionWriterPostgresCases.unrelated(fixture));
+                    if(System.getProperty("test.bl501.device")!=null) {
+                        assertNull(controlled);
+                        issued.activate(full::isAlive,until);
+                        for(var entry:checks.entrySet()) {
+                            issued.requireCurrent();
+                            var ref=entry.getKey();
+                            var items=entry.getValue();
+                            var booked=originals.get(ref);
+                            var workspace=workspaces.get(ref);
+                            batch.begin(items,booked,baseline);
+                            var binding=NativeCodCohortProof.pair(workspace,ref,items,booked);
+                            var seen=new java.util.concurrent.atomic.AtomicReference<NativeCodCohortProof.Receipt>();
+                            NativeCollectionOnly.collectBatch(issued,batch.completed(),ref,binding,()->{
+                                issued.requireCurrent();
+                                var recorded=batch.verify(ref,items,booked,workspace);
+                                assertTrue(seen.compareAndSet(null,recorded));
+                                return NativeCodCohortProof.collection(binding,recorded);
+                            });
+                            issued.requireCurrent();
+                            assertNotNull(seen.get());
+                            assertEquals(seen.get(),batch.verify(ref,items,booked,workspace));
+                            var after=CourierCompletionWriterPostgresCases.unrelated(fixture);
+                            batch.compare(baseline,after);
+                            baseline=after;
+                            verifyDeliveredOutsideStation(fixture,ref,items);
+                        }
+                        assertEquals(3,batch.requireComplete().size());
+                        issued.requireCurrent();
+                        System.out.println("BL501_THREE_NATIVE_RECEIPTS_SIX_PODS_VERIFIED");
+                    }
                     return null;
                 }
                 var initial = fullApplication ? verifyNativeReadiness(client,origin,reference,labels,login,password,

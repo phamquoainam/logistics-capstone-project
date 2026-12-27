@@ -462,7 +462,9 @@ final class NetworkRegistryPostgresCases {
         boolean reroute=mode==ReceivingCase.REROUTE_CONTEXT||mode==ReceivingCase.REROUTE_APPROVAL;
         boolean receiving=mode!=ReceivingCase.NONE&&mode!=ReceivingCase.INCIDENT_ASSIGNMENT&&!reroute,historicalReceiving=mode==ReceivingCase.HISTORICAL,freshRestrictions=reroute||codAssignment||codCoverage||mode==ReceivingCase.COD_INTAKE||mode==ReceivingCase.FRESH_SOURCE||mode==ReceivingCase.FRESH_BUSINESS_SOURCE||mode==ReceivingCase.ASSIGNMENT||mode==ReceivingCase.RELEASE||mode==ReceivingCase.RELEASE_WORKFLOW||mode==ReceivingCase.RELEASE_WORKFLOW_BUSINESS||mode==ReceivingCase.COMPLETION||mode==ReceivingCase.COMPLETION_BUSINESS||mode==ReceivingCase.MANIFEST_CUSTODY;
         UUID realm=UUID.randomUUID();String password=PostgresTestcontainersSupport.password();
-        try(var fixture=new AdminOnboardingPostgresFixture(container,realm,false)){
+        try(var android=batchAssignment && System.getProperty("test.bl501.device")!=null
+                    ?NativeCodFinalAcceptance.prepareBatch():null;
+            var fixture=new AdminOnboardingPostgresFixture(container,realm,false)){
             var database=fixture.database();database.flyway(mode==ReceivingCase.REROUTE_APPROVAL?"79":mode==ReceivingCase.COMPLETION?"73":freshRestrictions?"latest":handover?"63":"latest",realm).migrate();fixture.staffOperator();
             if(codCoverage)com.elogistic.backend.finance.internal.infrastructure.CodReviewEvidencePostgresCases.migrate(database,realm,false);
             if(Boolean.getBoolean("test.e.business-clock")){
@@ -543,7 +545,7 @@ final class NetworkRegistryPostgresCases {
                             var draft=authority.executeNetwork(request,c->publishing.create(c,UUID.randomUUID(),route,"Owned batch Sorting route"));
                             authority.executeNetwork(request,c->publishing.publish(c,UUID.randomUUID(),draft.targetId(),1,"Owned batch route publication"));
                             new LinehaulReceivingCommandPostgresCases().assignBatch(fixture,source,password,
-                                    station.targetId(),hub.targetId(),authority,registry,request,financeCoverage,effective,batchUntil);
+                                    station.targetId(),hub.targetId(),authority,registry,request,financeCoverage,effective,batchUntil,android);
                         } else batch.accept(fixture,source,organization,station.targetId(),hub.targetId(),financeCoverage,originals);
                         assertFalse(lifetime.isClosed(),"BL501_ISSUER_LIFETIME");
                         assertEquals(originals,tx.execute(t->financeCoverage.originalBatch()));

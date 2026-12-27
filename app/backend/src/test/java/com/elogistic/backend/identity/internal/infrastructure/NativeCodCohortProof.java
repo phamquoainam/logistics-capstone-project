@@ -299,14 +299,6 @@ final class NativeCodCohortProof {
             before=Map.copyOf(baseline);
         }
 
-        synchronized Receipt reference(CourierNativeHttpsHost host,Original original,Workspace release) {
-            host.requireCurrent();
-            requireReleased(release,host.reference(),host.labels(),original);
-            var receipt=verify(host.reference(),host.labels(),original,release);
-            host.requireCurrent();
-            return receipt;
-        }
-
         synchronized Receipt verify(Reference ref,List<Label> labels,Original original,Workspace release) {
             requireReleased(release,ref,labels,original);
             pair(release,ref,labels,original);

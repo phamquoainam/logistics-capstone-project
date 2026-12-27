@@ -13,7 +13,11 @@ final class NativeCodFinalAcceptance {
     private static final Set<Integer> EXCLUDED=Set.of(5743,19443,19082);
 
     static void preflight(String consent,String av,int port,boolean full) {
-        if(!"E_FINAL_SINGLE".equals(consent) || !full || !av.matches("[1-9][0-9]{0,4}")
+        if(!"E_FINAL_SINGLE".equals(consent))throw new IllegalStateException("E_ISOLATED_CONFIG_REQUIRED");
+        requirePorts(av,port,full);
+    }
+    private static void requirePorts(String av,int port,boolean full) {
+        if(!full || !av.matches("[1-9][0-9]{0,4}")
                 || port<=0 || port>65535 || EXCLUDED.contains(port) || EXCLUDED.contains(Integer.parseInt(av))
                 || Integer.parseInt(av)>65535 || Integer.parseInt(av)==port)
             throw new IllegalStateException("E_ISOLATED_CONFIG_REQUIRED");
@@ -46,6 +50,38 @@ final class NativeCodFinalAcceptance {
         var check=CourierNativeHttpsPreparation.load(Path.of(path));
         preflight(System.getProperty("test.pod.final-mode",""),System.getProperty("test.pod.real-av-port",""),
                 check.origin.getPort(),Boolean.getBoolean("test.pod.full-application"));
+        requireApk(home,check);
+        try(var prepared=CourierNativeHttpsPreparation.forRun(path)){
+            Files.createFile(home.resolve("e-final-single-consumed.marker"));
+            IdentityGrantApplicationTests.withFinalCodHost(prepared);
+        }
+    }
+
+    static CourierNativeHttpsPreparation prepareBatch() throws Exception {
+        assertEquals("OWNER_DELEGATED",System.getenv("E_ANDROID_OPERATOR"));
+        assertEquals("BL501_THREE",System.getProperty("test.bl501.device"));
+        assertTrue(Boolean.getBoolean("test.bl501.courier-reads") && Boolean.getBoolean("test.bl501.release-web"));
+        assertEquals("",System.getProperty("test.pod.final-mode",""));
+        var controller=NativeCounterWeb.validated("CUR06_NATIVE_CONTROLLER");
+        assertEquals("load_entry.py",controller.getFileName().toString());
+        NativeCounterWeb.validated("BL501_COLLECTION_ENTRY");
+        var home=controller.getParent();
+        var prepared=home.resolve("prepared");
+        var check=CourierNativeHttpsPreparation.load(prepared);
+        requireApk(home,check);
+        String av=System.getProperty("test.pod.real-av-port","");
+        requireBatchPorts(av,check.origin.getPort(),Boolean.getBoolean("test.pod.full-application"));
+        return CourierNativeHttpsPreparation.forRun(prepared.toString());
+    }
+
+    static void requireBatchPorts(String av,int port,boolean full) {
+        requirePorts(av,port,full);
+        var reserved=Set.of(24443,26443,27443);
+        if(reserved.contains(Integer.parseInt(av)) || reserved.contains(port))
+            throw new IllegalStateException("BL501_DEDICATED_TEST_ONLY");
+    }
+
+    private static void requireApk(Path home,CourierNativeHttpsPreparation check) throws Exception {
         assertEquals(home.resolve("prepared"),check.directory);
         assertEquals(check.descriptor,Path.of(System.getenv("ARGOPOST_NATIVE_TEST_DESCRIPTOR")).toRealPath());
         assertEquals(check.jar,Path.of(System.getProperty("test.pod.full-application-jar")).toRealPath());
@@ -56,9 +92,5 @@ final class NativeCodFinalAcceptance {
         assertEquals(check.metadata.get("jarSha256"),apk.required("jarSha256").asString());
         assertEquals(check.metadata.get("certificateDerSha256"),apk.required("exactPackagedLeafDerSha256").asString());
         assertTrue(apk.required("sha256").asString().matches("[a-f0-9]{64}"));
-        try(var prepared=CourierNativeHttpsPreparation.forRun(path)){
-            Files.createFile(home.resolve("e-final-single-consumed.marker"));
-            IdentityGrantApplicationTests.withFinalCodHost(prepared);
-        }
     }
 }

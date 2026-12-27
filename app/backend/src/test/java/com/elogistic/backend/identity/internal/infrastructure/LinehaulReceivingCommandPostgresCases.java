@@ -494,7 +494,8 @@ final class LinehaulReceivingCommandPostgresCases {
     void assignBatch(AdminOnboardingPostgresFixture fixture,DataSource source,String password,
             UUID origin,UUID hub,AdminCommandAdmission network,CarrierNetworkCommands registry,UUID networkRequest,
             com.elogistic.backend.finance.internal.infrastructure.FreshCodReviewCoverage coverage,
-            Instant effective,Instant until)throws Exception {
+            Instant effective,Instant until,CourierNativeHttpsPreparation android)throws Exception {
+        if(android!=null)android.requirePreparedJar(java.nio.file.Path.of(System.getProperty("test.pod.full-application-jar")),until);
         assertTrue(coverage.batchConfigured() && Instant.now().isBefore(until));
         CourierCompletionStoragePostgresCases.requireReviewedHistory(fixture.database());
         var pairs=NetworkRegistryPostgresCases.requireIntakePairs(fixture,source,
@@ -602,7 +603,7 @@ final class LinehaulReceivingCommandPostgresCases {
                     loads.forEach((labels,proof)->assertNull(checks.put(
                             new StationDeliveryRelease.Reference(proof.assignment().assignmentId(),1),labels)));
                     CourierCompletionCustomerNativeHttpsRuntime.checkReleasedBatch(fixture,source,mobile,end,checks,
-                            new NativeCodCohortProof.Batch(source,coverage));
+                            new NativeCodCohortProof.Batch(source,coverage),android);
                     System.out.println("BL501_THREE_COURIER_HTTPS_READS_VERIFIED");
                 }
             } finally {
@@ -611,7 +612,7 @@ final class LinehaulReceivingCommandPostgresCases {
             }
             assertTrue(lease.closedAndVerified());
             assertEquals(3,movements.size());
-            assertEquals(0,new JdbcTemplate(source).queryForObject("SELECT count(*) FROM finance.cod_collection",Integer.class));
+            assertEquals(android==null?0:3,new JdbcTemplate(source).queryForObject("SELECT count(*) FROM finance.cod_collection",Integer.class));
             System.out.println("BL501_THREE_COMPONENT_COURIER_WEB_STATION_RELEASES_VERIFIED");
         }
     }

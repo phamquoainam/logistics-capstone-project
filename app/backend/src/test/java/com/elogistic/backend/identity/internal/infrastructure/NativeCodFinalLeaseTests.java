@@ -319,6 +319,12 @@ class NativeCodFinalLeaseTests {
     }
     @org.junit.jupiter.api.Test void finalEntryRejectsUnqualifiedOrSharedTargets(){
         NativeCodFinalAcceptance.preflight("E_FINAL_SINGLE","55421",55422,true);
+        NativeCodFinalAcceptance.requireBatchPorts("55421",55422,true);
+        for(int reserved : new int[]{5743,19443,19082,24443,26443,27443,55422}) {
+            assertThrows(IllegalStateException.class,()->NativeCodFinalAcceptance.requireBatchPorts(""+reserved,55422,true));
+            assertThrows(IllegalStateException.class,()->NativeCodFinalAcceptance.requireBatchPorts("55422",reserved,true));
+        }
+        assertThrows(IllegalStateException.class,()->NativeCodFinalAcceptance.requireBatchPorts("55421",55422,false));
         for(String av:List.of("","0","65536","55422","19443","5743","19082","mock")){
             assertThrows(IllegalStateException.class,()->NativeCodFinalAcceptance.preflight("E_FINAL_SINGLE",av,55422,true));
         }

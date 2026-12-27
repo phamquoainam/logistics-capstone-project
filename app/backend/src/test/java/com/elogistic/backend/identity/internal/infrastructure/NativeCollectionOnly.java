@@ -38,6 +38,28 @@ final class NativeCollectionOnly implements NativeCodCohortProof.CollectionDevic
                 "helper",CourierNativeHttpsPreparation.helperHash()));
         host.requireCurrent();
         Files.createFile(root.resolve("collection-observer-started"));
+        observe(host,controller,input,readReceipt);
+    }
+
+    static void collectBatch(CourierNativeHttpsHost host,int index,
+            com.elogistic.backend.dispatch.api.StationDeliveryRelease.Reference reference,
+            NativeCodCohortProof.Pair pair,Supplier<NativeCodCohortProof.CollectionReference> receipt)throws Exception {
+        host.requireCurrent();
+        if(index<0 || index>=3 || !reference.assignmentId().toString().equals(pair.assignmentId()))
+            throw new IllegalStateException("BL501_PAIR_REQUIRED");
+        var controller=NativeCounterWeb.validated("BL501_COLLECTION_ENTRY");
+        var root=Path.of(System.getenv("TASK_C_PRIVATE_DIRECTORY")).toRealPath();
+        Files.createFile(root.resolve("bl501-observer-"+index+".started"));
+        var input=JSON.writeValueAsString(Map.of("pair",pair,"reference",reference,"index",index,
+                "login",host.credentials().login(),"password",host.credentials().password(),
+                "descriptorPath",host.publicDescriptor().toString(),"source",CourierNativeHttpsPreparation.sourceSha(),
+                "helper",CourierNativeHttpsPreparation.helperHash()));
+        observe(host,controller,input,receipt);
+    }
+
+    private static void observe(CourierNativeHttpsHost host,Path controller,String input,
+            Supplier<NativeCodCohortProof.CollectionReference> readReceipt)throws Exception {
+        host.requireCurrent();
         Process process=new ProcessBuilder(System.getenv("CUR06_NATIVE_PYTHON"),"-B",controller.toString())
                 .redirectError(ProcessBuilder.Redirect.DISCARD).start();
         try {
