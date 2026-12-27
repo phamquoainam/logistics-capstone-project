@@ -423,6 +423,76 @@ class IdentityGrantApplicationTests {
             assertTrue(rows.next());assertFalse(rows.getBoolean(1));assertFalse(rows.getBoolean(2));assertTrue(rows.getBoolean(3));
         }
     }
+    @Test void stationCounterOrdersRequiresCurrentVerifiedRevision() throws Exception {
+        var original = db;
+        try (var fresh = com.elogistic.backend.testsupport.IsolatedAdminTestDatabase.create(POSTGRES)) {
+            CounterBookingPostgresCases.migrate(fresh.database(), SCOPE, true);
+        }
+        try (var upgrade = com.elogistic.backend.testsupport.IsolatedAdminTestDatabase.create(POSTGRES)) {
+            db = upgrade.database();
+            db.flyway("latest", SCOPE).migrate();
+            CounterBookingPostgresCases.migrate(db, SCOPE, false);
+            ensureStaffOperator();
+            var operator = nwsOperator();
+            var source = outboxDataSource();
+            var clock = CounterBookingPostgresCases.stationClock(source, java.time.ZoneOffset.UTC);
+            var actor = nwsStaff(operator,"operations@example.invalid",clock);
+            var station = nwsSite(operator,"SIM-DROP-A1","STATION","SIM-A1",UUID.randomUUID());
+            var hub = nwsSite(operator,"SIM-HUB-A","HUB","SIM-A1",UUID.randomUUID());
+            nwsLink(operator,station,hub);
+            nwsAssignment(operator,actor,station,"SITE_READ",false,clock);
+            for (var deniedSite : List.of(station,hub)) {
+                var refused = assertThrows(java.sql.SQLException.class,
+                        () -> nwsAssignment(operator,actor,deniedSite,"FREIGHT_PAYMENT_RECORD",false,clock));
+                assertEquals("23514",refused.getSQLState());
+            }
+            nwsAssignment(operator,actor,station,"STATION_INTAKE",false,clock);
+            String duty="FREIGHT_PAYMENT_RECORD";
+            var now=clock.instant();
+            for(var window : List.of(List.of(now,now.plusSeconds(300).plusNanos(1000)),
+                    List.of(now.plusSeconds(60),now.plusSeconds(120)),
+                    List.of(now.minusSeconds(30),now.minusSeconds(1)))) {
+                var refused=assertThrows(java.sql.SQLException.class,()->nwsAssignmentWindow(
+                        operator,actor,station,duty,false,window.getFirst(),window.getLast(),0));
+                assertEquals("23514",refused.getSQLState());
+            }
+            var sessions = com.elogistic.backend.identity.internal.application.IdentitySessions.staff(
+                    new JdbcIdentitySessionStore(source,IdentitySessionStorage.OPS),new ProtectedSessionCredentials(),
+                    (operation,request,session,present)->{},clock);
+            try (var login = sessions.loginIdentity(new com.elogistic.backend.identity.api.IdentitySessionCommands.Login(
+                    "operations@example.invalid", SESSION_PASSWORD, UUID.randomUUID()))) {
+                assertEquals(actor,login.access().accountId());
+                var verify = new CounterBookingPostgresCases(source,login.access(),station, revoke -> {
+                    try {
+                        nwsAssignment(operator,actor,station,"FREIGHT_PAYMENT_RECORD",revoke,clock);
+                    } catch (Exception failed) {
+                        throw new AssertionError("J3_DUTY_CHANGE_FAILED",failed);
+                    }
+                });
+                var start=clock.instant();
+                var end=start.plusSeconds(2);
+                nwsAssignmentWindow(operator,actor,station,duty,false,start,end,0);
+                long wait=System.nanoTime()+TimeUnit.SECONDS.toNanos(5);
+                while(clock.instant().isBefore(end)) {
+                    assertTrue(System.nanoTime()<wait,"J3_DUTY_EXPIRY_DEADLINE");
+                    Thread.sleep(50);
+                }
+                verify.expiredDuty();
+                nwsAssignment(operator,actor,station,duty,true,clock);
+                verify.currentRevision();
+                assertEquals(2,new org.springframework.jdbc.core.JdbcTemplate(source).queryForObject("""
+                        SELECT count(*) FROM dispatch.operational_site_assignment
+                         WHERE site_id=? AND account_id=? AND permission='FREIGHT_PAYMENT_RECORD'
+                           AND state='REVOKED' AND version=2 AND effective_to<=effective_from+interval '5 minutes'
+                        """,Integer.class,station,actor));
+                nwsAssignment(operator,actor,station,"STATION_INTAKE",true);
+                verify.revoked();
+            }
+        } finally {
+            db = original;
+        }
+    }
+
     @Test void nwsOperationsInvitationAndAudienceIsolation() throws Exception {
         ensureStaffOperator();var operator=nwsOperator();var provisioner=LocalSupportStaffProvisioner.operations(operator,staffProtection());
         var input=new LocalSupportStaffProvisioner.OfflineStaffProvision(UUID.randomUUID(),"Synthetic Operations Staff","operations@example.invalid","NWS isolated verification");
@@ -481,10 +551,13 @@ class IdentityGrantApplicationTests {
     private boolean biaHttpEnabled;
     private UUID nwsStaff(org.springframework.jdbc.datasource.DriverManagerDataSource operator) throws Exception {return nwsStaff(operator,"operations@example.invalid");}
     private UUID nwsStaff(org.springframework.jdbc.datasource.DriverManagerDataSource operator,String email) throws Exception {
+        return nwsStaff(operator,email,Clock.systemUTC());
+    }
+    private UUID nwsStaff(org.springframework.jdbc.datasource.DriverManagerDataSource operator,String email,Clock clock) throws Exception {
         var receipt=LocalSupportStaffProvisioner.operations(operator,staffProtection()).provision(new LocalSupportStaffProvisioner.OfflineStaffProvision(UUID.randomUUID(),"Synthetic Station Operator",email,"NWS isolated intake"));
-        var source=outboxDataSource();var worker=JdbcInvitationOutbox.operations(source,staffProtection(),outboxPolicy(),Clock.systemUTC());var lease=worker.claim().orElseThrow();byte[] token;
+        var source=outboxDataSource();var worker=JdbcInvitationOutbox.operations(source,staffProtection(),outboxPolicy(),clock);var lease=worker.claim().orElseThrow();byte[] token;
         try(var d=worker.open(lease)){token=d.token().clone();}worker.complete(lease,JdbcInvitationOutbox.Outcome.SENT);
-        try{new JdbcStaffInvitationActivation(source,staffProtection(),Clock.systemUTC(),true).accept(receipt.proofId(),token,SESSION_PASSWORD,UUID.randomUUID(),UUID.randomUUID());}finally{Arrays.fill(token,(byte)0);}return receipt.accountId();
+        try{new JdbcStaffInvitationActivation(source,staffProtection(),clock,true).accept(receipt.proofId(),token,SESSION_PASSWORD,UUID.randomUUID(),UUID.randomUUID());}finally{Arrays.fill(token,(byte)0);}return receipt.accountId();
     }
     private UUID nwsSite(javax.sql.DataSource operator,String code,String type,String area,UUID key) throws Exception {
         Map<String,Object> input=nwsSiteConfiguration(code,type,area);
@@ -505,8 +578,15 @@ class IdentityGrantApplicationTests {
         try(var c=operator.getConnection();var q=c.prepareStatement("SELECT * FROM dispatch.configure_local_site_link(?,NULL,0,?::jsonb,?)")){q.setObject(1,UUID.randomUUID());q.setString(2,new tools.jackson.databind.ObjectMapper().writeValueAsString(v));q.setString(3,"NWS synthetic topology");try(var r=q.executeQuery()){assertTrue(r.next());}}
     }
     private void nwsAssignment(javax.sql.DataSource operator,UUID actor,UUID site,String permission,boolean revoke) throws Exception {
-        Instant from=Instant.now(),to=from.plusSeconds(3600);long version=0;
+        nwsAssignment(operator,actor,site,permission,revoke,Clock.systemUTC());
+    }
+    private void nwsAssignment(javax.sql.DataSource operator,UUID actor,UUID site,String permission,boolean revoke,Clock clock) throws Exception {
+        Instant from=clock.instant(),to=from.plusSeconds("FREIGHT_PAYMENT_RECORD".equals(permission) ? 300 : 3600);long version=0;
         if(revoke)try(var c=db.runtimeConnection();var q=c.prepareStatement("SELECT effective_from,effective_to,version FROM dispatch.operational_site_assignment WHERE account_id=? AND site_id=? AND permission=? AND state='ACTIVE'")){q.setObject(1,actor);q.setObject(2,site);q.setString(3,permission);try(var r=q.executeQuery()){assertTrue(r.next());from=r.getTimestamp(1).toInstant();to=r.getTimestamp(2).toInstant();version=r.getLong(3);}}
+        nwsAssignmentWindow(operator,actor,site,permission,revoke,from,to,version);
+    }
+    private void nwsAssignmentWindow(javax.sql.DataSource operator,UUID actor,UUID site,String permission,boolean revoke,
+                                     Instant from,Instant to,long version) throws Exception {
         try(var c=operator.getConnection();var q=c.prepareStatement("SELECT * FROM dispatch.configure_local_operational_assignment(?,?,?,?,?,?,?,?,?)")){q.setObject(1,UUID.randomUUID());q.setObject(2,actor);q.setObject(3,site);q.setString(4,permission);q.setString(5,revoke?"REVOKE":"GRANT");q.setTimestamp(6,Timestamp.from(from));q.setTimestamp(7,Timestamp.from(to));q.setLong(8,version);q.setString(9,"NWS synthetic assignment");try(var r=q.executeQuery()){assertTrue(r.next());}}
     }
     private ProfileBrowser nwsBrowser(org.springframework.test.web.servlet.MockMvc mvc)throws Exception {return nwsBrowser(mvc,"operations@example.invalid");}
