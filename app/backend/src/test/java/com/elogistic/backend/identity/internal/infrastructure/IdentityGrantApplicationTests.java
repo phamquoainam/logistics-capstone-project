@@ -5120,6 +5120,20 @@ class IdentityGrantApplicationTests {
     @Test void businessCodBrowserBindsQuoteBookingAndIntake() throws Exception {
         new NetworkRegistryPostgresCases(POSTGRES).businessCodThroughIntake();
         new NetworkRegistryPostgresCases(POSTGRES).businessCodThroughIntakeWithReviewCoverage();
+        new NetworkRegistryPostgresCases(POSTGRES).businessCodBatchThroughIntake(
+                (fixture,source,organization,station,hub,coverage,originals)->{
+                    assertEquals(3,originals.size());
+                    assertEquals(3,new java.util.HashSet<>(originals.values()).size());
+                    var jdbc=new org.springframework.jdbc.core.JdbcTemplate(source);
+                    for(var shipment:originals.keySet()){
+                        assertEquals(2,jdbc.queryForObject("""
+                                SELECT count(*) FROM dispatch.pilot_custody
+                                WHERE shipment_id=? AND current_holder_kind='SITE'
+                                AND current_courier_id IS NULL AND acceptance_id IS NOT NULL AND scan_id IS NOT NULL
+                                AND current_site_code=station_code AND custody_version=1
+                                """,Integer.class,shipment));
+                    }
+                });
     }
     @Test void checkUpgradeOnOriginalCodBooking() throws Exception {
         try(var hostFixture=new AdminOnboardingPostgresFixture(POSTGRES,SCOPE)){
