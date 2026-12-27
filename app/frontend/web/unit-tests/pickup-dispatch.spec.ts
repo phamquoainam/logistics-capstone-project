@@ -15,6 +15,34 @@ const attempt = { selection, parcelCount: 2, end: item.end };
 const receipt = { assignmentId, assignmentVersion: 1, assignedAt: assignmentTime, parcelCount: 2 };
 const result = { ...selection, ...receipt };
 
+test('recovery binds sender consent and exact station without exposing sender details or assigning a courier', async () => {
+  const { requestId, requestVersion, start, end, zone } = item;
+  const choice = { consentId: assignmentId, requestId, requestVersion, start, end, zone };
+  let result: unknown = [choice];
+  const base = 'ops/sites/' + station.id + '/pickup-recoveries';
+  const client = createPickupDispatch({
+    operationsRequest: async (path, parse, method, body, key) => {
+      if (method === 'POST') {
+        expect(path).toBe(base + '/' + choice.consentId);
+        expect(body).toEqual({ stationVersion: station.version });
+        expect(key).toBe(selection.operationKey);
+      } else expect(path).toBe(base + '?stationVersion=3');
+      return parse(result);
+    },
+    pickupAssignmentRequest: async () => { throw Error('unexpected assignment'); },
+  }, () => station.id);
+  expect(await client.recoveries(station)).toEqual([choice]);
+  for (const bad of [[choice, choice], [{ ...choice, sender: 'private' }], [{ ...choice, end: start }]]) {
+    result = bad;
+    await expect(client.recoveries(station)).rejects.toThrow();
+  }
+  const submit = () => client.confirmRecovery(station, choice, selection.operationKey);
+  result = { ...choice, consentId: assignmentCourier };
+  await expect(submit()).rejects.toThrow();
+  result = choice;
+  expect(await submit()).toEqual(choice);
+});
+
 test('Courier lookup binds both versions, the current Station, the actor and the last eligible ID', async () => {
   const option = { id: assignmentId, displayName: 'Nhân viên thử' };
   const request = { requestId: item.requestId, requestVersion: item.requestVersion };

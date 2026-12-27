@@ -23,7 +23,8 @@ public class PickupAssignmentHistoryConfiguration {
         String policy = env.getProperty("shipping.pilot.pickup-policy-version", "");
         if (!current(env, mode, policy)) throw new IllegalStateException("PICKUP_HISTORY_CONFIGURATION_INVALID");
         return new JdbcPickupAssignmentHistory(source, mode,
-                () -> current(env, mode, policy) ? Optional.of(policy) : Optional.empty());
+                () -> current(env, mode, policy) ? Optional.of(policy) : Optional.empty(),
+                "true".equals(env.getProperty("shipping.pilot.pickup-recovery-enabled")));
     }
 
     static boolean current(Environment env, String mode, String policy) {

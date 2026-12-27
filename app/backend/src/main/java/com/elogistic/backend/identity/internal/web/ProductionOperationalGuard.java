@@ -146,6 +146,13 @@ public final class ProductionOperationalGuard extends OncePerRequestFilter {
         }catch(Exception unavailable){deny(response,503,"STAFF_UNAVAILABLE");}
     }
     private boolean operationsOperation(String method,String path,String query){
+        if (path.contains("/pickup-recoveries")) {
+            return "TEST".equals(environment) && pickupAssignment.getAsBoolean() && switch (method) {
+                case "GET" -> path.matches(SITE_PATH + "/pickup-recoveries");
+                case "POST" -> query == null && path.matches(SITE_PATH + "/pickup-recoveries/" + PATH_UUID);
+                default -> false;
+            };
+        }
         if (path.contains("/pickup-requests")) {
             return pickupAssignment.getAsBoolean() && switch (method) {
                 case "POST" -> path.matches(PICKUP_ASSIGNMENT)

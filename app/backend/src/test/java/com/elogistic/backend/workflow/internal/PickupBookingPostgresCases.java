@@ -102,7 +102,9 @@ public final class PickupBookingPostgresCases {
         workflow = new PickupBookingWorkflow(source, new JdbcOperationsCoverageReads(source,true,"TEST"),
                 new JdbcCarrierNetworkReads(source,clock),new JdbcFreshPickupBookings(source,"TEST",
                 () -> Optional.of("PICKUP-TEST-1"),restrictions),this.baselines,
-                this::history, new PickupPolicy("TEST","PICKUP-TEST-1","ROAD_STANDARD",tariffVersion,
+                selected==null ? this::history : new JdbcPickupAssignmentHistory(source,"TEST",
+                        () -> Optional.of("PICKUP-TEST-1"),true),
+                new PickupPolicy("TEST","PICKUP-TEST-1","ROAD_STANDARD",tariffVersion,
                         0,Instant.EPOCH,clock.instant().plus(Duration.ofDays(30)),selected!=null),
                 new JdbcSenderPickupRequests(source, new JdbcPickupRequestReads(source,"TEST",
                         () -> policyActive.get() ? Optional.of("PICKUP-TEST-1") : Optional.empty())));
@@ -289,6 +291,15 @@ public final class PickupBookingPostgresCases {
                             .getQuote(owner.organization.toString(),op.quote().toString(),new MockHttpServletRequest("GET","/"));
             assertEquals(true,view.get("usable"),code.name());
             var shipment=personal ? owner.bookPersonal(op).id() : owner.bookBusiness(op).id();
+            if (personal) {
+                var http=owner.personalHttp(new PilotQuoteApplication(owner.store,owner.clock,true,rates));
+                var status=http.pickupStatus(shipment.toString(),owner.version(1)).getBody();
+                assertTrue(status.changeAllowed());
+                assertNull(status.recovery());
+                var input=owner.command(randomUUID(),new Ref(shipment,1),Map.of("slotId",randomUUID(),"slotVersion",1));
+                assertEquals("PRECONDITION_STALE",assertThrows(RuntimeException.class,
+                        () -> http.consentPickup(shipment.toString(),input)).getMessage());
+            }
             assertEquals(code.name(),jdbc.queryForObject("""
                 SELECT t.service_code FROM orders.pickup_request_revision r
                 JOIN orders.pilot_shipment s ON s.id=r.shipment_id JOIN pricing.pilot_quote q ON q.id=s.quote_id
@@ -323,6 +334,8 @@ public final class PickupBookingPostgresCases {
             if(product!=RoadService.ROAD_STANDARD) owner.scoped(actor->owner.roadCod(actor,product));
         }
         assertEquals(10,jdbc.queryForObject("SELECT count(*) FROM orders.pickup_request_revision",Integer.class));
+        assertEquals(10,jdbc.queryForObject("SELECT count(*) FROM dispatch.pickup_assignment WHERE kind='BOOK'",Integer.class));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM dispatch.pickup_assignment WHERE kind IN ('CONSENT','CLOSE')",Integer.class));
         System.out.println("SHARED_PICKUP_10_OF_10");
     }
 

@@ -21,6 +21,26 @@ public final class PickupPoolWorkflow {
         this.pool = pool;
     }
 
+    public java.util.List<Recovery> recoveries(StaffRequestContext.Request request,
+            com.elogistic.backend.orders.api.PickupRequestReads.Ref station) {
+        return ops.execute(request.encodedAccess(),request.requestId(),context -> {
+            var page = pool.recoveries(PickupDispatchContext.dispatcher(ops,context),station);
+            ops.requireCurrent(context);
+            return page;
+        });
+    }
+
+    public Recovery confirm(StaffRequestContext.Request request,
+            com.elogistic.backend.orders.api.PickupRequestReads.Ref station, java.util.UUID consent, java.util.UUID key) {
+        return ops.execute(request.encodedAccess(),request.requestId(),context -> {
+            var recovered = pool.confirm(PickupDispatchContext.dispatcher(ops,context),station,consent,key);
+            ops.requireCurrent(context);
+            if (!consent.equals(recovered.consentId())) throw unavailable();
+            ops.meaningfulAction(context);
+            return recovered;
+        });
+    }
+
     public Page list(StaffRequestContext.Request request, Supplier<Query> input) {
         return ops.execute(request.encodedAccess(), request.requestId(), context -> {
             var access = PickupDispatchContext.dispatcher(ops, context);

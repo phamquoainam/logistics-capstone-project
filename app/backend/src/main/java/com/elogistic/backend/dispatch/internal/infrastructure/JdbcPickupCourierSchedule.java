@@ -103,7 +103,8 @@ public final class JdbcPickupCourierSchedule {
                 SELECT request_id,request_revision,station_id,station_version,xmin=pg_current_xact_id()::xid
                   FROM dispatch.pickup_assignment a WHERE courier_id=? AND station_id=? AND kind='ASSIGN'
                    AND NOT EXISTS (SELECT FROM dispatch.pickup_assignment newer WHERE newer.request_id=a.request_id
-                                   AND newer.kind='ASSIGN' AND newer.assignment_version>a.assignment_version)
+                                   AND newer.request_revision=a.request_revision
+                                   AND (newer.kind='CLOSE' OR newer.kind='ASSIGN' AND newer.assignment_version>a.assignment_version))
                  ORDER BY request_id
                 """, (r,n) -> {
                     if (committed && r.getBoolean(5)) throw unavailable();

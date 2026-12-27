@@ -12,6 +12,7 @@ export type OpenPickup = Readonly<{
 }>;
 export type PoolQuery = Readonly<{ station: PickupStation; date?: string; requestId?: string; after?: PoolCursor; limit: number }>;
 export type PickupPage = { items: OpenPickup[]; next: PoolCursor | null };
+export type Recovery = Pick<OpenPickup, 'requestId' | 'requestVersion' | 'start' | 'end' | 'zone'> & { consentId: string };
 export type CourierPage = { items: { id: string; displayName: string }[]; nextAfter: string | null };
 type CandidateQuery = Pick<PoolQuery, 'station' | 'limit'> & Pick<OpenPickup, 'requestId' | 'requestVersion'>
   & { after?: string; previous?: Pick<PickupReceipt, 'assignmentId' | 'assignmentVersion'> & { courierId: string } };
@@ -105,11 +106,43 @@ export function parsePickupReceipt(value: unknown, attempt: AssignmentAttempt): 
   return { assignmentId, assignmentVersion, parcelCount, assignedAt };
 }
 
+function recovery(value: unknown): Recovery {
+  const { consentId, requestId, requestVersion, start, end, zone } =
+    fields(value, ['consentId', 'requestId', 'requestVersion', 'start', 'end', 'zone']);
+  if (!uuid(consentId) || !uuid(requestId) || !positive(requestVersion) || !instant(start) || !instant(end)
+    || instantNanos(start) >= instantNanos(end) || !displayText(zone)) return invalid();
+  localDate(start, zone);
+  return { consentId, requestId, requestVersion, start, end, zone };
+}
+
 export function createPickupDispatch(session: Session, current: (code: string) => string | undefined) {
   function verify(station: PickupStation) {
     if (!uuid(station.id) || current(station.code) !== station.id || !positive(station.version)) reject();
   }
   return {
+    recoveries(station: PickupStation) {
+      verify(station);
+      return session.operationsRequest('ops/sites/' + station.id + '/pickup-recoveries?stationVersion=' + station.version, value => {
+        verify(station);
+        if (!Array.isArray(value) || value.length > 25) return invalid();
+        const rows = value.map(recovery);
+        if (new Set(rows.map(item => item.requestId)).size !== rows.length) return invalid();
+        return rows;
+      });
+    },
+    confirmRecovery(station: PickupStation, selection: Recovery, key: string) {
+      verify(station);
+      const consent = recovery(selection);
+      if (!uuid(key)) return reject();
+      return session.operationsRequest('ops/sites/' + station.id + '/pickup-recoveries/' + consent.consentId, value => {
+        verify(station);
+        const saved = recovery(value);
+        if (saved.consentId !== consent.consentId || saved.requestId !== consent.requestId
+          || saved.requestVersion !== consent.requestVersion || saved.start !== consent.start
+          || saved.end !== consent.end || saved.zone !== consent.zone) return invalid();
+        return saved;
+      }, 'POST', { stationVersion: station.version }, key);
+    },
     list(query: PoolQuery) {
       const { station, limit, after, date, requestId } = query;
       verify(station);

@@ -5,6 +5,7 @@ import com.elogistic.backend.dispatch.api.PickupAssignmentCommands;
 import com.elogistic.backend.dispatch.api.PickupPoolReads.Candidates;
 import com.elogistic.backend.dispatch.api.PickupPoolReads.Courier;
 import com.elogistic.backend.dispatch.api.PickupPoolReads.Query;
+import com.elogistic.backend.dispatch.api.PickupPoolReads.Recovery;
 import com.elogistic.backend.identity.api.IdentityCommandFailure;
 import com.elogistic.backend.identity.api.staff.StaffRequestContext;
 import com.elogistic.backend.merchant.api.CoverageAdministration;
@@ -45,6 +46,22 @@ public final class PickupPoolHttp {
     public record Directory(UUID stationId, long stationVersion, UUID requestId, long requestVersion,
                             List<Courier> items, UUID nextAfter) {
         @Override public String toString() { return "PickupDirectory[redacted]"; }
+    }
+
+    @GetMapping("/api/v1/ops/sites/{siteId}/pickup-recoveries")
+    public ResponseEntity<List<Recovery>> recoveries(@PathVariable String siteId, HttpServletRequest http) {
+        closed(http, Set.of("stationVersion"), UNAVAILABLE);
+        var station = PickupAssignmentHttp.station(siteId,http.getParameter("stationVersion"));
+        return handle(() -> workflow.recoveries(requests.current(),station));
+    }
+
+    @PostMapping(value="/api/v1/ops/sites/{siteId}/pickup-recoveries/{consentId}",consumes="application/json")
+    public ResponseEntity<Recovery> confirm(@PathVariable String siteId, @PathVariable String consentId, HttpServletRequest http) {
+        var key = StationDeliveryReleaseHttp.key(http);
+        var version = StationDeliveryReleaseHttp.body(http,Set.of("stationVersion"),UNAVAILABLE).get("stationVersion");
+        if (!version.isIntegralNumber()) throw problem(400,"VALIDATION_FAILED");
+        var station = PickupAssignmentHttp.station(siteId,version.asString());
+        return handle(() -> workflow.confirm(requests.current(),station,uuid(consentId),key));
     }
 
     @GetMapping("/api/v1/ops/sites/{siteId}/pickup-requests/{requestId}/couriers")
@@ -88,6 +105,8 @@ public final class PickupPoolHttp {
         try {
             return ResponseEntity.ok().header("Cache-Control", "no-store").body(read.get());
         } catch (PickupAssignmentCommands.Rejected rejected) {
+            if (rejected.code() == PickupAssignmentCommands.Code.IDEMPOTENCY_CONFLICT)
+                throw problem(409, "IDEMPOTENCY_CONFLICT");
             if (rejected.code() == PickupAssignmentCommands.Code.PRECONDITION_STALE)
                 throw problem(412, "PRECONDITION_STALE");
             throw problem(503, UNAVAILABLE);

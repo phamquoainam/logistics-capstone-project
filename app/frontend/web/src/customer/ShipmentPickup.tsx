@@ -50,12 +50,14 @@ export function ShipmentPickup({ shipment, business }: Props) {
   }
 
   async function submit(edit: PickupEdit) {
-    if (running.current || !current?.changeAllowed || current.version !== edit.expected) return;
+    if (running.current || !current || current.version !== edit.expected
+        || !(edit.consent ? current.recovery && edit.slot : current.changeAllowed)) return;
     running.current = true;
     setBusy(true);
     try {
       const receipt = await customerClient.changePickup(shipment, edit, business);
-      reset({ confirmed: receipt.version, message: edit.slot ? 'Đã đổi lịch lấy hàng.' : 'Đã hủy yêu cầu lấy hàng.' });
+      reset({ confirmed: receipt.version, message: edit.consent ? 'Đã gửi giờ đề xuất cho điều phối viên. Lịch chưa thay đổi.'
+        : edit.slot ? 'Đã đổi lịch lấy hàng.' : 'Đã hủy yêu cầu lấy hàng.' });
     } catch (reason) {
       const uncertain = !(reason instanceof CustomerApiError) || reason.status >= 500 || reason.code === 'OUTCOME_UNKNOWN';
       reset(uncertain ? { edit } : { message: failureMessage(reason) });
@@ -74,30 +76,34 @@ export function ShipmentPickup({ shipment, business }: Props) {
       : current.cancelled ? <p>Yêu cầu lấy hàng đã hủy. Vận đơn và cước đã chốt vẫn được giữ nguyên.</p>
       : <>
         <p>Khung giờ hiện tại<br /><strong>{pickupTimeLabel(current)}</strong></p>
-        {!current.changeAllowed && <p>Hiện không thể đổi hoặc hủy lịch này. Chỉ được thay đổi trước khi phân công và khi xác minh đủ điều kiện.</p>}
+        {current.recovery ? <p>{current.recovery === 'PENDING' ? 'Đang chờ điều phối xác nhận. Đề xuất mới sẽ thay thế đề xuất trước.'
+          : 'Lượt lấy hàng chưa thành công. Bạn có thể đề xuất giờ khác để điều phối viên xác nhận.'}</p>
+          : !current.changeAllowed && <p>Hiện không thể đổi hoặc hủy lịch này. Chỉ được thay đổi trước khi phân công và khi xác minh đủ điều kiện.</p>}
       </>}
     <fieldset disabled={busy}>
       <legend className="pb-edit-title">{pending ? 'Kiểm tra kết quả' : mode === 'cancel' ? 'Xác nhận hủy lịch'
         : mode === 'reschedule' ? 'Chọn lịch thay thế' : 'Thao tác với lịch'}</legend>
       {pending ? <>
-        {current?.changeAllowed && current.version === pending.expected && <>
+        {current && (pending.consent ? current.recovery : current.changeAllowed) && current.version === pending.expected && <>
           <p>{pending.slot ? 'Lịch đã yêu cầu đổi sang ' + pickupTimeLabel(pending.slot) : 'Bạn đã yêu cầu hủy lịch lấy hàng.'}</p>
           <button className="pw-primary" type="button" onClick={() => void submit(pending)}>Gửi lại đúng yêu cầu</button>
         </>}
         <button className="pw-secondary" type="button" onClick={() => reset(current ? {} : check.edit ? { edit: check.edit } : {})}>
           {current ? 'Đã đối chiếu lịch' : 'Kiểm tra lại yêu cầu'}</button>
       </> : mode === 'view' ? <>
+        {current?.recovery && <button type="button" className="pw-primary" onClick={() => setMode('reschedule')}>Đề xuất giờ lấy hàng</button>}
         {current?.changeAllowed && <>
           <button type="button" className="pw-primary" onClick={() => setMode('reschedule')}>Đổi lịch lấy hàng</button>
           <button type="button" className="pw-secondary" onClick={() => setMode('cancel')}>Hủy lịch lấy hàng</button>
         </>}
         {(current || error) && <button type="button" className="sd-link" onClick={() => reset({})}>Kiểm tra lại yêu cầu</button>}
-      </> : current?.changeAllowed && <>
+      </> : current && (current.changeAllowed || current.recovery) && <>
         {mode === 'cancel' ? <p>Chỉ hủy yêu cầu lấy hàng. Vận đơn và cước vẫn giữ nguyên. Bạn không thể đặt lại lịch từ yêu cầu đã hủy.</p>
           : <PickupTimes read={read} selected={slot} onSelect={setSlot} />}
         <button type="button" className="pw-primary" disabled={mode === 'reschedule' && !slot}
-          onClick={() => void submit({ key: crypto.randomUUID(), expected: current.version, slot: mode === 'reschedule' ? slot : undefined })}>
-          {mode === 'cancel' ? 'Xác nhận hủy lịch' : 'Xác nhận đổi lịch'}</button>
+          onClick={() => void submit({ key: crypto.randomUUID(), expected: current.version, slot: mode === 'reschedule' ? slot : undefined,
+            ...(current.recovery ? { consent: true } : {}) })}>
+          {current.recovery ? 'Đồng ý giờ mới và gửi đề xuất' : mode === 'cancel' ? 'Xác nhận hủy lịch' : 'Xác nhận đổi lịch'}</button>
         <button className="pw-secondary" type="button" onClick={() => reset({})}>Giữ lịch hiện tại</button>
       </>}
     </fieldset>

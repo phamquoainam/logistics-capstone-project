@@ -47,7 +47,8 @@ public class PickupAssignmentConfiguration {
         var enabled = policy(env);
         return new JdbcPickupPool(source, env.getRequiredProperty("shipping.pilot.environment"),
                 () -> enabled.get().isPresent(), orders, eligibility, network,
-                () -> "true".equals(env.getProperty("shipping.pilot.pickup-reassignment-enabled")));
+                () -> "true".equals(env.getProperty("shipping.pilot.pickup-reassignment-enabled")),
+                "true".equals(env.getProperty("shipping.pilot.pickup-recovery-enabled")));
     }
 
     @Bean

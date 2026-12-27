@@ -183,6 +183,15 @@ public final class PilotShippingHttp {
                 pickupManagement(a,target).change(command))));
     }
 
+    @PostMapping("/api/v1/customer/shipments/{id}/pickup/consent")
+    public ResponseEntity<PickupManagement.ConsentReceipt> consentPickup(@PathVariable String id, HttpServletRequest request) throws IOException {
+        PickupShipping.noQuery(request);
+        var target = uuid(id);
+        var command = PickupShipping.command(key(request),version(request),body(request,Set.of("slotId","slotVersion")));
+        return PickupShipping.response(execute(a -> PickupShipping.execute(() ->
+                pickupManagement(a,target).consent(command))));
+    }
+
     @PostMapping("/api/v1/customer/shipments/{id}/pickup/reschedule")
     public ResponseEntity<Receipt> reschedulePickup(@PathVariable String id, HttpServletRequest request) throws IOException {
         PickupShipping.noQuery(request);

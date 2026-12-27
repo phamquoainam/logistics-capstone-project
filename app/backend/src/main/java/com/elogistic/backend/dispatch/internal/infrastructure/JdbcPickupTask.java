@@ -219,7 +219,8 @@ public final class JdbcPickupTask implements CourierPickupReads {
                   FROM dispatch.pickup_assignment a
                  WHERE a.kind='ASSIGN' AND a.courier_id=? AND a.station_id=ANY(?::uuid[])
                    AND NOT EXISTS (SELECT FROM dispatch.pickup_assignment newer WHERE newer.request_id=a.request_id
-                                   AND newer.kind='ASSIGN' AND newer.assignment_version>a.assignment_version)
+                                   AND newer.request_revision=a.request_revision
+                                   AND (newer.kind='CLOSE' OR newer.kind='ASSIGN' AND newer.assignment_version>a.assignment_version))
                    AND a.xmin<>pg_current_xact_id()::xid AND (?::uuid IS NULL OR a.assignment_id>?::uuid)
                    AND NOT EXISTS (SELECT FROM dispatch.pickup_attempt p WHERE p.assignment_id=a.assignment_id
                                     AND p.kind IN ('COLLECT','FAIL'))
@@ -277,7 +278,8 @@ public final class JdbcPickupTask implements CourierPickupReads {
                   FROM dispatch.pickup_assignment a
                  WHERE assignment_id=? AND courier_id=? AND kind='ASSIGN' AND xmin<>pg_current_xact_id()::xid
                    AND (? OR NOT EXISTS (SELECT FROM dispatch.pickup_assignment newer WHERE newer.request_id=a.request_id
-                                   AND newer.kind='ASSIGN' AND newer.assignment_version>a.assignment_version))
+                                   AND newer.request_revision=a.request_revision
+                                   AND (newer.kind='CLOSE' OR newer.kind='ASSIGN' AND newer.assignment_version>a.assignment_version)))
                 """, (r,n) -> new Locator(actor, r.getObject(1, UUID.class), new Ref(id, r.getLong(2)),
                         new Ref(r.getObject(3, UUID.class), r.getLong(4)), new Ref(r.getObject(5, UUID.class), r.getLong(6)),
                         r.getObject(7, UUID.class), HexFormat.of().formatHex(r.getBytes(8))), id, actor, recovery);

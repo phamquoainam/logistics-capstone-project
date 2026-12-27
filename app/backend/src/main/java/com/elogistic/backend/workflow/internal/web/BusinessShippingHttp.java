@@ -224,6 +224,15 @@ public final class BusinessShippingHttp {
                 pickupManagement(a,target).change(command))));
     }
 
+    @PostMapping(BASE+"/shipments/{id}/pickup/consent")
+    public ResponseEntity<PickupManagement.ConsentReceipt> consentPickup(@PathVariable String organizationId, @PathVariable String id, HttpServletRequest request) throws IOException {
+        PickupShipping.noQuery(request);
+        var target = uuid(id);
+        var command = PickupShipping.command(key(request),version(request),body(request,Set.of("slotId","slotVersion")));
+        return PickupShipping.response(execute(organizationId, a -> PickupShipping.execute(() ->
+                pickupManagement(a,target).consent(command))));
+    }
+
     @PostMapping(BASE+"/shipments/{id}/pickup/reschedule")
     public ResponseEntity<Receipt> reschedulePickup(@PathVariable String organizationId, @PathVariable String id, HttpServletRequest request) throws IOException {
         PickupShipping.noQuery(request);

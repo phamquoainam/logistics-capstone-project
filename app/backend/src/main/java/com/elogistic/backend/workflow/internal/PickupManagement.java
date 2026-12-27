@@ -22,7 +22,10 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 /** Issued for one admitted Shipment. The latest request and the immutable quote are distinct. */
 public final class PickupManagement {
     public record Status(long version, boolean cancelled, boolean changeAllowed,
-                         Instant startsAt, Instant endsAt, String zoneId, Instant recordedAt) {}
+                         Instant startsAt, Instant endsAt, String zoneId, Instant recordedAt,
+                         @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+                         PickupAssignmentHistory.Recovery recovery) {}
+    public record ConsentReceipt(long version, String operation, Instant recordedAt) {}
 
     private final Thread thread = Thread.currentThread();
     private final PickupBookingWorkflow workflow;
@@ -67,7 +70,8 @@ public final class PickupManagement {
         access.requireLocked(holder,snapshot.request().id());
         var slot = snapshot.slot();
         return new Status(snapshot.request().version(),state.cancelled(),allowed,slot.start(),
-                slot.end(),slot.zone().getId(),state.recordedAt());
+                slot.end(),slot.zone().getId(),state.recordedAt(),
+                allowed || state.cancelled() ? null : access.recovery(state));
     }
 
     public PickupBookingWorkflow.Schedule alternatives(long expected, int page) {
@@ -75,8 +79,23 @@ public final class PickupManagement {
         coverage.lockPickupNetwork(access,service,initial.environment());
         var state = orders.current(sender,access);
         var snapshot = state.latest().snapshot();
-        if (state.cancelled() || snapshot.request().version()!=expected || !access.canChange(state)) throw stale();
+        if (state.cancelled() || snapshot.request().version()!=expected
+                || !access.canChange(state) && access.recovery(state)==null) throw stale();
         return workflow.schedule(access,access,service,page,snapshot);
+    }
+
+    public ConsentReceipt consent(Command command) {
+        if (command==null || command.operation()!=Operation.RESCHEDULE) throw denied();
+        var access = new Action(command);
+        coverage.lockPickupNetwork(access,service,initial.environment());
+        var state = orders.current(sender,access);
+        var current = state.latest().snapshot();
+        if (state.cancelled() || current.request().version()!=command.expected()
+                || access.canChange(state) || access.recovery(state)==null) throw stale();
+        var next = access.replacement(holder,current);
+        var recorded = access.lock.history(history,state.original())
+                .consent(access.guard(current),current,next,sender.actor(),command.key());
+        return new ConsentReceipt(command.expected(),"CONSENT",recorded);
     }
 
     public Receipt change(Command command) {
@@ -140,10 +159,19 @@ public final class PickupManagement {
                     || !service.equals(new BookedService(route.datasetVersion(),route.serviceCode(),
                         route.originAreaCode(),route.destinationAreaCode()))) throw denied();
             var dispatch = lock.history(history,state.original());
-            return PickupRequestChanges.beforeAssignment(latest.request(),state.latest(),dispatch,(resource,actual) -> {
+            return PickupRequestChanges.beforeAssignment(latest.request(),state.latest(),dispatch,guard(latest));
+        }
+
+        PickupAssignmentHistory.Recovery recovery(Locked state) {
+            var current = state.latest().snapshot();
+            return lock.history(history,state.original()).recovery(guard(current),current);
+        }
+
+        PickupAssignmentHistory.Access guard(Snapshot latest) {
+            return (resource,actual) -> {
                 requireLocked(resource,latest.request().id());
                 if (!latest.equals(actual)) throw denied();
-            });
+            };
         }
 
         @Override public Snapshot authorize(Object resource, Locked state, Command actual) {
@@ -155,6 +183,10 @@ public final class PickupManagement {
                 var next = new Ref(current.request().id(),Math.incrementExact(command.expected()));
                 return new Snapshot(next,current.booking(),current.coverage(),current.station(),current.slot(),current.parcels());
             }
+            return replacement(resource,current);
+        }
+
+        Snapshot replacement(Object resource, Snapshot current) {
             var ref = command.slot();
             return coverage.withPickupNetwork(this,service,ref.id(),ref.version(),locked -> {
                 var proposed = locked.current(resource).slot();

@@ -339,6 +339,21 @@ final class ReturnRecipientSchemaPostgresCases {
         assertEquals(1,destination.migrate().migrationsExecuted);
         destination.validate();
         assertEquals(0,destination.migrate().migrationsExecuted);
+        var recovery=Flyway.configure().configuration(destination.getConfiguration()).target("113").load();
+        assertEquals(1,recovery.migrate().migrationsExecuted);
+        recovery.validate();
+        assertEquals(0,recovery.migrate().migrationsExecuted);
+        assertFalse(jdbc.queryForObject("SELECT has_function_privilege('dispatch.guard_pickup_recovery()','EXECUTE')",Boolean.class));
+        assertFalse(jdbc.queryForObject("SELECT has_table_privilege('dispatch.pickup_assignment','UPDATE')",Boolean.class));
+        for (String kind:List.of("CONSENT","CLOSE")) {
+            var missing = assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
+                    () -> jdbc.update("""
+                        INSERT INTO dispatch.pickup_assignment (entry_id,kind,request_id,recovery_assignment,recovery_slot)
+                        VALUES (gen_random_uuid(),?,gen_random_uuid(),gen_random_uuid(),gen_random_uuid())
+                        """,kind));
+            assertTrue(missing.getMostSpecificCause().getMessage().contains("PICKUP_RECOVERY_CONFLICT"));
+        }
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM dispatch.pickup_assignment",Integer.class));
         assertFalse(jdbc.queryForObject("SELECT has_table_privilege('dispatch.pickup_receiving_receipt','SELECT')",Boolean.class));
         assertFalse(jdbc.queryForObject("SELECT has_column_privilege('dispatch.pilot_custody','pickup_proof_id','SELECT')",Boolean.class));
         assertEquals(before,jdbc.queryForObject(acl,String.class));

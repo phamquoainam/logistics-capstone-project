@@ -144,7 +144,7 @@ export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING'
     if (purpose === 'FINANCE' && (!path.startsWith('finance-operations/charges') || method !== 'GET')) throw new CustomerApiError('AUTHORITY_REQUIRED');
     const current = await currentAccess(operator);
     const headers: Record<string, string> = { Authorization: 'Bearer ' + current.token };
-    if (purpose === 'OPERATIONS' && intake && !/^ops\/sites\/[a-f0-9-]{36}\/(?:pickup-receiving(?:[/?]|$)|pickup-requests(?:\/[a-f0-9-]{36}\/couriers)?(?:\?|$))/.test(path)) headers.Accept = 'application/vnd.argopost.station-cargo.v2+json';
+    if (purpose === 'OPERATIONS' && intake && !/^ops\/sites\/[a-f0-9-]{36}\/(?:pickup-(?:receiving|recoveries)(?:[/?]|$)|pickup-requests(?:\/[a-f0-9-]{36}\/couriers)?(?:\?|$))/.test(path)) headers.Accept = 'application/vnd.argopost.station-cargo.v2+json';
     if (assignment === 'pickup') {
       if (!Number.isSafeInteger(version) || Number(version) < 1) throw new CustomerApiError('VALIDATION_FAILED');
       headers['If-Match'] = '"' + version + '"';

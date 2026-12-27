@@ -58,12 +58,28 @@ class PickupPoolHttpTests {
             if (noSource) return null;
             return ineligible ? Optional.empty() : Optional.of(target.displayName());
         }
-        public void meaningfulAction(Context context) { fail(); }
+        public void meaningfulAction(Context context) { requireCurrent(context); actions++; }
     };
+    private int actions;
+    private final UUID recoveryKey=randomUUID();
+    private final Recovery proposed=new Recovery(randomUUID(),row.request().id(),row.request().version(),
+            slot.start(),slot.end(),slot.zone().getId());
     private Candidates requested;
     private final Courier target = new Courier(randomUUID(), "Test Courier");
     private Options options = new Options(station, row.request(), List.of(target), null);
     private final PickupPoolHttp http = new PickupPoolHttp(new PickupPoolWorkflow(ops,new PickupPoolReads() {
+        public List<Recovery> recoveries(PickupDispatcher dispatcher, Ref site) {
+            dispatcher.requireCurrent(resource);
+            assertEquals(station,site);
+            return List.of(proposed);
+        }
+        public Recovery confirm(PickupDispatcher dispatcher, Ref site, UUID consent, UUID key) {
+            dispatcher.requireCurrent(resource);
+            if (!site.equals(station)) throw new CourierSites.ScopeChanged();
+            assertEquals(recoveryKey,key);
+            assertEquals(proposed.consentId(),consent);
+            return proposed;
+        }
         public Page list(PickupDispatcher dispatcher, Query query) {
             dispatcher.requireCurrent(resource);
             assertEquals(issued.actor().accountId(),dispatcher.accountId());
@@ -79,6 +95,37 @@ class PickupPoolHttpTests {
             return options;
         }
     }), () -> new StaffRequestContext.Request(issued.requestId(),"scoped"));
+
+    @Test void recoveryUsesCurrentStationAndOriginalConsentAndNeverActsOnRead() {
+        var options=http.recoveries(site,query());
+        assertEquals(List.of(proposed),options.getBody());
+        assertEquals("no-store",options.getHeaders().getCacheControl());
+        assertEquals(0,actions);
+        var input = confirmation("{\"stationVersion\":3}");
+        var receipt=http.confirm(site, proposed.consentId().toString(), input);
+        assertEquals("no-store",receipt.getHeaders().getCacheControl());
+        assertEquals(proposed,receipt.getBody());
+        assertEquals(1,actions);
+    }
+
+    @Test void recoveryRejectsForgedAuthorityWrongScopeAndRevocation() {
+        var consent=proposed.consentId().toString();
+        assertEquals(400,assertThrows(CustomerProfileHttp.HttpProblem.class, () ->
+            http.confirm(site,consent,confirmation("{\"stationVersion\":3,\"senderAgreed\":true}"))).status);
+        assertEquals(403,assertThrows(CustomerProfileHttp.HttpProblem.class, () ->
+            http.confirm(site,consent,confirmation("{\"stationVersion\":4}"))).status);
+        revoked=true;
+        assertEquals(403,assertThrows(CustomerProfileHttp.HttpProblem.class, () ->
+            http.confirm(site,consent,confirmation("{\"stationVersion\":3}"))).status);
+        assertEquals(0,actions);
+    }
+
+    private MockHttpServletRequest confirmation(String json) {
+        var input=new MockHttpServletRequest();
+        input.addHeader("Idempotency-Key",recoveryKey.toString());
+        input.setContent(json.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return input;
+    }
 
     private MockHttpServletRequest directory() {
         var input = query();
