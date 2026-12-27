@@ -1300,12 +1300,12 @@ REQUIRED[STATION_SORTING_HTTP] = [
 DESTINATION_RESTRICTION_CHECKS = BASE + 'workflow.internal.DestinationRestrictionChecksTests'
 DESTINATION_PHYSICAL_UNIT_REQUIRED = {
     BASE + 'dispatch.internal.infrastructure.DestinationDeliveryFactsTests': [
-        'isolatedPickupArrivalRequiresOneLegPerPairAndCannotSupplyDeliveryAuthority',
         'defaultOffAndOtherEnvironmentsNeverAcquireAConnection',
         'actualWritableReadCommittedAndSynchronizationCannotBeForged',
         'missingNativeIdentityAndInvalidQueriesNeverReachOwnerSql',
         'initialIntakeAndReceivedFactsStayDistinctWithoutEligibilityOrBusinessWrites',
         'physicalTotalsCannotHideRowsOrInventAnotherPage',
+        'isolatedPickupArrivalRequiresOneLegPerPairAndCannotSupplyDeliveryAuthority',
         'unknownDuplicateTrailingAndMissingJsonCannotBecomeAValidSource',
         'contradictoryChainReceiptRouteAndVersionMetadataCannotProveHoldings',
         'exactCurrentBindingsAndCallbackLifetimeCannotBeEscaped',
@@ -1405,12 +1405,12 @@ REQUIRED[DESTINATION_CURRENT_DELIVERY] = [
 
 
 REQUIRED[BASE + 'workflow.internal.DestinationDeliveryEligibilityWorkflowTests'] = [
-    'pickupAfterTransportRemainsVisibleButCannotEnterTheDeliveryPool',
     'codAcrossCursorChecksSameSiteProofWithoutExposingSibling',
     'missingOrConflictingOffPageSiblingNeverEntersPool',
     'financeLossCannotFallBackToNonCodRestrictions',
     'onlyCompleteClearPredicatesProduceEligibleWithoutAnotherPhysicalRead',
     'assignmentAndTerminalBlockersAreBothRetained',
+    'pickupAfterTransportRemainsVisibleButCannotEnterTheDeliveryPool',
     'initialHubDiscrepancyAndEveryOrdersBlockerCannotEnterThePool',
     'immutableBookedDestinationAndPhysicalLegMismatchRemainBlocked',
     'missingHistoricalRowIsUnknownRatherThanClear',

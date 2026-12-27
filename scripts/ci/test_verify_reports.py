@@ -2922,8 +2922,8 @@ class CurrentDeliveryPoolEligibilityInventoryTests(unittest.TestCase):
 
 class DestinationEligibilityConsumerInventoryTests(unittest.TestCase):
     suites = {
-        'dispatch.internal.infrastructure.DestinationDeliveryFactsTests': 11,
-        'workflow.internal.DestinationDeliveryEligibilityWorkflowTests': 20,
+        'dispatch.internal.infrastructure.DestinationDeliveryFactsTests': 12,
+        'workflow.internal.DestinationDeliveryEligibilityWorkflowTests': 21,
         'workflow.internal.web.DestinationDeliveryEligibilityHttpTests': 6,
     }
 
