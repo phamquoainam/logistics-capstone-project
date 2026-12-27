@@ -444,8 +444,8 @@ class ReportGuardTests(unittest.TestCase):
         # Seven dedicated Return recipient cases add one suite; inherited skips stay unchanged.
         # Three reviewed Return source/review/planning suites add12cases; no inherited test or skip is removed.
         # One additional linehaul guard checks forward and unavailable return proofs.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 2445, 17),
-                                      ('postgres', 3163, 5), ('foundation', 5, 0)]:
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 2446, 17),
+                                      ('postgres', 3164, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
@@ -3221,7 +3221,7 @@ class PickupCompositionInventoryTests(unittest.TestCase):
     def test_reviewed_pickup_cases_match_source_and_remain_required(self):
         root = Path(__file__).resolve().parents[2] / 'app/backend/src/test/java'
         self.assertEqual(17, len(reports.PICKUP_COMPOSITION_REQUIRED))
-        self.assertEqual(138, sum(map(len, reports.PICKUP_COMPOSITION_REQUIRED.values())))
+        self.assertEqual(139, sum(map(len, reports.PICKUP_COMPOSITION_REQUIRED.values())))
         for name, methods in reports.PICKUP_COMPOSITION_REQUIRED.items():
             source = (root / (name.replace('.', '/') + '.java')).read_text(encoding='utf-8')
             actual = re.findall(r'@Test\s+(?:public\s+)?void\s+(\w+)\s*\(', source)
