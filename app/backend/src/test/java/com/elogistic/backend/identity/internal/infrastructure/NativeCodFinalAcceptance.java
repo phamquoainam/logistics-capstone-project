@@ -73,8 +73,15 @@ final class NativeCodFinalAcceptance {
         var home=controller.getParent();
         if(Boolean.getBoolean("test.bl501.counter")){
             assertFalse(Boolean.getBoolean("test.e.business-clock"));
-            requireOperators(System.getenv("E_MANUAL_OPERATOR"),System.getenv("E_ANDROID_OPERATOR"),
-                    System.getenv("E_WEB_OPERATOR"));
+            var web=System.getenv("E_WEB_OPERATOR");
+            if("OWNER_DELEGATED_WEB_UI".equals(web)){
+                var authorization=NativeCounterWeb.validated("E_WEB_GUI_AUTHORIZATION");
+                var actions=NativeCounterWeb.validated("E_WEB_GUI_ACTIONS");
+                assertEquals(authorization.resolveSibling("e-web-agent-actions.cjs"),actions);
+                requireBatchDelegation(System.getenv("E_MANUAL_OPERATOR"),System.getenv("E_ANDROID_OPERATOR"),
+                        Files.readString(authorization),System.getenv("E_APPROVED_PROPOSAL_SHA256"),
+                        System.getenv("E_WEB_GUI_ACTIONS_SHA256"),System.getenv("ARGOPOST_NATIVE_TEST_SOURCE_SHA"));
+            }else requireOperators(System.getenv("E_MANUAL_OPERATOR"),System.getenv("E_ANDROID_OPERATOR"),web);
             assertNull(System.getenv("E_COUNTER_CHECK"));
             NativeCounterWeb.validated("E_COUNTER_OPERATOR");
             NativeCounterWeb.validated("E_COUNTER_INDEX");
@@ -87,6 +94,18 @@ final class NativeCodFinalAcceptance {
         String av=System.getProperty("test.pod.real-av-port","");
         requireBatchPorts(av,check.origin.getPort(),Boolean.getBoolean("test.pod.full-application"));
         return CourierNativeHttpsPreparation.forRun(prepared.toString());
+    }
+
+    static void requireBatchDelegation(String manual,String android,String json,String proposal,String actions,String source){
+        var record=JsonMapper.builder().build().readTree(json);
+        if(manual!=null || !"OWNER_DELEGATED".equals(android)
+                || !"OWNER_DELEGATED_WEB_UI".equals(record.path("mode").asString(""))
+                || !record.path("approved").isBoolean() || !record.path("approved").asBoolean()
+                || !"BL501_THREE".equals(record.path("scope").asString(""))
+                || proposal==null || !proposal.matches("[a-f0-9]{64}") || !proposal.equals(record.path("proposalSha256").asString(""))
+                || actions==null || !actions.matches("[a-f0-9]{64}") || !actions.equals(record.path("actionsSha256").asString(""))
+                || source==null || !source.matches("[a-f0-9]{40}") || !source.equals(record.path("source").asString("")))
+            throw new IllegalStateException("BL501_WEB_DELEGATION_REQUIRED");
     }
 
     static void requireBatchPorts(String av,int port,boolean full) {

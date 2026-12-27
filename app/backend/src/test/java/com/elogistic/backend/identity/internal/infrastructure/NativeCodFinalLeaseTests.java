@@ -9,6 +9,28 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class NativeCodFinalLeaseTests {
+    @Test void batchDelegationRequiresIndependentWebApprovalAndExactBindings(){
+        var proposal="a".repeat(64);
+        var actions="b".repeat(64);
+        var source="c".repeat(40);
+        var record="""
+                {"mode":"OWNER_DELEGATED_WEB_UI","scope":"BL501_THREE","approved":true,
+                 "proposalSha256":"%s","actionsSha256":"%s","source":"%s"}
+                """.formatted(proposal,actions,source);
+        NativeCodFinalAcceptance.requireBatchDelegation(null,"OWNER_DELEGATED",record,proposal,actions,source);
+        for(var wrong:List.of("{}",record.replace("true","false"),record.replace("true","\"true\""),
+                record.replace("BL501_THREE","E_FINAL_SINGLE"),record.replace("OWNER_DELEGATED_WEB_UI","PRESENT_FIN03_WEB"),
+                record.replace(source,"d".repeat(40)),record.replace(proposal,actions),record.replace(actions,proposal)))
+            assertThrows(IllegalStateException.class,()->NativeCodFinalAcceptance.requireBatchDelegation(
+                    null,"OWNER_DELEGATED",wrong,proposal,actions,source));
+        assertThrows(IllegalStateException.class,()->NativeCodFinalAcceptance.requireBatchDelegation(
+                null,null,record,proposal,actions,source));
+        assertThrows(IllegalStateException.class,()->NativeCodFinalAcceptance.requireBatchDelegation(
+                "PRESENT_E_FIN02_FIN03","OWNER_DELEGATED",record,proposal,actions,source));
+        assertThrows(IllegalStateException.class,()->NativeCodFinalAcceptance.requireOperators(
+                null,"OWNER_DELEGATED","OWNER_DELEGATED_WEB_UI"));
+    }
+
     @Test void batchCounterRequiresOriginalThreeAssignmentsRealDeviceAndRealDeadline(){
         NativeCodFinalAcceptance.requireCounterBatch(true,"BL501_THREE",false);
         assertThrows(IllegalStateException.class,()->NativeCodFinalAcceptance.requireCounterBatch(false,"BL501_THREE",false));
