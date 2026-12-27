@@ -40,6 +40,7 @@ async function fixture(page: Page, options: { guest?: boolean; purpose?: string;
 test('native Finance route preserves other menus and pages with the current cursor', async ({ page }) => {
   const state = await fixture(page); await page.goto('/finance/charges');
   await expect(page.getByRole('heading', { name: 'Nghĩa vụ cước', exact: true })).toBeVisible();
+  await expect(page.getByRole('columnheader', { name: 'Khi đặt đơn' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'CSKH & Hồ sơ hỗ trợ', exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Pricing · Bảng giá', exact: true })).toBeVisible();
   await expect(page.locator('tbody tr')).toHaveCount(20);
@@ -54,6 +55,8 @@ test('detail and reload use immutable fees; Back preserves filters and denial cl
   await expect(page.locator('tbody tr')).toHaveCount(1); await page.getByRole('button', { name: 'Xem chi tiết', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'AP-UI-UNIT', exact: true })).toBeVisible(); await expect(page.locator('tbody tr')).toHaveCount(2);
   await expect(page.locator('.fc-facts')).toContainText('HISTORICAL-UI-UNIT'); await expect(page.locator('.fc-facts')).toContainText('UNPAID');
+  await expect(page.locator('.fc-facts')).toContainText('Chưa xác minh');
+  await expect(page.locator('.fc-workbench header')).toContainText('đối chiếu biên nhận hủy');
   await page.getByRole('button', { name: 'Tải lại chi tiết', exact: true }).click(); await expect(page.locator('tbody tr')).toHaveCount(2);
   await page.getByRole('button', { name: 'Về danh sách', exact: true }).click(); await expect(page.getByLabel('Shipment', { exact: true })).toHaveValue(charges[0].shipmentId);
   await expect(page.locator('tbody tr')).toHaveCount(1);

@@ -6,7 +6,7 @@ export const metricDefinitions = {
   AWAITING_HANDOVER: { title: 'Chờ bàn giao', unit: 'SHIPMENT', dimension: 'status', description: 'Vận đơn đặt trong kỳ chưa có sự kiện Carrier tiếp nhận được ghi nhận.' },
   ACCEPTED_SHIPMENTS: { title: 'Đã tiếp nhận', unit: 'SHIPMENT', dimension: 'status', description: 'Vận đơn đặt trong kỳ đã được Carrier nhận tại Station; không đồng nghĩa đã giao.' },
   CONFIRMED_FEES: { title: 'Cước đã xác nhận', unit: 'VND', dimension: 'fees', description: 'Cước chốt khi Booking của vận đơn trong kỳ. Đây không phải số tiền đã thu.' },
-  UNPAID_OBLIGATIONS: { title: 'Nghĩa vụ chưa thanh toán', unit: 'VND', dimension: 'fees', description: 'Nghĩa vụ UNPAID của các vận đơn trong kỳ, đối chiếu từ Finance. Chức năng thu tiền chưa mở.' },
+  UNPAID_OBLIGATIONS: { title: 'Chưa thanh toán khi đặt đơn', unit: 'VND', dimension: 'fees', description: 'Tổng cước có trạng thái UNPAID khi đặt đơn. Số tiền chưa phản ánh các lần hủy đơn hoặc thanh toán sau đó.' },
   CREATED_PARCELS: { title: 'Kiện hàng đã tạo', unit: 'PARCEL', dimension: 'parcels', description: 'Số kiện thuộc các vận đơn trong bộ lọc. Một vận đơn có thể gồm nhiều kiện.' },
 } as const;
 export type MetricId = keyof typeof metricDefinitions;
