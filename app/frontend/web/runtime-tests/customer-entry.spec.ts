@@ -258,6 +258,23 @@ test('support and avatar settings reuse actual self profile without claiming uns
   page.off('request', watch); expect(writes).toEqual([]);
 });
 
+async function ticketDeadlines(target: Page, closed = false) {
+  const block = target.locator('span:has(> time[title="Giờ Việt Nam"])').filter({ hasText: 'Hạn phản hồi' });
+  await expect(block).toBeVisible();
+  const times = block.locator('time');
+  await expect(times).toHaveCount(closed ? 5 : 2);
+  const values = await times.evaluateAll(elements => elements.map(el => Date.parse(el.getAttribute('datetime') ?? '')));
+  if (closed) {
+    await expect(block).toContainText('Mở lại');
+    await expect(block).toContainText(/Đúng hạn.*Đúng hạn/s);
+    expect(values[3] - values[2]).toBe(72 * 3600000);
+  } else {
+    await expect(block).toContainText(/Đang chờ.*Đang chờ/s);
+    expect(values[1] - values[0]).toBe(48 * 3600000);
+  }
+  return values;
+}
+
 test('personal support ticket uses real staff assignment conversation review and closure', async ({ browser }) => {
   await page.goto('/personal/support'); await page.getByRole('button', { name: 'Tạo yêu cầu hỗ trợ', exact: true }).click();
   await page.getByLabel('Tiêu đề', { exact: true }).fill('Synthetic browser support'); await page.getByLabel('Mô tả vấn đề').fill('Synthetic customer question');
@@ -268,6 +285,7 @@ test('personal support ticket uses real staff assignment conversation review and
   });
   await page.getByRole('button', { name: 'Gửi yêu cầu hỗ trợ', exact: true }).click(); await expect(page.getByRole('alert')).toContainText('Chưa xác định');
   await page.getByRole('button', { name: 'Kiểm tra kết quả gửi' }).click(); await expect(page.getByRole('heading', { name: 'Chi tiết yêu cầu', exact: true })).toBeVisible(); expect(writes).toBe(1); await page.unroute('**/api/v1/customer/support-tickets');
+  const deadlines = await ticketDeadlines(page);
   const target = new URL(page.url()).searchParams.get('ticket'); expect(target).toMatch(/^[0-9a-f-]{36}$/);
   const denied = await page.request.get('/api/v1/support-operations/queue', { headers: { Authorization: 'Bearer ' + capturedAccess } }); expect(denied.status()).toBe(401);
   const staff = await browser.newContext({ baseURL: origin, ignoreHTTPSErrors: false }), staffPage = await staff.newPage();
@@ -291,6 +309,7 @@ test('personal support ticket uses real staff assignment conversation review and
     expect(staffWrites[0].key).toMatch(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/); expect(staffWrites[0].version).toBe('"v1"');
     await staffPage.getByRole('button', { name: 'Kiểm tra kết quả gửi', exact: true }).click();
     await expect(staffPage.locator('.su-conversation')).toContainText('Synthetic customer question');
+    expect(await ticketDeadlines(staffPage)).toEqual(deadlines);
     await expect(staffPage.getByRole('status').filter({ hasText: 'Thao tác ban đầu đã được ghi nhận' })).toContainText('phiên bản 2');
     expect(staffWrites).toHaveLength(1); expect(staffReceiptReads).toEqual(['/api/v1/support-operations/receipts/ASSIGN/' + staffWrites[0].key]);
     await staffPage.unroute('**' + assignmentPath);
@@ -320,6 +339,9 @@ test('personal support ticket uses real staff assignment conversation review and
     await staffPage.getByRole('button', { name: 'Tải lại dữ liệu hỗ trợ', exact: true }).click(); await staffPage.getByLabel('Nội dung công khai cho khách hàng').fill('Synthetic review accepted'); await staffPage.getByRole('button', { name: 'Chấp nhận xem xét lại', exact: true }).click(); await expect(staffPage.locator('.su-metadata')).toContainText('Đang xử lý');
     await staffPage.getByLabel('Nội dung công khai cho khách hàng').fill('Synthetic final resolution'); await staffPage.getByRole('button', { name: 'Gửi kết quả giải quyết', exact: true }).click(); await expect(staffPage.locator('.su-metadata')).toContainText('Đã giải quyết');
     await page.getByRole('button', { name: 'Cập nhật hội thoại', exact: true }).click(); page.once('dialog', dialog => dialog.accept()); await page.getByRole('button', { name: 'Xác nhận kết quả & Đóng yêu cầu', exact: true }).click(); await expect(page.locator('.su-metadata')).toContainText('Đã đóng'); await expect(page.locator('.su-conversation li')).toHaveCount(10); await page.reload(); await expect(page.locator('.su-metadata')).toContainText('Đã đóng');
+    const reopened = await ticketDeadlines(page, true);
+    expect(reopened[0]).toBe(deadlines[0]);
+    expect(reopened).toEqual(await ticketDeadlines(staffPage, true));
     await staffPage.getByRole('button', { name: 'Đăng xuất CSKH', exact: true }).click(); await expect(staffPage.getByRole('heading', { name: 'Đăng nhập CSKH' })).toBeVisible();
   } finally { await staff.close(); }
   // Open the legacy Staff link with the Customer's real cookies while keeping the Personal workspace open.
@@ -585,9 +607,11 @@ test('organization support uses committed ticket conversation reports and notice
     let writes = 0; const create = '**/api/v1/merchant-organizations/' + organization + '/support-tickets';
     await merchantPage.route(create, async route => { if (route.request().method() !== 'POST') return route.continue(); writes++; const response = await route.fetch({ maxRetries: 0 }); expect(response.status()).toBe(201); await route.abort('failed'); });
     stage('CREATE_SUBMIT'); await merchantPage.getByRole('button', { name: 'Gửi yêu cầu', exact: true }).click(); await expect(merchantPage.getByRole('alert')).toContainText('Kết quả chưa xác định'); stage('CREATE_RECEIPT'); await merchantPage.getByRole('button', { name: 'Kiểm tra biên nhận', exact: true }).click(); await expect(merchantPage.getByRole('heading', { name: 'Chi tiết Ticket', exact: true })).toBeVisible(); expect(writes).toBe(1); await merchantPage.unroute(create);
+    const deadlines = await ticketDeadlines(merchantPage);
     stage('INTERNAL_ASSIGN'); await merchantPage.getByText('Phân công phối hợp nội bộ', { exact: true }).click(); stage('INTERNAL_CANDIDATES'); await expect(merchantPage.getByLabel('Người phối hợp', { exact: true }).locator('option[value="10000000-0000-4000-8000-000000000002"]')).toBeAttached({ timeout: 5000 }); await merchantPage.getByLabel('Người phối hợp', { exact: true }).selectOption('10000000-0000-4000-8000-000000000002'); stage('INTERNAL_SAVE'); await merchantPage.getByRole('button', { name: 'Lưu phân công', exact: true }).click();
     stage('CARRIER_ASSIGN'); await carrierPage.goto('/staff/cases?organization=' + organization); await carrierPage.getByRole('button', { name: 'Nhận xử lý doanh nghiệp', exact: true }).click(); await expect(carrierPage.locator('.os-conversation')).toContainText('Synthetic organization question');
     async function staffCommand(message: string, label: string) { await carrierPage.getByLabel('Nội dung công khai cho doanh nghiệp', { exact: true }).fill(message); await carrierPage.getByRole('button', { name: label, exact: true }).click(); await expect(carrierPage.locator('.os-conversation')).toContainText(message); }
+    expect(await ticketDeadlines(carrierPage)).toEqual(deadlines);
     stage('CARRIER_INFORMATION'); await staffCommand('Synthetic organization start', 'Bắt đầu xử lý'); await staffCommand('Synthetic organization clarification request', 'Yêu cầu bổ sung');
     await merchantPage.getByRole('button', { name: 'Cập nhật hội thoại', exact: true }).click(); await expect(merchantPage.locator('.os-context-facts')).toContainText('Cần bổ sung'); await merchantPage.getByLabel('Nội dung phản hồi', { exact: true }).fill('Synthetic merchant clarification'); await merchantPage.getByRole('button', { name: 'Gửi phản hồi', exact: true }).click(); await expect(merchantPage.locator('.os-conversation')).toContainText('Synthetic merchant clarification');
     await carrierPage.getByRole('button', { name: 'Cập nhật hồ sơ doanh nghiệp', exact: true }).click(); await expect(carrierPage.locator('.os-conversation')).toContainText('Synthetic merchant clarification'); await staffCommand('Synthetic organization resolution', 'Gửi kết quả giải quyết');
@@ -595,6 +619,9 @@ test('organization support uses committed ticket conversation reports and notice
     await carrierPage.getByRole('button', { name: 'Cập nhật hồ sơ doanh nghiệp', exact: true }).click(); await expect(carrierPage.locator('.os-conversation')).toContainText('Synthetic organization review request'); await staffCommand('Synthetic review accepted', 'Chấp nhận xem xét lại'); await staffCommand('Synthetic final organization resolution', 'Gửi kết quả giải quyết');
     await merchantPage.getByRole('button', { name: 'Cập nhật hội thoại', exact: true }).click(); await expect(merchantPage.locator('.os-conversation')).toContainText('Synthetic final organization resolution'); merchantPage.once('dialog', d => d.accept()); await merchantPage.getByRole('button', { name: 'Xác nhận kết quả và đóng', exact: true }).click(); await expect(merchantPage.locator('.os-context-facts')).toContainText('Đã đóng');
     await merchantPage.reload(); await expect(merchantPage.locator('.os-context-facts')).toContainText('Đã đóng'); await merchantPage.screenshot({ path: process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/organization-support-real.png', fullPage: true, animations: 'disabled' });
+    const reopened = await ticketDeadlines(merchantPage, true);
+    expect(reopened[0]).toBe(deadlines[0]);
+    expect(reopened).toEqual(await ticketDeadlines(carrierPage, true));
     await merchantPage.getByRole('button', { name: 'Danh sách Ticket', exact: true }).click(); await merchantPage.getByRole('button', { name: 'Báo cáo hỗ trợ', exact: true }).click(); await expect(merchantPage.locator('.os-report-metrics')).toContainText('1 mẫu');
     await merchantPage.getByRole('button', { name: 'Thông báo của tôi', exact: true }).click(); await expect(merchantPage.locator('.os-notices')).toContainText('Có kết quả giải quyết'); await merchantPage.getByRole('button', { name: 'Đánh dấu đã đọc', exact: true }).first().click(); await expect(merchantPage.locator('.os-notices')).toContainText('Đã đọc');
     // Closing a BrowserContext does not revoke its authenticated server session.

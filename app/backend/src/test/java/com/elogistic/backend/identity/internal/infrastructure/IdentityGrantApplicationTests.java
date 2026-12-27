@@ -2984,7 +2984,13 @@ class IdentityGrantApplicationTests {
         browserPool.setMinimumIdle(0);
         browserPool.setPoolName("owned-s003-customer-browser");
         try (var pool = new com.zaxxer.hikari.HikariDataSource(browserPool)) {
+            publishSupportSla();
             S003CustomerBrowserRuntime.run(pool);
+        }
+        for(String table:List.of("orders.personal_support_message","orders.organization_support_message")){
+            assertEquals(2,scalar("SELECT count(DISTINCT ticket_id) FROM "+table+
+                    " WHERE ticket_version=1 AND sla_policy_version='SUPPORT-SLA-LOCAL-V1@1.0.0'"));
+            assertEquals(0,scalar("SELECT count(*) FROM "+table+" WHERE ticket_version>1 AND sla_policy_version IS NOT NULL"));
         }
         // Operator corrects one invalid preview, then adds IMPORT_PREVIEW + IMPORT_COMMIT (each audited and receipted), plus CREATE + BOOK audits and a CREATE receipt.
         // The two original Owner rows stay in one batch, independent of the facility job.
