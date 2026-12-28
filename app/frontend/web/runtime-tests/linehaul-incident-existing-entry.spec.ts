@@ -32,7 +32,9 @@ test('Ops browser reads the exact existing Native-created report IDs from the sa
       expect(report.reportId).toBe(row.reportId);expect(report.tripId).toBe(input.tripId);expect(report.reason).toBe(row.reason);
       await expect(page.getByText('Đây là lời báo của tài xế.', { exact: false })).toBeVisible();
     }
-    await page.reload();await expect(table.locator('tbody tr')).toHaveCount(expectedIds.length);
+    await page.reload();
+    await page.getByRole('combobox', { name: 'Địa điểm', exact: true }).selectOption(input.siteCode);
+    await expect(table.locator('tbody tr')).toHaveCount(expectedIds.length);
     expect((await page.request.get('/api/v1/ops/sites/' + randomUUID() + '/linehaul-incidents', { headers: { Authorization: 'Bearer ' + ops, Origin: origin } })).status()).toBe(403);
     expect((await page.request.get(prefix + '/' + randomUUID(), { headers: { Authorization: 'Bearer ' + ops, Origin: origin } })).status()).toBe(404);
     expect((await page.request.get(prefix + '?actorId=' + randomUUID(), { headers: { Authorization: 'Bearer ' + ops, Origin: origin } })).status()).toBe(400);

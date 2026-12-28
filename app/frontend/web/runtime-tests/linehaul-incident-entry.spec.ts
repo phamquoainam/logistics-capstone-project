@@ -31,7 +31,15 @@ test('native Driver report and scoped Ops inbox use genuine HTTPS PG facts and c
     await page.getByLabel('ID chuyến', { exact: true }).fill(input.tripId);const filtered = page.waitForResponse(response => {const url = new URL(response.url());return response.request().method() === 'GET' && url.pathname === '/api/v1/ops/sites/' + input.siteId + '/linehaul-incidents' && url.searchParams.get('tripId') === input.tripId;});await page.getByRole('button', { name: 'Lọc', exact: true }).click();expect((await filtered).status()).toBe(200);
     const table = page.getByRole('table', { name: 'Báo cáo do tài xế gửi', exact: true });await expect(table.locator('tbody tr')).toHaveCount(4);await expect(table.getByText(body.reason, { exact: true })).toBeVisible();
     const row = table.locator('tbody tr').filter({ hasText: body.reason });await row.getByRole('button').click();await expect(page.getByText('Đây là lời báo của tài xế.', { exact: false })).toBeVisible();
-    await page.reload();await expect(table.locator('tbody tr')).toHaveCount(4);await expect(page.getByRole('button', { name: 'Tải lại', exact: true })).toBeEnabled();
+    await page.reload();
+    const site = page.getByRole('combobox', { name: 'Địa điểm', exact: true });
+    await expect(site).toBeEnabled();
+    await expect(site).toHaveValue('');
+    await expect(table).toHaveCount(0);
+    await site.selectOption(input.siteCode);
+    await expect(table.locator('tbody tr')).toHaveCount(4);
+    await expect(table.getByText(body.reason, { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Tải lại', exact: true })).toBeEnabled();
     expect((await page.request.get('/api/v1/ops/sites/' + randomUUID() + '/linehaul-incidents', { headers: { Authorization: 'Bearer ' + ops, Origin: origin } })).status()).toBe(403);
     expect((await page.request.get('/api/v1/ops/sites/' + input.siteId + '/linehaul-incidents/' + randomUUID(), { headers: { Authorization: 'Bearer ' + ops, Origin: origin } })).status()).toBe(404);
     expect((await page.request.get('/api/v1/ops/sites/' + input.siteId + '/linehaul-incidents?actorId=' + randomUUID(), { headers: { Authorization: 'Bearer ' + ops, Origin: origin } })).status()).toBe(400);
