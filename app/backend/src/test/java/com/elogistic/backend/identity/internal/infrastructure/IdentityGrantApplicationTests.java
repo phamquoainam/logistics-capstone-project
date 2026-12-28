@@ -4515,13 +4515,13 @@ class IdentityGrantApplicationTests {
         var rebound=mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/staff-auth/csrf").secure(true).header("Origin","https://portal.example.invalid").cookie(cookie,refresh)).andReturn().getResponse();assertEquals(200,rebound.getStatus());
         return new ProfileBrowser(json.readTree(login.getContentAsString()).get("accessToken").asString(),new BrowserFlow(responseCookie(rebound,"__Host-argopost.staff.csrf"),refresh,json.readTree(rebound.getContentAsString()).get("csrfToken").asString()));
     }
-    private UUID provisionReceiptStaff()throws Exception{
+    private UUID provisionOtherSupportStaff(String permission)throws Exception{
         ensureStaffOperator();var receipt=new LocalSupportStaffProvisioner(staffOperatorSource,staffProtection()).provision(new LocalSupportStaffProvisioner.OfflineStaffProvision(UUID.randomUUID(),"Synthetic receipt isolation Staff","receipt-staff@example.invalid","Synthetic owned receipt isolation"));
         var worker=new JdbcInvitationOutbox(outboxDataSource(),staffProtection(),outboxPolicy(),Clock.systemUTC(),com.elogistic.backend.identity.internal.domain.ActionProof.Purpose.STAFF_INV);
         var lease=worker.claim().orElseThrow();byte[] token;try(var delivery=worker.open(lease)){token=delivery.token().clone();}worker.complete(lease,JdbcInvitationOutbox.Outcome.SENT);
         try{new JdbcStaffInvitationActivation(outboxDataSource(),staffProtection(),Clock.systemUTC()).accept(receipt.proofId(),token,SESSION_PASSWORD,UUID.randomUUID(),UUID.randomUUID());}finally{Arrays.fill(token,(byte)0);}
         try(var connection=staffOperatorSource.getConnection();var command=connection.prepareStatement("SELECT * FROM orders.configure_local_support_staff(?,?,?,?,?)")){
-            command.setObject(1,UUID.randomUUID());command.setObject(2,receipt.accountId());command.setString(3,"SUPPORT_TRIAGE");command.setString(4,"GRANT");command.setString(5,"Synthetic owned receipt isolation");try(var result=command.executeQuery()){assertTrue(result.next());}
+            command.setObject(1,UUID.randomUUID());command.setObject(2,receipt.accountId());command.setString(3,permission);command.setString(4,"GRANT");command.setString(5,"Synthetic owned receipt isolation");try(var result=command.executeQuery()){assertTrue(result.next());}
         }
         return receipt.accountId();
     }
@@ -4691,7 +4691,7 @@ class IdentityGrantApplicationTests {
             String originalPath=SUPPORT_STAFF+"/receipts/ASSIGN/"+assignmentKey;var original=httpRead(mvc,originalPath,handler.access());assertEquals(200,original.getStatus());var staffReceipt=intakeJson(original);assertEquals("ASSIGN",staffReceipt.get("operationId").asString());assertEquals(target,staffReceipt.get("targetId").asString());assertEquals("COMMITTED",staffReceipt.get("outcome").asString());assertEquals(3,staffReceipt.get("version").asInt());
             assertEquals(404,httpRead(mvc,SUPPORT_STAFF+"/receipts/ASSIGN/"+UUID.randomUUID(),handler.access()).getStatus());
             assertEquals(audits,scalar("SELECT count(*) FROM orders.support_business_audit"));
-            UUID foreignId=provisionReceiptStaff();assertNotEquals(staffFixtureId(),foreignId);var foreign=supportStaffBrowser(mvc,"receipt-staff@example.invalid");
+            UUID foreignId=provisionOtherSupportStaff("SUPPORT_TRIAGE");assertNotEquals(staffFixtureId(),foreignId);var foreign=supportStaffBrowser(mvc,"receipt-staff@example.invalid");
             // V37 legitimately audits each operator grant/revoke; receipt reads must add none.
             long afterForeignGrant=scalar("SELECT count(*) FROM orders.support_business_audit");assertEquals(audits+1,afterForeignGrant);
             assertEquals(404,httpRead(mvc,originalPath,foreign.access()).getStatus());assertEquals(afterForeignGrant,scalar("SELECT count(*) FROM orders.support_business_audit"));
@@ -4701,16 +4701,30 @@ class IdentityGrantApplicationTests {
         }
     }
     @Test void supportTicketStaffRevocationAssignmentAndHttpBoundaryDeny()throws Exception{
-        liveStaffClock=true;customerFixture(true);try(var inbox=new CustomerSmtpTestInbox(0,false,false,250,null);var c=customerHttpContext(PILOT_NOW,smtp(inbox,PILOT_NOW),true)){
+        liveStaffClock=true;customerFixture(true);publishSupportSla();
+        try(var inbox=new CustomerSmtpTestInbox(0,false,false,250,null);var c=customerHttpContext(PILOT_NOW,smtp(inbox,PILOT_NOW),true)){
             var mvc=httpMvc(c);var owner=profileBrowser(mvc);var staff=staffFixtureBrowser(mvc);String target=supportId(onboardingWrite(mvc,owner,"POST",SUPPORT_PATH,UUID.randomUUID(),null,supportInput()));supportGrant(staffFixtureId(),"SUPPORT_TRIAGE");supportGrant(staffFixtureId(),"SUPPORT_HANDLE");
             assertEquals(403,httpRead(mvc,SUPPORT_STAFF+"/cases/"+target,staff.access()).getStatus());
-            UUID key=UUID.randomUUID();assertEquals(200,onboardingWrite(mvc,staff,"POST",SUPPORT_STAFF+"/cases/"+target+"/assignments",key,"\"v1\"",Map.of("assigneeAccountId",staffFixtureId())).getStatus());
-            assertEquals(401,supportWrite(mvc,owner,SUPPORT_STAFF+"/cases/"+target+"/transitions",2,Map.of("action","START","message","Forged staff" )).getStatus());
-            supportOperator(staffFixtureId(),"SUPPORT_HANDLE","REVOKE");assertEquals(403,httpRead(mvc,SUPPORT_STAFF+"/cases/"+target,staff.access()).getStatus());assertEquals(403,onboardingWrite(mvc,staff,"POST",SUPPORT_STAFF+"/cases/"+target+"/assignments",key,"\"v1\"",Map.of("assigneeAccountId",staffFixtureId())).getStatus());
+            String path=SUPPORT_STAFF+"/cases/"+target;
+            UUID firstId=provisionOtherSupportStaff("SUPPORT_HANDLE");
+            var first=supportStaffBrowser(mvc,"receipt-staff@example.invalid");
+            assertEquals(200,supportWrite(mvc,staff,path+"/assignments",1,Map.of("assigneeAccountId",firstId)).getStatus());
+            var before=intakeJson(httpRead(mvc,path,first.access()));
+            assertPublishedSupportSla(before,"WAITING","WAITING");
+            UUID key=UUID.randomUUID();
+            assertEquals(200,onboardingWrite(mvc,staff,"POST",path+"/assignments",key,"\"v2\"",Map.of("assigneeAccountId",staffFixtureId())).getStatus());
+            assertEquals(403,httpRead(mvc,path,first.access()).getStatus());
+            assertEquals(403,supportWrite(mvc,first,path+"/transitions",3,Map.of("action","START","message","Former handler")).getStatus());
+            var after=intakeJson(httpRead(mvc,path,staff.access()));
+            assertEquals("NEW",after.get("state").asString());
+            assertEquals(before.get("responseDueAt"),after.get("responseDueAt"));
+            assertEquals(before.get("sla"),after.get("sla"));
+            assertEquals(401,supportWrite(mvc,owner,path+"/transitions",3,Map.of("action","START","message","Forged staff" )).getStatus());
+            supportOperator(staffFixtureId(),"SUPPORT_HANDLE","REVOKE");assertEquals(403,httpRead(mvc,path,staff.access()).getStatus());assertEquals(403,onboardingWrite(mvc,staff,"POST",path+"/assignments",key,"\"v2\"",Map.of("assigneeAccountId",staffFixtureId())).getStatus());
             var bare=org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(SUPPORT_STAFF+"/cases/"+target+"/transitions").secure(true).header("Authorization","Bearer "+staff.access()).contentType("application/json").content("{\"action\":\"START\",\"message\":\"Missing CSRF\"}");assertEquals(401,mvc.perform(bare).andReturn().getResponse().getStatus());
             assertEquals(401,mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(SUPPORT_STAFF+"/queue").secure(true)).andReturn().getResponse().getStatus());
             var over=new HashMap<>(supportInput());over.put("ownerId",B);assertEquals(400,onboardingWrite(mvc,owner,"POST",SUPPORT_PATH,UUID.randomUUID(),null,over).getStatus());
-            assertEquals(400,httpRead(mvc,SUPPORT_PATH+"?ownerId="+B,owner.access()).getStatus());assertEquals(428,onboardingWrite(mvc,owner,"POST",SUPPORT_PATH+"/"+target+"/replies",UUID.randomUUID(),null,Map.of("message","No version")).getStatus());assertEquals(2,scalar("SELECT count(*) FROM orders.personal_support_message"));
+            assertEquals(400,httpRead(mvc,SUPPORT_PATH+"?ownerId="+B,owner.access()).getStatus());assertEquals(428,onboardingWrite(mvc,owner,"POST",SUPPORT_PATH+"/"+target+"/replies",UUID.randomUUID(),null,Map.of("message","No version")).getStatus());assertEquals(3,scalar("SELECT count(*) FROM orders.personal_support_message"));
         }
     }
     @Test void supportTicketMandatoryEvidenceRollbackAndDbPrivileges()throws Exception{
