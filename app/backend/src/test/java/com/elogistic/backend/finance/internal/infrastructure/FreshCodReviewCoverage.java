@@ -31,7 +31,8 @@ public final class FreshCodReviewCoverage implements JdbcBusinessCodBookings.Fre
     private Issued issued;
     private record Committed(JdbcCodReviewEvidence.Scope scope, JdbcCodReviewEvidence.Document origin,
                              java.util.Set<UUID> parcels) {}
-    private final java.util.Map<UUID,Committed> committed=new java.util.HashMap<>();
+    private final java.util.Map<UUID,Committed> committed=new java.util.LinkedHashMap<>();
+    private BatchOpeningRegister register;
     private final int maxBookings;
     private boolean uncertain;
 
@@ -215,6 +216,20 @@ public final class FreshCodReviewCoverage implements JdbcBusinessCodBookings.Fre
 
     /** BL-501 only. Read the original issuer, never reconstruct coverage after a restart. */
     public boolean batchConfigured() { return maxBookings==3; }
+
+    public synchronized void openRegister(java.nio.file.Path input) throws java.io.IOException {
+        if(!batchConfigured() || register!=null || issued!=null || uncertain || !committed.isEmpty())
+            throw new Unavailable();
+        register=BatchOpeningRegister.open(jdbc,organization,input);
+    }
+
+    public synchronized java.util.List<ReviewedSources> reviewRegister(
+            java.util.List<CommittedRemittance> counted,java.time.LocalDate day) {
+        if(register==null || uncertain || issued!=null || committed.size()!=3)throw new Unavailable();
+        var origins=new java.util.LinkedHashMap<UUID,String>();
+        committed.forEach((id,item)->origins.put(id,item.origin().digest()));
+        return register.review(jdbc,counted,day,origins);
+    }
 
     public java.util.Map<UUID,UUID> originalBatch() {
         var holder=transactions.current();
@@ -671,6 +686,12 @@ public final class FreshCodReviewCoverage implements JdbcBusinessCodBookings.Fre
             if(!file.assigned().binding().equals(b) || !file.assigned().equals(access.requireCurrent(holder,b)))
                 throw new SecurityException();
             var proof=file.sealed();
+            if(register!=null && b.operation()==CodCaseAccess.Operation.CONFIRM){
+                register.checkHistory(jdbc);
+                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization(){
+                    @Override public void beforeCommit(boolean readOnly){register.checkHistory(jdbc);}
+                });
+            }
             var scope=proof.scope();
             var basis=committedBooking(holder,scope.shipment(),scope.obligation());
             if(!basis.origin().equals(proof.coverage()) || !scope.organization().equals(organization)
@@ -720,7 +741,7 @@ public final class FreshCodReviewCoverage implements JdbcBusinessCodBookings.Fre
         requireParcelSet(s.obligation(),receipts.getFirst());
     }
 
-    private static String digest(String original) {
+    static String digest(String original) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(original.getBytes(StandardCharsets.UTF_8)));
         } catch (NoSuchAlgorithmException impossible) { throw new IllegalStateException(impossible); }

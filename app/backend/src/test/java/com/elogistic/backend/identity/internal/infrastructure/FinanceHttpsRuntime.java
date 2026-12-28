@@ -31,16 +31,20 @@ final class FinanceHttpsRuntime {
         com.elogistic.backend.workflow.internal.web.FinanceChargesHttp.class})
     static class Host{}
 
-    private static String csrf(WorkforceHttpsRuntime.Client client)throws Exception{
+    static String csrf(WorkforceHttpsRuntime.Client client)throws Exception{
         var result=client.call("GET","/api/v1/finance-auth/csrf",null,null,false,Map.of());
         assertEquals(200,result.statusCode(),"FINANCE_CSRF_REQUIRED");
         assertEquals(Set.of("csrfToken"),JSON.readTree(result.body()).propertyNames());
         return JSON.readTree(result.body()).get("csrfToken").asString();
     }
     private static String login(WorkforceHttpsRuntime.Client client,String email,String password)throws Exception{
+        return login(client,email,password,null);
+    }
+    static String login(WorkforceHttpsRuntime.Client client,String email,String password,UUID expected)throws Exception{
         var response=client.call("POST","/api/v1/finance-auth/login",Map.of("email",email,"password",password),null,true,Map.of("X-CSRF-Token",csrf(client)));
         assertEquals(200,response.statusCode(),"FINANCE_NATIVE_LOGIN_REQUIRED");
         var body=JSON.readTree(response.body());assertEquals(Set.of("accessToken","expiresAt","accountId"),body.propertyNames());
+        if(expected!=null && !expected.toString().equals(body.required("accountId").asString()))throw new SecurityException();
         var cookies=response.headers().allValues("Set-Cookie");
         assertTrue(cookies.stream().anyMatch(c->c.startsWith("__Host-argopost.finance.refresh=")&&c.contains("Secure")&&c.contains("HttpOnly")&&c.contains("SameSite=Strict")&&c.contains("Path=/")),"FINANCE_SECURE_REFRESH_COOKIE_REQUIRED");
         assertFalse(cookies.stream().anyMatch(c->c.startsWith("__Host-elogistics.refresh=")),"FINANCE_MUST_NOT_ISSUE_SYSTEM_COOKIE");
@@ -115,7 +119,7 @@ final class FinanceHttpsRuntime {
     /** Explicit E host. Original Booking coverage, reviewed balances, the private
      * payout mode and finite issuer roster must be installed by the owning fixture. */
     @TestConfiguration(proxyBeanMethods=false)
-    @Import({Counter.class,com.elogistic.backend.testsupport.ReconciliationPreviewTestHost.class,
+    @Import({Counter.class,BatchMerchantHttp.Host.class,com.elogistic.backend.testsupport.ReconciliationPreviewTestHost.class,
         com.elogistic.backend.finance.internal.infrastructure.SettlementTestConfiguration.class,
         com.elogistic.backend.finance.internal.infrastructure.ReviewedFreightCharges.class,
         com.elogistic.backend.identity.internal.web.RemittanceIssuerFixture.FinanceBrowserConfiguration.class,
@@ -135,6 +139,16 @@ final class FinanceHttpsRuntime {
         @Override public void addViewControllers(org.springframework.web.servlet.config.annotation.ViewControllerRegistry routes){
             routes.addViewController("/finance/reconciliation").setViewName("forward:/index.html");
         }
+    }
+
+    static void settlementSettings(Map<String,Object> properties) {
+        BatchMerchantHttp.configure(properties);
+        properties.put("shipping.pilot.cod-review-coverage-enabled",true);
+        for(String name:List.of("reconciliation.read","reconciliation.preview","reconciliation.close",
+                "reconciliation.controls","reconciliation.review-evidence","freight.deduction-approval",
+                "settlement.preview","settlement.history","settlement.receipt",
+                "settlement.prepare","settlement.approve","settlement.payout"))
+            properties.put("finance."+name+".enabled",true);
     }
 
     /** Non-privileged startup probe. No duties, sessions, Booking or financial
@@ -178,12 +192,7 @@ final class FinanceHttpsRuntime {
                     .resolve("frontend/web/dist-customer").toRealPath();
             assertTrue(Files.isRegularFile(web.resolve("index.html")),"BUILT_FINANCE_WEB_REQUIRED");
             NativeCounterWeb.serve(properties,web);
-            properties.put("shipping.pilot.cod-review-coverage-enabled",true);
-            for(String name:List.of("reconciliation.read","reconciliation.preview","reconciliation.close",
-                    "reconciliation.controls","reconciliation.review-evidence","freight.deduction-approval",
-                    "settlement.preview","settlement.history","settlement.receipt",
-                    "settlement.prepare","settlement.approve","settlement.payout"))
-                properties.put("finance."+name+".enabled",true);
+            settlementSettings(properties);
             try(var host=settlementHost(source,people,properties,context->{
                 var beans=context.getBeanFactory();coverage.install(context);
                 com.elogistic.backend.finance.internal.infrastructure.SettlementTestConfiguration.installCreditSimulation(context);
@@ -225,6 +234,7 @@ final class FinanceHttpsRuntime {
                 assertEquals(Files.readString(web.resolve("index.html")),page.body());
                 assertTrue(page.headers().firstValue("Cache-Control").orElse("").contains("no-store"));
                 for(Class<?> type:List.of(com.elogistic.backend.finance.api.CodReconciliationPreview.class,
+                        com.elogistic.backend.workflow.internal.web.MerchantStatementHttp.class,
                         com.elogistic.backend.finance.api.CodReconciliationClose.class,
                         com.elogistic.backend.workflow.internal.web.ReconciliationControlHttp.class,
                         com.elogistic.backend.workflow.internal.web.ReconciliationReviewEvidenceHttp.class,

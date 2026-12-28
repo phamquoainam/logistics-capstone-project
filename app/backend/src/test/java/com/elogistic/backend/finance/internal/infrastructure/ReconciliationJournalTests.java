@@ -37,6 +37,16 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Scoped query tests only. They cannot establish real delivery, a closed period or payment. */
 public class ReconciliationJournalTests {
+    @Test void batchSourceNeedsCompleteIndependentOpening() throws Exception {
+        var rows=java.nio.file.Files.readAllLines(java.nio.file.Path.of(getClass().getResource("/bl501-opening.csv").toURI()));
+        BatchOpeningRegister.requireOpening(rows);
+        var unavailable=com.elogistic.backend.finance.api.CodReconciliationReceipts.Unavailable.class;
+        assertThrows(unavailable,()->BatchOpeningRegister.requireOpening(rows.subList(0,4)));
+        for(var item:java.util.List.of("0_DISPUTES","1_HOLD","0_PAID","0_ADJUSTED","0_DEDUCTED")){
+            var changed=rows.stream().map(line->line.replace(item,"UNKNOWN")).toList();
+            assertThrows(unavailable,()->BatchOpeningRegister.requireOpening(changed));
+        }
+    }
     private final UUID org = randomUUID(), courier = randomUUID(), cashier = randomUUID();
     private final UUID due = randomUUID(), cash = randomUUID(), request = randomUUID();
     private final UUID reviewer = randomUUID();

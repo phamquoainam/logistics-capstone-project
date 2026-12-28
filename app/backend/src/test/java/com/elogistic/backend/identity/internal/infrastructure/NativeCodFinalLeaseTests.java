@@ -41,6 +41,12 @@ class NativeCodFinalLeaseTests {
         var onePassEnd=start.plusSeconds(1500);
         assertEquals(onePassEnd,NativeCodFinalAcceptance.batchDeadline(end,true));
         assertThrows(IllegalStateException.class,()->NativeCodFinalAcceptance.batchDeadline(onePassEnd,true));
+        var handoff=onePassEnd.minusMillis(1);
+        var financeEnd=NativeCodFinalAcceptance.financeEnd(handoff,start);
+        assertEquals(handoff.plusSeconds(900),financeEnd);
+        assertTrue(financeEnd.isBefore(start.plusSeconds(2700)));
+        assertThrows(IllegalStateException.class,()->NativeCodFinalAcceptance.financeEnd(onePassEnd,start));
+        assertThrows(IllegalStateException.class,()->NativeCodFinalAcceptance.financeEnd(start.minusNanos(1),start));
         NativeCodFinalAcceptance.requireCounterBatch(true,"BL501_THREE",false);
         assertThrows(IllegalStateException.class,()->NativeCodFinalAcceptance.requireCounterBatch(false,"BL501_THREE",false));
         assertThrows(IllegalStateException.class,()->NativeCodFinalAcceptance.requireCounterBatch(true,null,false));

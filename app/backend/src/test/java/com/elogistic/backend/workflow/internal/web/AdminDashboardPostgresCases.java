@@ -1366,6 +1366,12 @@ assertEquals(applicant,jdbc.queryForObject("SELECT account_id FROM merchant.memb
         UUID customer=customer(),org=UUID.randomUUID();
         var coverage=originalCoverage?new com.elogistic.backend.finance.internal.infrastructure.FreshCodReviewCoverage(source,org,limit):null;
         db.ownerExecute("SET argopost.operator_environment='TEST';SELECT merchant.configure_local_workspace('"+UUID.randomUUID()+"','PROVISION','"+org+"','Synthetic organization','"+customer+"','OWNER',ARRAY['dashboard.read','shipment.draft.read','shipment.draft.write','shipment.quote','shipment.book','shipment.finance.read'],'Synthetic isolated fixture');SELECT pricing.configure_local_business_contract('"+UUID.randomUUID()+"','"+org+"','ACTIVATE',0,'Synthetic isolated approved tariff')");
+        if(originalCoverage && limit==3){
+            var opening=java.nio.file.Path.of(getClass().getResource("/bl501-opening.csv").toURI());
+            coverage.openRegister(opening);
+            assertThrows(com.elogistic.backend.finance.api.CodReconciliationReceipts.Unavailable.class,
+                ()->coverage.openRegister(opening));
+        }
         var protection=new BusinessPreparationProtection(Map.of("v1",key()),"v1");
         var workspaces=new com.elogistic.backend.merchant.internal.infrastructure.JdbcBusinessWorkspaces(source,true,"TEST");
         var access=new com.elogistic.backend.merchant.api.customer.BusinessWorkspaces.Access(){public UUID accountId(){return customer;}public void requireCurrent(){assertTrue(TransactionSynchronizationManager.isActualTransactionActive());}public boolean eligibleAccount(UUID id){return id.equals(customer);}};

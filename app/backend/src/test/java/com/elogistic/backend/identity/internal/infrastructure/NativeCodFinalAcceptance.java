@@ -31,6 +31,26 @@ final class NativeCodFinalAcceptance {
         return end;
     }
 
+    // BL501-END-TO-END-1 leaves the original 1500-second Android/counter path unchanged.
+    // Derive this once at the counter handoff, before inviting the first Finance actor.
+    static Instant financeEnd(Instant from,Instant jvmStart) {
+        if(from.isBefore(jvmStart) || !from.isBefore(jvmStart.plusSeconds(1500)))
+            throw new IllegalStateException("BL501_COUNTER_HANDOFF_EXPIRED");
+        return from.plusSeconds(900).truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+    }
+
+    static boolean financeRequested() {
+        var option=System.getProperty("test.bl501.finance");
+        if(option==null)return false;
+        if(!"BL501-END-TO-END-1".equals(option) || !Boolean.getBoolean("test.bl501.one-pass")
+                || !Boolean.getBoolean("test.bl501.counter")
+                || !"OWNER_DELEGATED_WEB_UI".equals(System.getenv("E_WEB_OPERATOR")))
+            throw new IllegalStateException("BL501_FINANCE_SCOPE_REQUIRED");
+        requireCounterBatch(Boolean.getBoolean("test.bl501.assignments"),System.getProperty("test.bl501.device"),
+                Boolean.getBoolean("test.e.business-clock"));
+        return true;
+    }
+
     static void preflight(String consent,String av,int port,boolean full) {
         if(!"E_FINAL_SINGLE".equals(consent))throw new IllegalStateException("E_ISOLATED_CONFIG_REQUIRED");
         requirePorts(av,port,full);
@@ -82,6 +102,7 @@ final class NativeCodFinalAcceptance {
     }
 
     static CourierNativeHttpsPreparation prepareBatch() throws Exception {
+        financeRequested();
         assertEquals("OWNER_DELEGATED",System.getenv("E_ANDROID_OPERATOR"));
         assertEquals("BL501_THREE",System.getProperty("test.bl501.device"));
         assertTrue(Boolean.getBoolean("test.bl501.courier-reads") && Boolean.getBoolean("test.bl501.release-web"));
@@ -100,6 +121,19 @@ final class NativeCodFinalAcceptance {
                 requireBatchDelegation(System.getenv("E_MANUAL_OPERATOR"),System.getenv("E_ANDROID_OPERATOR"),
                         Files.readString(authorization),System.getenv("E_APPROVED_PROPOSAL_SHA256"),
                         System.getenv("E_WEB_GUI_ACTIONS_SHA256"),System.getenv("ARGOPOST_NATIVE_TEST_SOURCE_SHA"));
+                if(financeRequested()) {
+                    var record=JsonMapper.builder().build().readTree(Files.readString(authorization));
+                    assertEquals("BL501-END-TO-END-1",record.required("continuation").asString());
+                    assertEquals(2700,record.required("jvmLimitSeconds").intValue());
+                    assertEquals(900,record.required("financeLimitSeconds").intValue());
+                    assertEquals(6,record.required("financeActors").intValue());
+                    var opening=NativeCounterWeb.validated("BL501_OPENING_REGISTER");
+                    try(var original=NativeCodFinalAcceptance.class.getResourceAsStream("/bl501-opening.csv")){
+                        assertNotNull(original);
+                        assertTrue(java.util.Arrays.equals(original.readAllBytes(),Files.readAllBytes(opening)));
+                    }
+                    assertEquals(record.required("openingSha256").stringValue(),System.getenv("BL501_OPENING_REGISTER_SHA256"));
+                }
             }else requireOperators(System.getenv("E_MANUAL_OPERATOR"),System.getenv("E_ANDROID_OPERATOR"),web);
             assertNull(System.getenv("E_COUNTER_CHECK"));
             NativeCounterWeb.validated("E_COUNTER_OPERATOR");

@@ -529,6 +529,8 @@ final class NetworkRegistryPostgresCases {
                     returns.prepare(fixture,source,organization);
                     S003CustomerBrowserRuntime.runOperations(source,fixture.operationsTestOperator(),station.targetId(),freshRestrictions,organization,false,null,returns,null);
                 }else if(codCoverage){
+                    if(batchAssignment && NativeCodFinalAcceptance.financeRequested())
+                        financeCoverage.openRegister(NativeCounterWeb.validated("BL501_OPENING_REGISTER"));
                     S003CustomerBrowserRuntime.runOperations(source,fixture.operationsTestOperator(),station.targetId(),freshRestrictions,organization,codIntake,financeCoverage,null,batchUntil);
                     assertFalse(lifetime.isClosed(),"BOOKING_HOST_MUST_NOT_CLOSE_FINANCE_DATASOURCE");
                     try(var next=new org.springframework.context.support.GenericApplicationContext()){
