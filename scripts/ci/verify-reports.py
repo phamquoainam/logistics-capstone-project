@@ -2302,6 +2302,7 @@ REQUIRED[BASE + 'finance.internal.infrastructure.JdbcOriginalCodReceiptsTests'] 
     'unconfirmedCashOrMismatchedAmountNeverProvesPayment',
 ]
 REQUIRED[BASE + 'finance.internal.infrastructure.ReconciliationJournalTests'] = [
+    'batchSourceNeedsCompleteIndependentOpening',
     'closesEligibleLinesWhenAnotherShipmentIsOnHold',
     'bindsExactCashParticipantsAndRetainsIndependentPendingLinesWithoutClosing',
     'caseAccessBindsPermissionScopeRevisionAndOriginalCommand',
