@@ -337,7 +337,7 @@ For a historical V110 TEST backup, use the exact release checkout for both
 build contexts. The existing profile already builds from the repository root.
 An external worktree-specific build overlay is unnecessary. Prepare a private
 environment file outside Git with the variables required by
-[compose.existing.yaml](../../infra/local/compose.existing.yaml). Supply only
+[compose.existing.yaml](../../infra/local/compose.existing.yaml). Supply
 the restored PG, mail and scanner volume names, restored private runtime and
 Web TLS directories, nginx configuration, bootstrap file and approved build
 flags. Bind the new origin in both Web and staff/customer settings. Preserve
@@ -368,7 +368,24 @@ availability or prove new delivery.
    set the same unique COMPOSE_PROJECT_NAME in the private environment file
    to avoid reusing image tags. Keep one-shot fresh installation jobs off.
 
-    docker compose -p ap-test-restore --env-file <private-env> -f compose.yaml -f infra/local/compose.existing.yaml config --quiet
+   ```sh
+   docker compose -p ap-test-restore --env-file <private-env> -f compose.yaml -f infra/local/compose.existing.yaml config --services
+   docker compose -p ap-test-restore --env-file <private-env> -f compose.yaml -f infra/local/compose.existing.yaml config --volumes
+   ```
+
+   Expect only backend, mail, postgres, scanner and web. The three external
+   volumes above do not contain the private evidence. Changing the project name
+   also changes the two project-scoped volumes. For `ap-test-restore` these are
+   `ap-test-restore_private_evidence` (Merchant and Claims) and
+   `ap-test-restore_private_courier_pod` (Courier POD). Inspect the resolved
+   volume names locally with `config --format json` under `volumes.*.name`.
+   Do not publish the full configuration.
+
+   Before starting the Backend, restore both private volumes from the same
+   checkpoint as PostgreSQL. Verify file counts, digests and ownership against
+   the backup. Never attach the live volumes. If either backup is missing or
+   mismatched, stop here. Compose can otherwise create empty volumes while the
+   database still reports accepted evidence.
 
 4. Only on a verified isolated copy use that same command prefix with
    `up --build --wait -d`. Recheck all five services, certificate chain, original
