@@ -120,6 +120,7 @@
 .iw-ops .ops-table :is(small, time) { display: block; color: var(--ap-muted); font-size: 13px; font-weight: 400; }
 .iw-ops .ops-table :is(code, td > span) { display: block; white-space: nowrap; }
 .iw-ops .ops-table td > .ops-note { white-space: normal; font-size: 13px; }
+.iw-ops .ops-table td > .ops-pending { display: block; white-space: normal; color: var(--ap-warning); font-weight: 600; }
 .iw-ops .ops-table a { display: inline-block; color: var(--ap-ink); text-decoration: underline; text-underline-offset: 4px; padding: 8px; }
 .iw-ops .ops-table a:hover { background: var(--ap-hover); }
 .iw-ops .ops-table .ops-disclose { font-variant-numeric: tabular-nums; display: flex; gap: 12px; align-items: center; }

@@ -53,6 +53,22 @@ async function setup(page: Page, deadline = Date.now() + 300000) {
   return state;
 }
 
+if (process.env.VITE_PICKUP_DISPATCH === '1') test('warn only for unassigned requests in the current pickup window', async ({ page }) => {
+  const state = await setup(page);
+  state.sites[0].permissions.push('PICKUP_ASSIGNMENT_READ');
+  const now = Date.now();
+  await page.route('**/pickup-requests?*', route => route.fulfill({ json: {
+    stationId: id(1), stationVersion: 1, next: null,
+    items: [-1, 1].map((offset, index) => ({
+      requestId: id(21 + index), requestVersion: 1, parcelCount: 1, locality: 'An Phú', administrativeArea: 'Tỉnh mẫu',
+      start: new Date(now + offset * 60000).toISOString(), end: new Date(now + 3600000).toISOString(), zone: 'Asia/Ho_Chi_Minh',
+    })),
+  } }));
+  await page.goto('/ops/dashboard');
+  await expect(page.getByRole('link', { name: 'Chờ lấy tại SITE-1, 2' })).toBeVisible();
+  await expect(page.getByText('1 yêu cầu đã đến giờ lấy', { exact: true })).toBeVisible();
+});
+
 test('multi-site dashboard keeps partial failures distinct, excludes revoked loads and clears on lost session', async ({ page }) => {
   const state = await setup(page);
   await page.goto('/ops/dashboard');

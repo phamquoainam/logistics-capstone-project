@@ -12,12 +12,12 @@ const url = (screen: string, code: string) => '/ops/' + screen + '?site=' + enco
 const errorText = (error: unknown) => error instanceof CustomerApiError && [401, 403, 404].includes(error.status)
   ? 'Kiểm tra lại quyền tại điểm' : 'Chưa tải được dữ liệu';
 
-type Count = { count: number; partial?: boolean } | string;
+type Count = { count: number; partial?: boolean; warning?: string } | string;
 function Metric({ value, to, label }: { value?: Count; to: string; label: string }) {
   return <td>{typeof value === 'string' ? <span className="ops-note">{value}</span>
-    : value ? <Link to={to} aria-label={label + (value.partial ? ', ít nhất ' : ', ') + value.count}>
+    : value ? <><Link to={to} aria-label={label + (value.partial ? ', ít nhất ' : ', ') + value.count}>
       {number(value.count)}{value.partial && '+'}
-    </Link> : <span aria-label="Đang tải">…</span>}</td>;
+    </Link>{value.warning && <small className="ops-pending">{value.warning}</small>}</> : <span aria-label="Đang tải">…</span>}</td>;
 }
 
 function SiteRow({ site }: { site: OperationsSite }) {
@@ -45,11 +45,15 @@ function SiteRow({ site }: { site: OperationsSite }) {
       if (live && canInventory) await load(async () => ({ count: (await client.listInventory(code, undefined, undefined, 1)).total }), setInventory);
       if (live && canPickup) await load(async () => {
         const page = await client.pickupDispatch.list({ station: site, limit: 25 });
-        return { count: page.items.length, partial: !!page.next };
+        const now = Date.now();
+        const started = page.items.filter(row => Date.parse(row.start) <= now && now < Date.parse(row.end)).length;
+        return { count: page.items.length, partial: !!page.next,
+          warning: started ? `${started} yêu cầu đã đến giờ lấy` : undefined };
       }, setPickup);
       if (live && canHandback) await load(async () => {
         const page = await client.listHandbacks(code);
-        return { count: page.items.length, partial: !!page.next };
+        return { count: page.items.length, partial: !!page.next,
+          warning: page.items.length ? 'Chờ bàn giao tại trạm' : undefined };
       }, setHandbacks);
       if (live && canAssign) await load(() => client.listDeliveryAssignments(code, undefined, 50), setAssignments);
     });
