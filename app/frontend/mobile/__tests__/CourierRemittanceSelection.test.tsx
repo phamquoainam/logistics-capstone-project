@@ -443,6 +443,32 @@ it('blocks a late review and does not post after session rotation', async () => 
   expect(fetch).toHaveBeenCalledTimes(1);
 });
 
+it('recovers three equal collections after loss without accepting duplicate IDs or resubmitting', async () => {
+  const ids = [id(7), id(8), id(9)];
+  const items = ids.map(collectionId => ({ ...due, collectionId, dueVnd: 345678 }));
+  const entries = ids.map(collectionId => ({ collectionId, declaredVnd: 345678 }));
+  const lines = entries.map(entry => ({ ...entry, count: {
+    ...verifiedCount, countedVnd: 345678, acceptedVnd: 345678, discrepancy: false,
+  } }));
+  const review = () => response('/review', { ...reviewed, items });
+  const fetch = jest.fn().mockResolvedValueOnce(review()).mockResolvedValueOnce(review())
+    .mockRejectedValueOnce(new Error('lost'))
+    .mockResolvedValueOnce(response('/receipt', { ...pending, lines: [lines[0], lines[1], lines[1]] }))
+    .mockResolvedValueOnce(response('/receipt', { ...pending, lines: [...lines].reverse() }));
+  const { service } = await signedIn(fetch, false, true);
+  const quote = await service.reviewRemittance(actor, station.id, shift, ids, active);
+  await expect(service.submitRemittance(quote, entries, id(12), active)).rejects.toMatchObject({ status: 503 });
+  await expect(service.remittanceReceipt(id(12), active)).rejects.toThrow();
+  const receipt = await service.remittanceReceipt(id(12), active);
+  expect(receipt.lines.map(line => line.collectionId)).toEqual(ids);
+  expect(receipt.lines.reduce((sum, line) => sum + line.count!.acceptedVnd, 0)).toBe(1037034);
+  expect(fetch.mock.calls.slice(2).map(([route]) => route)).toEqual([submitUrl, submitUrl + '/receipt', submitUrl + '/receipt']);
+  for (const [, request] of fetch.mock.calls.slice(3)) {
+    expect(request.body).toBe(fetch.mock.calls[2][1].body);
+    expect(request.headers['Idempotency-Key']).toBe(id(12));
+  }
+});
+
 it('checks the exact review twice, prevents duplicate writes and only reconciles the original after loss', async () => {
   const fetch = jest.fn().mockResolvedValueOnce(readReview()).mockResolvedValueOnce(readReview())
     .mockRejectedValueOnce(new Error('lost')).mockResolvedValueOnce(response('/receipt', null, 404))
