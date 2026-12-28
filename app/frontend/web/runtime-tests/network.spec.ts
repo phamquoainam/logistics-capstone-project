@@ -57,6 +57,24 @@ async function createSite(page: Page, code: string, type: 'STATION' | 'HUB', are
 test('READ-only Admin can inspect scheduled history and has no Network write actions', async ({ page }) => {
   const f = await fixture();await login(page, f.readerUsername, f.readerPassword);await expect(page.getByRole('button', { name: 'Tạo điểm', exact: true })).toHaveCount(0);await page.getByLabel('Mã định danh cấu hình', { exact: true }).fill(f.siteId);const result = await readHistory(page);expect(result.status()).toBe(200);expect(result.headers()['cache-control']).toBe('no-store');expect(parseNetworkHistory(await result.json(), 'site', f.siteId).items[0].version).toBe(2);const history = page.getByRole('region', { name: 'Lịch sử cấu hình' });await expect(history.getByRole('heading', { name: 'Phiên bản 2 · SIM-DROP-A1', exact: true })).toBeVisible();await expect(history.getByRole('button', { name: 'Tạo phiên bản từ cấu hình này' })).toHaveCount(0);
   await page.getByLabel('Loại cấu hình', { exact: true }).selectOption('coverage');const coverage = page.getByRole('region', { name: 'Cấu hình vùng phục vụ', exact: true });await coverageReady(coverage, coverage.getByRole('table'));await expect(coverage.getByRole('button', { name: 'Tạo bản nháp vùng phục vụ', exact: true })).toHaveCount(0);await expect(coverage.getByRole('button', { name: 'Công bố vùng phục vụ', exact: true })).toHaveCount(0);
+
+  const directory = page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/admin/carrier-sites' && r.request().method() === 'GET');
+  await page.goto('/admin?tab=network');
+  const response = await directory;
+  expect(response.status()).toBe(200);
+  expect(response.headers()['cache-control']).toContain('no-store');
+  const { total, items } = await response.json();
+  expect(items).toEqual(expect.arrayContaining([
+    expect.objectContaining({ code: 'PUBLIC-STATION-A1', type: 'STATION' }),
+    expect.objectContaining({ code: 'PUBLIC-HUB-B1', type: 'HUB' }),
+  ]));
+  await expect(page.getByText(`${total} địa điểm trong phạm vi hiện tại`, { exact: true })).toBeVisible();
+  await expect(page.getByRole('row').filter({ hasText: 'PUBLIC-HUB-B1' })).toBeVisible();
+  await page.getByRole('button', { name: 'Xem PUBLIC-STATION-A1', exact: true }).click();
+  const detail = page.getByRole('region', { name: 'Chi tiết điểm Carrier' });
+  await expect(detail).toContainText('ROAD_STANDARD');
+  await expect(detail).toContainText(items.find((site: { code: string }) => site.code === 'PUBLIC-HUB-B1').id);
+  await expect(page.getByRole('heading', { name: 'Cấu hình và lịch sử' })).toHaveCount(0);
 });
 test('explicit writer creates Station and Hub, revises latest committed history, and creates directed link through genuine UI', async ({ page }) => {
   const f = await fixture();await login(page, f.username, f.password);const station = await createSite(page, 'BROWSER-STATION-A', 'STATION', 'SIM-A1');expect(station.committedVersion).toBe(1);
