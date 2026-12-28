@@ -841,7 +841,8 @@ for _anchor, _methods in BASELINE_PG_INSERTIONS:
 REQUIRED[IDENTITY_MIGRATION][0:0] = ['nwsForwardUpgradePreservesV43RowsChecksumsAndPrivateGuardBoundary']
 BASELINE_UNIT_REQUIRED = {
     BASE + 'identity.internal.ProductionOperationsConfigurationTests': [
-        'dedicatedOpsDefaultsOffAndCannotEnableInProductionOrCustomerRollout'],
+        'dedicatedOpsDefaultsOffAndCannotEnableInProductionOrCustomerRollout',
+        'stationCounterRequiresBothTestBindingsAndOptIn'],
     BASE + 'merchant.internal.infrastructure.MerchantViewCursorTests': [
         'cursorBindsCurrentActorRealmAuthorityQuerySourceSizeAndDeadline'],
     BASE + 'merchant.internal.infrastructure.OrganizationCasePolicyTests': [
@@ -1216,6 +1217,7 @@ REQUIRED[BASE + 'workflow.internal.LinehaulPlanningWorkflowTests'] = ['forwardLo
     'routedCourierDetailUsesWholeExpectedSetInBoundedOrdersBatches',
     'routedCourierDisabledTruncatedAndForeignLabelsStayUnavailable']
 REQUIRED[BASE + 'identity.internal.web.ProductionOperationalGuardTests'] = [
+    'counterRequiresExplicitTestAdmissionForExactlyEightPosts',
     'acceptedPlanningRoutesUseNativeAdmissionAndClearRequestAndSecurityContext',
     'unapprovedTransportOtherPortalAndUnsupportedVerbsCannotReachController',
     'disabledMissingBearerAndRevokedNativeSessionRemainDenied',
@@ -2282,6 +2284,10 @@ REQUIRED[BASE + 'workflow.internal.CounterStationInputTests'] = [
     'rejectsPartnerCodMissingProofAndInvalidInputs',
 ]
 REQUIRED[BASE + 'workflow.internal.CounterIntakeDocumentsTests'] = [
+    'dispatchMatchesBothLocationsAndRejectsPartialScansAgainstTheOfficialLoad',
+    'dispatchChecksConsentAndActorBeforeAnyDocumentRead',
+    'dispatchRejectsChangedClerkDuringReceiptLookupBeforeReadingScans',
+    'dispatchRejectsPaymentFromAnotherOperationWithoutReadingScans',
     'readsStationAndPartnerDocumentsAfterQuoteExpiryWithoutRepricing',
     'rejectsMissingDuplicateAndForeignBookingParcels',
     'deniesAnotherPartnerAssignmentOperatorOrUnsupportedBookingBeforeQuoteLookup',
@@ -2290,6 +2296,24 @@ REQUIRED[BASE + 'workflow.internal.CounterIntakeDocumentsTests'] = [
     'missingReceiptOrUncheckedProviderNeverPermitsProjection',
     'admissionIsBoundToOriginalThreadResourceAndOneOwnerRead',
     'revokedBeforeReadDuringMissingPaymentOrDuringProjectionAborts',
+    'collectsOnlyAgainstConfirmedStationBookingAndConsumedQuote',
+    'blocksPartnerWrongAmountMissingConsentAndForeignConsumptionBeforeCollection',
+    'collectionFailsClosedOnChangedCommandResourceOrRevocation',
+    'uncertainOrMismatchedCashCanOnlyBeRecoveredWithTheOriginalKey',
+]
+REQUIRED[BASE + 'dispatch.internal.application.CounterIntakeReviewTests'] = [
+    'independentlyMatchesBothStaffedCountersWithoutCreatingAGuestOrChargingAgain',
+    'foreignPointOrganizationOrReplacedAssignmentStopsBeforeAnyEvidenceRead',
+    'missingPartnerBindingOrExpiredStationNeverFallsBackToTheCarrier',
+    'missingConsentOrContactAndReusedVerificationNeverReachBookingOrPayment',
+    'rejectCodUnverifiedGoodsAndInvalidBookingBeforeReadingCash',
+    'quoteMustBeConsumedForThisTransactionCounterShipmentAndAmount',
+    'missingOrConflictingCashReceiptStopsBeforePhysicalReview',
+    'requireAllAndOnlyTheBookedParcelBindings',
+    'revocationWhileLookingUpMissingCashHidesThePaymentResult',
+    'missingRepeatedAndEscapedProjectionsCannotAuthorizeAnotherParcelRead',
+    'workerThreadCannotReuseTheIssuingThreadsProjection',
+    'changedTransactionAndRevocationAbortEvenWithMatchingPayment',
 ]
 REQUIRED[BASE + 'finance.internal.infrastructure.JdbcOriginalCodReceiptsTests'] = [
     'foreignActorOriginalKeyOrEnvironmentNeverReturnsPendingOrSuccess',

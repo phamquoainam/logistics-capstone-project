@@ -1,5 +1,12 @@
 package com.elogistic.backend.identity.internal.infrastructure;
 
+import com.elogistic.backend.orders.api.PublicShipmentTracking;
+import com.elogistic.backend.orders.internal.infrastructure.JdbcPilotHandling;
+import com.elogistic.backend.orders.internal.infrastructure.JdbcPublicShipmentTracking;
+import com.elogistic.backend.dispatch.internal.infrastructure.IsolatedCounterIntake;
+import com.elogistic.backend.orders.api.PilotHandlingFailure;
+import com.elogistic.backend.workflow.internal.IsolatedCounterFreightIssuer;
+import com.elogistic.backend.workflow.internal.IsolatedCounterBookingIssuer;
 import com.elogistic.backend.identity.api.IdentitySessionCommands.AccessGrant;
 import com.elogistic.backend.orders.api.CounterBookingReads;
 import com.elogistic.backend.orders.api.CounterStationLabels;
@@ -130,6 +137,7 @@ final class CounterBookingPostgresCases {
     private final java.util.function.Consumer<Boolean> changeDuty;
 
     private final Runnable grantShortDuty;
+    private Runnable checkRevokedStation;
 
     CounterBookingPostgresCases(DataSource source, AccessGrant ops, UUID station,
             java.util.function.Consumer<Boolean> changeDuty, Runnable grantShortDuty) {
@@ -260,7 +268,7 @@ final class CounterBookingPostgresCases {
         });
     }
 
-    private void verifyBooking() {
+    private void verifyBooking(String browserPassword) {
         var orderReader = new JdbcCounterBookingReads(db.getDataSource(),"TEST",signer);
         var quoteReader = new JdbcCounterQuoteReads(db.getDataSource(),"TEST");
         var scope = input(2).scope();
@@ -350,8 +358,298 @@ final class CounterBookingPostgresCases {
             assertEquals("UNPAID",db.queryForObject(
                     "SELECT state FROM finance.pilot_shipping_obligation WHERE shipment_id=?",String.class,shipment));
         });
-        verifyCash(receipt.obligation(),shipment,id);
+        verifyCash(receipt.obligation(),shipment,id,browserPassword);
         denied("23505",()->record(3,randomUUID(),bytes()));
+    }
+
+    // Another original counter transaction in the same fixture, with the actual OPS transaction owner.
+    private Runnable stationWorkflow() {
+        var originalAccounts = accountAndGrantSnapshot();
+        var source = db.getDataSource();
+        var session = StationSortingCommandPostgresCases.admission(source, ops, stationClock(source, java.time.ZoneOffset.UTC));
+        assertDoesNotThrow(() -> com.elogistic.backend.workflow.internal.CounterFreightProofChecks.verify(
+                source, session, work -> session.execute("scoped-issued-ops", randomUUID(), work::apply), ops.accountId(), station));
+        var enabled = new java.util.concurrent.atomic.AtomicBoolean();
+        var stationFlow = new IsolatedCounterBookingIssuer(source, session, signer, quotes,
+                bookings(new JdbcCounterObligations(source,"TEST")), enabled::get);
+        var selection = input(1);
+        var token = "scoped-issued-ops";
+        var key = randomUUID();
+        var revisionKey = randomUUID();
+        var scope = selection.scope();
+        var clock = stationClock(source,java.time.ZoneOffset.UTC);
+        var from = clock.instant();
+        var duty = new IsolatedCounterFreightIssuer.Duty(ops.accountId(), IsolatedCounterFreightIssuer.Role.CLERK,
+                scope.counter().station(), scope.transaction(), true, true, from, from.plusSeconds(60));
+        var orders = new JdbcCounterBookingReads(source,"TEST",signer);
+        var pricing = new JdbcCounterQuoteReads(source,"TEST");
+        var finance = new JdbcCounterCash(source,"TEST",enabled::get);
+        var print = new IsolatedCounterBookingIssuer.PrintDuty(scope, duty.from(), duty.until());
+        var stationIntake = new IsolatedCounterIntake(source,clock,session,orders);
+        var web = new CounterWebChecks(new com.elogistic.backend.workflow.internal.web.StationCounterHttp.Desk(
+                selection,versionId,stationFlow,duty,print,orders,pricing,finance,finance,orders,stationIntake),session,token);
+        web.invalidRevision(revisionKey);
+        assertThrows(IllegalStateException.class, () ->
+                stationFlow.revise(token,randomUUID(),selection,versionId,true,true,revisionKey));
+        assertThrows(IllegalStateException.class, () -> stationFlow.quote(token,randomUUID(),selection,key,false));
+        enabled.set(true);
+        assertThrows(IllegalStateException.class, () ->
+                stationFlow.revise(token,randomUUID(),selection,versionId,false,true,revisionKey));
+        assertThrows(IllegalStateException.class, () ->
+                stationFlow.revise(token,randomUUID(),selection,versionId,true,false,revisionKey));
+        assertThrows(org.springframework.dao.DataAccessException.class, () ->
+                stationFlow.revise(token,randomUUID(),selection,randomUUID(),true,true,revisionKey));
+        var verifiedSlip = Map.of("checkedInPerson",true,"consent",true);
+        web.missingReceipt("revision",revisionKey,verifiedSlip);
+        var recorded = web.submit("revision",revisionKey,verifiedSlip);
+        assertEquals(1,recorded.get("version").asLong());
+        assertEquals(recorded,web.recover("revision",revisionKey,verifiedSlip));
+        web.missingReceipt("revision",randomUUID(),verifiedSlip);
+        assertEquals(1,stationFlow.revise(token,randomUUID(),selection,versionId,true,true,revisionKey));
+        assertThrows(org.springframework.dao.DataAccessException.class, () ->
+                stationFlow.revise(token,randomUUID(),selection,versionId,true,true,randomUUID()));
+        assertThrows(IllegalStateException.class, () -> transaction.execute(status ->
+                stationFlow.quote(token,randomUUID(),selection,key,false)));
+        var wrong = new Selection(new Scope(selection.scope().transaction(),selection.scope().counter(),randomUUID()),
+                selection.route(),selection.service(),true,true,selection.snapshot());
+        assertThrows(IllegalStateException.class, () -> stationFlow.quote(token,randomUUID(),wrong,key,false));
+        assertEquals(PilotQuoteFailure.Code.RESOURCE_NOT_FOUND, assertThrows(PilotQuoteFailure.class,
+                () -> stationFlow.quote(token,randomUUID(),selection,key,true)).code());
+        var revokedAtCommit = new java.util.concurrent.atomic.AtomicBoolean();
+        var interrupted = new IsolatedCounterBookingIssuer(source, session, signer, quotes,
+                bookings(new JdbcCounterObligations(source,"TEST")), () -> {
+                    if (TransactionSynchronizationManager.isSynchronizationActive() && !revokedAtCommit.get()) {
+                        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                            @Override public int getOrder() { return Integer.MIN_VALUE; }
+                            @Override public void beforeCommit(boolean readOnly) { revokedAtCommit.set(true); }
+                        });
+                    }
+                    return !revokedAtCommit.get();
+                });
+        assertThrows(IllegalStateException.class, () -> interrupted.quote(token,randomUUID(),selection,key,false));
+        assertTrue(revokedAtCommit.get());
+        assertEquals(0,db.queryForObject("SELECT count(*) FROM pricing.pilot_quote WHERE operation_key=?",
+                Integer.class,key));
+        var webQuote = web.submit("quote",key,Map.of());
+        assertEquals(2,webQuote.get("parcels").asInt());
+        assertEquals(webQuote,web.recover("quote",key,Map.of()));
+        var issued = stationFlow.quote(token,randomUUID(),selection,key,false);
+        assertEquals(issued.id().toString(),webQuote.get("quote").asString());
+        assertEquals(issued,stationFlow.quote(token,randomUUID(),selection,key,true));
+        var command = new CounterBookings.Command(selection,issued.id(),randomUUID());
+        assertThrows(IllegalStateException.class, () -> stationFlow.book(token,randomUUID(),command,true));
+        assertEquals(0,db.queryForObject("SELECT count(*) FROM orders.pilot_shipment WHERE quote_id=?",
+                Integer.class,issued.id()));
+        var bookingInput = Map.of("quote",issued.id());
+        var webBooking = web.submit("booking",command.key(),bookingInput);
+        assertEquals(webBooking,web.recover("booking",command.key(),bookingInput));
+        var booked = stationFlow.book(token,randomUUID(),command,false);
+        assertEquals(booked.shipment().toString(),webBooking.get("shipment").asString());
+        assertEquals(issued.totalVnd(),booked.amountVnd());
+        assertEquals(booked,stationFlow.book(token,randomUUID(),command,true));
+        assertEquals(booked,stationFlow.book(token,randomUUID(),command,false));
+        var cash = new CounterFreightPayments.Command(booked.obligation(),randomUUID(),booked.amountVnd());
+        var shortCash = new CounterFreightPayments.Command(booked.obligation(),randomUUID(),booked.amountVnd()-1);
+        var underpaid = stationFlow.freight(selection,duty,shortCash);
+        assertEquals("COUNTER_FREIGHT_UNVERIFIED", assertThrows(SecurityException.class, () ->
+                session.execute(token,randomUUID(),ctx -> underpaid.collect(ctx,shortCash,orders,pricing,finance,
+                        (access,issuedCash) -> fail("Underpayment reached Finance")))).getMessage());
+        var unauthorized = new IsolatedCounterBookingIssuer.PrintDuty(wrong.scope(), duty.from(), duty.until());
+        assertThrows(SecurityException.class, () -> stationFlow.labels(token,randomUUID(),selection,
+                cash.originalKey(),unauthorized,orders,pricing,finance,orders));
+        var expired = new IsolatedCounterBookingIssuer.PrintDuty(scope,duty.from().minusSeconds(1),duty.from());
+        assertThrows(SecurityException.class, () -> stationFlow.labels(token,randomUUID(),selection,
+                cash.originalKey(),expired,orders,pricing,finance,orders));
+        assertThrows(IllegalStateException.class, () -> stationFlow.labels(token,randomUUID(),selection,
+                cash.originalKey(),print,orders,pricing,finance,orders));
+        var payment = stationFlow.freight(selection,duty,cash);
+        web.rejected("payment",cash.originalKey(),Map.of("quote",issued.id(),"bookingKey",command.key(),
+                "receivedVnd",shortCash.receivedVnd()),400);
+        var tender = Map.of("quote",issued.id(),"bookingKey",command.key(),"receivedVnd",cash.receivedVnd());
+        var webPaid = web.submit("payment",cash.originalKey(),tender);
+        web.rejected("payment",cash.originalKey(),tender,409);
+        assertEquals(webPaid,web.recover("payment",cash.originalKey(),tender));
+        var paid = session.execute(token,randomUUID(),ctx -> payment.recover(ctx,cash,orders,pricing,finance));
+        assertEquals(paid.receiptId().toString(),webPaid.get("receipt").asString());
+        assertEquals(booked.shipment(),paid.shipment());
+        assertEquals(booked.quote(),paid.quote());
+        assertEquals(booked.amountVnd(),paid.receivedVnd());
+        var pdf = web.labels(cash.originalKey());
+        var printedCodes = new java.util.ArrayList<String>();
+        try (var rendered=org.apache.pdfbox.Loader.loadPDF(pdf)) {
+            assertEquals(2,rendered.getNumberOfPages());
+            for (int page=0;page<rendered.getNumberOfPages();page++) printedCodes.add(readBarcode(rendered,page));
+        } catch(Exception failure) { throw new AssertionError(failure); }
+        finally { java.util.Arrays.fill(pdf,(byte)0); }
+        var held = new java.util.concurrent.atomic.AtomicReference<byte[]>();
+        assertThrows(SecurityException.class, () -> stationFlow.labels(token,randomUUID(),selection,
+                cash.originalKey(),print,orders,pricing,finance,(admission,booking) -> {
+                    var bytes=orders.render(admission,booking);
+                    held.set(bytes);
+                    TransactionSynchronizationManager.registerSynchronization(new org.springframework.transaction.support.TransactionSynchronization() {
+                        @Override public int getOrder() { return 0; }
+                        @Override public void beforeCommit(boolean readOnly) { print.withdraw(); }
+                    });
+                    return bytes;
+                }));
+        assertNotNull(held.get());
+        assertTrue(held.get().length>0);
+        assertArrayEquals(new byte[held.get().length],held.get());
+        web.rejected("labels",null,Map.of("paymentKey",cash.originalKey()),403);
+        assertThrows(SecurityException.class, () -> stationFlow.labels(token,randomUUID(),selection,
+                cash.originalKey(),print,orders,pricing,finance,orders));
+        assertEquals(paid,session.execute(token,randomUUID(),ctx -> payment.recover(ctx,cash,orders,pricing,finance)));
+        assertEquals("COUNTER_RECEIPT_REQUIRED", assertThrows(IllegalStateException.class, () ->
+                session.execute(token,randomUUID(),ctx -> payment.collect(ctx,cash,orders,pricing,finance,finance))).getMessage());
+        var otherKey = new CounterFreightPayments.Command(booked.obligation(),randomUUID(),booked.amountVnd());
+        var duplicate = stationFlow.freight(selection,duty,otherKey);
+        assertEquals("COUNTER_PAYMENT_CONFLICT", assertThrows(IllegalStateException.class, () ->
+                session.execute(token,randomUUID(),ctx -> duplicate.collect(ctx,otherKey,orders,pricing,finance,finance))).getMessage());
+        // A lookup with no receipt must stay read-only, even if the caller subsequently requests payment.
+        var unresolved = stationFlow.freight(selection,duty,otherKey);
+        assertEquals("COUNTER_PAYMENT_UNRESOLVED", assertThrows(IllegalStateException.class, () ->
+                session.execute(token,randomUUID(),ctx -> unresolved.recover(ctx,otherKey,orders,pricing,finance))).getMessage());
+        assertEquals("COUNTER_RECEIPT_REQUIRED", assertThrows(IllegalStateException.class, () ->
+                session.execute(token,randomUUID(),ctx -> unresolved.collect(ctx,otherKey,orders,pricing,finance,finance))).getMessage());
+        assertEquals(1,db.queryForObject("SELECT count(*) FROM finance.freight_transaction WHERE obligation_id=?",
+                Integer.class,booked.obligation()));
+        assertEquals(2,db.queryForObject("SELECT count(*) FROM finance.freight_entry WHERE receipt_id=? AND amount_vnd=?",
+                Integer.class,paid.receiptId(),booked.amountVnd()));
+        assertEquals(0,db.queryForObject("SELECT count(*) FROM dispatch.pilot_intake_acceptance WHERE shipment_id=?",
+                Integer.class,booked.shipment()));
+        assertEquals("UNPAID",db.queryForObject("SELECT state FROM finance.pilot_shipping_obligation WHERE id=?",
+                String.class,booked.obligation()));
+        payment.withdraw();
+        web.withdraw(cash.originalKey(),tender);
+        assertThrows(SecurityException.class, () ->
+                session.execute(token,randomUUID(),ctx -> payment.recover(ctx,cash,orders,pricing,finance)));
+        // No collection or print duty remains. Intake independently requires current OPS and a paid receipt.
+        var receiving = stationFlow.new Receiving(selection,cash.originalKey(),orders,pricing,finance,stationIntake);
+        var missing = stationFlow.new Receiving(selection,otherKey.originalKey(),orders,pricing,finance,stationIntake);
+        var scanKey = randomUUID();
+        assertThrows(IllegalStateException.class,() -> missing.scan(token,randomUUID(),printedCodes.getFirst(),scanKey));
+        assertThrows(IllegalStateException.class,() -> receiving.scan(token,randomUUID(),printedCodes.getFirst()+" ",scanKey));
+        var scanInput = Map.of("barcode",printedCodes.getFirst(),"paymentKey",cash.originalKey());
+        web.missingReceipt("scans",scanKey,scanInput);
+        assertEquals(0,db.queryForObject("SELECT count(*) FROM dispatch.pilot_intake_scan WHERE shipment_id=?",
+                Integer.class,booked.shipment()));
+        var webScan = web.submit("scans",scanKey,scanInput);
+        assertEquals(webScan,web.recover("scans",scanKey,scanInput));
+        web.missingReceipt("scans",randomUUID(),scanInput);
+        web.missingReceipt("scans",scanKey,Map.of("barcode",printedCodes.getLast(),"paymentKey",cash.originalKey()));
+        var first = receiving.scan(token,randomUUID(),printedCodes.getFirst(),scanKey);
+        assertEquals(first.id().toString(),webScan.get("scan").asString());
+        assertEquals(first,receiving.scan(token,randomUUID(),printedCodes.getFirst(),scanKey));
+        var second = receiving.scan(token,randomUUID(),printedCodes.getLast(),randomUUID());
+        var ids = List.of(first.id(),second.id());
+        var acceptKey = randomUUID();
+        for (var incomplete : List.of(List.of(first.id()),List.of(first.id(),first.id()),List.of(first.id(),randomUUID())))
+            assertThrows(PilotHandlingFailure.class,() -> receiving.accept(token,randomUUID(),incomplete,"MATCHED",acceptKey));
+        assertThrows(PilotHandlingFailure.class,() -> receiving.accept(token,randomUUID(),ids,"DAMAGED",acceptKey));
+        intakeCount(booked.shipment(),0);
+        var interruptedEvents = new CounterStationIntake() {
+            @Override public com.elogistic.backend.orders.api.StationParcelReads.Binding resolve(
+                    Access access, Booking booking, String code) { return orders.resolve(access,booking,code); }
+            @Override public void append(Accepted accepted, Booking booking) {
+                orders.append(accepted,booking);
+                intakeCount(booking.shipment(),1);
+                throw new IllegalStateException("AFTER_COUNTER_EVENT");
+            }
+        };
+        var faulted = stationFlow.new Receiving(selection,cash.originalKey(),orders,pricing,finance,
+                new IsolatedCounterIntake(source,clock,session,interruptedEvents));
+        assertEquals("AFTER_COUNTER_EVENT",assertThrows(IllegalStateException.class, () ->
+                faulted.accept(token,randomUUID(),ids,"MATCHED",acceptKey)).getMessage());
+        intakeCount(booked.shipment(),0);
+        assertThrows(PilotHandlingFailure.class, () -> receiving.recover(token,randomUUID(),ids,acceptKey));
+        intakeCount(booked.shipment(),0);
+        var receipt = receiving.accept(token,randomUUID(),ids,"MATCHED",acceptKey);
+        var confirmation = Map.of("inspection","MATCHED","scans",ids,"paymentKey",cash.originalKey());
+        var webReceipt = web.submit("acceptance",acceptKey,confirmation);
+        assertEquals(receipt.id().toString(),webReceipt.get("receipt").asString());
+        assertEquals(webReceipt,web.recover("acceptance",acceptKey,confirmation));
+        var recovered = receiving.recover(token,randomUUID(),ids.reversed(),acceptKey);
+        assertEquals(receipt.id(),recovered.targetId());
+        assertEquals("COMMITTED",recovered.outcome());
+        assertThrows(SecurityException.class, () -> receiving.recover(token,randomUUID(),ids,scanKey));
+        assertThrows(SecurityException.class, () -> receiving.recover(token,randomUUID(),List.of(first.id()),acceptKey));
+        assertThrows(IllegalStateException.class, () -> missing.recover(token,randomUUID(),ids,acceptKey));
+        assertTrue(receipt.newlyCommitted());
+        assertEquals(booked.shipment(),receipt.shipmentId());
+        var replay = faulted.accept(token,randomUUID(),ids.reversed(),"MATCHED",acceptKey);
+        assertFalse(replay.newlyCommitted());
+        assertEquals(receipt.id(),replay.id());
+        assertEquals(receipt.occurredAt(),replay.occurredAt());
+        assertThrows(PilotHandlingFailure.class,() -> receiving.accept(token,randomUUID(),ids,"MATCHED",randomUUID()));
+        assertThrows(PilotHandlingFailure.class,() -> receiving.accept(token,randomUUID(),List.of(first.id()),"MATCHED",acceptKey));
+        intakeCount(booked.shipment(),1);
+        assertTrue(originalAccounts.equals(accountAndGrantSnapshot()),"Walk-in changed an account, membership or grant");
+        assertWalkInIsPrivate(booked.shipment());
+        return () -> {
+            // V45 can revoke only the site scope. Workforce may also invalidate the OPS session.
+            try {
+                receiving.recover(token,randomUUID(),ids,acceptKey);
+                fail("Revoked Station operator recovered an acceptance");
+            } catch (com.elogistic.backend.identity.api.IdentityCommandFailure failure) {
+                assertEquals(com.elogistic.backend.identity.api.IdentityCommandFailure.Code.SESSION_INVALID, failure.code());
+            } catch (PilotHandlingFailure failure) {
+                assertEquals(PilotHandlingFailure.Code.AUTHORITY_REQUIRED, failure.code());
+            }
+            try {
+                stationFlow.book(token,randomUUID(),command,true);
+                fail("Revoked Station operator obtained a booking");
+            } catch (com.elogistic.backend.identity.api.IdentityCommandFailure failure) {
+                assertEquals(com.elogistic.backend.identity.api.IdentityCommandFailure.Code.SESSION_INVALID, failure.code());
+            } catch (DataAccessException failure) {
+                assertEquals("42501",assertInstanceOf(SQLException.class,failure.getMostSpecificCause()).getSQLState());
+            }
+        };
+    }
+
+    static String readBarcode(org.apache.pdfbox.pdmodel.PDDocument document, int page) throws Exception {
+        var renderer=new org.apache.pdfbox.rendering.PDFRenderer(document);
+        var bitmap=new com.google.zxing.BinaryBitmap(new com.google.zxing.common.HybridBinarizer(
+                new com.google.zxing.client.j2se.BufferedImageLuminanceSource(renderer.renderImageWithDPI(page,300))));
+        return new com.google.zxing.MultiFormatReader().decode(bitmap,java.util.Map.of(
+                com.google.zxing.DecodeHintType.POSSIBLE_FORMATS,List.of(com.google.zxing.BarcodeFormat.CODE_128),
+                com.google.zxing.DecodeHintType.TRY_HARDER,true)).getText();
+    }
+
+    private List<?> accountAndGrantSnapshot() {
+        // This fixture owns its database. Compare keys and roles without logging account data.
+        return List.of(
+                db.queryForList("SELECT id FROM identity.user_account ORDER BY id", UUID.class),
+                db.queryForList("SELECT account_id, role_code, scope_type, scope_id FROM identity.account_grant ORDER BY 1,2,3,4"),
+                db.queryForList("SELECT id, account_id, organization_id, role, state FROM merchant.membership ORDER BY id"),
+                db.queryForList("SELECT id, membership_id, organization_id, permission, scope FROM merchant.member_grant ORDER BY id"));
+    }
+
+    private void assertWalkInIsPrivate(UUID shipment) {
+        var reference = db.queryForObject("""
+                SELECT public_tracking_reference FROM orders.pilot_shipment
+                WHERE id=? AND owner_type='WALK_IN' AND owner_id IS NULL AND organization_id IS NULL
+                """, String.class, shipment);
+        // A malformed reference would also return LOOKUP_NOT_FOUND. Check the actual reference generated by V62.
+        assertTrue(reference != null && reference.matches("APT-[0-9a-f]{64}"));
+        var source = db.getDataSource();
+        var tracking = new JdbcPublicShipmentTracking(source, new JdbcPilotHandling(source, true, "TEST"), true);
+        var read = new TransactionTemplate(transaction.getTransactionManager());
+        read.setReadOnly(true);
+        var denied = assertThrows(PublicShipmentTracking.Failure.class,
+                () -> read.execute(status -> tracking.lookup(reference)));
+        assertEquals(PublicShipmentTracking.Code.LOOKUP_NOT_FOUND, denied.code);
+    }
+
+    private void intakeCount(UUID shipment, int accepted) {
+        for (var table : List.of("dispatch.pilot_intake_acceptance","dispatch.pilot_custody",
+                "orders.pilot_tracking_event","orders.pilot_parcel_event")) {
+            int expected = table.endsWith("custody") || table.endsWith("parcel_event") ? accepted * 2 : accepted;
+            assertEquals(expected,db.queryForObject("SELECT count(*) FROM "+table+" WHERE shipment_id=?",
+                    Integer.class,shipment),table);
+        }
+        for (var table : List.of("dispatch.pilot_intake_audit","dispatch.pilot_intake_receipt"))
+            assertEquals(accepted,db.queryForObject("SELECT count(*) FROM "+table+" WHERE shipment_id=? AND operation='ACCEPT'",
+                    Integer.class,shipment),table);
     }
 
     private void verifyLabels(JdbcCounterCash cash, CounterFeeReceipts.Access reader, CounterFeeReceipts.CommittedCash paid) {
@@ -408,17 +706,12 @@ final class CounterBookingPostgresCases {
             assertTrue(text.contains("GỬI TẠI QUẦY"));
             assertFalse(text.contains("UNPAID"));
             assertFalse(text.contains(paid.originalKey().toString()));
-            var renderer=new org.apache.pdfbox.rendering.PDFRenderer(document);
             for(int page=0;page<2;page++) {
-                var bitmap=new com.google.zxing.BinaryBitmap(new com.google.zxing.common.HybridBinarizer(
-                        new com.google.zxing.client.j2se.BufferedImageLuminanceSource(renderer.renderImageWithDPI(page,300))));
-                var decoded=new com.google.zxing.MultiFormatReader().decode(bitmap,java.util.Map.of(
-                        com.google.zxing.DecodeHintType.POSSIBLE_FORMATS,List.of(com.google.zxing.BarcodeFormat.CODE_128),
-                        com.google.zxing.DecodeHintType.TRY_HARDER,true));
-                assertEquals(booked.parcels().get(page).parcelId(),PilotLabelRenderer.parcelId(decoded.getText()));
+                String decoded=readBarcode(document,page);
+                assertEquals(booked.parcels().get(page).parcelId(),PilotLabelRenderer.parcelId(decoded));
                 assertEquals(booked.parcels().get(page),
-                        transaction.execute(s->orders.resolve(access,booked,decoded.getText())));
-                labels.add(decoded.getText());
+                        transaction.execute(s->orders.resolve(access,booked,decoded)));
+                labels.add(decoded);
             }
         } catch(Exception failure) { throw new AssertionError("J3_LABEL_INVALID",failure); }
         finally { java.util.Arrays.fill(pdf,(byte)0); }
@@ -516,7 +809,41 @@ final class CounterBookingPostgresCases {
                 """,Boolean.class,station,ops.accountId()))) throw new SecurityException("COUNTER_DUTY_REQUIRED");
     }
 
-    private void verifyCash(UUID obligation, UUID shipment, UUID quote) {
+    com.elogistic.backend.workflow.internal.web.StationCounterHttp.Desk browserDesk(
+            com.elogistic.backend.identity.api.staff.OperationalStaffAdmission session) {
+        var source = db.getDataSource();
+        var clock = stationClock(source,java.time.ZoneOffset.UTC);
+        var from = clock.instant();
+        var selection = input(1);
+        var scope = selection.scope();
+        var duty = new IsolatedCounterFreightIssuer.Duty(ops.accountId(), IsolatedCounterFreightIssuer.Role.CLERK,
+                scope.counter().station(),scope.transaction(),true,true,from,from.plusSeconds(60));
+        var orders = new JdbcCounterBookingReads(source,"TEST",signer);
+        var finance = new JdbcCounterCash(source,"TEST",() -> true);
+        var issuer = new IsolatedCounterBookingIssuer(source,session,signer,quotes,
+                bookings(new JdbcCounterObligations(source,"TEST")),() -> true);
+        return new com.elogistic.backend.workflow.internal.web.StationCounterHttp.Desk(selection,versionId,issuer,duty,
+                new IsolatedCounterBookingIssuer.PrintDuty(scope,from,duty.until()),orders,new JdbcCounterQuoteReads(source,"TEST"),
+                finance,finance,orders,new IsolatedCounterIntake(source,clock,session,orders));
+    }
+
+    private void stationBrowser(String password) throws Exception {
+        var accounts = accountAndGrantSnapshot();
+        S003CustomerBrowserRuntime.runStationCounter(db.getDataSource(),this,station,counter,password);
+        UUID shipment = db.queryForObject("""
+                SELECT o.shipment_id FROM finance.freight_transaction f
+                JOIN finance.pilot_shipping_obligation o ON o.id=f.obligation_id
+                WHERE f.counter_id=? AND f.site_id=? AND f.actor_id=? AND f.amount_vnd=o.amount_vnd
+                AND (SELECT count(*) FROM finance.freight_entry e
+                     WHERE e.receipt_id=f.receipt_id AND e.amount_vnd=f.amount_vnd)=2
+                """,UUID.class,counter,station,ops.accountId());
+        assertEquals(1,db.queryForObject("SELECT count(*) FROM finance.freight_transaction WHERE counter_id=?",Integer.class,counter));
+        intakeCount(shipment,1);
+        assertWalkInIsPrivate(shipment);
+        assertTrue(accounts.equals(accountAndGrantSnapshot()),"Browser walk-in changed accounts or grants");
+    }
+
+    private void verifyCash(UUID obligation, UUID shipment, UUID quote, String browserPassword) {
         var enabled = new java.util.concurrent.atomic.AtomicBoolean(true);
         var source = db.getDataSource();
         var cash = new JdbcCounterCash(source,"TEST",enabled::get);
@@ -650,6 +977,9 @@ final class CounterBookingPostgresCases {
                 assertEquals(1,db.queryForObject("SELECT count(*) FROM finance.freight_transaction",Integer.class));
                 assertEquals(2,db.queryForObject("SELECT count(*) FROM finance.freight_entry WHERE receipt_id=? AND amount_vnd=?",
                         Integer.class,paid.receiptId(),amount));
+                checkRevokedStation = new CounterBookingPostgresCases(source,ops,station,changeDuty,grantShortDuty).stationWorkflow();
+                if (browserPassword != null)
+                    new CounterBookingPostgresCases(source,ops,station,changeDuty,grantShortDuty).stationBrowser(browserPassword);
             } finally {
                 changeDuty.accept(true);
             }
@@ -665,7 +995,7 @@ final class CounterBookingPostgresCases {
         });
     }
 
-    void currentRevision() {
+    void currentRevision(String browserPassword) {
         CounterRevisionPostgresCases.sessionBinding(db,ops,station,version);
         assertEquals(2, db.queryForObject("""
                 SELECT count(*) FROM dispatch.operational_site_assignment
@@ -707,10 +1037,11 @@ final class CounterBookingPostgresCases {
         denied("42501",()->verify(1));
         denied("23505",()->record(2,randomUUID(),bytes()));
         verify(2);
-        verifyBooking();
+        verifyBooking(browserPassword);
     }
 
     void revoked() {
+        checkRevokedStation.run();
         denied("42501",()->verify(2));
         denied("42501",()->record(1,originalKey,originalDigest));
     }

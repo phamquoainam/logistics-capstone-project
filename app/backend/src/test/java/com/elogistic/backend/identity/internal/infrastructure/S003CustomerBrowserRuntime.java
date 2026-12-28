@@ -73,7 +73,7 @@ final class S003CustomerBrowserRuntime {
             };
         }
         @Bean WebMvcConfigurer customerAssets(){return new WebMvcConfigurer(){
-            public void addViewControllers(ViewControllerRegistry routes){for(String path:List.of("/ops","/ops/login","/ops/activate","/ops/station","/finance","/finance/support","/staff/login","/staff/activate","/staff/cases","/","/services","/tracking","/quote","/coverage","/stations","/news","/faq","/about","/support","/privacy","/terms","/shipping-policy","/organization-invitations/{id}","/login","/register","/verify-email","/recover","/recover/confirm","/personal","/personal/overview","/personal/overview/shipments","/personal/overview/status","/personal/overview/services","/personal/overview/routes","/personal/overview/fees","/personal/overview/parcels","/personal/profile","/personal/addresses","/personal/create","/personal/shipments","/personal/shipments/{id}","/personal/drafts/{id}","/personal/notifications","/personal/lookup","/personal/labels","/personal/action-required","/personal/reports","/personal/billing","/personal/security","/personal/settings","/personal/support","/operations/station","/operations/support","/personal/applications","/personal/applications/{id}","/merchant","/merchant/{org}/overview","/merchant/{org}/notifications","/merchant/{org}/lookup","/merchant/{org}/labels","/merchant/{org}/support","/merchant/{org}/team","/merchant/{org}/contacts","/merchant/{org}/facilities","/merchant/{org}/facilities/{id}","/merchant/{org}/create","/merchant/{org}/preparations","/merchant/{org}/imports","/merchant/{org}/shipments","/merchant/{org}/shipments/{id}"))routes.addViewController(path).setViewName("forward:/index.html");}
+            public void addViewControllers(ViewControllerRegistry routes){for(String path:List.of("/ops","/ops/login","/ops/activate","/ops/station","/ops/counter","/finance","/finance/support","/staff/login","/staff/activate","/staff/cases","/","/services","/tracking","/quote","/coverage","/stations","/news","/faq","/about","/support","/privacy","/terms","/shipping-policy","/organization-invitations/{id}","/login","/register","/verify-email","/recover","/recover/confirm","/personal","/personal/overview","/personal/overview/shipments","/personal/overview/status","/personal/overview/services","/personal/overview/routes","/personal/overview/fees","/personal/overview/parcels","/personal/profile","/personal/addresses","/personal/create","/personal/shipments","/personal/shipments/{id}","/personal/drafts/{id}","/personal/notifications","/personal/lookup","/personal/labels","/personal/action-required","/personal/reports","/personal/billing","/personal/security","/personal/settings","/personal/support","/operations/station","/operations/support","/personal/applications","/personal/applications/{id}","/merchant","/merchant/{org}/overview","/merchant/{org}/notifications","/merchant/{org}/lookup","/merchant/{org}/labels","/merchant/{org}/support","/merchant/{org}/team","/merchant/{org}/contacts","/merchant/{org}/facilities","/merchant/{org}/facilities/{id}","/merchant/{org}/create","/merchant/{org}/preparations","/merchant/{org}/imports","/merchant/{org}/shipments","/merchant/{org}/shipments/{id}"))routes.addViewController(path).setViewName("forward:/index.html");}
             public void addInterceptors(InterceptorRegistry interceptors){interceptors.addInterceptor(new HandlerInterceptor(){
                 public boolean preHandle(jakarta.servlet.http.HttpServletRequest request,jakarta.servlet.http.HttpServletResponse response,Object handler){response.setHeader("Cache-Control","no-store");response.setHeader("Referrer-Policy","no-referrer");response.setHeader("X-Content-Type-Options","nosniff");return true;}
             });}
@@ -568,6 +568,86 @@ final class S003CustomerBrowserRuntime {
         String origin(){return "http://127.0.0.1:"+server.getAddress().getPort();}
         public void close()throws Exception{server.stop(0);executor.shutdownNow();assertTrue(executor.awaitTermination(5,TimeUnit.SECONDS),"OWNED_INBOX_CONTROL_CLEANUP_REQUIRED");}
     }
+    @TestConfiguration(proxyBeanMethods=false)
+    @Import({Host.class,StationCounterHttp.class})
+    static class CounterHost {
+        @Bean StationCounterHttp.Desk stationDesk(CounterBookingPostgresCases fixture,
+                com.elogistic.backend.identity.api.staff.OperationalStaffAdmission staff) {
+            return fixture.browserDesk(staff);
+        }
+    }
+
+    static void runStationCounter(DataSource source, CounterBookingPostgresCases fixture,
+            UUID station, UUID transaction, String staffPassword) throws Exception {
+        Path web = Path.of("../frontend/web").toAbsolutePath().normalize();
+        assertTrue(Files.isRegularFile(web.resolve("dist-customer/index.html")));
+        Path directory = Files.createTempDirectory(Path.of(System.getenv("TASK_C_PRIVATE_DIRECTORY")), "counter-browser-");
+        try (var smtp = new CustomerSmtpTestInbox(1,false,false,250,null,120000)) {
+            String password = randomKey();
+            var cert = certificate(directory,password);
+            String pin = Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest(cert.getPublicKey().getEncoded()));
+            int port = freeLoopbackPort();
+            String origin = "https://127.0.0.1:" + port;
+            var settings = properties(web,directory,password,origin,port,smtp.port());
+            settings.put("identity.operations.enabled",true);
+            settings.put("identity.operations.environment","TEST");
+            settings.put("identity.staff.enabled",true);
+            settings.put("identity.staff.environment","TEST");
+            settings.put("support.tickets.organization-enabled",false);
+            settings.put("shipping.pilot.station-counter-enabled",true);
+            var environment = new StandardServletEnvironment();
+            environment.getPropertySources().remove("systemEnvironment");
+            environment.getPropertySources().addFirst(new MapPropertySource("owned-counter",settings));
+            environment.setActiveProfiles("test","identity","postgres","customer");
+            try (var context = new SpringApplicationBuilder(CounterHost.class).environment(environment)
+                    .logStartupInfo(false).initializers(app -> {
+                        app.getBeanFactory().registerSingleton("dataSource",source);
+                        app.getBeanFactory().registerSingleton("counterFixture",fixture);
+                    }).run()) {
+                context.getBean(StationCounterHttp.class);
+                var command = browserCommand(web,directory,origin,pin,"playwright-counter-runtime.config.ts");
+                command.environment().put("J3_PASSWORD",staffPassword);
+                command.environment().put("J3_STATION",station.toString());
+                command.environment().put("J3_TRANSACTION",transaction.toString());
+                var process = command.start();
+                try {
+                    var pdf = directory.resolve("labels.pdf");
+                    var codes = directory.resolve("codes.json");
+                    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(110);
+                    while (!process.waitFor(150,TimeUnit.MILLISECONDS)) {
+                        assertTrue(System.nanoTime()<deadline,"COUNTER_BROWSER_TIMEOUT");
+                        if (Files.exists(codes) || !Files.isRegularFile(pdf,LinkOption.NOFOLLOW_LINKS)) continue;
+                        assertTrue(Files.size(pdf) <= 4_194_304);
+                        try (var document = org.apache.pdfbox.Loader.loadPDF(pdf.toFile())) {
+                            assertEquals(2,document.getNumberOfPages());
+                            var decoded = List.of(CounterBookingPostgresCases.readBarcode(document,0),
+                                    CounterBookingPostgresCases.readBarcode(document,1));
+                            Path tmp = Files.writeString(directory.resolve("codes.tmp"),
+                                    JSON.writeValueAsString(decoded),StandardOpenOption.CREATE_NEW);
+                            Files.move(tmp,codes,StandardCopyOption.ATOMIC_MOVE);
+                        }
+                    }
+                    assertEquals(0,process.exitValue(),"COUNTER_BROWSER_FAILED");
+                    var result = JSON.readTree(Files.readAllBytes(directory.resolve("safe-browser-results.json")));
+                    assertEquals("passed",result.get("status").asString());
+                    assertEquals(1,result.get("passed").asInt());
+                    assertTrue(Files.isRegularFile(codes));
+                } finally { finishOwned(process); }
+            }
+        } finally {
+            for (String file : List.of("server.p12","labels.pdf","labels.pdf.part","codes.json","codes.tmp"))
+                Files.deleteIfExists(directory.resolve(file));
+        }
+    }
+
+    private static ProcessBuilder browserCommand(Path web,Path directory,String origin,String pin,String config)throws Exception{
+        if(System.getenv("NODE_OPTIONS")!=null && !System.getenv("NODE_OPTIONS").isBlank())throw new IllegalStateException("UNTRUSTED_NODE_OPTIONS");
+        Process check=new ProcessBuilder("node","--version").redirectErrorStream(true).start();try{String version=new String(check.getInputStream().readNBytes(128),StandardCharsets.UTF_8).strip();assertTrue(check.waitFor(10,TimeUnit.SECONDS));assertEquals("v24.13.0",version,"PINNED_BROWSER_NODE_REQUIRED");}finally{finishOwned(check);}
+        var command=new ProcessBuilder("node",web.resolve("node_modules/@playwright/test/cli.js").toString(),"test","--config",web.resolve(config).toString()).directory(web.toFile()).redirectErrorStream(true).redirectOutput(directory.resolve("browser-private.log").toFile());
+        var env=command.environment();env.keySet().removeIf(k->k.startsWith("PG_") || k.startsWith("IDENTITY_") || k.startsWith("CUSTOMER_") || Set.of("GITHUB_TOKEN","ACTIONS_RUNTIME_TOKEN","ACTIONS_ID_TOKEN_REQUEST_TOKEN").contains(k));
+        env.put("S003_BROWSER_ORIGIN",origin);env.put("S003_BROWSER_CERT",directory.resolve("server-cert.pem").toString());env.put("S003_BROWSER_SPKI",pin);env.put("S003_BROWSER_PRIVATE_DIRECTORY",directory.toString());env.put("NODE_EXTRA_CA_CERTS",directory.resolve("server-cert.pem").toString());env.put("C04_SAFE_REPORT",directory.resolve("safe-browser-results.json").toString());
+        return command;
+    }
     private static void node(Path web,Path directory,String origin,InboxControl inbox,String pin)throws Exception{node(web,directory,origin,inbox,pin,"playwright-customer-runtime.config.ts");}
     private static void node(Path web,Path directory,String origin,InboxControl inbox,String pin,String config)throws Exception{
         node(web,directory,origin,inbox,pin,config,null);
@@ -589,11 +669,9 @@ final class S003CustomerBrowserRuntime {
                 || shipment!=null || Boolean.getBoolean("test.e.business-clock") || !parcels.isEmpty()))
             throw new IllegalArgumentException("COD_BATCH_TEST_ONLY");
         if(cancellation && (codIntake || !"playwright-operations-runtime.config.ts".equals(config) || shipment!=null))throw new IllegalArgumentException("D_TEST_SCOPE");
-        if(System.getenv("NODE_OPTIONS")!=null && !System.getenv("NODE_OPTIONS").isBlank())throw new IllegalStateException("UNTRUSTED_NODE_OPTIONS");
-        Process check=new ProcessBuilder("node","--version").redirectErrorStream(true).start();try{String version=new String(check.getInputStream().readNBytes(128),StandardCharsets.UTF_8).strip();assertTrue(check.waitFor(10,TimeUnit.SECONDS));assertEquals("v24.13.0",version,"PINNED_BROWSER_NODE_REQUIRED");}finally{finishOwned(check);}
-        var command=new ProcessBuilder("node",web.resolve("node_modules/@playwright/test/cli.js").toString(),"test","--config",web.resolve(config).toString()).directory(web.toFile()).redirectErrorStream(true).redirectOutput(directory.resolve("browser-private.log").toFile());
-        var env=command.environment();env.keySet().removeIf(k->k.startsWith("PG_") || k.startsWith("IDENTITY_") || k.startsWith("CUSTOMER_") || Set.of("GITHUB_TOKEN","ACTIONS_RUNTIME_TOKEN","ACTIONS_ID_TOKEN_REQUEST_TOKEN").contains(k));
-        env.put("S003_BROWSER_ORIGIN",origin);env.put("S003_BROWSER_INBOX",inbox.origin());env.put("S003_BROWSER_INBOX_NONCE",inbox.nonce);env.put("S003_BROWSER_CERT",directory.resolve("server-cert.pem").toString());env.put("S003_BROWSER_SPKI",pin);env.put("S003_BROWSER_PRIVATE_DIRECTORY",directory.toString());env.put("NODE_EXTRA_CA_CERTS",directory.resolve("server-cert.pem").toString());env.put("C04_SAFE_REPORT",directory.resolve("safe-browser-results.json").toString());
+        var command=browserCommand(web,directory,origin,pin,config);
+        var env=command.environment();
+        env.put("S003_BROWSER_INBOX",inbox.origin());env.put("S003_BROWSER_INBOX_NONCE",inbox.nonce);
         env.remove("S003_OPERATIONS_BUSINESS_ORGANIZATION");
         env.remove("S003_COD_INTAKE");
         env.remove("S003_COD_BATCH");

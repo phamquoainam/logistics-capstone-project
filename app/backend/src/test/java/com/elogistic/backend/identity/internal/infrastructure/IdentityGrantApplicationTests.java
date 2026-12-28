@@ -476,7 +476,7 @@ class IdentityGrantApplicationTests {
                         throw new AssertionError("J3_SHORT_DUTY_FAILED",failed);
                     }
                 });
-                verify.currentRevision();
+                verify.currentRevision(Boolean.getBoolean("test.j3.browser") ? SESSION_PASSWORD : null);
                 assertEquals(2,new org.springframework.jdbc.core.JdbcTemplate(source).queryForObject("""
                         SELECT count(*) FROM dispatch.operational_site_assignment
                          WHERE site_id=? AND account_id=? AND permission='FREIGHT_PAYMENT_RECORD'

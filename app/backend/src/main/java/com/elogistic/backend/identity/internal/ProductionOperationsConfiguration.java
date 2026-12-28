@@ -33,6 +33,12 @@ public class ProductionOperationsConfiguration {
             ||!"NONE".equalsIgnoreCase(environment.getProperty("server.forward-headers-strategy","NONE")))throw new IllegalStateException("STAFF_LOCAL_TEST_ISOLATION_REQUIRED");
         return true;
     }
+    static boolean stationCounterEnabled(Environment env) {
+        return "true".equals(env.getProperty("shipping.pilot.station-counter-enabled"))
+                && Set.of(env.getActiveProfiles()).contains("test")
+                && "TEST".equals(env.getProperty("identity.operations.environment"))
+                && "TEST".equals(env.getProperty("shipping.pilot.environment")) && enabled(env);
+    }
     static boolean pickupReceiving(Environment environment) {
         if (!"true".equals(environment.getProperty("shipping.pilot.pickup-receiving-enabled"))) return false;
         if (!enabled(environment) || !"true".equals(environment.getProperty("shipping.pilot.pickup-enabled"))
@@ -115,7 +121,7 @@ public class ProductionOperationsConfiguration {
             return ProductionOperationsComposition.create(source,tokens,protection,new JdbcIdentityRateLimiter(source,limiter),ProductionCustomerConfiguration.customerTransport(environment,clock),environment.getRequiredProperty("customer.security.origin"),current,clock,available,receiving,assignment,reassignment,cashierAssignment(environment),
                     deliveryException(environment,"shipping.pilot.dispatcher-reattempt-enabled"),
                     deliveryException(environment,"shipping.pilot.station-handback-enabled"),
-                    deliveryException(environment,"shipping.pilot.return-handover-enabled"));
+                    deliveryException(environment,"shipping.pilot.return-handover-enabled"), stationCounterEnabled(environment));
         }catch(Exception unavailable){throw new IllegalStateException("STAFF_RUNTIME_CONFIGURATION_INVALID");}
         finally{verifiers.values().forEach(k->Arrays.fill(k,(byte)0));encryptors.values().forEach(k->Arrays.fill(k,(byte)0));if(limiter!=null)Arrays.fill(limiter,(byte)0);}
     }

@@ -35,13 +35,13 @@ public final class ProductionOperationalGuard extends OncePerRequestFilter {
     private final BooleanSupplier cashierAssignment;
     private final BooleanSupplier reattempt, handback, returnHandover;
     private static final String CASHIER_SHIFTS = SITE_PATH + "/cashier-shifts/(?:candidates|list|history|confirm|receipt)";
-    private final boolean pickupReceiving;
+    private final boolean pickupReceiving, stationCounter;
     private final BooleanSupplier pickupAssignment;
     private final BooleanSupplier pickupReassignment;
     private static final String PICKUP_REQUESTS = SITE_PATH + "/pickup-requests";
     private static final String PICKUP_ASSIGNMENT = PICKUP_REQUESTS + "/" + PATH_UUID + "/assignments";
     private static final String PICKUP = SITE_PATH + "/pickup-receiving";
-    private ProductionOperationalGuard(){tokens=null;requests=null;staff=null;authentication=null;activation=null;browser=null;limiter=null;origin=null;environment=null;cashierAssignment=()->false;reattempt=()->false;handback=()->false;returnHandover=()->false;pickupReceiving=false;pickupAssignment=()->false;pickupReassignment=()->false;available=()->false;}
+    private ProductionOperationalGuard(){tokens=null;requests=null;staff=null;authentication=null;activation=null;browser=null;limiter=null;origin=null;environment=null;cashierAssignment=()->false;reattempt=()->false;handback=()->false;returnHandover=()->false;pickupReceiving=false;stationCounter=false;pickupAssignment=()->false;pickupReassignment=()->false;available=()->false;}
     public static ProductionOperationalGuard disabled(){return new ProductionOperationalGuard();}
     public ProductionOperationalGuard(ProductionAccessTokens tokens,ProductionStaffRequestAdmission requests,OperationalStaffAdmission staff,
         ProductionAuthenticationHttp authentication,StaffInvitationActivation activation,IdentityBrowserState browser,
@@ -79,13 +79,15 @@ public final class ProductionOperationalGuard extends OncePerRequestFilter {
         BooleanSupplier pickupAssignment,BooleanSupplier pickupReassignment,BooleanSupplier cashierAssignment,
         BooleanSupplier reattempt,BooleanSupplier handback){
         this(tokens,requests,staff,authentication,activation,browser,limiter,origin,environment,available,
-                pickupReceiving,pickupAssignment,pickupReassignment,cashierAssignment,reattempt,handback,()->false);
+                pickupReceiving,pickupAssignment,pickupReassignment,cashierAssignment,reattempt,handback,()->false,false);
     }
     public ProductionOperationalGuard(ProductionAccessTokens tokens,ProductionStaffRequestAdmission requests,OperationalStaffAdmission staff,
         ProductionAuthenticationHttp authentication,StaffInvitationActivation activation,IdentityBrowserState browser,
         IdentityRateLimiter limiter,String origin,String environment,BooleanSupplier available,boolean pickupReceiving,
         BooleanSupplier pickupAssignment,BooleanSupplier pickupReassignment,BooleanSupplier cashierAssignment,
-        BooleanSupplier reattempt,BooleanSupplier handback,BooleanSupplier returnHandover){
+        BooleanSupplier reattempt,BooleanSupplier handback,BooleanSupplier returnHandover,boolean stationCounter){
+        if(stationCounter && !"TEST".equals(environment))throw new IllegalArgumentException("COUNTER_TEST_ONLY");
+        this.stationCounter=stationCounter;
         this.returnHandover=Objects.requireNonNull(returnHandover);
         this.reattempt=Objects.requireNonNull(reattempt);this.handback=Objects.requireNonNull(handback);
         this.cashierAssignment=Objects.requireNonNull(cashierAssignment);
@@ -146,6 +148,11 @@ public final class ProductionOperationalGuard extends OncePerRequestFilter {
         }catch(Exception unavailable){deny(response,503,"STAFF_UNAVAILABLE");}
     }
     private boolean operationsOperation(String method,String path,String query){
+        if (path.contains("/counter/")) {
+            return stationCounter && "POST".equals(method) && query==null
+                    && path.matches(SITE_PATH + "/counter/" + PATH_UUID
+                            + "/(?:revision|quote|booking|payment|labels|scans|acceptance|receipt)");
+        }
         if (path.contains("/pickup-recoveries")) {
             return "TEST".equals(environment) && pickupAssignment.getAsBoolean() && switch (method) {
                 case "GET" -> path.matches(SITE_PATH + "/pickup-recoveries");

@@ -80,6 +80,10 @@ const station: StationOperationsClient = {
 };
 session.subscribe(() => { if (session.getSnapshot().status !== 'authenticated') sites.clear(); });
 export const operationsClient = {
+  listCounterStations: async () => (await siteDirectory()).filter(s => s.type === 'STATION'
+    && s.capabilities.includes('SITE_READ') && s.capabilities.includes('STATION_INTAKE')),
+  stationCounter: session.stationCounter,
+  counterLabel: session.counterLabel,
   physicalReturnsEnabled: stationReturnsEnabled,
   returnPlanningPending: session.returnPlanningPending,
   returnPlanning: (code: string, returnId: string, shipmentId: string, manifestId: string | null = null, afterManifest: string | null = null) => session.returnPlanning({
