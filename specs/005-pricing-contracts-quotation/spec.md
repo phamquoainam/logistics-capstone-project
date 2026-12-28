@@ -30,7 +30,11 @@ Phân biệt cước so sánh với dịch vụ nhận đặt. Khi bật `shippi
 Personal hoặc Business có phụ lục đúng tổ chức, phiên bản hợp đồng và kỳ hiệu lực.
 Gửi tại quầy Bến Nam, An Phú đến Đông Cảng, Bình Hải hoặc Chợ Mới, An Phú,
 1–5 kiện hàng thường, cùng dịch vụ, không COD. Chiều ngược chỉ dành cho hoàn
-hợp lệ. Pickup, COD, Walk-in và nhập Excel giữ STANDARD.
+hợp lệ. Ở giai đoạn V107–V108, Pickup, COD, Walk-in và nhập Excel giữ STANDARD.
+
+Trên TEST lưu bền, xem [phạm vi dịch vụ theo tuyến của SERVICE-COMPOSE-2](design.md#service-compose-2--test-road-services-on-the-bến-nam--đông-cảng-route)
+trước khi chọn Pickup hoặc COD. Chỉ dùng dịch vụ đã công bố cho đúng tuyến
+và phương thức gửi. Một đơn không thể vừa Pickup vừa COD.
 
 | VND mỗi kiện, 500 g đầu + mỗi 500 g tiếp theo | Nội tỉnh | Liên tỉnh cùng vùng | Liên vùng | Mốc phát lần đầu trước 18h |
 |---|---:|---:|---:|---|
