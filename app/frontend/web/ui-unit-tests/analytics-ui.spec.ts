@@ -64,14 +64,29 @@ test('global selects apply immediately without an Apply button and keep the same
   expect(new URL(page.url()).searchParams.has('status')).toBe(false);
 });
 
+test('Personal counts bookings without a Station receipt without implying handover is still due', async ({ page, context }) => {
+  await fixture(context); await page.goto(overview);
+  const note = page.getByText('Nhóm chưa tiếp nhận gồm cả đơn đã hủy trước khi gửi hàng.', { exact: true });
+  await expect(note).toBeVisible();
+  await expect(page.locator(metric('AWAITING_HANDOVER'))).toContainText('13');
+  await page.locator('.an-status-legend').getByRole('link', { name: /Chưa tiếp nhận/ }).click();
+  await expect(page).toHaveURL(/status=WAITING_FOR_HANDOVER/);
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Vận đơn chưa tiếp nhận', exact: true })).toBeVisible();
+  await expect(note).toBeVisible();
+  await expect(page.locator('.an-source tbody tr')).toHaveCount(13);
+  await expect(page.locator('.an-dashboard')).not.toContainText('Chờ bàn giao');
+});
+
 test('zero KPI and status groups cannot expand a filtered cohort through a contradictory drill', async ({ page, context }) => {
   await fixture(context); await page.goto(overview + '&status=AT_STATION');
   await expect(page.locator(metric('AWAITING_HANDOVER'))).toHaveText('0vận đơn');
   await expect(page.locator('[data-metric=AWAITING_HANDOVER] a')).toHaveCount(0);
-  await expect(page.locator('.an-status-legend').getByRole('link', { name: /Chờ bàn giao/ })).toHaveCount(0);
+  await expect(page.locator('.an-status-legend').getByRole('link', { name: /Chưa tiếp nhận/ })).toHaveCount(0);
+  await expect(page.getByText(/Nhóm chưa tiếp nhận gồm cả/)).toHaveCount(0);
   await page.locator(metric('BOOKED_SHIPMENTS')).click();
   await expect(page.locator('.an-source tbody tr')).toHaveCount(12);
-  await expect(page.locator('.an-source tbody tr')).not.toContainText(['Chờ bàn giao']);
+  await expect(page.locator('.an-source tbody tr')).not.toContainText(['Chưa tiếp nhận']);
 });
 
 test('presets apply in one click and Back/Forward restore dates and global selections', async ({ page, context }) => {

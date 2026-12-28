@@ -111,7 +111,7 @@ test('WAITING category bookmark sends its real status filter rather than display
   const reads = await fixture(context); await page.goto('/personal/shipments?category=WAITING');
   await expect(page.locator('.pm-results-heading')).toContainText('23 vận đơn phù hợp');
   expect(reads.at(-1)!.searchParams.get('status')).toBe('WAITING_FOR_HANDOVER');
-  await expect(page.locator('.pm-table tbody tr').first()).toContainText('Chờ bàn giao');
+  await expect(page.locator('.pm-table tbody tr').first()).toContainText('Chưa tiếp nhận');
 });
 
 test('detail preserves source page filters columns and named URL tab on refresh and return', async ({ page, context }) => {
@@ -143,6 +143,7 @@ test('visible-column CSV exports current selected rows only and selection resets
   await page.locator('.pm-table tbody input[type=checkbox]').first().check();
   const downloading = page.waitForEvent('download'); await page.getByRole('button', { name: 'Xuất CSV đã chọn', exact: true }).click();
   const file = await downloading; const path = await file.path(); const text = await readFile(path!, 'utf8');
+  expect(text).toContain('Chưa tiếp nhận');
   expect(text).toContain('1 vận đơn đã tải; không phải toàn bộ 45'); expect(text).toContain('LOCAL/TEST SIMULATION'); expect(text).not.toContain('+84901234567');
   await expect(page.getByRole('status')).toContainText('Đã xuất 1 vận đơn');
   await page.getByRole('button', { name: 'Trang sau', exact: true }).click(); await expect(page.locator('.pm-table tbody tr')).toHaveCount(20);
@@ -208,7 +209,7 @@ test('a malformed status suppresses the Personal list until a valid page is read
   await expect(page.locator('.pm-table')).toHaveCount(0);
   await page.getByRole('button', { name: 'Tải lại vận đơn', exact: true }).click();
   await expect(page.locator('.pm-table tbody tr')).toHaveCount(1);
-  await expect(page.locator('.pm-table')).toContainText('Chờ bàn giao');
+  await expect(page.locator('.pm-table')).toContainText('Chưa tiếp nhận');
   expect(reads).toHaveLength(1);
 });
 

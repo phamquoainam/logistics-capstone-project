@@ -6,7 +6,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { customerClient, CustomerApiError } from './client';
 import type { BusinessPreparation, BusinessShipmentView } from './client';
 import type { BusinessContext } from './business-data';
-import type { OrganizationManagementItem } from './business-management-data';
+import { intakeLabel, type OrganizationManagementItem } from './business-management-data';
 import { SavedShippingSnapshot } from './ShipmentEntryFields';
 import { pilotMoney } from './PilotShipping';
 import { BusinessShipmentTabs } from './BusinessShipmentTabs';
@@ -89,7 +89,7 @@ function BusinessDetail({ context, id }: DetailProps) {
   }
   return <section className="sd-page se-entry om-detail"><div className="pw-page-heading"><div><span className="pw-eyebrow">{context.displayName}</span><h1 tabIndex={-1}>Chi tiết vận đơn doanh nghiệp</h1></div><Link className="pw-secondary" to={back}>{actionReturn ? 'Quay lại đơn cần xử lý' : back.startsWith('/merchant/' + context.organizationId + '/reports') ? 'Quay lại báo cáo' : back.startsWith('/merchant/' + context.organizationId + '/finance') ? 'Quay lại cước & đối soát' : back.includes('/support') ? 'Quay lại hỗ trợ doanh nghiệp' : back.endsWith('/lookup') ? 'Quay lại tra cứu' : back.endsWith('/labels') ? 'Quay lại nhãn' : 'Danh sách vận đơn'}</Link></div>
     {!current ? <p role="status">Đang tải vận đơn…</p> : current.error ? <div className="cp-notice cp-error"><p role="alert">{current.error}</p><button className="sd-link" onClick={() => setRevision(v => v + 1)}>Tải lại</button></div> : data && item && <ShipmentCancellation key={key + ':' + context.membershipId} shipment={data.shipment} context={context} handling={item.handling}>
-      <div className="pb-shipment-heading"><h2 className="pb-code">{data.shipment.code}</h2><span className="pb-unpaid">UNPAID</span><span>{item.status === 'AT_STATION' ? 'Đã tiếp nhận tại Station' : 'Chờ bàn giao'}</span></div>
+      <div className="pb-shipment-heading"><h2 className="pb-code">{data.shipment.code}</h2><span className="pb-unpaid">UNPAID</span><span>{intakeLabel(item)}</span></div>
       <BusinessShipmentTabs context={context} data={data} transportTracking={<PrivateShipmentTimeline shipment={data.shipment} context={context} />} handling={item.handling} tab={tab} change={change} download={() => { void label(); }} busy={busy} canLabel={item.allowedActions.includes('READ_LABEL')} history={<OrganizationInternalHistory key={context.organizationId + ':' + id + ':' + context.authorityVersion} context={context} id={id} revision={historyRevision} />} publicTracking={<PublicTrackingShare scopeKey={context.organizationId + ':' + context.membershipId + ':' + context.authorityVersion + ':' + id} load={() => customerClient.readBusinessTrackingReference(context, id)} />} />
       {tab === 'overview' && <div id="business-panel-overview" role="tabpanel" tabIndex={0} aria-labelledby="business-tab-overview" className="se-review-grid"><SavedShippingSnapshot input={data.shipment.input} /><div className="se-column">
         {current.preparation && <SourceFacts data={current.preparation} item={item} />}

@@ -45,6 +45,8 @@ test('status ratios and acceptance durations use the full cohort, not the twenty
   await expect(page.locator('.sr-analysis')).toContainText('22 vận đơn đã tiếp nhận / 45 vận đơn'); await expect(page.locator('.sr-totals')).toContainText('1 phút 0 giây');
   await page.getByRole('button', { name: 'Trạng thái', exact: true }).click(); await expect(page.locator('.sr-status-list')).toContainText('48,89%');
   await expect(page.locator('.sr-status-list')).toContainText('Mẫu số: 45');
+  await expect(page.locator('.sr-status-list').getByRole('link', { name: 'Chưa tiếp nhận', exact: true })).toBeVisible();
+  await expect(page.locator('.sr-status-list')).toContainText('gồm cả đơn đã hủy');
   await page.locator('.sr-status-list').getByRole('link', { name: 'Đã tiếp nhận tại Station', exact: true }).click(); await expect(page).toHaveURL(/status=AT_STATION/);
 });
 test('zero denominator and absent sample stay N/A while future delivery and exceptions never show fake zero reports', async ({ page, context }) => {

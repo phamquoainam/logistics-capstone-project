@@ -1,9 +1,11 @@
 import { roadServices } from './pilot-locations';
 type ServiceCode = keyof typeof roadServices;
 
+export const receiptNote = 'Nhóm chưa tiếp nhận gồm cả đơn đã hủy trước khi gửi hàng.';
+
 export const metricDefinitions = {
   BOOKED_SHIPMENTS: { title: 'Vận đơn đã đặt', unit: 'SHIPMENT', dimension: 'shipments', description: 'Số vận đơn đã Booking trong kỳ; mỗi vận đơn chỉ tính một lần.' },
-  AWAITING_HANDOVER: { title: 'Chờ bàn giao', unit: 'SHIPMENT', dimension: 'status', description: 'Vận đơn đặt trong kỳ chưa có sự kiện Carrier tiếp nhận được ghi nhận.' },
+  AWAITING_HANDOVER: { title: 'Chưa tiếp nhận', unit: 'SHIPMENT', dimension: 'status', description: 'Vận đơn đặt trong kỳ chưa có biên nhận tại trạm, kể cả đơn đã hủy.' },
   ACCEPTED_SHIPMENTS: { title: 'Đã tiếp nhận', unit: 'SHIPMENT', dimension: 'status', description: 'Vận đơn đặt trong kỳ đã được Carrier nhận tại Station; không đồng nghĩa đã giao.' },
   CONFIRMED_FEES: { title: 'Cước đã xác nhận', unit: 'VND', dimension: 'fees', description: 'Cước chốt khi Booking của vận đơn trong kỳ. Đây không phải số tiền đã thu.' },
   UNPAID_OBLIGATIONS: { title: 'Chưa thanh toán khi đặt đơn', unit: 'VND', dimension: 'fees', description: 'Tổng cước có trạng thái UNPAID khi đặt đơn. Số tiền chưa phản ánh các lần hủy đơn hoặc thanh toán sau đó.' },

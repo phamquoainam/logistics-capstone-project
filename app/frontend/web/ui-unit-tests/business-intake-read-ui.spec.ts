@@ -83,6 +83,25 @@ async function merchantDetail(context: BrowserContext, phase: 'accepted' | 'wait
   return { api, item, shipment, path: '/merchant/' + toolsContext.organizationId + '/shipments/' + shipment.id };
 }
 
+for (const [phase, label] of [
+  ['accepted', 'Đã tiếp nhận tại Station'],
+  ['waiting', 'Chưa tiếp nhận'],
+  ['legacy', 'Chưa có thông tin tiếp nhận'],
+] as const) {
+  test('Merchant lookup and labels respect intake evidence: ' + phase, async ({ page, context }) => {
+    const { shipment } = await merchantDetail(context, phase);
+    const root = '/merchant/' + toolsContext.organizationId;
+    await page.goto(root + '/lookup');
+    await page.getByLabel('Danh sách mã', { exact: true }).fill(shipment.code);
+    await page.getByRole('button', { name: 'Tra cứu', exact: true }).click();
+    await expect(page.locator('.bst-match').getByText(label, { exact: true })).toBeVisible();
+    await page.goto(root + '/labels');
+    const row = page.getByRole('row').filter({ hasText: shipment.code });
+    await expect(row.getByText(label, { exact: true })).toBeVisible();
+    await expect(row).not.toContainText('Chờ bàn giao');
+  });
+}
+
 test('Merchant detail renders current Station event without rewriting Booking or UNPAID', async ({ page, context }) => {
   const { api, item, shipment, path } = await merchantDetail(context, 'accepted');
   await page.goto(path);

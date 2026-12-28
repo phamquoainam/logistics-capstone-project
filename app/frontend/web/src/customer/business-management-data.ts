@@ -16,6 +16,11 @@ function integer(value: unknown): asserts value is number { check(Number.isSafeI
 function instant(value: unknown): asserts value is string { check(typeof value === 'string' && /^\d{4}-\d\d-\d\dT.*Z$/.test(value) && Number.isFinite(Date.parse(value))); }
 function text(value: unknown, max: number): asserts value is string { check(typeof value === 'string' && value.trim().length > 0 && value.length <= max && !/[\u0000-\u001f\u007f]/.test(value)); }
 function count(value: unknown): asserts value is string { check(typeof value === 'string' && /^(0|[1-9][0-9]{0,79})$/.test(value)); }
+export function intakeLabel(item: OrganizationManagementItem) {
+  if (!item.handling) return 'Chưa có thông tin tiếp nhận';
+  return item.handling.state === 'AT_STATION' ? 'Đã tiếp nhận tại Station' : 'Chưa tiếp nhận';
+}
+
 export function parseAssignment(value: unknown, org: string, shipment: string): Assignment {
   object(value, ['shipmentId', 'organizationId', 'assigneeAccountId', 'version', 'updatedAt']); check(value.shipmentId === shipment && value.organizationId === org); managementId(value.shipmentId); nullableId(value.assigneeAccountId); integer(value.version);
   if (!value.version) check(value.assigneeAccountId === null && value.updatedAt === null); else instant(value.updatedAt);
