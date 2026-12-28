@@ -2326,10 +2326,12 @@ class BaselineSourceInventoryTests(unittest.TestCase):
                 source = Path(directory) / 'source'; source.mkdir()
                 output = Path(directory) / 'output'
                 for state in ('passed', 'missing', 'renamed', 'failure', 'error', 'skipped'):
-                    suite = ET.Element('testsuite', name=name, tests='1', failures='0', errors='0', skipped='0')
-                    case = ET.SubElement(suite, 'testcase', name=methods[0], classname=name)
+                    suite = ET.Element('testsuite', name=name, tests=str(len(methods)), failures='0', errors='0', skipped='0')
+                    for method in methods:
+                        ET.SubElement(suite, 'testcase', name=method, classname=name)
+                    case = suite[-1]
                     if state == 'missing':
-                        suite.remove(case); suite.set('tests', '0')
+                        suite.remove(case); suite.set('tests', str(len(suite)))
                     elif state == 'renamed':
                         case.set('name', 'unknownBaselineCase')
                     elif state != 'passed':
