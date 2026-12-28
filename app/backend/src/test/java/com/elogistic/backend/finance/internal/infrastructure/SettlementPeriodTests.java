@@ -400,6 +400,29 @@ public class SettlementPeriodTests {
         return env;
     }
 
+    @Test void collectionMustMatchEveryBookedParcelRegardlessOfOrder() {
+        var batch=new FreshCodReviewCoverage(source,org,3);
+        var missing=com.elogistic.backend.finance.api.CodReconciliationReceipts.Unavailable.class;
+        var parcels=List.of(randomUUID(),randomUUID(),randomUUID(),randomUUID());
+        for(int count : List.of(1,2,4)) {
+            var ids=parcels.subList(0,count);
+            var booked=Set.copyOf(ids);
+            batch.requireMatchingParcels(booked,ids.reversed());
+            assertThrows(missing,()->batch.requireMatchingParcels(booked,ids.subList(1,ids.size())));
+            var changed=new ArrayList<>(ids);
+            changed.add(randomUUID());
+            assertThrows(missing,()->batch.requireMatchingParcels(booked,changed));
+            changed.removeFirst();
+            assertThrows(missing,()->batch.requireMatchingParcels(booked,changed));
+        }
+        var pair=parcels.subList(0,2);
+        assertThrows(missing,()->batch.requireMatchingParcels(Set.of(),pair));
+        assertThrows(missing,()->batch.requireMatchingParcels(Set.copyOf(pair),List.of(pair.getFirst(),pair.getLast(),pair.getFirst())));
+        assertThrows(missing,()->batch.requireMatchingParcels(Set.copyOf(pair),List.of(pair.getFirst(),pair.getFirst())));
+        assertThrows(missing,()->batch.requireMatchingParcels(Set.copyOf(pair),Arrays.asList(pair.getFirst(),null)));
+        new FreshCodReviewCoverage(source,org).requireMatchingParcels(Set.of(),pair);
+    }
+
     @Test void isolatedHostRequiresUniqueFreightCoverageAndExplicitTestActivation() {
         var env = testPolicy();
         var batch=new FreshCodReviewCoverage(source,org,3);

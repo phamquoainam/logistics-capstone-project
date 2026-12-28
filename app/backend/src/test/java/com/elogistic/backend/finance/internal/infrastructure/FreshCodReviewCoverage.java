@@ -317,8 +317,14 @@ public final class FreshCodReviewCoverage implements JdbcBusinessCodBookings.Fre
         if(basis==null)throw new Unavailable();
         var rows=jdbc.queryForList("SELECT parcel_id FROM finance.cod_collection_item WHERE collection_id=?",
                 UUID.class,collection);
+        requireMatchingParcels(basis.parcels(),rows);
+    }
+
+    void requireMatchingParcels(java.util.Set<UUID> booked,java.util.List<UUID> rows) {
+        if(rows.stream().anyMatch(Objects::isNull))throw new Unavailable();
         var actual=java.util.Set.copyOf(rows);
-        if(actual.size()!=rows.size() || (basis.parcels().isEmpty() ? actual.size()!=2 : !basis.parcels().equals(actual)))
+        // Only the historical single-booking probe has no captured parcel IDs.
+        if(actual.size()!=rows.size() || (booked.isEmpty() ? maxBookings!=1 || actual.size()!=2 : !booked.equals(actual)))
             throw new Unavailable();
     }
 

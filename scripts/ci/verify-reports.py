@@ -2348,6 +2348,7 @@ REQUIRED[BASE + 'finance.internal.infrastructure.SettlementPeriodTests'] = [
     'approveCommittedBatchOnceAndRecoverOnlyTheSameCommandUnderLiveAuthority',
     'approvedZeroNetStatementMustNeverHaveAPaymentAttempt',
     'checksExactOrganizationResourceAndCurrentAdmissionAroundTheRead',
+    'collectionMustMatchEveryBookedParcelRegardlessOfOrder',
     'deductionRequiresCommittedOriginalAndExactReservationThroughApproval',
     'disabledOrRevokedPostingRollsBackAndDeclineCannotBecomePaid',
     'earlierPartialApprovalCannotFundANewAllocation',
