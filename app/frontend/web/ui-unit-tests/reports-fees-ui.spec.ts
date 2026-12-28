@@ -60,9 +60,12 @@ test('report CSV exports full period aggregates without PII or twenty-row trunca
 });
 test('fees use exact cohort totals and page-only CSV while pagination does not change aggregates', async ({ page, context }) => {
   await fixture(context); await page.goto(billing); await expect(page.locator('.sf-list tbody tr')).toHaveCount(20); await expect(page.locator('[data-metric=CONFIRMED_FEES]')).toContainText('925.000');
+  await expect(page.locator('.sf-page header')).toContainText('chưa phản ánh các lần hủy hoặc thanh toán sau đó');
+  await expect(page.locator('[data-metric=UNPAID_OBLIGATIONS]')).toContainText('Chưa thanh toán khi đặt đơn');
+  await expect(page.locator('.sf-list tbody tr').first()).toContainText('UNPAID · Khi đặt đơn');
   await page.getByRole('button', { name: 'Trang sau', exact: true }).click(); await expect(page.locator('.sf-list tbody tr')).toHaveCount(5); await expect(page.locator('[data-metric=CONFIRMED_FEES]')).toContainText('925.000');
   const downloading = page.waitForEvent('download'); await page.getByRole('button', { name: 'Xuất CSV', exact: true }).click(); const file = await downloading, text = await readFile((await file.path())!, 'utf8');
-  expect(text).toContain('Trang 2; 5/25 vận đơn'); expect(text).toContain('UNPAID'); expect(text).not.toContain('"PAID"'); expect(text).not.toContain('+84901234567');
+  expect(text).toContain('Trang 2; 5/25 vận đơn'); expect(text).toContain('UNPAID khi đặt đơn (VND)'); expect(text).not.toContain('"PAID"'); expect(text).not.toContain('+84901234567');
 });
 
 test('empty fee page recovery preserves the approved period obligation and sorting', async ({ page, context }) => {

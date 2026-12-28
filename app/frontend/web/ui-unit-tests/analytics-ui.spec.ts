@@ -64,6 +64,16 @@ test('global selects apply immediately without an Apply button and keep the same
   expect(new URL(page.url()).searchParams.has('status')).toBe(false);
 });
 
+test('Personal unpaid drill keeps the Booking reference after reload', async ({ page, context }) => {
+  await fixture(context); await page.goto(overview);
+  await page.locator(metric('UNPAID_OBLIGATIONS')).click();
+  await expect(page).toHaveURL(/obligation=UNPAID/);
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Vận đơn chưa thanh toán khi đặt đơn' })).toBeVisible();
+  await expect(page.locator('.an-selection')).toContainText('Chưa thanh toán khi đặt đơn');
+  await expect(page.getByRole('columnheader', { name: 'UNPAID khi đặt đơn' })).toBeVisible();
+});
+
 test('Personal counts bookings without a Station receipt without implying handover is still due', async ({ page, context }) => {
   await fixture(context); await page.goto(overview);
   const note = page.getByText('Nhóm chưa tiếp nhận gồm cả đơn đã hủy trước khi gửi hàng.', { exact: true });
