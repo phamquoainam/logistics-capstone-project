@@ -281,7 +281,7 @@ public class ReconciliationJournalTests {
         var heldCash=countedShipment(held,heldParcel);
         closeSchema();
         db.execute("alter table finance.cod_reconciliation_line add xmin bigint default 1");
-        review(held,2,reviewer,false,true,false);
+        review(second,2,reviewer,false,true,false);
         var checks=new JdbcReconciliationSources(source,access->{
             var receipt=access.requireCurrent(TransactionSynchronizationManager.getResource(source));
             if(receipt.collection().equals(cash))return List.of(timing(left),timing(right));
@@ -290,7 +290,28 @@ public class ReconciliationJournalTests {
             return List.of(timing(heldParcel));
         },noPending);
         var writer=new JdbcReconciliationClose(source,"TEST",day.zone(),checks);
+        var previews=journal.previews(day.zone(),checks);
+        review(null,2,reviewer,false,true,false);
+        var frozen=tx.execute(s->previews.preview(new Reader(),org,day.date()));
+        assertEquals(3,frozen.lineCount());
+        assertEquals(0,frozen.matchedCount());
+        assertEquals(0,frozen.matchedVnd());
+        review(null,3,reviewer,false,false,false);
+        // The same matched total must not authorize a different set of shipments.
+        assertEquals(200,tx.execute(s->previews.preview(new Reader(),org,day.date())).matchedVnd());
+        var stale=reviewed(checks);
+        review(second,3,reviewer,false,false,false);
+        review(held,2,reviewer,false,true,false);
+        assertThrows(Conflict.class,()->tx.execute(s->writer.close(closing,stale)));
+        assertEquals(0,db.queryForObject("select count(*) from finance.cod_reconciliation_period",Integer.class));
         var cmd=reviewed(checks);
+        assertNotEquals(stale.digest(),cmd.digest());
+        assertThrows(Unavailable.class,()->tx.executeWithoutResult(s->{
+            writer.close(closing,cmd);
+            review(due,2,reviewer,true,false,false);
+        }));
+        assertEquals(0,db.queryForObject("select count(*) from finance.cod_reconciliation_period",Integer.class));
+        assertEquals(0,db.queryForObject("select count(*) from finance.cod_reconciliation_line",Integer.class));
         var receipt=tx.execute(s->writer.close(closing,cmd));
         assertEquals(3,receipt.lines());
         assertEquals(200,receipt.matchedVnd());

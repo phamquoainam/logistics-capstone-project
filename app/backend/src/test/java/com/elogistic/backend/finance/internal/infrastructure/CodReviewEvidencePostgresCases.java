@@ -341,6 +341,16 @@ public final class CodReviewEvidencePostgresCases {
                 // An Organization-level HOLD cannot stand in for one independent Shipment HOLD.
                 assertThrows(Unavailable.class,()->original.installReviewedBatch(host,cases,authority));
                 assertThrows(Unavailable.class,()->original.installReviewedWorkflow(host,cases,authority));
+                // Even the expected two clear shipments and one HOLD cannot replace a counted remittance.
+                var clearOrg=new FreshCodReviewCoverage.ControlsFile(ref.apply(doc("a")),false,false,false);
+                var mixed=cases.stream().map(entry->{
+                    var f=entry.files();
+                    var shipment=new FreshCodReviewCoverage.ControlsFile(ref.apply(doc("b")),false,entry==cases.getFirst(),false);
+                    var reviewed=new FreshCodReviewCoverage.ReviewedSources(f.shipment(),f.obligation(),f.day(),f.until(),
+                            f.restrictionsAndDisputes(),f.paymentsAndAdjustments(),f.deductions(),shipment,clearOrg,f.balance());
+                    return new FreshCodReviewCoverage.CaseFile(reviewed,entry.selected(),entry.people());
+                }).toList();
+                assertThrows(Unavailable.class,()->original.installReviewedWorkflow(host,mixed,authority));
                 assertEquals(0,admissions.get());
             }
             if(expected==1)original.installReviewedWorkflow(host,files,java.util.Map.of(bound,actor),people,authority);
