@@ -29,13 +29,17 @@ async function login(page: Page, username: string, password: string) {
   for (let attempt = 0; response.status() === 503 && attempt < 2; attempt++) { await expect(page.getByRole('button', { name: 'Thử lại quyền truy cập', exact: true })).toBeVisible();pending = contextResponse();await page.getByRole('button', { name: 'Thử lại quyền truy cập', exact: true }).click();response = await pending;await phase('MANUAL_CONTEXT ' + response.status()); }
   expect(response.status()).toBe(200);await page.locator('summary').filter({ hasText: /^Dịch vụ & Mạng lưới$/ }).click();await page.getByRole('link', { name: 'Station, Hub & Mạng lưới', exact: true }).click();await expect(page).toHaveURL(/\/admin\/network$/);await expect(page.getByRole('heading', { name: 'Danh mục Station & Hub', exact: true })).toBeVisible();
 }
-async function reloadNetwork(page: Page) {
+async function reloadNetwork(page: Page, destination?: '/admin?tab=network') {
   const contextResponse = () => page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/admin/dashboard/context');
-  let pending = contextResponse();await page.reload();let response = await pending;
+  let pending = contextResponse();
+  if (destination) await page.goto(destination);
+  else await page.reload();
+  let response = await pending;
   for (let attempt = 0; response.status() === 503 && attempt < 2; attempt++) {
     const retry = page.getByRole('button', { name: 'Thử lại quyền truy cập', exact: true });await expect(retry).toBeVisible();pending = contextResponse();await retry.click();response = await pending;await phase('MANUAL_RELOAD_CONTEXT ' + response.status());
   }
-  expect(response.status()).toBe(200);await expect(page.getByRole('heading', { name: 'Danh mục Station & Hub', exact: true })).toBeVisible();
+  expect(response.status()).toBe(200);
+  if (!destination) await expect(page.getByRole('heading', { name: 'Danh mục Station & Hub', exact: true })).toBeVisible();
 }
 async function readHistory(page: Page) {
   const editor = page.getByRole('region', { name: 'Cấu hình và lịch sử mạng lưới', exact: true });
@@ -59,7 +63,7 @@ test('READ-only Admin can inspect scheduled history and has no Network write act
   await page.getByLabel('Loại cấu hình', { exact: true }).selectOption('coverage');const coverage = page.getByRole('region', { name: 'Cấu hình vùng phục vụ', exact: true });await coverageReady(coverage, coverage.getByRole('table'));await expect(coverage.getByRole('button', { name: 'Tạo bản nháp vùng phục vụ', exact: true })).toHaveCount(0);await expect(coverage.getByRole('button', { name: 'Công bố vùng phục vụ', exact: true })).toHaveCount(0);
 
   const directory = page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/admin/carrier-sites' && r.request().method() === 'GET');
-  await page.goto('/admin?tab=network');
+  await reloadNetwork(page, '/admin?tab=network');
   const response = await directory;
   expect(response.status()).toBe(200);
   expect(response.headers()['cache-control']).toContain('no-store');

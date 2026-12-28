@@ -89,7 +89,7 @@
   line-height: 20px;
   font-size: 14px;
   font-weight: 500;
-  min-height: 40px;
+  min-height: 44px;
 }
 .iw-ops .ops-view button:not(:disabled):hover { background: var(--ap-hover); color: var(--ap-ink); border-color: var(--ap-ink); }
 .iw-ops .ops-view :is(button.cp-primary, button.pw-primary, button[aria-pressed=true]):not(:disabled) {
@@ -144,7 +144,6 @@
   .iw-ops .ops-view .so-scan fieldset :is(input, button, select) { grid-row: auto; }
   .iw-ops .ops-view .so-scan label:not(:first-child) { margin-top: 8px; }
   .iw-ops .ops-filter > button, .iw-ops .ops-filter label, .iw-ops .ops-filter .ops-site { flex-basis: 100%; }
-  .iw-ops .ops-view button { min-height: 44px; }
   .ops-access .staff-header { flex-wrap: wrap; gap: 8px; font-size: 13px; }
   .ops-access .staff-header img { width: 128px; }
   .ops-access .staff-auth-card { padding: 20px; margin-top: 24px; }

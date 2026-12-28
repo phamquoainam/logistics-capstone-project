@@ -65,6 +65,7 @@ export default function CarrierSites({ readOnly = false }: { readOnly?: boolean 
         const destination = data?.items.find(item => item.id === l.toSiteId);
         return <li key={l.id}>
           <div className="ap-route-pair"><strong>{selected.code}</strong><span aria-label="đến">→</span><strong>{destination?.code ?? l.toSiteId}</strong></div>
+          {destination && <div>Định danh điểm đến <code>{l.toSiteId}</code></div>}
           <div>{l.serviceCode} · {l.datasetVersion} · {l.dropOffCode}<br />Mã liên kết <code>{l.id}</code></div>
           <button className="ap-secondary" type="button" disabled={busy} onClick={() => void detail(l.toSiteId)}>Xem điểm đến</button>
         </li>;
