@@ -182,6 +182,8 @@ final class NativeCounterDesk {
         trace.put("requestDigest",digest(items.getFirst().request()));
         trace.put("countReceiptDigest",digest(items.getFirst().countReceipt()));
         trace.put("matchedVnd",items.stream().mapToLong(i->i.collectedVnd()).reduce(0L,Math::addExact));
+        prepared.requireCurrent();
+        if(!Instant.now().isBefore(proof.end()))throw NativeCodRemittance.denied();
         recordEvidence(output,"batch-matched",trace);
     }
 

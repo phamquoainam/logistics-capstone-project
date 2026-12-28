@@ -582,9 +582,9 @@ final class S003CustomerBrowserRuntime {
         node(web,directory,origin,inbox,pin,config,organization,shipment,parcels,codIntake,false);
     }
     private static void node(Path web,Path directory,String origin,InboxControl inbox,String pin,String config,UUID organization,UUID shipment,Set<UUID> parcels,boolean codIntake,boolean cancellation)throws Exception{
-        node(web,directory,origin,inbox,pin,config,organization,shipment,parcels,codIntake,cancellation,false);
+        node(web,directory,origin,inbox,pin,config,organization,shipment,parcels,codIntake,cancellation,false,null,null);
     }
-    private static void node(Path web,Path directory,String origin,InboxControl inbox,String pin,String config,UUID organization,UUID shipment,Set<UUID> parcels,boolean codIntake,boolean cancellation,boolean batch)throws Exception{
+    private static void node(Path web,Path directory,String origin,InboxControl inbox,String pin,String config,UUID organization,UUID shipment,Set<UUID> parcels,boolean codIntake,boolean cancellation,boolean batch,java.time.Instant batchUntil,PickupDispatch dispatch)throws Exception{
         if(batch && (!codIntake || organization==null || !"playwright-operations-runtime.config.ts".equals(config)
                 || shipment!=null || Boolean.getBoolean("test.e.business-clock") || !parcels.isEmpty()))
             throw new IllegalArgumentException("COD_BATCH_TEST_ONLY");
@@ -597,6 +597,11 @@ final class S003CustomerBrowserRuntime {
         env.remove("S003_OPERATIONS_BUSINESS_ORGANIZATION");
         env.remove("S003_COD_INTAKE");
         env.remove("S003_COD_BATCH");
+        env.remove("S003_PICKUP_DISPATCH_PASSWORD");
+        if(dispatch!=null){
+            assertEquals("playwright-pickup-booking-runtime.config.ts",config);
+            env.put("S003_PICKUP_DISPATCH_PASSWORD",dispatch.password());
+        }
         if(batch)env.put("S003_COD_BATCH","BL501");
         env.remove("S003_PRE_INTAKE_TEST");
         env.remove("S003_RETURN_SOURCE");
@@ -612,7 +617,14 @@ final class S003CustomerBrowserRuntime {
             if(!Set.of("playwright-delivery-runtime.config.ts","playwright-released-runtime.config.ts").contains(config)||parcels.size()!=2)throw new IllegalArgumentException("OWNED_DELIVERY_BROWSER_BINDING_REQUIRED");
             env.put("S003_DELIVERY_SHIPMENT",shipment.toString());env.put("S003_DELIVERY_PARCELS",parcels.stream().map(UUID::toString).sorted().collect(java.util.stream.Collectors.joining(",")));
         }
-        Process process=command.start();try{assertTrue(process.waitFor(180,TimeUnit.SECONDS),"OWNED_BROWSER_TIMEOUT");assertEquals(0,process.exitValue(),"CUSTOMER_BROWSER_RUNTIME_FAILED");}finally{finishOwned(process);}
+        if(batchUntil!=null)assertTrue(java.time.Instant.now().isBefore(batchUntil),"BL501_BROWSER_EXPIRED");
+        Process process=command.start();
+        try{
+            long timeout=TimeUnit.SECONDS.toMillis(180);
+            if(batchUntil!=null)timeout=Math.min(timeout,java.time.Duration.between(java.time.Instant.now(),batchUntil).toMillis());
+            assertTrue(timeout>0 && process.waitFor(timeout,TimeUnit.MILLISECONDS),"OWNED_BROWSER_TIMEOUT");
+            assertEquals(0,process.exitValue(),"CUSTOMER_BROWSER_RUNTIME_FAILED");
+        }finally{finishOwned(process);}
     }
     /** Explicit allowlisted checkpoints, independent of source-line shifts; never publish private errors or values. */
     private static String stationFailurePhase(Path directory)throws IOException{
@@ -748,9 +760,27 @@ final class S003CustomerBrowserRuntime {
         com.elogistic.backend.workflow.internal.PickupBookingWorkflow.class})
     static class PickupBookingHost {}
 
-    /** Real Customer UI/HTTPS booking on the caller's existing owned Network fixture.
-     * No staff grant, assignment, collection or custody is created by this slice. */
+    @TestConfiguration(proxyBeanMethods=false)
+    @Import({PickupBookingHost.class, com.elogistic.backend.dispatch.internal.PickupAssignmentConfiguration.class,
+            com.elogistic.backend.workflow.internal.PickupAssignmentWorkflow.class,
+            com.elogistic.backend.workflow.internal.PickupPoolWorkflow.class,
+            com.elogistic.backend.workflow.internal.web.PickupPoolHttp.class})
+    static class PickupDispatchHost implements WebMvcConfigurer {
+        public void addViewControllers(ViewControllerRegistry routes){
+            routes.addViewController("/ops/pickup-requests").setViewName("forward:/index.html");
+        }
+    }
+    record PickupDispatch(UUID station,com.elogistic.backend.dispatch.api.PickupCourierSchedule.Roster roster,
+            com.elogistic.backend.dispatch.api.PickupPoolReads.Recovery consent,String password) {
+        @Override public String toString(){return "PickupDispatch[redacted]";}
+    }
+
     static void runPickupBooking(DataSource source, UUID slot) throws Exception {
+        runPickupBooking(source,slot,null,null);
+    }
+
+    /** Customer UI on an owned fixture. A missed assignment needs consent, never a second booking. */
+    static UUID runPickupBooking(DataSource source, UUID slot, UUID missedShipment, PickupDispatch dispatch) throws Exception {
         Path root=Path.of("").toAbsolutePath().normalize().getParent().getParent();
         Path web=root.resolve("app/frontend/web");
         Path directory=Files.createTempDirectory(Path.of(Objects.requireNonNull(
@@ -777,6 +807,25 @@ final class S003CustomerBrowserRuntime {
                 settings.put("shipping.pilot.pickup-enabled",true);
                 settings.put("shipping.pilot.pickup-policy-version","PICKUP-TEST-1");
                 settings.put("shipping.pilot.pickup-tariff-version",tariffs.getFirst());
+                if(missedShipment!=null || dispatch!=null) {
+                    settings.put("shipping.pilot.service-booking-enabled",true);
+                    settings.put("shipping.pilot.road-options-enabled",true);
+                    settings.put("shipping.pilot.pickup-recovery-enabled",true);
+                }
+                if(dispatch!=null){
+                    assertEquals("true",System.getenv("ARGOPOST_PICKUP_RECOVERY_TEST"));
+                    settings.put("shipping.pilot.pickup-assignment-enabled",true);
+                    settings.put("shipping.pilot.pickup-courier-roster-enabled",true);
+                    settings.put("shipping.pilot.pickup-courier-roster-json",JSON.writeValueAsString(dispatch.roster()));
+                    var assets=Path.of(System.getProperty("test.pickup.recovery.web",web.resolve("dist-customer").toString())).toRealPath();
+                    assertTrue(Files.isRegularFile(assets.resolve("index.html"),LinkOption.NOFOLLOW_LINKS));
+                    settings.put("spring.web.resources.static-locations",assets.toUri().toString());
+                    Files.write(directory.resolve("pickup-dispatch-input.json"),JSON.writeValueAsBytes(Map.of(
+                            "station",dispatch.station(),"consent",dispatch.consent())),StandardOpenOption.CREATE_NEW);
+                }else if(missedShipment!=null){
+                    Files.write(directory.resolve("pickup-consent-input.json"),
+                            JSON.writeValueAsBytes(Map.of("shipmentId",missedShipment,"slotId",slot)),StandardOpenOption.CREATE_NEW);
+                }
                 settings.put("shipping.pilot.pickup-surcharge-vnd",0);
                 settings.put("shipping.pilot.pickup-effective-from",now.minusSeconds(60).toString());
                 settings.put("shipping.pilot.pickup-effective-to",now.plusSeconds(3600).toString());
@@ -786,16 +835,28 @@ final class S003CustomerBrowserRuntime {
                 settings.put("shipping.pilot.delivery-restrictions-enabled",true);
                 settings.put("shipping.pilot.delivery-restrictions-policy-reference","M3-OPS09A-LOCAL-20261204");
                 settings.put("shipping.pilot.delivery-restrictions-policy-version","1");
-                try(var context=host(source,settings,PickupBookingHost.class)) {
+                try(var context=host(source,settings,dispatch==null?PickupBookingHost.class:PickupDispatchHost.class)) {
                     assertNotNull(context.getBean(com.elogistic.backend.workflow.internal.PickupBookingWorkflow.class));
-                    node(web,directory,origin,control,pin,"playwright-pickup-booking-runtime.config.ts");
+                    node(web,directory,origin,control,pin,"playwright-pickup-booking-runtime.config.ts",null,null,Set.of(),false,false,false,null,dispatch);
                     var result=JSON.readTree(Files.readAllBytes(directory.resolve("safe-browser-results.json")));
                     assertEquals("passed",result.path("status").asString());assertEquals(1,result.path("passed").asInt());
+                    if(dispatch!=null)return UUID.fromString(Files.readString(directory.resolve("pickup-confirm-key.txt")));
+                    if(missedShipment!=null) return null;
                     var trace=JSON.readTree(Files.readAllBytes(directory.resolve("pickup-booking-trace.json")));
                     UUID shipment=UUID.fromString(trace.path("shipmentId").asString());
                     assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM orders.pilot_shipment WHERE id=?",Integer.class,shipment));
                     assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM orders.pilot_parcel WHERE shipment_id=?",Integer.class,shipment));
                     assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM orders.pickup_request_revision WHERE shipment_id=? AND slot_id=? AND revision=1",Integer.class,shipment,slot));
+                    assertEquals(slot,UUID.fromString(trace.path("slotId").asString()));
+                    UUID nextSlot=UUID.fromString(trace.path("nextSlotId").asString());
+                    assertNotEquals(slot,nextSlot);
+                    assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM orders.pickup_request_revision WHERE shipment_id=?",Integer.class,shipment));
+                    assertEquals(1,jdbc.queryForObject("""
+                            SELECT count(*) FROM orders.pickup_request_revision first_request
+                            JOIN orders.pickup_request_revision changed USING (request_id,shipment_id,quote_id)
+                            WHERE first_request.shipment_id=? AND first_request.operation='BOOK' AND first_request.revision=1
+                              AND changed.operation='RESCHEDULE' AND changed.revision=2 AND changed.slot_id=? AND changed.slot_version=1
+                            """,Integer.class,shipment,nextSlot));
                     assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM dispatch.pickup_assignment WHERE shipment_id=? AND kind='BOOK'",Integer.class,shipment));
                     assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM dispatch.pickup_assignment WHERE shipment_id=? AND kind='ASSIGN'",Integer.class,shipment));
                     assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM finance.pilot_shipping_obligation WHERE shipment_id=? AND state='UNPAID'",Integer.class,shipment));
@@ -816,7 +877,12 @@ final class S003CustomerBrowserRuntime {
                     }
                 }
             }
-        } finally { settings.clear();Files.deleteIfExists(directory.resolve("server.p12")); }
+        } finally {
+            settings.clear();
+            Files.deleteIfExists(directory.resolve("server.p12"));
+            Files.deleteIfExists(directory.resolve("pickup-confirm-key.txt"));
+        }
+        return null;
     }
 
     static void runOperations(DataSource source,DataSource operator,UUID site)throws Exception{
@@ -832,20 +898,20 @@ final class S003CustomerBrowserRuntime {
     @Import({Host.class,com.elogistic.backend.workflow.internal.BusinessCodBrowserConfiguration.class})
     static class CodIntakeHost {}
     static void runOperations(DataSource source,DataSource operator,UUID site,boolean freshRestrictions,UUID organization,boolean codIntake)throws Exception{
-        runOperations(source,operator,site,freshRestrictions,organization,codIntake,null);
-    }
-    static void runOperations(DataSource source,DataSource operator,UUID site,boolean freshRestrictions,UUID organization,boolean codIntake,
-            com.elogistic.backend.finance.internal.infrastructure.JdbcBusinessCodBookings.FreshCoverage coverage)throws Exception{
-        runOperations(source,operator,site,freshRestrictions,organization,codIntake,coverage,null);
+        runOperations(source,operator,site,freshRestrictions,organization,codIntake,null,null,null);
     }
     static void runOperations(DataSource source,DataSource operator,UUID site,boolean freshRestrictions,UUID organization,boolean codIntake,
             com.elogistic.backend.finance.internal.infrastructure.JdbcBusinessCodBookings.FreshCoverage coverage,
-            ReturnCompletionPostgresCases returns)throws Exception{
+            ReturnCompletionPostgresCases returns,java.time.Instant batchUntil)throws Exception{
         if(returns!=null && (organization==null || codIntake || coverage!=null || !freshRestrictions))throw new IllegalArgumentException("RETURN_SOURCE_SCOPE");
         if(codIntake)assertNotNull(organization);
         if(coverage!=null && !codIntake)throw new IllegalArgumentException("COD_COVERAGE_BOOKING_REQUIRED");
         boolean batch=coverage instanceof com.elogistic.backend.finance.internal.infrastructure.FreshCodReviewCoverage original
                 && original.batchConfigured();
+        if(batchUntil!=null) {
+            assertTrue(batch);
+            assertEquals(NativeCodFinalAcceptance.batchDeadline(java.time.Instant.now()),batchUntil);
+        }
         if(batch && (Boolean.getBoolean("test.e.business-clock") || !"".equals(System.getProperty("test.pod.final-mode",""))
                 || "1".equals(System.getenv("V1B_CAPTURE_OWNED_PG18"))))
             throw new IllegalStateException("COD_BATCH_SEPARATE_FROM_SINGLE");
@@ -869,16 +935,24 @@ final class S003CustomerBrowserRuntime {
                     try{var jdbc=new org.springframework.jdbc.core.JdbcTemplate(source);long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(100);
                         while(!Boolean.TRUE.equals(jdbc.queryForObject("SELECT identity.operations_staff_eligible(?)",Boolean.class,actor))){if(System.nanoTime()>deadline)throw new IllegalStateException("OPS_BROWSER_VERIFICATION_TIMEOUT");Thread.sleep(150);}
                         for(String permission:List.of("SITE_READ","STATION_INTAKE"))try(var c=operator.getConnection();var q=c.prepareStatement("SELECT * FROM dispatch.configure_local_operational_assignment(?,?,?,?,?,?,?,?,?)")){
-                            var now=java.time.Instant.now();q.setObject(1,UUID.randomUUID());q.setObject(2,actor);q.setObject(3,site);q.setString(4,permission);q.setString(5,"GRANT");q.setTimestamp(6,java.sql.Timestamp.from(now));q.setTimestamp(7,java.sql.Timestamp.from(now.plusSeconds(3600)));q.setLong(8,0);q.setString(9,"NWS synthetic browser site assignment");try(var rows=q.executeQuery()){if(!rows.next())throw new IllegalStateException("OPS_BROWSER_ASSIGNMENT_REQUIRED");}}
+                            var now=java.time.Instant.now();
+                            var until=batchUntil==null?now.plusSeconds(3600):batchUntil;
+                            assertTrue(now.isBefore(until),"OPS_BROWSER_ASSIGNMENT_EXPIRED");
+                            q.setObject(1,UUID.randomUUID());q.setObject(2,actor);q.setObject(3,site);q.setString(4,permission);q.setString(5,"GRANT");q.setTimestamp(6,java.sql.Timestamp.from(now));q.setTimestamp(7,java.sql.Timestamp.from(until));q.setLong(8,0);q.setString(9,"NWS synthetic browser site assignment");try(var rows=q.executeQuery()){if(!rows.next())throw new IllegalStateException("OPS_BROWSER_ASSIGNMENT_REQUIRED");}}
                     }catch(Exception failed){throw new IllegalStateException("OPS_BROWSER_ASSIGNMENT_FAILED",failed);}
                 });
                 phase="BOOT";try(var context=host(source,settings,codIntake?CodIntakeHost.class:Host.class,coverage,returns)){
                     if(codIntake)assertNotNull(context.getBean(com.elogistic.backend.workflow.internal.BusinessCodBooking.class));
                     if(coverage!=null)assertSame(coverage,context.getBean(com.elogistic.backend.finance.internal.infrastructure.JdbcBusinessCodBookings.FreshCoverage.class));
                     if(freshRestrictions)assertNotNull(context.getBean(com.elogistic.backend.workflow.internal.FreshDeliveryBaselineWorkflow.class));
-                    phase="BROWSER";node(web,directory,origin,control,pin,"playwright-operations-runtime.config.ts",organization,null,Set.of(),codIntake,false,batch);granted.get(5,TimeUnit.SECONDS);
+                    phase="BROWSER";node(web,directory,origin,control,pin,"playwright-operations-runtime.config.ts",organization,null,Set.of(),codIntake,false,batch,batchUntil,null);granted.get(5,TimeUnit.SECONDS);
                     var result=JSON.readTree(Files.readAllBytes(directory.resolve("safe-browser-results.json")));assertEquals("passed",result.get("status").asString());assertEquals(1,result.get("passed").asInt());assertEquals(0,result.get("failed").asInt());
                     var jdbc=new org.springframework.jdbc.core.JdbcTemplate(source);
+                    if(batchUntil!=null)assertEquals(2,jdbc.queryForObject("""
+                            SELECT count(DISTINCT permission) FROM dispatch.operational_site_assignment
+                            WHERE account_id=? AND site_id=? AND permission IN ('SITE_READ','STATION_INTAKE')
+                              AND state='ACTIVE' AND effective_to=? AND effective_to>clock_timestamp()
+                            """,Integer.class,actor,site,java.sql.Timestamp.from(batchUntil)));
                     assertEquals(batch?3:1,jdbc.queryForObject("SELECT count(*) FROM dispatch.pilot_intake_acceptance WHERE actor_id=?",Integer.class,actor));
                     assertEquals(batch?6:2,jdbc.queryForObject("SELECT count(*) FROM dispatch.pilot_custody",Integer.class));
                     assertEquals(batch?3:2,jdbc.queryForObject("SELECT count(*) FROM finance.pilot_shipping_obligation WHERE state='UNPAID'",Integer.class));

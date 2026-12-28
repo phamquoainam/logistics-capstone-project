@@ -32,6 +32,12 @@ class NativeCodFinalLeaseTests {
     }
 
     @Test void batchCounterRequiresOriginalThreeAssignmentsRealDeviceAndRealDeadline(){
+        var start=Instant.ofEpochMilli(java.lang.management.ManagementFactory.getRuntimeMXBean().getStartTime());
+        var end=start.plusSeconds(900);
+        assertEquals(end,NativeCodFinalAcceptance.batchDeadline(start));
+        assertEquals(end,NativeCodFinalAcceptance.batchDeadline(end.minusNanos(1)));
+        assertThrows(IllegalStateException.class,()->NativeCodFinalAcceptance.batchDeadline(end));
+        assertThrows(IllegalStateException.class,()->NativeCodFinalAcceptance.batchDeadline(start.minusNanos(1)));
         NativeCodFinalAcceptance.requireCounterBatch(true,"BL501_THREE",false);
         assertThrows(IllegalStateException.class,()->NativeCodFinalAcceptance.requireCounterBatch(false,"BL501_THREE",false));
         assertThrows(IllegalStateException.class,()->NativeCodFinalAcceptance.requireCounterBatch(true,null,false));
@@ -349,16 +355,14 @@ class NativeCodFinalLeaseTests {
     }
     @org.junit.jupiter.api.Test void finalEntryRejectsUnqualifiedOrSharedTargets(){
         NativeCodFinalAcceptance.preflight("E_FINAL_SINGLE","55421",55422,true);
-        NativeCodFinalAcceptance.requireBatchPorts("55421",55422,true);
         for(int reserved : new int[]{5743,19443,19082,24443,26443,27443,55422}) {
-            assertThrows(IllegalStateException.class,()->NativeCodFinalAcceptance.requireBatchPorts(""+reserved,55422,true));
-            assertThrows(IllegalStateException.class,()->NativeCodFinalAcceptance.requireBatchPorts("55422",reserved,true));
+            assertThrows(IllegalStateException.class,()->NativeCodFinalAcceptance.preflight("E_FINAL_SINGLE",""+reserved,55422,true));
+            assertThrows(IllegalStateException.class,()->NativeCodFinalAcceptance.preflight("E_FINAL_SINGLE","55422",reserved,true));
         }
-        assertThrows(IllegalStateException.class,()->NativeCodFinalAcceptance.requireBatchPorts("55421",55422,false));
-        for(String av:List.of("","0","65536","55422","19443","5743","19082","mock")){
+        for(String av:List.of("","0","65536","mock")){
             assertThrows(IllegalStateException.class,()->NativeCodFinalAcceptance.preflight("E_FINAL_SINGLE",av,55422,true));
         }
-        for(int port:new int[]{0,65536,5743,19443,19082}){
+        for(int port:new int[]{0,65536}){
             assertThrows(IllegalStateException.class,()->NativeCodFinalAcceptance.preflight("E_FINAL_SINGLE","55421",port,true));
         }
         assertThrows(IllegalStateException.class,()->NativeCodFinalAcceptance.preflight("","55421",55422,true));

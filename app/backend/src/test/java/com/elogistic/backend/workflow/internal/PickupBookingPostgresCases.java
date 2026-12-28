@@ -277,9 +277,18 @@ public final class PickupBookingPostgresCases {
         return http;
     }
 
+    public interface SenderConsent {
+        void submit(UUID shipment, UUID slot) throws Exception;
+    }
+    @FunctionalInterface
+    public interface DispatcherConfirmation {
+        UUID confirm(PickupCourierSchedule.Roster roster, com.elogistic.backend.dispatch.api.PickupPoolReads.Recovery pending) throws Exception;
+    }
+
     /** Disposable V113 only. Each write goes through the issuing domain on its own transaction. */
     public static void recoverPickup(DataSource source, UUID customer, UUID organization, UUID slot,
-            UUID stationId, UUID driver, OperationalStaffAdmission ops, CourierAdmission courier) throws Exception {
+            UUID stationId, UUID driver, OperationalStaffAdmission ops, CourierAdmission courier,
+            SenderConsent sender, DispatcherConfirmation dispatcher) throws Exception {
         var pilot = new PickupBookingPostgresCases(source,customer,organization,slot,RoadService.ROAD_ECO);
         var jdbc = pilot.jdbc;
         var op = pilot.tx.execute(s -> pilot.roadPersonal(RoadService.ROAD_ECO));
@@ -371,19 +380,21 @@ public final class PickupBookingPostgresCases {
         assertTrue(operator.recoveries(staff,station).isEmpty());
         assertThrows(PickupAssignmentCommands.Rejected.class,()->operator.confirm(staff,station,consent.consentId(),randomUUID()));
         assertThrows(RuntimeException.class,()->http.consentPickup(id,pilot.command(key,revised,proposed)));
-        var agreed=http.consentPickup(id,pilot.command(randomUUID(),revised,proposed)).getBody();
-        assertEquals(2,agreed.version());
+        sender.submit(shipment,remaining.id());
+        var pending=http.pickupStatus(id,pilot.version(2)).getBody();
+        assertEquals(2,pending.version());
+        assertEquals(slots.get(1).start(),pending.startsAt());
+        assertEquals(PickupAssignmentHistory.Recovery.PENDING,pending.recovery());
         var missed=operator.recoveries(staff,station).getFirst();
         assertEquals(revised.id(),missed.requestId());
         assertEquals(revised.version(),missed.requestVersion());
         assertNotEquals(consent.consentId(),missed.consentId());
-        var closeKey=randomUUID();
-        assertEquals(missed,operator.confirm(staff,station,missed.consentId(),closeKey));
-        assertEquals(missed,operator.confirm(staff,station,missed.consentId(),closeKey));
+        var closeKey=dispatcher.confirm(schedule,missed);
         var latest=http.pickupStatus(id,pilot.version(3)).getBody();
         assertEquals(3,latest.version());
         assertEquals(slots.getLast().start(),latest.startsAt());
         assertFalse(latest.changeAllowed());
+        assertEquals(missed,operator.confirm(staff,station,missed.consentId(),closeKey));
         var third=ops.execute("scoped-issued-ops",randomUUID(),c->commands.assign(
                 PickupDispatchContext.dispatcher(ops,c),station,new Ref(request.id(),3),driver,randomUUID())).assignment();
         assertNotEquals(second,third);

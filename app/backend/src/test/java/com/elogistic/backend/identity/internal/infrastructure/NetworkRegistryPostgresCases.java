@@ -138,12 +138,13 @@ final class NetworkRegistryPostgresCases {
                         }
                     }
                     var day=active.atZone(ZoneId.of("Asia/Ho_Chi_Minh")).toLocalDate().plusDays(2);
-                    var start=day.atTime(9,0).atZone(ZoneId.of("Asia/Ho_Chi_Minh")).toInstant();
+                    var start=day.atTime(physical ? 9 : 8,0).atZone(ZoneId.of("Asia/Ho_Chi_Minh")).toInstant();
+                    var end=day.atTime(10,0).atZone(ZoneId.of("Asia/Ho_Chi_Minh")).toInstant();
                     for(String service:List.of("ROAD_STANDARD","ROAD_ECO","ROAD_EXPRESS")){
                         var slotId=UUID.randomUUID();
                         db.ownerExecute("INSERT INTO merchant.pickup_slot_revision VALUES ('"+slotId+"',1,'TEST',"
                             +"'ARGO-SIM-COVERAGE-1','SIM-A1','"+service+"','"+sites.get("A1")+"',1,"
-                            +"'Asia/Ho_Chi_Minh','"+start+"','"+start.plusSeconds(3600)+"','"+active+"',NULL,10)");
+                            +"'Asia/Ho_Chi_Minh','"+start+"','"+end+"','"+active+"',NULL,10)");
                     }
                     var deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(12);
                     while(networkTime(jdbc).isBefore(active)) {
@@ -169,16 +170,19 @@ final class NetworkRegistryPostgresCases {
                             "Pickup service coverage"));
                     authority.executeNetwork(request,c -> coverage.publish(c,UUID.randomUUID(),draft.targetId(),1,
                             "Published pickup coverage"));
-                    var start = active.atZone(ZoneId.of("Asia/Ho_Chi_Minh")).toLocalDate()
-                            .with(java.time.temporal.TemporalAdjusters.next(DayOfWeek.MONDAY))
-                            .atTime(9,0).atZone(ZoneId.of("Asia/Ho_Chi_Minh")).toInstant();
-                    db.ownerExecute("INSERT INTO merchant.pickup_slot_revision VALUES ('"+slot+"',1,'TEST',"
-                            +"'ARGO-SIM-COVERAGE-1','SIM-A1','ROAD_STANDARD','"+station.targetId()+"',1,"
-                            +"'Asia/Ho_Chi_Minh','"+start+"','"+start.plusSeconds(3600)+"','"+active+"',NULL,2)");
-                    db.ownerExecute("INSERT INTO merchant.pickup_slot_revision SELECT '"+UUID.randomUUID()+"',1,environment,"
-                            +"dataset_version,area_code,service_code,station_id,station_version,zone_id,"
-                            +"starts_at+interval '1 hour',ends_at+interval '1 hour',effective_from,effective_to,capacity "
-                            +"FROM merchant.pickup_slot_revision WHERE slot_id='"+slot+"'");
+                    var zone = ZoneId.of("Asia/Ho_Chi_Minh");
+                    var monday = active.atZone(zone).toLocalDate()
+                            .with(java.time.temporal.TemporalAdjusters.next(DayOfWeek.MONDAY));
+                    // Keep the two-slot capacity boundary fixture separate from the Web schedule.
+                    int[] hours = browser ? new int[]{8,10,13,15} : new int[]{9,10};
+                    for (int hour : hours) {
+                        var start = monday.atTime(hour,0).atZone(zone).toInstant();
+                        var end = start.plusSeconds(browser ? 7200 : 3600);
+                        var id = hour == hours[0] ? slot : UUID.randomUUID();
+                        db.ownerExecute("INSERT INTO merchant.pickup_slot_revision VALUES ('"+id+"',1,'TEST',"
+                                +"'ARGO-SIM-COVERAGE-1','SIM-A1','ROAD_STANDARD','"+station.targetId()+"',1,"
+                                +"'Asia/Ho_Chi_Minh','"+start+"','"+end+"','"+active+"',NULL,"+(browser ? 10 : 2)+")");
+                    }
                     // A superseded offer must disappear even when its replacement moved to a different area.
                     var retired = UUID.randomUUID();
                     db.ownerExecute("INSERT INTO merchant.pickup_slot_revision SELECT '"+retired+"',1,environment,"
@@ -459,7 +463,7 @@ final class NetworkRegistryPostgresCases {
 
         boolean codAssignment=mode==ReceivingCase.COD_ASSIGNMENT;
         boolean batchAssignment=mode==ReceivingCase.COD_BATCH_ASSIGNMENT;
-        Instant batchUntil=batchAssignment?Instant.now().plusSeconds(900).truncatedTo(java.time.temporal.ChronoUnit.MICROS):null;
+        Instant batchUntil=batchAssignment?NativeCodFinalAcceptance.batchDeadline(Instant.now()):null;
         boolean codCoverage=mode==ReceivingCase.COD_INTAKE_REVIEW||codAssignment||batchAssignment;
         if(finalDevice!=null && !codAssignment)throw new IllegalStateException("E_ONLY");
         boolean reroute=mode==ReceivingCase.REROUTE_CONTEXT||mode==ReceivingCase.REROUTE_APPROVAL;
@@ -521,9 +525,9 @@ final class NetworkRegistryPostgresCases {
                         source,organization,batch==null&&!batchAssignment?1:3):null;
                 if(completionConsumer instanceof ReturnCompletionPostgresCases returns) {
                     returns.prepare(fixture,source,organization);
-                    S003CustomerBrowserRuntime.runOperations(source,fixture.operationsTestOperator(),station.targetId(),freshRestrictions,organization,false,null,returns);
+                    S003CustomerBrowserRuntime.runOperations(source,fixture.operationsTestOperator(),station.targetId(),freshRestrictions,organization,false,null,returns,null);
                 }else if(codCoverage){
-                    S003CustomerBrowserRuntime.runOperations(source,fixture.operationsTestOperator(),station.targetId(),freshRestrictions,organization,codIntake,financeCoverage);
+                    S003CustomerBrowserRuntime.runOperations(source,fixture.operationsTestOperator(),station.targetId(),freshRestrictions,organization,codIntake,financeCoverage,null,batchUntil);
                     assertFalse(lifetime.isClosed(),"BOOKING_HOST_MUST_NOT_CLOSE_FINANCE_DATASOURCE");
                     try(var next=new org.springframework.context.support.GenericApplicationContext()){
                         next.getBeanFactory().registerSingleton("dataSource",source);

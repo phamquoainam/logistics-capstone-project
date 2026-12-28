@@ -540,7 +540,7 @@ test('Pickup Personal · missed pickup consent stays pending through lost respon
   await expect(panel).toContainText('Đang chờ điều phối xác nhận');
   expect(keys).toHaveLength(1);
   await panel.getByRole('button', { name: 'Gửi lại đúng yêu cầu' }).click();
-  await expect(panel.getByRole('status')).toContainText('Lịch chưa thay đổi');
+  await expect(panel.getByRole('status').filter({ hasText: 'Lịch chưa thay đổi' })).toBeVisible();
   await page.reload();
   await expect(panel).toContainText('Đang chờ điều phối xác nhận');
   await expect(panel.locator('strong')).toContainText('09:00');

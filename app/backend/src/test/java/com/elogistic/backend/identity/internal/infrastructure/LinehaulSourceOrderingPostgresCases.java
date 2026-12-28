@@ -166,6 +166,7 @@ final class LinehaulSourceOrderingPostgresCases {
         var system=new IdentitySessions(new JdbcIdentitySessionStore(source),new ProtectedSessionCredentials(),(o,r,s,p)->{},Clock.systemUTC());
         UUID staff,driver;
         String clerk="road-counter@example.invalid",courierName="road-driver@example.invalid";
+        var clerkPassword=recovery?com.elogistic.backend.testsupport.PostgresTestcontainersSupport.password():password;
         try(var root=system.loginIdentity(new IdentitySessionCommands.Login(name(f,f.rootAccount()),password,UUID.randomUUID()))){
             var grant=root.access();UUID request=UUID.randomUUID();
             CurrentSessionAdmission requests=(operation,id)->{
@@ -186,7 +187,7 @@ final class LinehaulSourceOrderingPostgresCases {
                 outbox.complete(lease,JdbcInvitationOutbox.Outcome.SENT);
                 new JdbcStaffInvitationActivation(source,f.protection(),Clock.systemUTC(),true).accept(
                     jdbc.queryForObject("SELECT proof_id FROM identity.invitation_outbox WHERE account_id=?",UUID.class,staff),
-                    proof,password,UUID.randomUUID(),UUID.randomUUID());
+                    proof,clerkPassword,UUID.randomUUID(),UUID.randomUUID());
             }finally{Arrays.fill(proof,(byte)0);}
             driver=LinehaulPlanningCommandPostgresCases.invite(f,source,password,courierName,request,workforce);
             var until=Instant.now().plusSeconds(900);
@@ -210,7 +211,7 @@ final class LinehaulSourceOrderingPostgresCases {
         }
         var sessions=IdentitySessions.staff(new JdbcIdentitySessionStore(source,IdentitySessionStorage.OPS),new ProtectedSessionCredentials(),(o,r,s,p)->{},Clock.systemUTC());
         var drivers=IdentitySessions.staff(new JdbcIdentitySessionStore(source,IdentitySessionStorage.COURIER),new ProtectedSessionCredentials(),(o,r,s,p)->{},Clock.systemUTC());
-        try(var login=sessions.loginIdentity(new IdentitySessionCommands.Login(clerk,password,UUID.randomUUID()));
+        try(var login=sessions.loginIdentity(new IdentitySessionCommands.Login(clerk,clerkPassword,UUID.randomUUID()));
             var driverLogin=drivers.loginIdentity(new IdentitySessionCommands.Login(courierName,password,UUID.randomUUID()))){
             var ops=StationSortingCommandPostgresCases.admission(source,login.access());var access=driverLogin.access();
             var courier=new JdbcCourierAdmission(source,token->{assertEquals("scoped-source-driver",token);return new CustomerAccessVerifier.Claim(access.sessionId(),access.accountId(),access.authVersion(),access.issuedAt(),access.expiresAt());},(r,s)->assertEquals(access.sessionId(),s),Clock.systemUTC());
@@ -232,7 +233,10 @@ final class LinehaulSourceOrderingPostgresCases {
                                   (gen_random_uuid(),interval '20 seconds',interval '26 seconds')) windows(window_id,starts,ends)
                         WHERE service_code='ROAD_ECO'
                         """.formatted(slot));
-                PickupBookingPostgresCases.recoverPickup(source,customer,organization,slot,origin,driver,dispatcher,courier);
+                PickupBookingPostgresCases.recoverPickup(source,customer,organization,slot,origin,driver,dispatcher,courier,
+                        (shipment,target)->S003CustomerBrowserRuntime.runPickupBooking(source,target,shipment,null),
+                        (roster,pending)->S003CustomerBrowserRuntime.runPickupBooking(source,null,null,
+                            new S003CustomerBrowserRuntime.PickupDispatch(origin,roster,pending,clerkPassword)));
                 return 0;
             }
             var handling=new JdbcPilotHandling(source,null,true,"TEST",true,new com.elogistic.backend.pricing.internal.infrastructure.JdbcHistoricalTariffServices(source,true));

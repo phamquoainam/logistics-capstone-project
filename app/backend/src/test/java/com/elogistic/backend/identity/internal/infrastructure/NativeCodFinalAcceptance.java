@@ -1,6 +1,7 @@
 package com.elogistic.backend.identity.internal.infrastructure;
 
 import java.nio.file.*;
+import java.time.Instant;
 import java.util.Set;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -10,7 +11,15 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Explicit operator selector only. Never included in the assignment-only suite. */
 @Tag("task-c")
 final class NativeCodFinalAcceptance {
-    private static final Set<Integer> EXCLUDED=Set.of(5743,19443,19082);
+    private static final Set<Integer> EXCLUDED=Set.of(5743,19443,19082,24443,26443,27443);
+
+    // The fixture JVM owns the 900 seconds, including Testcontainers startup.
+    static Instant batchDeadline(Instant now) {
+        var start=Instant.ofEpochMilli(java.lang.management.ManagementFactory.getRuntimeMXBean().getStartTime());
+        var end=start.plusSeconds(900);
+        if(now.isBefore(start) || !now.isBefore(end))throw new IllegalStateException("BL501_OUTSIDE_ORIGINAL_WINDOW");
+        return end;
+    }
 
     static void preflight(String consent,String av,int port,boolean full) {
         if(!"E_FINAL_SINGLE".equals(consent))throw new IllegalStateException("E_ISOLATED_CONFIG_REQUIRED");
@@ -92,7 +101,7 @@ final class NativeCodFinalAcceptance {
         var check=CourierNativeHttpsPreparation.load(prepared);
         requireApk(home,check);
         String av=System.getProperty("test.pod.real-av-port","");
-        requireBatchPorts(av,check.origin.getPort(),Boolean.getBoolean("test.pod.full-application"));
+        requirePorts(av,check.origin.getPort(),Boolean.getBoolean("test.pod.full-application"));
         return CourierNativeHttpsPreparation.forRun(prepared.toString());
     }
 
@@ -106,13 +115,6 @@ final class NativeCodFinalAcceptance {
                 || actions==null || !actions.matches("[a-f0-9]{64}") || !actions.equals(record.path("actionsSha256").asString(""))
                 || source==null || !source.matches("[a-f0-9]{40}") || !source.equals(record.path("source").asString("")))
             throw new IllegalStateException("BL501_WEB_DELEGATION_REQUIRED");
-    }
-
-    static void requireBatchPorts(String av,int port,boolean full) {
-        requirePorts(av,port,full);
-        var reserved=Set.of(24443,26443,27443);
-        if(reserved.contains(Integer.parseInt(av)) || reserved.contains(port))
-            throw new IllegalStateException("BL501_DEDICATED_TEST_ONLY");
     }
 
     private static void requireApk(Path home,CourierNativeHttpsPreparation check) throws Exception {
