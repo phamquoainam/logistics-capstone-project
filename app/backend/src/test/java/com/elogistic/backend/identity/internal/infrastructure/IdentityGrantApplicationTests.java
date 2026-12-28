@@ -1705,6 +1705,25 @@ class IdentityGrantApplicationTests {
         execute("INSERT INTO identity.account_grant(account_id,role_code,scope_type,scope_id,granted_at) VALUES ('"+A+"','OPERATOR','WAREHOUSE','"+X+"',CURRENT_TIMESTAMP)");
         sessionDenied(INVALID_CREDENTIALS,()->sessionLogin());
     }
+    @Test void batchAdminRotatesOnceAfterAccessExpiryWithoutExtendingSession() throws Exception {
+        sessionFixture();
+        var after=NOW.plusSeconds(976);
+        var op=com.elogistic.backend.identity.internal.application.port.CurrentSessionAdmission.Operation.CURRENT_SESSION;
+        try(var first=sessionLogin()){
+            assertTrue(first.access().expiresAt().isBefore(after));
+            var admin=LinehaulReceivingCommandPostgresCases.batchAdmin(sessions(after),first,REQUEST,
+                    NOW.plusSeconds(1500),Clock.fixed(after,ZoneOffset.UTC));
+            assertThrows(IdentityCommandFailure.class,()->admin.admit(op,UUID.randomUUID()));
+            var renewed=admin.admit(op,REQUEST);
+            assertEquals(first.access().sessionId(),renewed.sessionId());
+            assertEquals(after,renewed.issuedAt());
+            // Refresh does not move the original 30-minute idle cutoff.
+            assertEquals(NOW.plusSeconds(1800),renewed.expiresAt());
+            assertTrue(renewed.expiresAt().isAfter(NOW.plusSeconds(1500)));
+            assertEquals(renewed,admin.admit(op,REQUEST));
+            assertEquals(1,scalar("SELECT count(*) FROM identity.refresh_token WHERE session_id='"+renewed.sessionId()+"' AND consumed_at IS NOT NULL"));
+        }
+    }
     @Test void sessionRefreshRotatesPredecessorAndPreservesDeadlines() throws Exception {
         sessionFixture();try(var first=sessionLogin();var c=sessionToken(first.refreshToken());var next=sessions(NOW.plusSeconds(60)).refreshIdentity(c)) {
             assertEquals(first.access().sessionId(),next.access().sessionId());assertEquals(first.absoluteExpiresAt(),next.absoluteExpiresAt());

@@ -2459,6 +2459,7 @@ REQUIRED[BASE + 'identity.internal.web.FinanceBrowserIssuerTests'] = [
     'routesKeepOrganizationActionOriginalKeyAndCurrentBrowserRequest',
 ]
 REQUIRED[BASE + 'identity.internal.infrastructure.NativeCodFinalLeaseTests'] = [
+    'longerBatchNeverExtendsTheFiveDeliveryGrants',
     'batchDelegationRequiresIndependentWebApprovalAndExactBindings',
     'batchCounterRequiresOriginalThreeAssignmentsRealDeviceAndRealDeadline',
     'counterDisplayBindsTheOriginalStationAndOrganizationWithoutChangingOtherAssets',
@@ -2478,6 +2479,7 @@ REQUIRED[BASE + 'identity.internal.infrastructure.NativeCodFinalLeaseTests'] = [
     'finalEntryRejectsUnqualifiedOrSharedTargets',
     'delegatedAndroidStillRequiresTheSeparateManualWebOperator',
 ]
+REQUIRED[IDENTITY_GRANTS].append('batchAdminRotatesOnceAfterAccessExpiryWithoutExtendingSession')
 REQUIRED[BASE + 'identity.internal.web.CashierJournalGuardTests'] = [
     'bothHolderPostsRequireAnExactStationAndOriginalKey',
     'closingOnlyBindsTheOriginalPostStationAndSingleKey',

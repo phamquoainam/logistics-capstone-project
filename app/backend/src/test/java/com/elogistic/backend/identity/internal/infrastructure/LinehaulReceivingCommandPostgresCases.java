@@ -490,6 +490,36 @@ final class LinehaulReceivingCommandPostgresCases {
     }
     /** Registry commands only, after actual component Receiving; no fabricated
      * customer coverage, handling version, custody or another physical event. */
+    // Three Android collections can outlast the admin access token. Rotate once, outside the
+    // command transaction, only when the replacement can cover the remaining fixture time.
+    static CurrentSessionAdmission batchAdmin(IdentitySessionCommands system,IdentitySessionCommands.Result root,
+                                               UUID request,Instant until,Clock clock) {
+        return new CurrentSessionAdmission() {
+            private IdentitySessionCommands.AccessGrant claim=root.access();
+            private boolean used;
+            @Override public synchronized Context admit(Operation operation,UUID id) {
+                if(operation!=Operation.CURRENT_SESSION || !request.equals(id))
+                    throw new IdentityCommandFailure(IdentityCommandFailure.Code.SESSION_INVALID);
+                Instant now=clock.instant();
+                if(!used && claim.expiresAt().isBefore(until) && now.isBefore(until)
+                        && !now.plus(com.elogistic.backend.identity.internal.domain.IdentitySession.ACCESS).isBefore(until)
+                        && !org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()){
+                    used=true;
+                    byte[] token=root.refreshToken();
+                    try(var command=new IdentitySessionCommands.Token(token,UUID.randomUUID());
+                        var next=system.refreshIdentity(command)){
+                        assertEquals(claim.sessionId(),next.access().sessionId());
+                        assertEquals(claim.accountId(),next.access().accountId());
+                        assertEquals(claim.authVersion(),next.access().authVersion());
+                        assertEquals(root.absoluteExpiresAt(),next.absoluteExpiresAt());
+                        claim=next.access();
+                    } finally { Arrays.fill(token,(byte)0); }
+                }
+                return new Context(claim.sessionId(),claim.accountId(),claim.authVersion(),claim.issuedAt(),claim.expiresAt());
+            }
+        };
+    }
+
     // BL-501 isolated fixture only. Same Ops and Courier as the single-order setup, no release grants.
     void assignBatch(AdminOnboardingPostgresFixture fixture,DataSource source,String password,
             UUID origin,UUID hub,AdminCommandAdmission network,CarrierNetworkCommands registry,UUID networkRequest,
@@ -509,12 +539,8 @@ final class LinehaulReceivingCommandPostgresCases {
         }
         var system=new IdentitySessions(new JdbcIdentitySessionStore(source),new ProtectedSessionCredentials(),(o,r,s,p)->{},Clock.systemUTC());
         try(var root=system.loginIdentity(new IdentitySessionCommands.Login(username(fixture,fixture.rootAccount()),password,UUID.randomUUID()))){
-            var claim=root.access();UUID request=UUID.randomUUID();
-            CurrentSessionAdmission requests=(operation,id)->{
-                if(operation!=CurrentSessionAdmission.Operation.CURRENT_SESSION||!request.equals(id))
-                    throw new IdentityCommandFailure(IdentityCommandFailure.Code.SESSION_INVALID);
-                return new CurrentSessionAdmission.Context(claim.sessionId(),claim.accountId(),claim.authVersion(),claim.issuedAt(),claim.expiresAt());
-            };
+            UUID request=UUID.randomUUID();
+            var requests=batchAdmin(system,root,request,until,Clock.systemUTC());
             var administration=new JdbcStaffAdministration(source,requests,Clock.systemUTC(),"TEST");
             var workforce=new JdbcWorkforceCommands(source,administration,fixture.protection());
             var assignments=new JdbcWorkforceSiteAssignments(source);
