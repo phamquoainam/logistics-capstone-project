@@ -51,6 +51,7 @@ final class IamBrowserRuntime {
         properties.put("identity.security.issuer","https://identity.example.invalid");properties.put("identity.security.audience","system-browser");properties.put("identity.security.current-kid","iam-test");properties.put("identity.security.jwk-set",new JWKSet(jwk).toString(false));properties.put("identity.security.origin",origin);properties.put("identity.security.limiter-hmac",Base64.getEncoder().encodeToString(Base64.getUrlDecoder().decode(PostgresTestcontainersSupport.password())));
         properties.put("identity.admin-dashboard.enabled",true);properties.put("identity.admin-dashboard.environment","TEST");properties.put("customer.rollout","SANDBOX");properties.put("customer.security.origin",origin);properties.putAll(fixture.runtimeSettings());
         properties.put("identity.iam-onboarding.enabled",true);properties.put("identity.iam-onboarding.delivery-enabled",true);
+        properties.put("identity.iam-operations-read.enabled",true);
         properties.put("identity.staff-directory.enabled",staffDirectory);
         var jdbc=new JdbcTemplate(source);String rootUsername=jdbc.queryForObject("SELECT username FROM identity.user_account WHERE id=?",String.class,fixture.rootAccount());
         var loginFixture=new HashMap<String,Object>();loginFixture.putAll(Map.of("username",rootUsername,"password",rootPassword,"memberPassword",memberPassword,"staffDirectory",staffDirectory));

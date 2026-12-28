@@ -53,9 +53,28 @@ test('genuine HTTPS IAM provisioning resend activation login disable and reactiv
   await page.getByLabel('Tên đăng nhập', { exact: true }).fill(member); await page.getByLabel('Tên hiển thị', { exact: true }).fill(name); await page.getByLabel('Email nhận lời mời').fill('iam-browser@example.invalid'); await page.getByRole('checkbox').check();
   const created = page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/admin/users' && response.request().method() === 'POST');
   await page.getByRole('button', { name: 'Xác nhận cấp tài khoản IAM', exact: true }).click(); const result = await created; expect(result.status()).toBe(201); expect(result.headers()['cache-control']).toBe('no-store');
+  const { id } = await result.json();
   await expect(page.getByRole('status')).toContainText('Chờ kích hoạt'); const old = await mail(0);
   await page.goto('/admin/security/staff'); await page.getByRole('button', { name: 'Xem ' + name, exact: true }).click(); await page.getByLabel('Lý do bắt buộc').fill('Gửi lại trong kiểm thử HTTPS cô lập');
   const resent = page.waitForResponse(response => /\/invitation$/.test(new URL(response.url()).pathname)); await page.getByRole('button', { name: 'Xác nhận gửi lại lời mời', exact: true }).click(); expect((await resent).status()).toBe(202); const current = await mail(1); expect(old !== current, 'Resend must issue a new proof').toBe(true);
+  await page.getByRole('button', { name: 'Xem ' + name, exact: true }).click();
+  const deliveryLink = page.getByRole('link', { name: 'Trạng thái lời mời', exact: true });
+  await expect(deliveryLink).toHaveAttribute('href', '/admin/platform/iam-invitations?accountId=' + id);
+  const read = (operation: string) => page.waitForResponse(response =>
+    response.request().method() === 'GET' && new URL(response.url()).pathname === '/api/v1/admin/users/' + id + '/' + operation);
+  const [delivery] = await Promise.all([read('invitation-delivery'), deliveryLink.click()]);
+  expect(delivery.status()).toBe(200);
+  expect(delivery.headers()['cache-control']).toBe('no-store');
+  expect(await delivery.json()).toMatchObject({ accountId: id, coverage: 'LATEST_ORDINARY_IAM_INVITATION',
+    invitation: { status: 'SENT', lastOutcome: 'SENT', attempts: 1 } });
+  await expect(page.getByText('Nhà cung cấp đã nhận yêu cầu gửi', { exact: true })).toBeVisible();
+  const [history] = await Promise.all([read('my-administration-events'),
+    page.getByRole('navigation', { name: 'Luồng quản trị IAM' }).getByRole('link', { name: 'Thao tác của tôi', exact: true }).click()]);
+  expect(history.status()).toBe(200);
+  expect(history.headers()['cache-control']).toBe('no-store');
+  expect(await history.json()).toMatchObject({ accountId: id, scope: 'CURRENT_ACTOR_TARGET_ACCOUNT',
+    items: [{ type: 'IDENTITY_INVITATION_RESENT' }, { type: 'IDENTITY_ACCOUNT_PROVISIONED' }] });
+  await expect(page.getByRole('cell', { name: 'Gửi lại lời mời', exact: true })).toHaveCount(1);
   const rejectedContext = await browser.newContext({ baseURL: process.env.S003_BROWSER_ORIGIN }); try { await activate(await rejectedContext.newPage(), old, fixture.memberPassword, 400); } finally { await rejectedContext.close(); }
   const memberContext = await browser.newContext({ baseURL: process.env.S003_BROWSER_ORIGIN }); try {
     const memberPage = await memberContext.newPage(); await activate(memberPage, current, fixture.memberPassword, 204); await login(memberPage, member, fixture.memberPassword);
