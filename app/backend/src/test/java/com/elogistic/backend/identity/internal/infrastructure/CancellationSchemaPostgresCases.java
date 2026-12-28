@@ -88,6 +88,14 @@ final class CancellationSchemaPostgresCases {
         }
         assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM orders.shipment_action_revision WHERE decision='CANCELLED'",Integer.class));
         assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM finance.pilot_shipping_obligation WHERE state='UNPAID'",Integer.class));
+        assertEquals(2,jdbc.queryForObject("""
+                SELECT count(DISTINCT s.id) FROM orders.pilot_shipment s
+                JOIN pricing.pilot_quote q ON q.id=s.quote_id AND q.consumed_by=s.id
+                JOIN finance.pilot_shipping_obligation f ON f.shipment_id=s.id AND f.quote_id=q.id
+                WHERE f.state='UNPAID' AND f.currency='VND'
+                  AND f.amount_vnd=s.total_vnd AND f.amount_vnd=q.total_vnd
+                  AND to_jsonb(q)->>'cod_selection' IS NULL AND to_jsonb(q)->>'pickup_selection' IS NULL
+                """,Integer.class));
         var facts=new com.elogistic.backend.orders.internal.infrastructure.JdbcAdminShipmentFacts(source);
         var from=jdbc.queryForObject("SELECT min(created_at) FROM orders.pilot_shipment",java.sql.Timestamp.class).toInstant();
         var cancelledAt=jdbc.queryForObject(

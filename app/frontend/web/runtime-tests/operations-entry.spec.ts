@@ -356,6 +356,33 @@ test('verified Operations Staff accepts both real Customer parcels at its assign
       await expect(pending.getByRole('button', { name: /hủy vận đơn|Tải \/ In nhãn/i })).toHaveCount(0);
       expect(reloadCommands).toBe(0);
       await pending.screenshot({ path: process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/cancelled-after-reload.png', fullPage: true });
+      if (!organization) {
+        // Receipt history still includes the cancelled Booking. It is not a handover queue.
+        await pending.goto('/personal/overview');
+        for (const [key, count] of [['BOOKED_SHIPMENTS', 2], ['ACCEPTED_SHIPMENTS', 1], ['AWAITING_HANDOVER', 1]]) {
+          await expect(pending.locator(`[data-metric="${key}"] .an-kpi-value`)).toHaveText(new RegExp('^' + count + '\\s*vận đơn$'));
+        }
+        await expect(pending.getByText('Nhóm chưa tiếp nhận gồm cả đơn đã hủy trước khi gửi hàng.', { exact: true })).toBeVisible();
+        await pending.locator('.an-status-legend').getByRole('link', { name: /Chưa tiếp nhận/ }).click();
+        const row = pending.locator('.an-source tbody tr');
+        await expect(row).toHaveCount(1);
+        await expect(row.locator('td:first-child a')).toHaveAttribute('href', '/personal/shipments/' + other.id);
+        await pending.goto('/personal/billing');
+        await expect(pending.locator('.sf-page header')).toContainText('chưa phản ánh các lần hủy hoặc thanh toán sau đó');
+        await expect(pending.locator('.sf-list tbody tr')).toHaveCount(2);
+        for (const shipment of [other.id, trace.shipmentId]) {
+          const charge = pending.locator('.sf-list tbody tr').filter({ has: pending.locator(`a[href="/personal/shipments/${shipment}?tab=fees"]`) });
+          await expect(charge).toHaveCount(1);
+          await expect(charge.locator('td:nth-child(5) small')).toHaveText('UNPAID · Khi đặt đơn');
+          const detail = charge.getByRole('button', { name: 'Chi tiết cước', exact: true });
+          await detail.click();
+          const total = pending.locator('.sf-snapshot .se-facts > div').filter({ hasText: 'Tổng cước xác nhận' }).locator('dd');
+          await expect(total).toHaveText(await charge.locator('td:nth-child(4)').innerText());
+          await detail.click();
+          await expect(total).toHaveCount(0);
+        }
+        expect(reloadCommands).toBe(0);
+      }
       await pending.close();
       // Keep the original Ops session and both labels. The first order's receipt must disappear.
       const previousScans = scanPosts, previousAcceptances = acceptancePosts;
