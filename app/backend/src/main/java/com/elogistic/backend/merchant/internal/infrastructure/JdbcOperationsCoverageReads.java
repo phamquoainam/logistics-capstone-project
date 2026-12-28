@@ -33,8 +33,14 @@ public final class JdbcOperationsCoverageReads implements OperationsCoverageRead
     private final JdbcTemplate jdbc;
     private final boolean enabled;
     private final String environment;
+    private final boolean calendar;
 
     public JdbcOperationsCoverageReads(DataSource source, boolean enabled, String environment) {
+        this(source, enabled, environment, false);
+    }
+
+    public JdbcOperationsCoverageReads(DataSource source, boolean enabled, String environment, boolean calendar) {
+        this.calendar = calendar && "TEST".equals(environment);
         this.source = Objects.requireNonNull(source);
         this.jdbc = new JdbcTemplate(source);
         this.jdbc.setQueryTimeout(3);
@@ -197,7 +203,7 @@ public final class JdbcOperationsCoverageReads implements OperationsCoverageRead
                     transaction.run();
                     if (resource != holder) throw fail(SERVICE_UNAVAILABLE);
                 }, route);
-                if (!publication.equals(refreshed) || !selected.equals(latestPickupSlot(route, slotId, revision)))
+                if (!publication.equals(refreshed) || !selected.equals(latestPickupSlot(route, slotId, revision, access instanceof BookedPickupAccess)))
                     throw fail(SERVICE_UNAVAILABLE);
             }
 
@@ -211,7 +217,7 @@ public final class JdbcOperationsCoverageReads implements OperationsCoverageRead
                                 'merchant.pickup_slot_revision/v1:' || ?::uuid::text,0))
                             """, row -> {}, slotId);
                     authorized.run();
-                    var candidate = latestPickupSlot(route, slotId, revision);
+                    var candidate = latestPickupSlot(route, slotId, revision, access instanceof BookedPickupAccess);
                     publication = resolveBookedService(access, route);
                     selected = candidate;
                     TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
@@ -271,8 +277,10 @@ public final class JdbcOperationsCoverageReads implements OperationsCoverageRead
                    AND effective_from<=statement_timestamp() AND statement_timestamp()<starts_at
                    AND NOT EXISTS (SELECT FROM merchant.pickup_slot_revision newer
                                     WHERE newer.slot_id=s.slot_id AND newer.revision>s.revision)
+                   %s
                  ORDER BY starts_at,slot_id LIMIT ? OFFSET ?
-                """, JdbcOperationsCoverageReads::slot, environment, route.datasetVersion(), route.originAreaCode(),
+                """.formatted(calendar ? "AND merchant.pickup_day_open(s.slot_id,s.revision)" : ""),
+                JdbcOperationsCoverageReads::slot, environment, route.datasetVersion(), route.originAreaCode(),
                 route.serviceCode(), size+1, page*size);
         access.requireService(holder, route);
         if (physical() != holder) throw fail(SERVICE_UNAVAILABLE);
@@ -280,14 +288,16 @@ public final class JdbcOperationsCoverageReads implements OperationsCoverageRead
                 slots.size() > size);
     }
 
-    private PickupSlot latestPickupSlot(BookedService route, UUID id, long revision) {
+    private PickupSlot latestPickupSlot(BookedService route, UUID id, long revision, boolean booked) {
         var rows = jdbc.query("""
                 SELECT slot_id,revision,station_id,station_version,zone_id,starts_at,ends_at,effective_from,effective_to,capacity
                   FROM (SELECT * FROM merchant.pickup_slot_revision
                          WHERE slot_id=? ORDER BY revision DESC LIMIT 1) latest
                  WHERE revision=? AND environment=? AND dataset_version=? AND area_code=? AND service_code=?
                    AND effective_from<=clock_timestamp() AND clock_timestamp()<ends_at
-                """, JdbcOperationsCoverageReads::slot, id,revision,environment,route.datasetVersion(),route.originAreaCode(),
+                   %s
+                """.formatted(calendar && !booked ? "AND merchant.pickup_day_open(latest.slot_id,latest.revision)" : ""),
+                JdbcOperationsCoverageReads::slot, id,revision,environment,route.datasetVersion(),route.originAreaCode(),
                 route.serviceCode());
         if (rows.size() != 1) throw fail(SERVICE_UNAVAILABLE);
         return rows.getFirst();

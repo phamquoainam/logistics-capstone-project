@@ -56,9 +56,16 @@ test('freshness uses the actual snapshot cutoff and never invents a last source 
 
 test('overview maps four views without granting Finance Operations or general policy writes', () => {
   expect(overviewEntries.map(v => v.id)).toEqual(['executive', 'approvals', 'risk', 'health']);
-  expect(canOpenOverview('health', ['ADMIN_DASHBOARD_READ'], [])).toBe(false);
-  expect(canOpenOverview('approvals', ['ADMIN_DASHBOARD_READ'], ['application.read'])).toBe(false);
-  expect(canOpenOverview('approvals', ['ADMIN_DASHBOARD_READ'], ['application.read', 'task.read'])).toBe(true);
+  expect(canOpenOverview('health', entry)).toBe(false);
+  expect(canOpenOverview('health', [...entry, 'ADMIN_TECHNICAL_READ'])).toBe(true);
+  expect(canOpenOverview('approvals', entry, true)).toBe(false);
+  expect(canOpenOverview('approvals', ['ADMIN_MERCHANT_READ'], true)).toBe(false);
+  expect(canOpenOverview('approvals', [...entry, 'ADMIN_MERCHANT_READ'])).toBe(false);
+  expect(canOpenOverview('approvals', [...entry, 'ADMIN_MERCHANT_READ'], true)).toBe(true);
+  for (const query of ['', '?tab=queue', '?tab=profile', '?tab=approvals&tab=queue']) {
+    expect(overviewSelection('/admin/account', query)).toBeNull();
+  }
+  expect(overviewSelection('/admin/governance/authority', '')).toBeNull();
   expect(overviewSelection('/admin', '?tab=risk')).toBe('risk');expect(overviewSelection('/admin/account', '?tab=approvals')).toBe('approvals');
   expect(canOpenModule('ADM-18', ['ADMIN_DASHBOARD_READ'], [])).toBe(false);
   expect(canOpenModule('ADM-18', ['ADMIN_DASHBOARD_READ'], ['application.read'])).toBe(true);

@@ -153,7 +153,8 @@ for (const operation of ['SCAN', 'CONFIRM'] as const) for (const status of [200,
       await expect(panel).toHaveCount(0);
       const returnToList = () => page.getByRole('link', { name: 'Phân công giao hàng', exact: true }).click();
       if (timing === 'while returning to') {
-        await returnToList();
+        // The menu waits for a fresh directory behind the same lock. Browser Back stays available.
+        await page.goBack();
         // The same Web Lock serializes the pending write and the new list read.
         await expect(page.getByRole('heading', { name: 'Phân công giao hàng', exact: true })).toBeVisible();
         await expect(page.getByText('Đang tải nguồn hiện hành…', { exact: true })).toBeVisible();

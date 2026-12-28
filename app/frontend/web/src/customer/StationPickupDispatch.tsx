@@ -1,3 +1,4 @@
+import { initialSite } from './operations-access';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { CustomerApiError } from './client';
 import { operationsClient } from './operations-client';
@@ -146,8 +147,8 @@ function Pool({ filters, reload, move }: {
           <td data-label="Địa bàn"><strong>{row.locality}</strong><span>{row.administrativeArea}</span></td>
           <td data-label="Số kiện">{row.parcelCount}</td>
           <td data-label="Mã yêu cầu"><code>{row.requestId}</code></td>
-          <td><button className="ap-secondary" aria-label={'Phân công yêu cầu ' + row.requestId}
-            onClick={() => choose(row)}>Phân công</button></td>
+          <td>{operationsClient.canAct(station.code, 'PICKUP_ASSIGNMENT_WRITE') ? <button className="ap-secondary" aria-label={'Phân công yêu cầu ' + row.requestId}
+            onClick={() => choose(row)}>Phân công</button> : 'Chỉ xem'}</td>
         </tr>)}</tbody>
       </table>
     </div> : <p className="pd-empty">{next ? 'Trang này không có yêu cầu phù hợp. Xem trang sau để tiếp tục.'
@@ -223,25 +224,33 @@ function Directory({ retry }: { retry: () => void }) {
       if (!live) return;
       void restorePickupReceipt(result);
       setSites(result);
-      if (result.length) setFilters({ station: result[0], date: '', requestId: '', cursors: [undefined] });
+      const station = result.find(row => row.code === initialSite(result));
+      if (station) setFilters({ station, date: '', requestId: '', cursors: [undefined] });
     }).catch(reason => { if (live) setError(failure(reason)); });
     return () => { live = false; };
   }, []);
   if (error || sites?.length === 0) return <div role={error ? 'alert' : 'status'}>
     <p>{error || 'Tài khoản chưa có trạm lấy hàng khả dụng.'}</p>
     <button onClick={retry} className="ap-secondary">Tải lại danh sách trạm</button></div>;
-  if (!filters || !sites) return <p role="status">Đang tải danh sách trạm…</p>;
+  if (!sites) return <p role="status">Đang tải danh sách trạm…</p>;
   function update(input: Filters) {
     setRevision(n => n + 1);
     setFilters(input);
   }
-  const reset = () => update({ ...filters, cursors: [undefined] });
-  const invalidId = !!filters.requestId && !assignmentUuid(filters.requestId);
+  const stationSelector = <label>Trạm lấy hàng<select value={filters?.station.id ?? ''} onChange={event => {
+    const station = sites.find(site => site.id === event.target.value);
+    if (station) update({ station, date: filters?.date ?? '', requestId: '', cursors: [undefined] });
+  }}><option disabled value="">Chọn trạm lấy hàng</option>
+    {sites.map(site => <option value={site.id} key={site.id}>{site.name} · {site.code}</option>)}
+  </select></label>;
   if (progress) {
     const { state, station } = progress;
     const current = sites.some(s => s.id === station.id && s.version === station.version && s.code === station.code);
-    if (!current) return <p role="alert">Trạm đã thay đổi. Hãy kiểm tra quyền truy cập trước khi đối chiếu phân công.</p>;
-    const allowChange = import.meta.env.VITE_PICKUP_REASSIGNMENT === '1';
+    if (!current) return <>
+      <p role="alert">Trạm đã thay đổi. Hãy kiểm tra quyền truy cập trước khi đối chiếu phân công.</p>
+      <button className="ap-secondary" onClick={retry}>Tải lại danh sách trạm</button>
+    </>;
+    const allowChange = import.meta.env.VITE_PICKUP_REASSIGNMENT === '1' && operationsClient.canAct(station.code, 'PICKUP_ASSIGNMENT_WRITE');
     if (allowChange && progress.state === 'confirmed' && editing === progress.receipt.assignmentId) {
       const { selection, end, parcelCount } = progress.attempt;
       return <ChooseCourier station={station} previous={progress} back={() => setEditing('')}
@@ -254,26 +263,26 @@ function Directory({ retry }: { retry: () => void }) {
         : state === 'rejected' ? <p role="alert">{progress.message}</p>
         : state === 'checking' || state === 'sending' || state === 'locked' || state === 'rechecking'
           ? <p role="status">{state === 'sending' ? 'Đang gửi phân công…' : 'Đang tra biên nhận…'}</p>
-        : <><p role="alert">{state === 'unknown' ? 'Chưa rõ kết quả. Tra biên nhận trước khi gửi lại.'
-          : 'Chưa tìm thấy biên nhận. Bạn có thể gửi lại đúng yêu cầu ban đầu.'}</p>
+        : <><p role="alert">{state === 'unknown' ? 'Chưa rõ kết quả. Tra biên nhận trước khi gửi lại. Giữ tab này mở để đối chiếu yêu cầu gốc.'
+          : operationsClient.canAct(station.code, 'PICKUP_ASSIGNMENT_WRITE') ? 'Chưa tìm thấy biên nhận. Bạn có thể gửi lại đúng yêu cầu ban đầu.' : 'Chưa tìm thấy biên nhận. Quyền phân công tại trạm đã thay đổi.'}</p>
           <div className="pd-actions">
             <button className="ap-secondary" onClick={() => void sendPickup(progress, 'GET')}>Tra biên nhận</button>
-            {state === 'absent' && <button className="ap-primary" onClick={() => void sendPickup(progress, 'POST')}>Gửi lại yêu cầu</button>}
+            {state === 'absent' && operationsClient.canAct(station.code, 'PICKUP_ASSIGNMENT_WRITE') && <button className="ap-primary" onClick={() => void sendPickup(progress, 'POST')}>Gửi lại yêu cầu</button>}
           </div></>}
       {(state === 'confirmed' || state === 'rejected') && <div className="pd-actions"><button className="ap-secondary" onClick={() => {
         dismissPickupCommand(progress);
-        reset();
+        update({ station, date: filters?.date ?? '', requestId: filters?.requestId ?? '', cursors: [undefined] });
       }}>Về danh sách</button>
       {state === 'confirmed' && allowChange && <button className="ap-secondary"
         onClick={() => setEditing(progress.receipt.assignmentId)}>Đổi nhân viên</button>}</div>}
     </div>;
   }
+  if (!filters) return <div className="pd-filters">{stationSelector}</div>;
+  const reset = () => update({ ...filters, cursors: [undefined] });
+  const invalidId = !!filters.requestId && !assignmentUuid(filters.requestId);
   return <>
     <div className="pd-filters">
-      <label>Trạm lấy hàng<select value={filters.station.id} onChange={event => {
-        const station = sites.find(site => site.id === event.target.value);
-        if (station) update({ ...filters, station, requestId: '', cursors: [undefined] });
-      }}>{sites.map(site => <option value={site.id} key={site.id}>{site.name} · {site.code}</option>)}</select></label>
+      {stationSelector}
       <label>Ngày lấy hàng<input type="date" value={filters.date}
         onChange={event => update({ ...filters, date: event.target.value, cursors: [undefined] })} /></label>
       {filters.date && <button className="ap-secondary" onClick={() => update({ ...filters, date: '', cursors: [undefined] })}>Xóa ngày</button>}
@@ -284,7 +293,7 @@ function Directory({ retry }: { retry: () => void }) {
       </label>}
       <button className="ap-primary" disabled={invalidId} onClick={reset}>Làm mới</button>
     </div>
-    {import.meta.env.VITE_PICKUP_RECOVERY === '1' &&
+    {import.meta.env.VITE_PICKUP_RECOVERY === '1' && operationsClient.canAct(filters.station.code, 'PICKUP_ASSIGNMENT_WRITE') &&
       <RecoveryQueue key={filters.station.id} station={filters.station} refresh={reset} />}
     {invalidId ? <p id="pd-id-hint" role="status">Nhập đủ mã yêu cầu gồm 36 ký tự, kể cả dấu gạch ngang.</p>
       : <Pool key={revision} filters={filters} move={cursors => update({ ...filters, cursors })} reload={reset} />}

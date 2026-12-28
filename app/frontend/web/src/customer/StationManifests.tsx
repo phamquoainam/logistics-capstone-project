@@ -25,7 +25,7 @@ function message(error: unknown) {
 }
 export default function StationManifests() {
   const { sites, site, setSite, clearSites, retrySites } = useLinehaulSites(
-    operationsClient.listInventorySites,
+    operationsClient.listManifestSites,
     code => { if (code) void loadSite(code, {}, [undefined], 0); else setReading(false); },
     failure => { report(failure); setReading(false); },
   );

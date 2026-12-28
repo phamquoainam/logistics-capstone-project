@@ -9457,3 +9457,35 @@ three existing Source suites; keep all older cases, skip rules,16pending names,
 8192output bytes and other privacy/file limits unchanged. The three affected guard
 tests PASS; the full339-case local suite is still running, not claimed PASS.
 Mobile and Portable9eedPASS; final source still requires all mandatory CI gates.
+
+### Admin and Operations console — isolated TEST qualification, 2026-12-28
+
+- ADR-0026, ADM-01 / OPS-01. Optional `infra/local/compose.admin-capacity.yaml`
+  adds V117 for the isolated portable stack. It changes only the operator's
+  compatible set limit to seven. Network write still requires Network read.
+  Identity management, approval and Finance duties stay separate. No grants
+  are issued. Keep the migration location when restarting an upgraded database.
+- Delegation proposal only. Retain the separate LocalAdminProvisioner operation
+  for specialist setup and revocation. A future TEST portal command would need
+  an explicit delegation decision for a distinct operator, same realm, exact
+  allowed subset, no self-change, expected version, original key, audit and
+  invalidation of affected sessions. Workforce authority alone cannot grant
+  Admin or promote network managers.
+- The opt-in sites media types `application/vnd.argopost.ops-sites.v2+json`
+  and `application/vnd.argopost.workforce-sites.v2+json` expose respectively
+  current per-site capabilities to act with their earliest permission expiry,
+  and the grantable catalog for the selected subject. Default clients retain
+  the old shape. Commands still authorize each action at its resource.
+- Disposable PostgreSQL only. V118 links successor assignments without
+  transferring custody. V119 journals slot revisions and station-local closures.
+  GET and POST `/api/v1/admin/carrier-sites/{stationId}/pickup-calendar`
+  require Dashboard and Network read. POST additionally requires Network write,
+  same Origin, Idempotency-Key and the station and target versions. The API
+  requires TEST and `shipping.pilot.pickup-calendar-enabled=true`, with
+  `VITE_PICKUP_CALENDAR=1` at Web build. Both default off. Preserve existing
+  bookings. Roll back the feature by disabling both flags, retaining history
+  and database guards. Never attach these test migrations to the demo.
+- Evidence paths in source include NetworkAdministrationPostgresCases,
+  PickupCalendarPostgresCases, PickupBookingPostgresCases, WorkforceHttpsRuntime
+  and browser specs network-receiving-capability and operations-workspace.
+  Browser fixture checks cover presentation and interactions only.

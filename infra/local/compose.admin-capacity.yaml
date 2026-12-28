@@ -1,0 +1,6 @@
+# Optional overlay for the isolated portable LOCAL/TEST stack only.
+# Use alongside compose.yaml. Keep it on subsequent starts of the same project.
+services:
+  migrate:
+    environment:
+      SPRING_FLYWAY_LOCATIONS: classpath:db/migration,classpath:db/local-admin

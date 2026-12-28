@@ -1,3 +1,4 @@
+import { adminSession } from './session';
 import type { AdminContext, Dashboard } from './data';
 import { adminModules, sectionState, snapshotState } from '../internal/navigation';
 import { SourceState } from '../internal/InternalShell';
@@ -14,7 +15,7 @@ export function ModuleDependency({ id, allowed }: { id?: string; allowed: boolea
   return <SourceState state={allowed ? 'UNAVAILABLE' : 'FORBIDDEN'} title={m?.title ?? 'Không tìm thấy trang được phép'}>{allowed ? m?.dependency : 'Trang này chưa có capability được cấp trong context hiện tại. Không có dữ liệu hoặc thao tác đặc quyền nào được mở bằng đường dẫn.'}</SourceState>;
 }
 export function AccountContext({ context }: { context: AdminContext }) {
-  return <section className="ap-panel iw-account"><h2>Tài khoản & Quyền hiện hành</h2><dl><dt>Tên hiển thị</dt><dd>{context.displayName}</dd><dt>Context</dt><dd>SYSTEM · Administration Console</dd><dt>Môi trường</dt><dd>{context.environment}</dd><dt>Chế độ</dt><dd>Admin · từng thao tác được Backend kiểm tra độc lập</dd><dt>Múi giờ</dt><dd>{context.timeZone}</dd></dl><h3>Capabilities hiện hành</h3><ul>{context.permissions.map(p => <li key={p}>{p}</li>)}</ul><p>Không cộng dồn quyền Customer, Staff Operations hoặc Finance. Role không tự cấp quyền; chỉ capability và scope được Backend xác nhận mới có hiệu lực.</p></section>;
+  return <section className="ap-panel iw-account"><h2>Tài khoản & Quyền hiện hành</h2><dl><dt>Tên hiển thị</dt><dd>{context.displayName}</dd><dt>Context</dt><dd>SYSTEM · Administration Console</dd><dt>Môi trường</dt><dd>{context.environment}</dd><dt>Chế độ</dt><dd>Admin · từng thao tác được Backend kiểm tra độc lập</dd><dt>Múi giờ</dt><dd>{context.timeZone}</dd></dl><h3>Quyền quản trị hiện hành</h3><ul>{context.permissions.map(p => <li key={p}>{p}</li>)}{adminSession.hasNetworkWrite() && context.permissions.includes('ADMIN_NETWORK_READ') && <li>ADMIN_NETWORK_WRITE</li>}</ul><p>Các quyền này áp dụng cho cổng quản trị. Tài khoản IAM, nhân viên vận hành và nhân viên Pricing sử dụng phiên riêng.</p></section>;
 }
 export function MetricMetadata({ report, now }: { report: Dashboard; now: number }) {
   return <details className="iw-metadata"><summary>Định nghĩa chỉ số & Tính cập nhật</summary><dl>

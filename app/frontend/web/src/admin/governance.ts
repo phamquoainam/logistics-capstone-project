@@ -4,6 +4,17 @@ export const applicationStates = ['SUBMITTED', 'UNDER_REVIEW', 'NEEDS_INFORMATIO
 export const stateLabels: Record<string, string> = { SUBMITTED: 'Đã nộp', UNDER_REVIEW: 'Đang thẩm định', NEEDS_INFORMATION: 'Cần bổ sung', APPROVED: 'Đã duyệt', REJECTED: 'Từ chối', WITHDRAWN: 'Đã rút' };
 export type Assignment = { id: string; scopeType: 'POLICY' | 'ORGANIZATION'; policyId: string | null; organizationId: string | null; permissions: string[]; version: number; expiresAt: string };
 export type GovernanceContext = { accountId: string; realmId: string; authorityVersion: string; assignments: Assignment[] };
+/** Never combine separate policies, organizations, or expired assignments to open work. */
+export function merchantWorkAccess(assignments: readonly Assignment[], permissions: readonly string[], now: number) {
+  const enabled = permissions.includes('ADMIN_DASHBOARD_READ') && permissions.includes('ADMIN_MERCHANT_READ');
+  const scopes = enabled ? assignments.filter(a => a.scopeType === 'POLICY' && Date.parse(a.expiresAt) > now &&
+    a.permissions.includes('task.read') && a.permissions.includes('application.read')) : [];
+  return {
+    canRead: scopes.length > 0,
+    canApprove: scopes.some(a => a.permissions.includes('application.decide')),
+    canReview: scopes.some(a => a.permissions.includes('application.review')),
+  };
+}
 export type ApplicationSummary = { id: string; state: string; revision: number; version: number; legalNameMasked: string; legalIdentifierMasked: string; policyId: string; reviewerId: string | null; firstSubmittedAt: string | null; updatedAt: string; activation: unknown; allowedActions: string[] };
 export type ApplicationPage = { items: ApplicationSummary[]; page: number; size: number; hasNext: boolean };
 export type ReviewerPage = { items: { accountId: string; displayName: string }[]; page: number; size: number; hasNext: boolean };

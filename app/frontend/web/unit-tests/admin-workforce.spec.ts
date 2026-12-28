@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { createAdminSession } from '../src/admin/session';
-import { parseWorkforcePage, parseWorkforceReceipt, parseWorkforceSites, parseWorkforceStaff, workforcePermissionsForPurpose } from '../src/admin/workforce-data';
+import { parseWorkforceSiteCatalog, parseWorkforcePage, parseWorkforceReceipt, parseWorkforceSites, parseWorkforceStaff, workforcePermissionsForPurpose } from '../src/admin/workforce-data';
 import type { WorkforceWrite } from '../src/admin/workforce-data';
 const actor = '10000000-0000-4000-8000-000000000001', target = '10000000-0000-4000-8000-000000000002', realm = '20000000-0000-4000-8000-000000000001', key = '30000000-0000-4000-8000-000000000001', site = '40000000-0000-4000-8000-000000000001';
 const now = Date.parse('2026-12-02T00:00:00Z');
@@ -93,4 +93,36 @@ test('workforce reads existing mixed grants and only offers opted-in exception p
     expect(workforcePermissionsForPurpose(purpose, false, true).map(([code]) => code)).not.toContain('RETURN_HANDOVER_CONFIRM');
     expect(workforcePermissionsForPurpose(purpose, true, true).some(([code]) => code === 'RETURN_HANDOVER_CONFIRM')).toBe(purpose === 'OPERATIONS');
   }
+});
+
+test('v2 site choices intersect current grantable permissions and the target purpose', async () => {
+  const media = 'application/vnd.argopost.workforce-sites.v2+json';
+  const grants = ['SITE_READ', 'PICKUP_ASSIGNMENT_WRITE', 'PICKUP_RECEIVING_CONFIRM', 'PICKUP_CONFIRM',
+    'COD_COLLECTION_READ', 'COD_REMITTANCE_SUBMIT', 'COD_CASHIER_ASSIGN', 'COD_CASHIER_CLOSE', 'PICKUP_TEAM_READ'];
+  const f = fixture(() => Response.json({ items: [siteRead], grantablePermissions: grants }, {
+    headers: { 'Cache-Control': 'no-store', 'Content-Type': media }
+  }));
+  await f.client.login('synthetic.iam', 'synthetic-password');
+  const result = await f.client.workforceRead('sites', value => parseWorkforceSiteCatalog(value, target), { target });
+  expect(f.calls.at(-1)?.init.headers).toMatchObject({ Accept: media });
+  expect(result.items).toEqual([siteRead]);
+  const options = (purpose: Parameters<typeof workforcePermissionsForPurpose>[0]) =>
+    workforcePermissionsForPurpose(purpose, true, true, result.grantablePermissions).map(([code]) => code);
+  expect(options('COURIER')).toEqual(['SITE_READ', 'PICKUP_CONFIRM', 'COD_COLLECTION_READ', 'COD_REMITTANCE_SUBMIT']);
+  expect(options('OPERATIONS')).toEqual(['SITE_READ', 'PICKUP_RECEIVING_CONFIRM', 'PICKUP_ASSIGNMENT_WRITE', 'COD_CASHIER_ASSIGN']);
+  expect(options('FINANCE')).toEqual([]);
+  expect(options('SUPPORT')).toEqual([]);
+  expect(workforcePermissionsForPurpose('OPERATIONS', true, true, [])).toEqual([]);
+  expect(parseWorkforceSiteCatalog({ items: [] }, target).grantablePermissions).toBeUndefined();
+  for (const grantablePermissions of [null, 'SITE_READ', ['SITE_READ', 'SITE_READ'], ['IDENTITY_MANAGEMENT'], [['SITE_READ']]]) {
+    expect(() => parseWorkforceSiteCatalog({ items: [], grantablePermissions }, target)).toThrow();
+  }
+});
+
+test('a v2 response missing the server permissions cannot fall back to legacy grants', async () => {
+  const media = 'application/vnd.argopost.workforce-sites.v2+json';
+  const f = fixture(() => Response.json({ items: [] }, { headers: { 'Content-Type': media, 'Cache-Control': 'no-store' } }));
+  await f.client.login('synthetic.iam', 'synthetic-password');
+  await expect(f.client.workforceRead('sites', value => parseWorkforceSiteCatalog(value, target), { target })).rejects.toMatchObject({ code: 'RESPONSE_INVALID' });
+  expect(f.calls.at(-1)?.init.headers).toMatchObject({ Accept: media });
 });

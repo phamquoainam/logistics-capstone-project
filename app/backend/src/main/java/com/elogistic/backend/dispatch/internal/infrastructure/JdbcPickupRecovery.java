@@ -23,6 +23,8 @@ final class JdbcPickupRecovery {
                 FROM dispatch.pickup_assignment a
                 WHERE a.kind='ASSIGN' AND a.request_id=? AND a.request_revision=? AND a.shipment_id=?
                   AND a.station_id=? AND a.station_version=?
+                  AND NOT EXISTS (SELECT FROM dispatch.pickup_assignment newer WHERE newer.request_id=a.request_id
+                    AND newer.request_revision=a.request_revision AND newer.kind='ASSIGN' AND newer.assignment_version>a.assignment_version)
                   AND NOT EXISTS (SELECT FROM dispatch.pickup_assignment e WHERE e.kind='CLOSE' AND e.recovery_assignment=a.entry_id)
                   AND NOT EXISTS (SELECT FROM dispatch.pilot_custody h WHERE h.shipment_id=a.shipment_id)
                   AND NOT EXISTS (SELECT FROM dispatch.pickup_attempt p WHERE p.shipment_id=a.shipment_id AND p.kind='COLLECT')
@@ -52,7 +54,9 @@ final class JdbcPickupRecovery {
                   recovery_coverage_version,recovery_start,recovery_end,recovery_zone)
                 SELECT ?,'CONSENT',request_id,request_revision,shipment_id,station_id,station_version,?,
                   entry_id,?,?,?,?,?,?,?,?
-                FROM dispatch.pickup_assignment WHERE kind='ASSIGN' AND request_id=? AND request_revision=?
+                FROM dispatch.pickup_assignment a WHERE kind='ASSIGN' AND request_id=? AND request_revision=?
+                  AND NOT EXISTS (SELECT FROM dispatch.pickup_assignment newer WHERE newer.request_id=a.request_id
+                    AND newer.request_revision=a.request_revision AND newer.kind='ASSIGN' AND newer.assignment_version>a.assignment_version)
                 RETURNING recorded_at
                 """, Timestamp.class,UUID.randomUUID(),key,sender,slot.ref().id(),slot.ref().version(),next.coverage().id(),
                 next.coverage().version(),Timestamp.from(slot.start()),Timestamp.from(slot.end()),slot.zone().getId(),

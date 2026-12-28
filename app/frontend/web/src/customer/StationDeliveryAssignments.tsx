@@ -1,3 +1,4 @@
+import { initialSite } from './operations-access';
 import { readTogether } from './linehaul-refresh';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { operationsClient } from './operations-client';
@@ -107,7 +108,7 @@ export default function StationDeliveryAssignments() {
       if (prior && !originalSite) forget(prior);
       // Directory access does not imply Assignment READ at every site.
       // With several sites, let the dispatcher choose before any scoped read.
-      const code = originalSite?.code ?? (result.length === 1 ? result[0].code : '');
+      const code = originalSite?.code ?? (result.length === 1 || result[0]?.permissions ? initialSite(result) : '');
       setSite(code);
       if (code) void list(code); else setReading(false);
     }).catch(failure => { if (owner.active) { report(failure); setReading(false); } });
@@ -125,6 +126,8 @@ export default function StationDeliveryAssignments() {
     }).catch(error => {if (owner.active && turn === generation.current) report(error);});
   }, [site, load, report]);
   const locked = reading || writing || uncertain || releaseBusy;
+  const writable = operationsClient.canAct(site, 'DELIVERY_ASSIGNMENT_WRITE');
+  const mayCreate = writable && operationsClient.canAct(site, 'DELIVERY_ELIGIBILITY_READ', 'STATION_INVENTORY_READ', 'RECEIVING_READ');
   async function prepare(barcode?: string) {
     const turn = ++generation.current, owner = lifetime.current; setShowRelease(false);setReleaseBusy(false);setReading(true); setError(''); setLoad(undefined); setEligible(undefined); setCandidates(undefined); setCourier(''); setConfirmed(false); setReceipt(undefined); setCreating(true);
     try {
@@ -140,7 +143,7 @@ export default function StationDeliveryAssignments() {
     const turn = ++generation.current, owner = lifetime.current; setShowRelease(false);setReleaseBusy(false);setReading(true); setError(''); setLoad(undefined); setEligible(undefined); setCandidates(undefined); setCreating(false); setSelection([]); setCourier(''); setConfirmed(false); setReceipt(undefined);
     try {
       const result = await operationsClient.readDeliveryAssignment(site, id);
-      const options = result.assignment.state === 'ASSIGNED' ? await operationsClient.deliveryAssignmentCandidates(site) : undefined;
+      const options = writable && result.assignment.state === 'ASSIGNED' ? await operationsClient.deliveryAssignmentCandidates(site) : undefined;
       if (owner.active && turn === generation.current) { setLoad(result); setCandidates(options); }
     } catch (failure) { if (owner.active && turn === generation.current) report(failure); }
     finally { if (owner.active) setReading(false); }
@@ -214,9 +217,9 @@ export default function StationDeliveryAssignments() {
       <button disabled={locked || !site} onClick={() => void list(site)}>
         {creating && eligible ? 'Về danh sách phân công' : 'Tải lại'}
       </button>
-      {!(creating && eligible) && <button className="cp-primary" disabled={locked || !site || needsRead} onClick={() => void prepare()}>Phân công mới</button>}
+      {(!site || mayCreate) && !(creating && eligible) && <button className="cp-primary" disabled={locked || !site || needsRead} onClick={() => void prepare()}>Phân công mới</button>}
     </div>
-    {site && !load && !needsRead && !uncertain && <form key={site} className="si-filters" onSubmit={event => {
+    {mayCreate && !load && !needsRead && !uncertain && <form key={site} className="si-filters" onSubmit={event => {
       event.preventDefault();
       if (locked) return;
       const form = event.currentTarget;
@@ -258,15 +261,15 @@ export default function StationDeliveryAssignments() {
       {selection.length > 0 && <details><summary>Xem toàn bộ {selection.length} kiện đã chọn</summary><ul>{selection.map(item => <li key={item.parcelId}>{item.barcode} <button disabled={locked} onClick={() => { setSelection(previous => previous.filter(selected => selected.parcelId !== item.parcelId)); setConfirmed(false); }}>Bỏ {item.barcode}</button></li>)}</ul></details>}
     </section>}
     {load && <section aria-labelledby="assignment-load-title"><h2 id="assignment-load-title">Toàn bộ {load.labels.length} kiện · phiên bản {load.assignment.version}</h2><p>{load.assignment.state === 'ASSIGNED' ? 'Đã phân công' : 'Đã thu hồi'}</p><ul className="da-labels" tabIndex={0} aria-label="Toàn bộ mã kiện trong phân công">{load.labels.map(label => <li key={label.parcelId}><code>{label.barcode}</code></li>)}</ul></section>}
-    {import.meta.env.VITE_DISPATCH_REATTEMPT_ENABLED === 'true' && load?.assignment.state === 'ASSIGNED' && !showRelease && <StationReattemptPanel
+    {writable && operationsClient.getSnapshot().subject?.environment === 'TEST' && import.meta.env.VITE_DISPATCH_REATTEMPT_ENABLED === 'true' && load?.assignment.state === 'ASSIGNED' && !showRelease && <StationReattemptPanel
       key={principal + ':' + site + ':' + load.assignment.id + ':' + load.assignment.version} site={site} assignment={load}
       disabled={reading || writing || uncertain} onBusy={setReleaseBusy} />}
-    {load?.assignment.state === 'ASSIGNED' && !showRelease && <button disabled={locked} onClick={() => {setConfirmed(false);setShowRelease(true);}}>Bàn giao cho Courier</button>}
+    {operationsClient.canAct(site, 'DELIVERY_RELEASE') && load?.assignment.state === 'ASSIGNED' && !showRelease && <button disabled={locked} onClick={() => {setConfirmed(false);setShowRelease(true);}}>Bàn giao cho Courier</button>}
     {load?.assignment.state === 'ASSIGNED' && showRelease && <>
       <button disabled={releaseBusy} onClick={() => setShowRelease(false)}>Trở về phân công</button>
       <StationDeliveryReleasePanel site={site} assignment={load} disabled={reading || writing || uncertain} onBusy={setReleaseBusy} onDenied={releaseDenied} />
     </>}
-    {!showRelease && (creating && eligible || load?.assignment.state === 'ASSIGNED') && candidates && <section className="da-confirm" aria-label="Xác nhận phân công"><label htmlFor="delivery-assignment-courier">Courier đủ quyền</label><select id="delivery-assignment-courier" value={courier} disabled={locked} onChange={event => { setCourier(event.target.value); setConfirmed(false); }}><option value="">Chọn Courier</option>{candidates.items.filter(item => item.id !== load?.assignment.courierId).map(item => <option key={item.id} value={item.id}>{item.displayName}</option>)}</select>
+    {writable && !showRelease && (creating && eligible || load?.assignment.state === 'ASSIGNED') && candidates && <section className="da-confirm" aria-label="Xác nhận phân công"><label htmlFor="delivery-assignment-courier">Courier đủ quyền</label><select id="delivery-assignment-courier" value={courier} disabled={locked} onChange={event => { setCourier(event.target.value); setConfirmed(false); }}><option value="">Chọn Courier</option>{candidates.items.filter(item => item.id !== load?.assignment.courierId).map(item => <option key={item.id} value={item.id}>{item.displayName}</option>)}</select>
       {!candidates.items.some(item => item.id !== load?.assignment.courierId) && <p>Chưa có Courier phù hợp trong phạm vi đã kiểm tra.</p>}{candidates.nextAfter && <button disabled={locked} onClick={() => void more('COURIER')}>Tải thêm Courier</button>}
       <label className="da-check"><input type="checkbox" disabled={locked} checked={confirmed} onChange={event => setConfirmed(event.target.checked)} />Tôi đã kiểm tra Courier và toàn bộ danh sách kiện.</label>
       <div className="da-actions">

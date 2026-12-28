@@ -22,6 +22,7 @@ public class OperationsCoverageConfiguration {
             && env.getProperty("shipping.pilot.station-inventory-enabled", Boolean.class, false)
             && env.getProperty("merchant.network-coverage-write.enabled", Boolean.class, false)
             && !env.acceptsProfiles(Profiles.of("production", "prod"));
-        return new JdbcOperationsCoverageReads(source, enabled, mode);
+        return new JdbcOperationsCoverageReads(source, enabled, mode, "TEST".equals(mode)
+            && env.getProperty("shipping.pilot.pickup-calendar-enabled", Boolean.class, false));
     }
 }

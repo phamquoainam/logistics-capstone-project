@@ -5,10 +5,13 @@ import com.elogistic.backend.identity.api.admin.*;
 import com.elogistic.backend.identity.internal.application.IdentitySessions;
 import com.elogistic.backend.identity.internal.application.port.CurrentSessionAdmission;
 import com.elogistic.backend.testsupport.PostgresTestcontainersSupport;
+import com.elogistic.backend.testsupport.IsolatedAdminTestDatabase;
+import com.elogistic.backend.testsupport.ReviewedMigrationBaseline;
 import java.time.*;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicReference;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.flywaydb.core.Flyway;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.transaction.support.*;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -74,6 +77,20 @@ final class NetworkAdministrationPostgresCases {
     }
     void sevenApprovedPermissionsUseForwardTestAmendmentAndPreserveEveryBoundary()throws Exception {
         UUID realm=UUID.randomUUID();String password=PostgresTestcontainersSupport.password();
+        // Portable LOCAL runs Flyway before the operator binds a new isolated deployment.
+        try(var isolated=IsolatedAdminTestDatabase.create(container)) {
+            var db=isolated.database();
+            var fresh=Flyway.configure().configuration(db.flyway("latest",realm).getConfiguration())
+                    .locations("classpath:db/migration","classpath:db/local-admin").load();
+            assertEquals(ReviewedMigrationBaseline.COUNT+1,fresh.migrate().migrationsExecuted);
+            fresh.validate();
+            assertEquals(0,fresh.migrate().migrationsExecuted);
+            try(var c=db.runtimeConnection();var q=c.createStatement();var rows=q.executeQuery(
+                    "SELECT count(*) FROM identity.account_grant")) {
+                assertTrue(rows.next());assertEquals(0,rows.getInt(1));
+            }
+        }
+        verifyMainCapacity(realm,password);
         try(var f=new AdminOnboardingPostgresFixture(container,realm)) {
             var db=f.database();db.flyway("latest",realm).migrate();
             f.staffOperator(); // Canonical TEST binding required by the existing96.2 composition.
@@ -104,6 +121,65 @@ final class NetworkAdministrationPostgresCases {
             for(var invalid:List.of(eight,missingRead))assertThrows(IllegalStateException.class,()->f.admins().configure(new LocalAdminProvisioner.OfflineAdminPermissions(UUID.randomUUID(),reader,committed.currentVersion(),invalid,"Reject any unapproved permission or missing read")));
             assertEquals(seven,f.admins().status(reader).currentPermissions());
             try(var c=db.runtimeConnection();var q=c.createStatement()){assertThrows(java.sql.SQLException.class,()->q.execute("SELECT * FROM identity.configure_local_admin_permissions(gen_random_uuid(),gen_random_uuid(),1,ARRAY['ADMIN_DASHBOARD_READ'],'Runtime must remain denied')"));}
+            // A prior V96.3 must remain valid, including its original operator receipt.
+            var mixed=Flyway.configure().configuration(db.flyway("latest",realm).getConfiguration()).locations(
+                    "classpath:db/migration","classpath:remittance-workforce","classpath:cod-remittance-migration",
+                    "classpath:persistent-admin-compatibility","classpath:db/local-admin").load();
+            assertEquals(1,mixed.migrate().migrationsExecuted);
+            mixed.validate();
+            assertEquals(0,mixed.migrate().migrationsExecuted);
+            assertTrue(f.admins().configure(request).replayed());
+            assertEquals(seven,f.admins().status(f.admin(seven,password)).currentPermissions());
+        }
+    }
+    private void verifyMainCapacity(UUID realm,String password)throws Exception {
+        try(var f=new AdminOnboardingPostgresFixture(container,realm)) {
+            var db=f.database();
+            db.flyway("latest",realm).migrate();
+            var source=new DriverManagerDataSource(db.url(),db.runtime(),db.runtimePassword());
+            var jdbc=new JdbcTemplate(source);
+            var reader=f.admin(AdminReadContext.CODES,password);
+            var before=f.admins().status(reader);
+            var seven=new HashSet<>(AdminReadContext.CODES);
+            seven.add(AdminReadContext.NETWORK_WRITE);
+            var request=new LocalAdminProvisioner.OfflineAdminPermissions(UUID.randomUUID(),reader,before.currentVersion(),seven,"Explicit six read grants and network write");
+            assertThrows(IllegalStateException.class,()->f.admins().configure(request));
+            assertThrows(IllegalStateException.class,()->f.admin(seven,password));
+            String acl="""
+                    SELECT oid,proowner,prosecdef,proconfig::text,proacl::text FROM pg_proc
+                     WHERE pronamespace='identity'::regnamespace
+                       AND proname IN ('provision_local_admin','configure_local_admin_permissions') ORDER BY oid
+                    """;
+            var metadata=jdbc.queryForList(acl);
+            assertEquals(2,metadata.size());
+            var forward=Flyway.configure().configuration(db.flyway("latest",realm).getConfiguration())
+                    .locations("classpath:db/migration","classpath:db/local-admin").load();
+            assertEquals(1,forward.migrate().migrationsExecuted);
+            assertEquals("117",forward.info().current().getVersion().toString());
+            forward.validate();
+            assertEquals(0,forward.migrate().migrationsExecuted);
+            assertEquals(before,f.admins().status(reader));
+            assertEquals(metadata,jdbc.queryForList(acl));
+            assertFalse(jdbc.queryForObject("""
+                    SELECT has_schema_privilege('identity_admin_writer','identity','CREATE')
+                        OR has_function_privilege(current_user,'identity.provision_local_admin(uuid,uuid,text,text,text[],text)','EXECUTE')
+                        OR has_function_privilege(current_user,'identity.configure_local_admin_permissions(uuid,uuid,bigint,text[],text)','EXECUTE')
+                    """,Boolean.class));
+            var committed=f.admins().configure(request);
+            assertFalse(committed.replayed());assertTrue(f.admins().configure(request).replayed());
+            assertEquals(seven,f.admins().status(reader).currentPermissions());
+            var writer=f.admin(seven,password);
+            var tx=new TransactionTemplate(new org.springframework.jdbc.datasource.DataSourceTransactionManager(source));
+            var policy=new AdminSessionPolicy(source,true,"TEST");
+            assertEquals(seven,tx.execute(status->policy.current(writer).orElseThrow().permissions()));
+            for(var invalid:List.of(Set.of(AdminReadContext.ENTRY,AdminReadContext.NETWORK_WRITE),
+                    Set.of(AdminReadContext.ENTRY,"IDENTITY_MANAGEMENT"),Set.of(AdminReadContext.ENTRY,"COD_CASHIER_READ"),
+                    Set.of(AdminReadContext.NETWORK,AdminReadContext.NETWORK_WRITE))) {
+                assertThrows(IllegalStateException.class,()->f.admin(invalid,password));
+                assertThrows(IllegalStateException.class,()->f.admins().configure(
+                        new LocalAdminProvisioner.OfflineAdminPermissions(UUID.randomUUID(),reader,committed.currentVersion(),invalid,"Invalid authority must be rejected")));
+            }
+            assertEquals(seven,f.admins().status(reader).currentPermissions());
         }
     }
     void persistentExceptionsPreserveCurrentFinanceAndAuthorizationBoundaries()throws Exception {

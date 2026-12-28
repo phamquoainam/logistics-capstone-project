@@ -1,0 +1,200 @@
+import { expect, test, type Page } from '@playwright/test';
+
+// Browser-only presentation tests. All scopes and inventory below are synthetic.
+const id = (n: number) => '40000000-0000-4000-8000-' + String(n).padStart(12, '0');
+const directory = '/api/v1/ops/sites';
+const mediaType = 'application/vnd.argopost.ops-sites.v2+json';
+const barcode = 'AP-P-' + id(42).replaceAll('-', '');
+
+async function setup(page: Page, deadline = Date.now() + 300000) {
+  const site = (n: number, permissions: string[]) => ({
+    id: id(n), code: 'SITE-' + n, name: 'Trạm thử ' + n, version: 1, type: 'STATION', state: 'ACTIVE',
+    effectiveFrom: '2025-01-01T00:00:00Z', effectiveTo: null,
+    capabilities: ['SITE_READ', 'STATION_INTAKE', 'LINEHAUL_RECEIVING'],
+    permissions: ['SITE_READ', ...permissions], permissionsUntil: new Date(deadline).toISOString(),
+  });
+  const state = {
+    sites: [site(1, ['STATION_INVENTORY_READ', 'STATION_INTAKE', 'DELIVERY_ASSIGNMENT_READ']),
+      site(2, ['STATION_INVENTORY_READ', 'STATION_INTAKE'])],
+    directoryReads: 0, reads: [] as string[], invalid: false,
+  };
+  await page.route('**/api/**', route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const path = url.pathname;
+    if (path.endsWith('/csrf')) return route.fulfill({ json: { csrfToken: 'synthetic-ops-workspace-token' } });
+    if (path.endsWith('/refresh')) return route.fulfill({ json: {
+      accountId: id(3), accessToken: 'o'.repeat(128), expiresAt: new Date(Date.now() + 900000).toISOString(),
+    } });
+    if (path.endsWith('/me')) return route.fulfill({ json: {
+      accountId: id(3), principalType: 'STAFF', displayName: 'Synthetic Operator', purpose: 'OPERATIONS', environment: 'TEST',
+    } });
+    if (path === directory) {
+      expect(request.headers().accept).toBe(mediaType);
+      state.directoryReads++;
+      if (state.invalid) return route.fulfill({ status: 401, json: { code: 'SESSION_INVALID' } });
+      return route.fulfill({ contentType: mediaType, body: JSON.stringify({ sites: state.sites }) });
+    }
+    state.reads.push(path + url.search);
+    if (path === directory + '/' + id(1) + '/inventory') return route.fulfill({ json: {
+      siteId: id(1), total: 1, nextAfter: null, items: [{
+        parcelId: id(42), shipmentId: id(41), barcode, holder: { siteId: id(1), stationCode: 'SITE-1' },
+        lastCustody: { source: 'PICKUP', provenance: 'SIMULATION', occurredAt: '2026-01-01T00:00:00Z' },
+      }],
+    } });
+    if (path === directory + '/' + id(1) + '/delivery-assignments') return route.fulfill({ json: {
+      nextAfter: null, items: ['ASSIGNED', 'REVOKED'].map((status, i) => ({
+        id: id(80 + i), siteId: id(1), courierId: id(81 + i), version: 1, state: status,
+        parcelCount: i ? 9 : 2, updatedAt: '2026-01-01T00:00:00Z',
+      })),
+    } });
+    return route.fulfill({ status: 503, json: { code: 'UNAVAILABLE' } });
+  });
+  return state;
+}
+
+if (process.env.VITE_PICKUP_DISPATCH === '1') test('warn only for unassigned requests in the current pickup window', async ({ page }) => {
+  const state = await setup(page);
+  state.sites[0].permissions.push('PICKUP_ASSIGNMENT_READ');
+  const now = Date.now();
+  await page.route('**/pickup-requests?*', route => route.fulfill({ json: {
+    stationId: id(1), stationVersion: 1, next: null,
+    items: [-1, 1].map((offset, index) => ({
+      requestId: id(21 + index), requestVersion: 1, parcelCount: 1, locality: 'An Phú', administrativeArea: 'Tỉnh mẫu',
+      start: new Date(now + offset * 60000).toISOString(), end: new Date(now + 3600000).toISOString(), zone: 'Asia/Ho_Chi_Minh',
+    })),
+  } }));
+  await page.goto('/ops/dashboard');
+  await expect(page.getByRole('link', { name: 'Chờ lấy tại SITE-1, 2' })).toBeVisible();
+  await expect(page.getByText('1 yêu cầu đã đến giờ lấy', { exact: true })).toBeVisible();
+});
+
+test('multi-site dashboard keeps partial failures distinct, excludes revoked loads and clears on lost session', async ({ page }) => {
+  const state = await setup(page);
+  await page.goto('/ops/dashboard');
+  await expect(page.getByRole('link', { name: 'Vận đơn tại SITE-1, 1' })).toBeVisible();
+  await expect(page.getByRole('row', { name: /Trạm thử 2/ })).toContainText('Chưa tải được dữ liệu');
+  await page.getByRole('button', { name: 'Tải giao tại SITE-1' }).click();
+  await expect(page.getByText(id(81))).toBeVisible();
+  await expect(page.getByText(id(82))).toHaveCount(0);
+  await expect(page.getByRole('listitem').filter({ hasText: id(81) }).getByRole('meter')).toHaveAttribute('value', '2');
+  expect(state.reads.some(path => path.includes(id(2) + '/delivery-assignments'))).toBe(false);
+  state.invalid = true;
+  await page.getByRole('button', { name: 'Làm mới', exact: true }).click();
+  await expect(page).toHaveURL(/\/ops\/login$/);
+  await expect(page.getByText(id(81))).toHaveCount(0);
+  await expect(page.getByText('Trạm thử 1')).toHaveCount(0);
+});
+
+test('assignment totals and courier workload include subsequent pages and drop revoked access', async ({ page }) => {
+  await setup(page);
+  await page.route('**/delivery-assignments?*', route => {
+    const after = new URL(route.request().url()).searchParams.get('after');
+    if (after === id(200)) return route.fulfill({ status: 403, json: { code: 'FORBIDDEN' } });
+    const start = after === id(150) ? 151 : 101;
+    return route.fulfill({ json: {
+      nextAfter: id(start + 49), items: Array.from({ length: 50 }, (_, index) => ({
+        id: id(start + index), siteId: id(1), courierId: id(81), version: 1, state: 'ASSIGNED',
+        parcelCount: 1, updatedAt: '2026-01-01T00:00:00Z',
+      })),
+    } });
+  });
+  await page.goto('/ops/dashboard');
+  const summary = page.getByRole('button', { name: 'Tải giao tại SITE-1' });
+  await expect(summary).toContainText('50+');
+  await summary.click();
+  const more = page.getByRole('button', { name: 'Tải thêm phân công' });
+  await more.click();
+  await expect(summary).toContainText('100+');
+  await expect(page.getByRole('meter')).toHaveAttribute('value', '100');
+  await more.click();
+  await expect(page.getByRole('row', { name: /Trạm thử 1/ })).toContainText('Kiểm tra lại quyền');
+  await expect(summary).toHaveCount(0);
+  await expect(page.getByText(id(81))).toHaveCount(0);
+});
+
+test('a late shipment directory cannot reinstate inventory after navigating to a restricted dashboard', async ({ page }) => {
+  const state = await setup(page);
+  await page.goto('/ops/dashboard');
+  const inventory = page.getByRole('link', { name: 'Vận đơn tại SITE-1, 1' });
+  await expect(inventory).toBeVisible();
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  let finish!: () => void;
+  const restricted = new Promise<void>(resolve => { finish = resolve; });
+  const old = JSON.stringify({ sites: state.sites });
+  let first = true;
+  await page.route('**' + directory, async route => {
+    if (!first) {
+      await restricted;
+      return route.fallback();
+    }
+    first = false;
+    await pending;
+    await route.fulfill({ contentType: mediaType, body: old });
+  });
+  const request = page.waitForRequest('**' + directory);
+  await inventory.click();
+  await request;
+  state.sites = [{ ...state.sites[0], permissions: ['SITE_READ'], name: 'Trạm giới hạn' }];
+  try {
+    await page.getByRole('link', { name: 'Tổng quan vận hành' }).click();
+    await expect(page.getByRole('heading', { name: 'Tổng quan vận hành' })).toBeVisible();
+    // Operations serializes reads. Release the earlier response before the dashboard request can start.
+    const next = page.waitForRequest('**' + directory);
+    release();
+    await next;
+    await expect(page.locator('a[href="/ops/shipments"]')).toHaveCount(0);
+    await expect(page.locator('a[href="/ops/inventory"]')).toHaveCount(0);
+  } finally { release(); finish(); }
+  await expect(page.getByRole('row', { name: /Trạm giới hạn/ })).toBeVisible();
+  await expect(page.locator('a[href="/ops/shipments"]')).toHaveCount(0);
+  await expect(page.locator('a[href="/ops/inventory"]')).toHaveCount(0);
+});
+
+test('a direct route cannot combine eligibility permissions from two sites', async ({ page }) => {
+  const state = await setup(page);
+  state.sites[0].permissions.push('RECEIVING_READ');
+  state.sites[1].permissions.push('DELIVERY_ELIGIBILITY_READ');
+  await page.goto('/ops/delivery-eligibility');
+  await expect(page.getByRole('alert')).toContainText('Không có điểm nào');
+  await expect(page.locator('a[href="/ops/delivery-eligibility"]')).toHaveCount(0);
+  expect(state.reads).toEqual([]);
+});
+
+test('intake requires a choice for multiple active stations and removes the controls at expiry', async ({ page }) => {
+  const start = Date.now();
+  await page.clock.install({ time: start });
+  const state = await setup(page, start + 60000);
+  await page.goto('/ops/station');
+  await expect(page.locator('#intake-station')).toHaveValue('');
+  await expect(page.locator('#intake-barcode')).toBeDisabled();
+  await page.locator('#intake-station').selectOption('SITE-2');
+  await expect(page.locator('#intake-barcode')).toBeEnabled();
+  const before = state.directoryReads;
+  await page.clock.fastForward(61000);
+  await expect.poll(() => state.directoryReads).toBeGreaterThan(before);
+  await expect(page.locator('#intake-barcode')).toHaveCount(0);
+  await expect(page.locator('a[href="/ops/station"]')).toHaveCount(0);
+  expect(state.reads).toEqual([]);
+});
+
+test('shipment list binds the selected site and clears old data on a failed change', async ({ page }) => {
+  const state = await setup(page);
+  await page.goto('/ops/shipments?site=OUTSIDE');
+  await expect(page.getByLabel('Điểm giữ', { exact: true })).toHaveValue('');
+  expect(state.reads).toEqual([]);
+  await page.getByLabel('Điểm giữ', { exact: true }).selectOption('SITE-1');
+  await expect(page.getByText(id(41))).toBeVisible();
+  await expect(page).toHaveURL(/\/ops\/shipments\?site=SITE-1$/);
+  await page.getByRole('button', { name: 'Làm mới', exact: true }).click();
+  await expect(page.getByLabel('Điểm giữ', { exact: true })).toHaveValue('SITE-1');
+  await expect(page.getByText(id(41))).toBeVisible();
+  await page.getByLabel('Mã kiện tại điểm').fill(barcode);
+  await page.getByRole('button', { name: 'Áp dụng' }).click();
+  await expect.poll(() => state.reads.some(path => path.includes('barcode=' + barcode))).toBe(true);
+  await page.getByLabel('Điểm giữ', { exact: true }).selectOption('SITE-2');
+  await expect(page.getByRole('alert')).toContainText('Chưa tải được');
+  await expect(page.getByText(id(41))).toHaveCount(0);
+  await expect(page.getByLabel('Mã kiện tại điểm')).toHaveValue('');
+});

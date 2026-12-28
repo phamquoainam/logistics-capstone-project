@@ -8,7 +8,7 @@ import type { ReturnPlanInput, ReturnPlanView } from './return-planning';
 import './station.css';
 import './station-inventory.css';
 
-type Client = Pick<typeof operationsClient, 'listAssignmentSites' | 'returnPlanning' | 'returnPlanningPending' | 'returnPlanningSubmit' | 'returnPlanningReceipt'>;
+type Client = Pick<typeof operationsClient, 'listReturnSites' | 'returnPlanning' | 'returnPlanningPending' | 'returnPlanningSubmit' | 'returnPlanningReceipt'>;
 export default function StationReturnPlanning({ client = operationsClient }: { client?: Client }) {
   const [busy, setBusy] = useState(true), [message, setMessage] = useState('');
   const [reference, setReference] = useState(''), [shipment, setShipment] = useState('');
@@ -17,7 +17,7 @@ export default function StationReturnPlanning({ client = operationsClient }: { c
   const running = useRef(false), generation = useRef(0), table = useRef<HTMLDivElement>(null);
   useEffect(() => { if (table.current) table.current.scrollLeft = 0; }, [view]);
   useEffect(() => () => { generation.current++; }, []);
-  const { sites, site, setSite, retrySites } = useLinehaulSites(client.listAssignmentSites, () => setBusy(false),
+  const { sites, site, setSite, retrySites } = useLinehaulSites(client.listReturnSites, () => setBusy(false),
     () => { setBusy(false); setMessage('Chưa tải được trạm được phân công. Hãy thử lại.'); });
   async function execute(operation: 'current' | 'command' | 'receipt', command?: ReturnPlanInput, version = 0, chosen = manifest, after: string | null = null) {
     if (running.current || !site || operation === 'command' && (!ack || unknown || !command)) return;

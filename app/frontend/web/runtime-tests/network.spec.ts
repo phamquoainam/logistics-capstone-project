@@ -29,13 +29,17 @@ async function login(page: Page, username: string, password: string) {
   for (let attempt = 0; response.status() === 503 && attempt < 2; attempt++) { await expect(page.getByRole('button', { name: 'Thử lại quyền truy cập', exact: true })).toBeVisible();pending = contextResponse();await page.getByRole('button', { name: 'Thử lại quyền truy cập', exact: true }).click();response = await pending;await phase('MANUAL_CONTEXT ' + response.status()); }
   expect(response.status()).toBe(200);await page.locator('summary').filter({ hasText: /^Dịch vụ & Mạng lưới$/ }).click();await page.getByRole('link', { name: 'Station, Hub & Mạng lưới', exact: true }).click();await expect(page).toHaveURL(/\/admin\/network$/);await expect(page.getByRole('heading', { name: 'Danh mục Station & Hub', exact: true })).toBeVisible();
 }
-async function reloadNetwork(page: Page) {
+async function reloadNetwork(page: Page, destination?: '/admin?tab=network') {
   const contextResponse = () => page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/admin/dashboard/context');
-  let pending = contextResponse();await page.reload();let response = await pending;
+  let pending = contextResponse();
+  if (destination) await page.goto(destination);
+  else await page.reload();
+  let response = await pending;
   for (let attempt = 0; response.status() === 503 && attempt < 2; attempt++) {
     const retry = page.getByRole('button', { name: 'Thử lại quyền truy cập', exact: true });await expect(retry).toBeVisible();pending = contextResponse();await retry.click();response = await pending;await phase('MANUAL_RELOAD_CONTEXT ' + response.status());
   }
-  expect(response.status()).toBe(200);await expect(page.getByRole('heading', { name: 'Danh mục Station & Hub', exact: true })).toBeVisible();
+  expect(response.status()).toBe(200);
+  if (!destination) await expect(page.getByRole('heading', { name: 'Danh mục Station & Hub', exact: true })).toBeVisible();
 }
 async function readHistory(page: Page) {
   const editor = page.getByRole('region', { name: 'Cấu hình và lịch sử mạng lưới', exact: true });
@@ -54,12 +58,49 @@ async function createSite(page: Page, code: string, type: 'STATION' | 'HUB', are
   await page.getByRole('button', { name: 'Tạo điểm', exact: true }).click();const form = page.getByRole('form', { name: 'Chỉnh sửa cấu hình mạng lưới' });
   await form.getByLabel('Mã điểm', { exact: true }).fill(code);await form.getByLabel('Loại địa điểm', { exact: true }).selectOption(type);await form.getByLabel('Tên địa điểm', { exact: true }).fill('Địa điểm trình duyệt ' + code);await form.getByLabel('Địa chỉ công khai', { exact: true }).fill('Địa điểm kiểm thử cô lập');await form.getByLabel('Vùng cấu hình', { exact: true }).fill(area);await form.getByLabel('Thứ hai', { exact: true }).fill('08:00-17:00');await form.getByLabel('Bắt đầu hiệu lực', { exact: true }).fill(local(10));await form.getByLabel('Lý do thay đổi', { exact: true }).fill('Genuine browser owned registry creation');return save(page, '/api/v1/admin/carrier-sites');
 }
+if (process.env.PICKUP_SLOT_TEST_DATE) test('Station pickup capacity persists across reload and read-only login', async ({ page }) => {
+  const f = await fixture();
+  const calendar = page.getByRole('region', { name: 'Lịch lấy hàng' });
+  const click = (name: string) => calendar.getByRole('button', { name, exact: true }).click();
+  async function load() {
+    await page.getByRole('button', { name: 'Xem SIM-DROP-A1', exact: true }).click();
+    await calendar.getByLabel(/Ngày lấy hàng/).fill(process.env.PICKUP_SLOT_TEST_DATE!);
+    await click('Xem lịch');
+  }
+  await login(page, f.username, f.password);
+  await load();
+  for (const capacity of [4, 5]) {
+    await click(capacity === 4 ? 'Thêm khung giờ' : 'Sửa khung giờ');
+    if (capacity === 4) {
+      await calendar.getByLabel('Dịch vụ và bộ dữ liệu').selectOption('0');
+      await calendar.getByLabel('Giờ bắt đầu').fill('11:00');
+      await calendar.getByLabel('Giờ kết thúc').fill('12:00');
+    }
+    await calendar.getByLabel('Sức chứa').fill(String(capacity));
+    await calendar.getByLabel('Lý do cập nhật lịch').fill('Station capacity check');
+    const result = page.waitForResponse(r => r.request().method() === 'POST' &&
+      new URL(r.url()).pathname === '/api/v1/admin/carrier-sites/' + f.siteId + '/pickup-calendar');
+    await click('Lưu lịch');
+    expect((await result).status()).toBe(200);
+    await expect(calendar.getByRole('table')).toContainText('0 / ' + capacity);
+  }
+  await reloadNetwork(page);
+  await load();
+  await expect(calendar.getByRole('table')).toContainText('0 / 5');
+  await page.getByRole('button', { name: 'Đăng xuất', exact: true }).click();
+  await expect(page).toHaveURL(/\/admin\/login/);
+  await login(page, f.readerUsername, f.readerPassword);
+  await load();
+  await expect(calendar.getByRole('table')).toContainText('0 / 5');
+  await expect(calendar.getByRole('button', { name: /Sửa khung giờ|Thêm khung giờ/ })).toHaveCount(0);
+});
+
 test('READ-only Admin can inspect scheduled history and has no Network write actions', async ({ page }) => {
   const f = await fixture();await login(page, f.readerUsername, f.readerPassword);await expect(page.getByRole('button', { name: 'Tạo điểm', exact: true })).toHaveCount(0);await page.getByLabel('Mã định danh cấu hình', { exact: true }).fill(f.siteId);const result = await readHistory(page);expect(result.status()).toBe(200);expect(result.headers()['cache-control']).toBe('no-store');expect(parseNetworkHistory(await result.json(), 'site', f.siteId).items[0].version).toBe(2);const history = page.getByRole('region', { name: 'Lịch sử cấu hình' });await expect(history.getByRole('heading', { name: 'Phiên bản 2 · SIM-DROP-A1', exact: true })).toBeVisible();await expect(history.getByRole('button', { name: 'Tạo phiên bản từ cấu hình này' })).toHaveCount(0);
   await page.getByLabel('Loại cấu hình', { exact: true }).selectOption('coverage');const coverage = page.getByRole('region', { name: 'Cấu hình vùng phục vụ', exact: true });await coverageReady(coverage, coverage.getByRole('table'));await expect(coverage.getByRole('button', { name: 'Tạo bản nháp vùng phục vụ', exact: true })).toHaveCount(0);await expect(coverage.getByRole('button', { name: 'Công bố vùng phục vụ', exact: true })).toHaveCount(0);
 
   const directory = page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/admin/carrier-sites' && r.request().method() === 'GET');
-  await page.goto('/admin?tab=network');
+  await reloadNetwork(page, '/admin?tab=network');
   const response = await directory;
   expect(response.status()).toBe(200);
   expect(response.headers()['cache-control']).toContain('no-store');

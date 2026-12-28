@@ -19,7 +19,7 @@ test(enabled ? 'Station scan feedback applies only to the last submitted parcel'
     if (path.endsWith('/refresh')) return reply({ accessToken: 'o'.repeat(128), accountId, expiresAt: new Date(Date.now() + 900000).toISOString() });
     if (path.endsWith('/me')) return reply({ accountId, displayName: 'Test Ops', principalType: 'STAFF', purpose: 'OPERATIONS', environment: 'TEST' });
     if (path === '/api/v1/ops/sites') return reply({ sites: [{ id: station.id, code: 'TEST-STATION', name: 'Trạm kiểm thử',
-      type: 'STATION', state: 'ACTIVE', version: 1, capabilities: ['SITE_READ'], effectiveFrom: time, effectiveTo: null }] });
+      type: 'STATION', state: 'ACTIVE', version: 1, capabilities: ['SITE_READ', 'STATION_INTAKE'], effectiveFrom: time, effectiveTo: null }] });
     const root = '/api/v1/ops/sites/' + station.id + '/pickup-receiving';
     if (path === root + '/' + proofId + '/confirm') { confirms++; return route.abort(); }
     if (path === root) {

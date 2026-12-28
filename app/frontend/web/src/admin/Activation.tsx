@@ -23,7 +23,7 @@ export default function AdminActivation() {
     catch (failure) { setError(failure instanceof AdminInvitationError ? failure.code : 'SERVICE_UNAVAILABLE'); }
     finally { setPassword(''); setConfirmation(''); setBusy(false); running.current = false; }
   }
-  return <main className="ap-root ap-login">
+  return <main className="iw-admin ap-root ap-login">
     <header><Link className="ap-brand" to="/admin/login" onClick={clearAdminInvitation}><img src="/media/argopost-logo-primary.png" alt="ArgoPost" /><span>ADMIN PORTAL</span></Link></header>
     <section className="ap-login-card ap-activation" aria-labelledby="admin-activation-title">
       <h1 id="admin-activation-title">Kích hoạt tài khoản quản trị</h1>

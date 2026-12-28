@@ -49,12 +49,19 @@ export const overviewEntries = [
   { id: 'risk', title: 'Operational Risk', path: '/admin?tab=risk' },
   { id: 'health', title: 'Service Health', path: '/admin?tab=platform' },
 ] as const;
-export function canOpenOverview(id: string, permissions: readonly Permission[], capabilities: readonly string[]) {
-  return permissions.includes('ADMIN_DASHBOARD_READ') && (id === 'health' ? permissions.includes('ADMIN_TECHNICAL_READ') : id === 'approvals' ? capabilities.includes('task.read') && capabilities.includes('application.read') : ['executive', 'risk'].includes(id));
+export function canOpenOverview(id: string, permissions: readonly Permission[], canApprove = false) {
+  if (!permissions.includes('ADMIN_DASHBOARD_READ')) return false;
+  if (id === 'health') return permissions.includes('ADMIN_TECHNICAL_READ');
+  // Dashboard resolves a single current policy assignment. A union of grants is insufficient.
+  if (id === 'approvals') return canApprove === true && permissions.includes('ADMIN_MERCHANT_READ');
+  return id === 'executive' || id === 'risk';
 }
 export function overviewSelection(path: string, search: string) {
-  const tab = new URLSearchParams(search).get('tab');
-  return path === '/admin/account' || path === '/admin/governance/authority' ? 'approvals' : ['/admin', '/admin/dashboard'].includes(path) ? tab === 'risk' ? 'risk' : tab === 'platform' ? 'health' : 'executive' : null;
+  const tabs = new URLSearchParams(search).getAll('tab');
+  if (tabs.length > 1) return null;
+  if (path === '/admin/account' && tabs[0] === 'approvals') return 'approvals';
+  if (!['/admin', '/admin/dashboard'].includes(path)) return null;
+  return tabs[0] === 'risk' ? 'risk' : tabs[0] === 'platform' ? 'health' : 'executive';
 }
 export function resolveAdminModule(path: string) { return adminModules.find(m => m.path === path || m.id === 'ADM-01' && path === '/admin/dashboard' || m.id === 'ADM-14' && path === '/admin/platform/iam-invitations' || m.id === 'ADM-16' && path === '/admin/audit/iam'); }
 export function canOpenModule(id: string, permissions: readonly Permission[], domainCapabilities: readonly string[] = []) {

@@ -33,11 +33,12 @@ test('overview work center separates approvals profile and own authority with no
   await fixture(context);
   const policy = '30000000-0000-4000-8000-000000000001', app = '40000000-0000-4000-8000-000000000001', now = new Date().toISOString();
   let auditOnly = false;
-  await context.route(origin + '/api/v1/admin/merchant-governance/context', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ accountId: adminUser.id, realmId: policy, authorityVersion: 'a'.repeat(64), assignments: [{ id: app, scopeType: 'POLICY', policyId: policy, organizationId: null, permissions: auditOnly ? ['audit.read'] : ['application.read', 'task.read', 'audit.read'], version: 1, expiresAt: new Date(Date.now() + 3600000).toISOString() }] }) }));
+  await context.route(origin + '/api/v1/admin/merchant-governance/context', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ accountId: adminUser.id, realmId: policy, authorityVersion: 'a'.repeat(64), assignments: [{ id: app, scopeType: 'POLICY', policyId: policy, organizationId: null, permissions: auditOnly ? ['audit.read'] : ['application.read', 'task.read', 'application.decide', 'audit.read'], version: 1, expiresAt: new Date(Date.now() + 3600000).toISOString() }] }) }));
   const kinds: string[] = [];let denied = false;
   await context.route(origin + '/api/v1/admin/work-items**', route => { kinds.push(new URL(route.request().url()).searchParams.get('kind') ?? '');return route.fulfill({ status: denied ? 403 : 200, contentType: 'application/json', body: JSON.stringify(denied ? { code: 'ACCESS_DENIED' } : { items: [{ id: policy, kind: 'MERCHANT_DECISION', applicationId: app, revision: 1, assignmentVersion: 1, createdAt: now, dueAt: null, targetPath: '/admin/merchants/applications?applicationId=' + app, allowedActions: ['APPROVE', 'REJECT'] }], page: 0, size: 20, hasNext: false }) }); });
   await page.goto(origin + '/admin/account?tab=approvals');await expect(page.getByRole('link', { name: 'My Approvals', exact: true })).toHaveAttribute('aria-current', 'page');
   await expect(page.locator('tbody')).toContainText(app);expect(kinds).toEqual(['MERCHANT_DECISION']);
+  await expect(page.getByLabel('Loại công việc')).toHaveCount(0);
   await page.getByRole('tab', { name: 'Notifications', exact: true }).click();await expect(page.getByRole('heading', { name: 'Chưa có quyền thông báo phân công', exact: true })).toBeVisible();
   await page.getByRole('tab', { name: 'Profile', exact: true }).click();await expect(page.getByRole('heading', { name: 'Tài khoản & Quyền hiện hành', exact: true })).toBeVisible();
   await page.getByRole('tab', { name: 'MFA & Sessions', exact: true }).click();await expect(page.getByRole('heading', { name: 'MFA & danh sách phiên', exact: true })).toBeVisible();await expect(page.getByRole('button', { name: 'Đăng xuất tất cả' })).toHaveCount(0);
@@ -46,6 +47,10 @@ test('overview work center separates approvals profile and own authority with no
   await page.setViewportSize({ width: 390, height: 844 });expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: '../../../.demo/spec003-implementation/admin-overview-authority-mobile.png', fullPage: true, animations: 'disabled' });
   await expect(page.getByRole('link', { name: 'Xem quyết định đang chờ của tôi', exact: true })).toBeVisible();
+  await page.route(origin + '/api/v1/admin/merchant-governance/context', route => route.fulfill({ status: 503 }), { times: 1 });
+  await page.getByRole('button', { name: 'Đối chiếu quyền hiện hành', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('Chưa xác nhận được quyền xét duyệt');
+  await expect(page.locator('tbody')).toHaveCount(0);
   auditOnly = true;await page.getByRole('button', { name: 'Đối chiếu quyền hiện hành', exact: true }).click();
   await expect(page.locator('tbody')).toContainText('audit.read');await expect(page.locator('tbody')).not.toContainText('task.read');
   await expect(page.getByRole('link', { name: 'Xem quyết định đang chờ của tôi', exact: true })).toHaveCount(0);
@@ -472,6 +477,14 @@ test('mobile drawer backdrop remains clickable outside the sidebar', async ({ pa
   await page.getByRole('button', { name: 'Đóng menu nội bộ', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Mở menu nội bộ', exact: true })).toHaveAttribute('aria-expanded', 'false');
   await expect(page.getByRole('button', { name: 'Đóng menu nội bộ', exact: true })).toHaveCount(0);
+  const toggle = page.getByRole('button', { name: 'Mở menu nội bộ', exact: true });
+  await expect(toggle).toBeFocused();
+  await toggle.press('Enter');
+  await expect(page.getByRole('button', { name: 'Đóng thanh điều hướng', exact: true })).toBeFocused();
+  await expect(page.locator('.iw-content')).toHaveAttribute('inert', '');
+  await page.keyboard.press('Escape');
+  await expect(toggle).toBeFocused();
+  await expect(page.locator('.iw-content')).not.toHaveAttribute('inert', '');
 });
 
 test('skip navigation stays visually clipped until keyboard focus and reaches the main content', async ({ page, context }) => {
@@ -613,4 +626,19 @@ test('organization audit opens the exact readonly source and malformed source li
   await page.goto(origin + '/admin/audit?domain=MERCHANT_ORGANIZATION&targetId=' + org);await page.getByRole('link', { name: 'Mở bản ghi nguồn', exact: true }).click();await expect(page.getByRole('heading', { name: 'Synthetic source organization', exact: true })).toBeVisible();expect(reads).toEqual(['/api/v1/admin/merchant-organizations/' + org]);
   await expect(page.getByRole('button', { name: /Xác thực &/ })).toHaveCount(0);
   await page.goto(origin + '/admin/merchants/organizations?organizationId=' + org + '&actorId=' + member);await expect(page.getByRole('heading', { name: 'Đường dẫn tổ chức không hợp lệ', exact: true })).toBeVisible();expect(reads).toHaveLength(1);
+});
+
+test('My Approvals cannot combine task and decision grants from separate policies', async ({ page, context }) => {
+  const calls = await fixture(context);
+  const one = '30000000-0000-4000-8000-000000000001', two = '30000000-0000-4000-8000-000000000002';
+  const assignments = [one, two].map((id, index) => ({ id, scopeType: 'POLICY', policyId: id, organizationId: null,
+    permissions: index ? ['application.read', 'application.decide'] : ['task.read', 'application.read', 'application.review'],
+    version: 1, expiresAt: new Date(Date.now() + 3600000).toISOString() }));
+  await context.route(origin + '/api/v1/admin/merchant-governance/context', route => route.fulfill({
+    json: { accountId: adminUser.id, realmId: one, authorityVersion: 'a'.repeat(64), assignments },
+  }));
+  await page.goto(origin + '/admin/account?tab=approvals');
+  await expect(page.getByRole('heading', { name: 'Chưa có quyền công việc', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'My Approvals', exact: true })).toHaveCount(0);
+  expect(calls.some(path => path.startsWith('/api/v1/admin/work-items'))).toBe(false);
 });

@@ -201,6 +201,29 @@ public final class JdbcStationIntake implements StationIntake,com.elogistic.back
         var result=jdbc.query("SELECT s.id,s.code,s.type,v.* FROM dispatch.carrier_site s JOIN dispatch.carrier_site_version v ON v.site_id=s.id WHERE v.environment=? AND v.effective_from<=? AND (v.effective_to IS NULL OR v.effective_to>?) AND v.version=(SELECT max(x.version) FROM dispatch.carrier_site_version x WHERE x.site_id=s.id AND x.effective_from<=?) AND v.state='ACTIVE' AND EXISTS(SELECT 1 FROM dispatch.operational_site_assignment a WHERE a.site_id=s.id AND a.account_id=? AND a.permission='SITE_READ' AND a.state='ACTIVE' AND a.effective_from<=? AND a.effective_to>?) ORDER BY s.code",(r,n)->new OperationalSite(r.getObject(1,UUID.class),r.getString("code"),r.getString("name"),r.getString("type"),r.getString("state"),r.getLong("version"),List.of((String[])r.getArray("capabilities").getArray()),r.getTimestamp("effective_from").toInstant(),r.getTimestamp("effective_to")==null?null:r.getTimestamp("effective_to").toInstant()),environment,Timestamp.from(now()),Timestamp.from(now()),Timestamp.from(now()),c.actor().accountId(),Timestamp.from(now()),Timestamp.from(now()));
         operations.requireCurrent(c);return result;
     }
+    @Override public List<SiteAccess> siteAccess(OperationalStaffAdmission.Context context) {
+        // Reuse the admitted directory and its network lock. This projection is never authority for a command.
+        var directory = sites(context);
+        if (directory.isEmpty()) return List.of();
+        var visible = new HashMap<UUID,OperationalSite>();
+        var instant = now();
+        for (var site : directory) {
+            if (site.effectiveTo() == null || instant.isBefore(site.effectiveTo())) visible.put(site.id(),site);
+        }
+        var at = Timestamp.from(instant);
+        var rows = jdbc.query("""
+                SELECT site_id, array_agg(permission ORDER BY permission), min(effective_to)
+                FROM dispatch.operational_site_assignment
+                WHERE account_id=? AND state='ACTIVE' AND effective_from<=? AND effective_to>?
+                GROUP BY site_id HAVING bool_or(permission='SITE_READ')
+                """, (rs,n) -> {
+            var site = visible.get(rs.getObject(1,UUID.class));
+            return site == null ? null : new SiteAccess(site,List.of((String[])rs.getArray(2).getArray()),
+                    rs.getTimestamp(3).toInstant());
+        }, context.actor().accountId(), at, at);
+        operations.requireCurrent(context);
+        return rows.stream().filter(Objects::nonNull).sorted(Comparator.comparing(row -> row.site().code())).toList();
+    }
     @Override public void require(com.elogistic.backend.identity.api.staff.OperationalStaffAdmission.Context c,UUID site){operational(c,site);}
     @Override public Scan scan(com.elogistic.backend.identity.api.staff.OperationalStaffAdmission.Context c,UUID site,PilotHandling.Cargo cargo,String barcode,UUID key){var a=operational(c,site);return scan(a,a.code,cargo,barcode,key);}
     @Override public List<Scan> scans(com.elogistic.backend.identity.api.staff.OperationalStaffAdmission.Context c,UUID site,UUID shipment){var a=operational(c,site);return scans(a,a.code,shipment);}

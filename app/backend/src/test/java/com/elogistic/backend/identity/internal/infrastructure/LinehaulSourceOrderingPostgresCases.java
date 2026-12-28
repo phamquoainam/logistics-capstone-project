@@ -165,6 +165,7 @@ final class LinehaulSourceOrderingPostgresCases {
         UUID destination=jdbc.queryForObject("SELECT id FROM dispatch.carrier_site WHERE code='SIM-DROP-A2'",UUID.class);
         var system=new IdentitySessions(new JdbcIdentitySessionStore(source),new ProtectedSessionCredentials(),(o,r,s,p)->{},Clock.systemUTC());
         UUID staff,driver;
+        UUID alternate=null;
         String clerk="road-counter@example.invalid",courierName="road-driver@example.invalid";
         var clerkPassword=recovery?com.elogistic.backend.testsupport.PostgresTestcontainersSupport.password():password;
         try(var root=system.loginIdentity(new IdentitySessionCommands.Login(name(f,f.rootAccount()),password,UUID.randomUUID()))){
@@ -192,10 +193,12 @@ final class LinehaulSourceOrderingPostgresCases {
             driver=LinehaulPlanningCommandPostgresCases.invite(f,source,password,courierName,request,workforce);
             var until=Instant.now().plusSeconds(900);
             if (recovery) {
+                alternate=LinehaulPlanningCommandPostgresCases.invite(f,source,password,"alternate-pickup@example.invalid",request,workforce);
                 for(String permission:List.of("SITE_READ","PICKUP_ASSIGNMENT_READ","PICKUP_ASSIGNMENT_WRITE"))
                     LinehaulPlanningCommandPostgresCases.grant(source,request,staff,origin,permission,until,admin,workforce,assignments);
-                for(String permission:List.of("SITE_READ","PICKUP_TASK_READ","PICKUP_CONFIRM"))
-                    LinehaulPlanningCommandPostgresCases.grant(source,request,driver,origin,permission,until,admin,workforce,assignments);
+                for (var person: List.of(driver,alternate))
+                    for(String permission:List.of("SITE_READ","PICKUP_TASK_READ","PICKUP_CONFIRM"))
+                        LinehaulPlanningCommandPostgresCases.grant(source,request,person,origin,permission,until,admin,workforce,assignments);
             } else {
                 for(String permission:List.of("SITE_READ","STATION_INTAKE","STATION_INVENTORY_READ","STATION_SORT_WRITE",
                         "STATION_MANIFEST_READ","STATION_MANIFEST_WRITE","STATION_MANIFEST_SEAL","TRANSFER_READ","TRANSFER_PREPARE","TRANSFER_HANDOVER"))
@@ -233,7 +236,7 @@ final class LinehaulSourceOrderingPostgresCases {
                                   (gen_random_uuid(),interval '20 seconds',interval '26 seconds')) windows(window_id,starts,ends)
                         WHERE service_code='ROAD_ECO'
                         """.formatted(slot));
-                PickupBookingPostgresCases.recoverPickup(source,customer,organization,slot,origin,driver,dispatcher,courier,
+                PickupBookingPostgresCases.recoverPickup(source,customer,organization,slot,origin,driver,alternate,dispatcher,courier,
                         (shipment,target)->S003CustomerBrowserRuntime.runPickupBooking(source,target,shipment,null),
                         (roster,pending)->S003CustomerBrowserRuntime.runPickupBooking(source,null,null,
                             new S003CustomerBrowserRuntime.PickupDispatch(origin,roster,pending,clerkPassword)));
@@ -244,6 +247,19 @@ final class LinehaulSourceOrderingPostgresCases {
             var http=new OperationalStationHttp(ops,()->new StaffRequestContext.Request(UUID.randomUUID(),"scoped-issued-ops"),
                 intake,handling,new JdbcPilotCoverage(source,null,Clock.systemUTC(),ops,"TEST"),
                 new JdbcPilotObligations(source,Clock.systemUTC(),true),new JdbcBusinessObligations(source,Clock.systemUTC(),true));
+            var directory = new MockHttpServletRequest();
+            var originalSites = JSON.valueToTree(http.sites(directory)).get("sites");
+            directory.addHeader("Accept","application/vnd.argopost.ops-sites.v2+json");
+            var scopedSites = JSON.valueToTree(http.sites(directory)).get("sites");
+            assertEquals(2,scopedSites.size());
+            assertEquals(originalSites.size(),scopedSites.size());
+            for (var site:originalSites) assertFalse(site.has("permissions"));
+            for (var site:scopedSites) {
+                var rights = JSON.convertValue(site.get("permissions"), String[].class);
+                assertTrue(List.of(rights).contains("SITE_READ"));
+                assertEquals(site.get("id").asString().equals(origin.toString()), List.of(rights).contains("STATION_INTAKE"));
+                assertTrue(Instant.parse(site.get("permissionsUntil").asString()).isAfter(Instant.now()));
+            }
             var shipments=jdbc.queryForList("SELECT id FROM orders.pilot_shipment WHERE quote_snapshot->'route'->>'destinationCode'='SIM-A2' ORDER BY created_at",UUID.class);
             assertEquals(4,shipments.size());
             int receivedCount=0;

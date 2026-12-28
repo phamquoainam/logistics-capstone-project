@@ -13,7 +13,7 @@ export default function StationReturnHandover() {
   const [unknown, setUnknown] = useState(false), [acknowledged, acknowledge] = useState(false);
   const original = useRef<StationReturnCommand | undefined>(undefined), running = useRef(false), generation = useRef(0);
   useEffect(() => () => { generation.current++; }, []);
-  const { sites, site, setSite, retrySites } = useLinehaulSites(operationsClient.listAssignmentSites,
+  const { sites, site, setSite, retrySites } = useLinehaulSites(operationsClient.listReturnHandoverSites,
     () => setBusy(false), () => { setBusy(false); setMessage('Chưa tải được trạm được phân công. Hãy thử lại.'); });
   function failed(error: unknown) {
     acknowledge(false);
@@ -78,6 +78,7 @@ export default function StationReturnHandover() {
         <label>Mã nhãn một kiện trong lô<input required value={barcode} maxLength={37} autoComplete="off" onChange={e => { setBarcode(e.target.value); clear(); }} /></label>
       </fieldset>
       {!view && !unknown && <button className="pw-primary" disabled={busy || !site} type="submit">Kiểm tra bàn giao hoàn</button>}
+      {!sites.length && !busy && !message && <p role="status">Chưa có trạm được phép bàn giao hoàn.</p>}
       {!sites.length && !busy && <button className="pw-secondary" type="button" onClick={() => { setBusy(true); retrySites(); }}>Tải lại trạm</button>}
     </form>
     {busy && <p role="status">Đang đối chiếu nguồn và biên nhận…</p>}{message && <p role="alert">{message}</p>}

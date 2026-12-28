@@ -73,7 +73,8 @@ public final class ProductionReadGuard extends OncePerRequestFilter {
     }
     private static boolean networkWrite(HttpServletRequest request){
         String path=request.getRequestURI().substring(request.getContextPath().length());
-        return "POST".equals(request.getMethod())&&(path.equals("/api/v1/admin/carrier-sites")||path.equals("/api/v1/admin/carrier-links")||path.matches("/api/v1/admin/carrier-(sites|links)/[0-9a-f-]{36}/versions")||path.equals("/api/v1/admin/network-coverage")||path.matches("/api/v1/admin/network-coverage/[0-9a-f-]{36}/publish"));
+        return "POST".equals(request.getMethod())&&(path.matches("/api/v1/admin/carrier-sites/[0-9a-f-]{36}/pickup-calendar")
+            ||path.equals("/api/v1/admin/carrier-sites")||path.equals("/api/v1/admin/carrier-links")||path.matches("/api/v1/admin/carrier-(sites|links)/[0-9a-f-]{36}/versions")||path.equals("/api/v1/admin/network-coverage")||path.matches("/api/v1/admin/network-coverage/[0-9a-f-]{36}/publish"));
     }
     private static boolean governanceWrite(HttpServletRequest request){
         String path=request.getRequestURI().substring(request.getContextPath().length());

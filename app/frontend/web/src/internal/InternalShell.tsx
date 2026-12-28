@@ -1,51 +1,232 @@
-import { stationReturnsEnabled } from '../customer/return-handover';
-import { showStationHandbacks } from './handback-feature';
 import { reconciliationTarget } from '../customer/reconciliation-target';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import type { AdminContext } from '../admin/data';
 import { adminGroups, adminModules, canOpenModule, canOpenOverview, canSwitchPortal, overviewEntries, overviewSelection, portalNames, resolveAdminModule } from './navigation';
 import type { DataState, Portal } from './navigation';
-import { assignmentEnabled } from '../customer/cashier-assignment-data';
 import { journalTarget } from '../customer/cashier-target';
 import './internal.css';
+import './console.css';
 
 export function SourceState({ state, title, children }: { state: DataState; title: string; children: ReactNode }) {
   const names: Record<DataState, string> = { AVAILABLE: 'Có nguồn dữ liệu', EMPTY: 'Không có bản ghi', UNAVAILABLE: 'Chưa có nguồn khả dụng', FORBIDDEN: 'Không có quyền truy cập', DEGRADED: 'Nguồn chưa đáp ứng' };
   return <section className={'iw-state iw-state-' + state.toLowerCase()} data-state={state} role={state === 'DEGRADED' || state === 'FORBIDDEN' ? 'alert' : undefined}><span>{names[state]}</span><h2>{title}</h2><p>{children}</p></section>;
 }
-type Props = { portal: Portal; name: string; environment?: 'LOCAL' | 'TEST'; permissions?: AdminContext['permissions']; domainCapabilities?: readonly string[]; identityManagement?: boolean; authenticated?: boolean; path: string; busy?: boolean; logout?: () => void; logoutLabel?: string; contextLabel?: 'SUPPORT' | 'PRICING' | 'FINANCE'; children: ReactNode };
-export default function InternalShell({ portal, name, environment, permissions = [], domainCapabilities = [], identityManagement = false, authenticated = false, path, busy, logout, logoutLabel = 'Đăng xuất', contextLabel = 'SUPPORT', children }: Props) {
+type Props = {
+  portal: Portal;
+  name: string;
+  environment?: 'LOCAL' | 'TEST';
+  permissions?: AdminContext['permissions'];
+  domainCapabilities?: readonly string[];
+  canApprove?: boolean;
+  identityManagement?: boolean;
+  opsPaths?: readonly string[];
+  authenticated?: boolean;
+  path: string;
+  busy?: boolean;
+  logout?: () => void;
+  logoutLabel?: string;
+  contextLabel?: 'SUPPORT' | 'PRICING' | 'FINANCE';
+  children: ReactNode;
+};
+
+const paths = {
+  menu: 'M3 6h18M3 12h18M3 18h18',
+  close: 'm6 6 12 12M6 18 18 6',
+  expand: 'm7 10 5 5 5-5',
+  lock: 'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4M12 15v2',
+  dashboard: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+  shop: 'M4 10v10h16V10M2 10l3-6h14l3 6H2ZM9 20v-6h6v6',
+  route: 'M6 8a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5ZM8.5 5.5h8a3.25 3.25 0 0 1 0 6.5h-9a3.25 3.25 0 0 0 0 6.5h8M18 21a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5Z',
+  truck: 'M3 17V5h12v12H8m7-8h4l3 5v3h-2M6 21a2 2 0 1 1 0-4 2 2 0 0 1 0 4ZM18 21a2 2 0 1 1 0-4 2 2 0 0 1 0 4Z',
+  wallet: 'M20 8V4L4 6v14h16V8H4m16 4h-5v4h5',
+  people: 'M15 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM3 20a8 6 0 0 1 16 0M18 5a4 4 0 0 1 0 6m1 4q3 2 3 5',
+  platform: 'M3 4h18v6H3zM3 14h18v6H3zM7 7h1m-1 10h1',
+  audit: 'M5 3h14v18H5zM9 8h6M9 12h6M9 16h3',
+  account: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM6 18q6-7 12 0',
+  parcel: 'm3 7 9-5 9 5v10l-9 5-9-5ZM3 7l9 5 9-5m-9 5v10M7.5 4.5l9 5',
+  receive: 'M3 12v8h18v-8M12 3v12m-5-5 5 5 5-5',
+  send: 'M3 12v8h18v-8M12 15V3M7 8l5-5 5 5',
+  sort: 'M4 5h16M4 12h10M4 19h6m9-9v10m-3-3 3 3 3-3',
+  return: 'M9 4 3 10l6 6m-6-6h12a5 5 0 0 1 0 10h-3',
+  alert: 'M12 3 2 20h20zM12 9v4m0 3v.5',
+  check: 'M4 12l5 5L20 6',
+  logout: 'M10 4H4v16h6m-1-8h12m-5-5 5 5-5 5',
+};
+type Icon = keyof typeof paths;
+function Glyph({ name }: { name: Icon }) {
+  return <svg aria-hidden="true" className="iw-glyph" width="18" height="18" viewBox="0 0 24 24"
+    fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+    <path d={paths[name]} />
+  </svg>;
+}
+
+const adminIcons: readonly Icon[] = ['dashboard', 'shop', 'route', 'truck', 'wallet', 'people', 'platform', 'audit', 'account'];
+
+type OpsEntry = [path: string, title: string, icon: Icon];
+// OperationsApp applies the same feature and site checks to routes and to this allowlist.
+function opsMenu(allowed: readonly string[]) {
+  const groups: { title: string; entries: OpsEntry[] }[] = [
+    { title: '', entries: [
+      ['/ops/dashboard', 'Tổng quan vận hành', 'dashboard'],
+      ['/ops/shipments', 'Vận đơn tại điểm', 'audit'],
+    ] },
+    { title: 'Tiếp nhận', entries: [
+      ['/ops/station', 'Station Intake', 'receive'],
+      ['/ops/counter', 'Gửi hàng tại quầy', 'shop'],
+      ['/ops/pickup-requests', 'Điều phối lấy hàng', 'people'],
+      ['/ops/pickup-receiving', 'Nhận hàng lấy tận nơi', 'parcel'],
+    ] },
+    { title: 'Kho và trung chuyển', entries: [
+      ['/ops/inventory', 'Tồn kho tại điểm', 'parcel'],
+      ['/ops/sorting', 'Phân loại kiện', 'sort'],
+      ['/ops/manifests', 'Manifest Station', 'audit'],
+      ['/ops/transfers', 'Chuyến trung chuyển', 'truck'],
+      ['/ops/handovers', 'Bàn giao điểm đi', 'send'],
+      ['/ops/linehaul-incidents', 'Báo cáo chuyến', 'alert'],
+      ['/ops/receiving', 'Tiếp nhận điểm đích', 'receive'],
+    ] },
+    { title: 'Giao nhận và hoàn hàng', entries: [
+      ['/ops/delivery-eligibility', 'Điều kiện phát', 'check'],
+      ['/ops/delivery-assignments', 'Phân công giao hàng', 'route'],
+      ['/ops/handbacks', 'Nhận lại kiện', 'return'],
+      ['/ops/returns', 'Bàn giao hàng hoàn', 'parcel'],
+    ] },
+    { title: 'Nhân sự', entries: [
+      ['/ops/cashier-shifts', 'Phân ca thu ngân', 'wallet'],
+    ] },
+  ];
+  return groups.map(group => ({ ...group, entries: group.entries.filter(([path]) => allowed.includes(path)) }))
+    .filter(group => group.entries.length > 0);
+}
+
+export default function InternalShell({
+  portal, name, environment, permissions = [], domainCapabilities = [], canApprove = false, identityManagement = false,
+  authenticated = false, opsPaths = [], path, busy, logout, logoutLabel = 'Đăng xuất', contextLabel = 'SUPPORT', children,
+}: Props) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const close = useRef<HTMLButtonElement>(null);
+  const consolePortal = portal !== 'finance';
+  const drawer = mobileOpen && consolePortal;
   const active = resolveAdminModule(path);
-  const location = useLocation(), overview = overviewSelection(path, location.search);
-  return <div className={'iw-app iw-' + portal}>
-    <a className="iw-skip" href="#internal-content">Đến nội dung chính</a>
-    <aside className={'iw-sidebar ' + (mobileOpen ? 'open' : '')} aria-label="Điều hướng nội bộ">
-      <Link to={portal === 'admin' ? '/admin' : '/' + portal} className="iw-logo" onClick={() => setMobileOpen(false)}><img src="/media/argopost-logo-primary.png" alt="ArgoPost" /><span>INTERNAL WEB APPLICATION</span></Link>
-      <p className="iw-nav-caption">{portalNames[portal]}</p>
+  const location = useLocation();
+  const overview = overviewSelection(path, location.search);
+  const approvals = overview === 'approvals' && canOpenOverview(overview, permissions, canApprove);
+  const ops = portal === 'ops' ? opsMenu(opsPaths) : [];
+  const home = portal === 'ops' && opsPaths.includes('/ops/dashboard') ? '/ops/dashboard' : '/' + portal;
+  const pageTitle = portal === 'ops' ? ops.flatMap(group => group.entries).find(([href]) => href === path)?.[1]
+    : approvals ? 'My Approvals' : active?.title;
+
+  useEffect(() => {
+    if (!drawer) return;
+    close.current?.focus();
+    const wide = window.matchMedia('(min-width: 961px)');
+    const reset = () => { if (wide.matches) setMobileOpen(false); };
+    wide.addEventListener('change', reset);
+    return () => wide.removeEventListener('change', reset);
+  }, [drawer]);
+
+  function dismiss() {
+    setMobileOpen(false);
+    requestAnimationFrame(() => toggle.current?.focus());
+  }
+  function navigate() {
+    setMobileOpen(false);
+    if (drawer) requestAnimationFrame(() => document.getElementById('internal-content')?.focus());
+  }
+  function adminLink(id: string) {
+    const item = adminModules.find(m => m.id === id)!;
+    const iamRead = identityManagement && ['ADM-14', 'ADM-16'].includes(id);
+    const iam = iamRead || identityManagement && ['ADM-12', 'ADM-15', 'ADM-17', 'ADM-23'].includes(id);
+    if (!iam && !canOpenModule(id, permissions, domainCapabilities)) {
+      return <button key={id} disabled title={item.dependency}>{item.title}<Glyph name="lock" />
+        <small>{item.extension ? 'Chưa triển khai' : item.permission ? 'Chưa được cấp quyền' : 'Chưa mở trong phiên này'}</small>
+      </button>;
+    }
+    const href = iamRead ? id === 'ADM-14' ? '/admin/platform/iam-invitations' : '/admin/audit/iam' : item.path;
+    const label = iamRead ? id === 'ADM-14' ? 'Lời mời IAM' : 'Thao tác IAM của tôi' : item.title;
+    return <Link key={id} to={href} aria-current={!approvals && active?.id === id ? 'page' : undefined} onClick={navigate}>
+      {label}{identityManagement && ['ADM-15', 'ADM-23'].includes(id) && <small>Chưa có đầy đủ nguồn nghiệp vụ</small>}
+    </Link>;
+  }
+
+  return <div className={'iw-app iw-' + portal} onKeyDown={drawer ? e => {
+    if (e.key === 'Escape') dismiss();
+  } : undefined}>
+    <a className="iw-skip" inert={drawer} href="#internal-content">Đến nội dung chính</a>
+    <aside id="internal-navigation" className={'iw-sidebar ' + (mobileOpen ? 'open' : '')} aria-label="Điều hướng nội bộ"
+      role={drawer ? 'dialog' : undefined} aria-modal={drawer || undefined}>
+      {drawer && <button ref={close} className="iw-close" aria-label="Đóng thanh điều hướng" onClick={dismiss}><Glyph name="close" /></button>}
+      <Link to={home} className="iw-logo" onClick={navigate} aria-label={consolePortal ? 'ArgoPost · INTERNAL WEB APPLICATION' : undefined}>
+        <img src="/media/argopost-logo-primary.png" alt="ArgoPost" />
+        {!consolePortal && <span>INTERNAL WEB APPLICATION</span>}
+      </Link>
+      {!consolePortal && <p className="iw-nav-caption">{portalNames[portal]}</p>}
       <nav aria-label="Menu phân hệ">
-        {portal === 'admin' ? adminGroups.map(group => <details key={group.title} className="iw-nav-group" open={group.modules.includes(active?.id ?? '') || undefined}>
-          <summary>{group.title}</summary><div>{group.modules.includes('ADM-01') ? overviewEntries.map(item => canOpenOverview(item.id, permissions, domainCapabilities) ? <Link key={item.id} to={item.path} aria-current={overview === item.id ? 'page' : undefined} onClick={() => setMobileOpen(false)}>{item.title}</Link> : <button key={item.id} disabled title="Cần quyền Backend tương ứng trong context hiện tại.">{item.title}<small>Chưa được cấp quyền</small></button>) : group.modules.map(id => {
-            const item = adminModules.find(m => m.id === id)!;
-            const iamRead = identityManagement && ['ADM-14', 'ADM-16'].includes(id);
-            return canOpenModule(id, permissions, domainCapabilities) || iamRead || identityManagement && ['ADM-12', 'ADM-15', 'ADM-17', 'ADM-23'].includes(id) ? <Link key={id} to={iamRead ? id === 'ADM-14' ? '/admin/platform/iam-invitations' : '/admin/audit/iam' : item.path} aria-current={active?.id === id ? 'page' : undefined} onClick={() => setMobileOpen(false)}>{iamRead ? id === 'ADM-14' ? 'Lời mời IAM' : 'Thao tác IAM của tôi' : item.title}{identityManagement && ['ADM-15', 'ADM-23'].includes(id) && <small>Chưa có đầy đủ nguồn nghiệp vụ</small>}</Link> : <button key={id} disabled title={item.dependency}>{item.title}<small>{item.extension ? 'PROPOSED' : 'Chưa mở capability'}</small></button>;
-          })}</div>
-        </details>) : portal === 'finance' ? <><Link to="/finance" aria-current={path === "/finance" ? "page" : undefined}>CSKH & Hồ sơ hỗ trợ</Link><Link to="/finance/pricing" aria-current={path.startsWith("/finance/pricing") ? "page" : undefined}>Pricing · Bảng giá</Link><Link to="/finance/charges" aria-current={path.startsWith("/finance/charges") ? "page" : undefined}>Nghĩa vụ cước</Link>
+        {portal === 'admin' ? adminGroups.map((group, index) => {
+          const top = group.modules.includes('ADM-01');
+          const current = approvals ? top : group.modules.includes(active?.id ?? '') && !(top && active?.id === 'ADM-17');
+          return <details key={group.title} className="iw-nav-group" open={current || undefined}>
+            <summary><Glyph name={adminIcons[index]} />{group.title}<Glyph name="expand" /></summary>
+            <div>{top ? overviewEntries.map(item => canOpenOverview(item.id, permissions, canApprove)
+              ? <Link key={item.id} to={item.path} aria-current={overview === item.id ? 'page' : undefined} onClick={navigate}>{item.title}</Link>
+              : <button key={item.id} disabled>{item.title}<Glyph name="lock" /><small>Chưa được cấp quyền</small></button>
+            ) : group.modules.map(adminLink)}</div>
+          </details>;
+        }) : portal === 'finance' ? <><Link to="/finance" aria-current={path === "/finance" ? "page" : undefined}>CSKH & Hồ sơ hỗ trợ</Link><Link to="/finance/pricing" aria-current={path.startsWith("/finance/pricing") ? "page" : undefined}>Pricing · Bảng giá</Link><Link to="/finance/charges" aria-current={path.startsWith("/finance/charges") ? "page" : undefined}>Nghĩa vụ cước</Link>
           {journalTarget && <a href="/finance/cashier" aria-current={path === '/finance/cashier' ? 'page' : undefined}>Sổ nộp COD</a>}
           {reconciliationTarget && <a href="/finance/reconciliation" aria-current={path === '/finance/reconciliation' ? 'page' : undefined}>Đối soát COD</a>}
-          <p className="iw-nav-note">{journalTarget && !reconciliationTarget ? 'Thao tác thu ngân phụ thuộc vào quyền tại trạm và ca được giao.' : reconciliationTarget ? 'Mỗi nghiệp vụ yêu cầu quyền truy cập riêng.' : 'Thu tiền, ledger, COD và payout chưa được mở trong admission này.'}</p></> : <><Link to="/ops/station" onClick={() => setMobileOpen(false)} aria-current={path === '/ops/station' ? 'page' : undefined}>Station Intake</Link>{portal === 'ops' && environment === 'TEST' && import.meta.env.VITE_STATION_COUNTER === 'true' && <Link to="/ops/counter" onClick={() => setMobileOpen(false)} aria-current={path === '/ops/counter' ? 'page' : undefined}>Gửi hàng tại quầy</Link>}{assignmentEnabled && environment === 'TEST' && <Link to="/ops/cashier-shifts" onClick={() => setMobileOpen(false)} aria-current={path === '/ops/cashier-shifts' ? 'page' : undefined}>Phân ca thu ngân</Link>}<Link to="/ops/inventory" onClick={() => setMobileOpen(false)} aria-current={path === '/ops/inventory' ? 'page' : undefined}>Tồn kho tại điểm</Link><Link to="/ops/sorting" onClick={() => setMobileOpen(false)} aria-current={path === '/ops/sorting' ? 'page' : undefined}>Phân loại kiện</Link><Link to="/ops/manifests" onClick={() => setMobileOpen(false)} aria-current={path === '/ops/manifests' ? 'page' : undefined}>Manifest Station</Link><Link to="/ops/transfers" onClick={() => setMobileOpen(false)} aria-current={path === '/ops/transfers' ? 'page' : undefined}>Chuyến trung chuyển</Link><Link to="/ops/handovers" onClick={() => setMobileOpen(false)} aria-current={path === '/ops/handovers' ? 'page' : undefined}>Bàn giao điểm đi</Link><Link to="/ops/linehaul-incidents" onClick={() => setMobileOpen(false)} aria-current={path === '/ops/linehaul-incidents' ? 'page' : undefined}>Báo cáo chuyến</Link>{import.meta.env.VITE_PICKUP_DISPATCH === '1' && <Link to="/ops/pickup-requests" onClick={() => setMobileOpen(false)} aria-current={path === '/ops/pickup-requests' ? 'page' : undefined}>Điều phối lấy hàng</Link>}{import.meta.env.VITE_PICKUP_RECEIVING_ENABLED === 'true' && <Link to="/ops/pickup-receiving" onClick={() => setMobileOpen(false)} aria-current={path === '/ops/pickup-receiving' ? 'page' : undefined}>Nhận hàng lấy tận nơi</Link>}<Link to="/ops/receiving" onClick={() => setMobileOpen(false)} aria-current={path === '/ops/receiving' ? 'page' : undefined}>Tiếp nhận điểm đích</Link>{showStationHandbacks(environment) && <Link to="/ops/handbacks" onClick={() => setMobileOpen(false)} aria-current={path === '/ops/handbacks' ? 'page' : undefined}>Nhận lại kiện</Link>}{stationReturnsEnabled && environment === 'TEST' && <Link to="/ops/returns" onClick={() => setMobileOpen(false)} aria-current={path === '/ops/returns' ? 'page' : undefined}>Bàn giao hàng hoàn</Link>}<Link to="/ops/delivery-eligibility" onClick={() => setMobileOpen(false)} aria-current={path === '/ops/delivery-eligibility' ? 'page' : undefined}>Điều kiện phát</Link><Link to="/ops/delivery-assignments" onClick={() => setMobileOpen(false)} aria-current={path === '/ops/delivery-assignments' ? 'page' : undefined}>Phân công giao hàng</Link></>}
+          <p className="iw-nav-note">{journalTarget && !reconciliationTarget ? 'Thao tác thu ngân phụ thuộc vào quyền tại trạm và ca được giao.' : reconciliationTarget ? 'Mỗi nghiệp vụ yêu cầu quyền truy cập riêng.' : 'Thu tiền, ledger, COD và payout chưa được mở trong admission này.'}</p></> : ops.map(group => <div key={group.title} className="iw-ops-group">
+          {group.title && <p>{group.title}</p>}
+          {group.entries.map(([href, label, icon]) => <Link key={href} to={href} onClick={navigate} aria-current={path === href ? 'page' : undefined}>
+            <Glyph name={icon} />{label}
+          </Link>)}
+        </div>)}
       </nav>
     </aside>
-    {mobileOpen && <button className="iw-overlay" aria-label="Đóng menu nội bộ" onClick={() => setMobileOpen(false)} />}
-    <div className="iw-content">
-      <header className="iw-header"><button className="iw-menu-toggle" aria-label="Mở menu nội bộ" aria-expanded={mobileOpen} onClick={() => setMobileOpen(!mobileOpen)}>☰</button>
-        <details className="iw-portals"><summary>{portalNames[portal]}</summary><div aria-label="Phân hệ nội bộ">{(['ops', 'finance', 'admin'] as const).map(target => <button key={target} disabled={!canSwitchPortal(portal, target)} aria-current={target === portal ? 'true' : undefined} title={target === portal ? 'Context hiện tại' : 'Cần admission và quyền Backend riêng; không kế thừa quyền từ phân hệ hiện tại.'}>{portalNames[target]}<small>{target === portal ? 'Context hiện tại' : 'Chưa có quyền chuyển context'}</small></button>)}</div></details>
-        <div className="iw-identity"><span className="iw-environment">{environment ?? 'Chưa xác minh môi trường'}</span><span className="iw-session">{environment || authenticated ? 'Phiên đã xác thực' : 'Chưa xác thực'}</span><strong>{name}</strong>{logout && <button className="ap-secondary" onClick={logout} disabled={busy}>{busy ? 'Đang đăng xuất…' : logoutLabel}</button>}</div>
+    {mobileOpen && <button className="iw-overlay" aria-label="Đóng menu nội bộ" onClick={consolePortal ? dismiss : () => setMobileOpen(false)} />}
+    <div className="iw-content" inert={drawer}>
+      <header className="iw-header">
+        <button ref={toggle} className="iw-menu-toggle" aria-label="Mở menu nội bộ" aria-controls="internal-navigation"
+          aria-expanded={mobileOpen} onClick={() => setMobileOpen(!mobileOpen)}>{consolePortal ? <Glyph name="menu" /> : '☰'}</button>
+        <details className="iw-portals" onBlur={consolePortal ? e => {
+          if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false;
+        } : undefined} onKeyDown={consolePortal ? e => {
+          if (e.key === 'Escape') { e.currentTarget.open = false; e.currentTarget.querySelector('summary')?.focus(); }
+        } : undefined}>
+          <summary>{portalNames[portal]}{consolePortal && <Glyph name="expand" />}</summary>
+          <div aria-label="Phân hệ nội bộ">{(['ops', 'finance', 'admin'] as const).map(target =>
+            consolePortal && target === portal
+              ? <p key={target} aria-current="true">{portalNames[target]}<small>Đang sử dụng</small></p>
+              : <button key={target} disabled={!canSwitchPortal(portal, target)} aria-current={target === portal ? 'true' : undefined}
+                  title={consolePortal ? 'Cần đăng nhập và có quyền riêng tại phân hệ này' : target === portal ? 'Context hiện tại' : 'Cần admission và quyền Backend riêng; không kế thừa quyền từ phân hệ hiện tại.'}>
+                  {portalNames[target]}<small>{consolePortal ? 'Cần đăng nhập riêng'
+                    : target === portal ? 'Context hiện tại' : 'Chưa có quyền chuyển context'}</small>
+                </button>
+          )}</div>
+        </details>
+        <div className="iw-identity">
+          <span className="iw-environment">{environment ?? 'Chưa xác minh môi trường'}</span>
+          <span className="iw-session">{environment || authenticated ? 'Phiên đã xác thực' : 'Chưa xác thực'}</span>
+          <strong>{name}</strong>
+          {logout && <button className="ap-secondary" onClick={logout} disabled={busy}>{consolePortal && <Glyph name="logout" />}{busy ? 'Đang đăng xuất…' : logoutLabel}</button>}
+        </div>
       </header>
-      <main id="internal-content" className="iw-main" tabIndex={-1}><nav className="iw-breadcrumbs" aria-label="Đường dẫn"><span>Nội bộ</span><span>/</span><Link to={portal === 'admin' ? '/admin' : '/' + portal}>{portalNames[portal]}</Link>{active && <><span>/</span><span aria-current="page">{active.title}</span></>}</nav>{children}</main>
-      <footer className="iw-footer"><span>{portal === 'admin' ? 'Governance & Control Plane · Thẩm quyền theo từng nghiệp vụ' : portal === 'finance' ? 'Business & Finance Execution Plane · ' + contextLabel + ' context' : 'Operational Execution Plane · OPS context · Quyền theo địa điểm'}</span><span>Giờ Việt Nam · UTC+07:00</span></footer>
+      <main id="internal-content" className="iw-main" tabIndex={-1}>
+        <nav className="iw-breadcrumbs" aria-label="Đường dẫn">
+          <span>Nội bộ</span><span>/</span><Link to={home}>{portalNames[portal]}</Link>
+          {pageTitle && <>{consolePortal ? <svg aria-hidden="true" width="32" height="12" viewBox="0 0 32 12" fill="none" stroke="currentColor" strokeWidth="1.5">
+            <path d="M5 8h8l6-4h8" /><circle cx="3" cy="8" r="2" /><circle cx="29" cy="4" r="2" fill="currentColor" />
+          </svg> : <span>/</span>}<span aria-current="page">{pageTitle}</span></>}
+        </nav>
+        {children}
+      </main>
+      <footer className="iw-footer">
+        <span>{portal === 'admin' ? 'Quản trị theo quyền được cấp' : portal === 'finance' ? 'Business & Finance Execution Plane · ' + contextLabel + ' context' : 'OPS context · Quyền theo địa điểm'}</span>
+        <span>Giờ Việt Nam · UTC+07:00</span>
+      </footer>
     </div>
   </div>;
 }

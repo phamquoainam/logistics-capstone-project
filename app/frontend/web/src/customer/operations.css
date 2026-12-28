@@ -1,0 +1,151 @@
+/* Operations lives alongside the customer shipment views. Scope all layout and colour to the internal portal. */
+.iw-ops .ops-view {
+  --pw-navy: var(--ap-ink);
+  --pw-orange: var(--ap-accent);
+  --pw-border: var(--ap-border);
+  --pw-muted: var(--ap-muted);
+  min-width: 0;
+  color: var(--ap-ink);
+  font-size: 14px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.iw-ops .ops-view :is(.so-portal, .so-main, .si-page, .cp-card, .pd-page, .cc-desk) {
+  margin: 0;
+  padding: 0;
+  min-height: 0;
+  max-width: none;
+  width: 100%;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+  color: var(--ap-ink);
+  font-family: inherit;
+}
+.iw-ops .ops-view :is(.so-heading, section > header) { margin: 0 0 20px; }
+.iw-ops .ops-view h1,
+.ops-access .staff-auth-card h1 {
+  margin: 0 0 4px;
+  font-size: clamp(22px, 2vw, 28px);
+  line-height: 1.25;
+  letter-spacing: normal;
+  color: var(--ap-ink);
+  font-weight: 600;
+}
+.iw-ops .ops-view h2 { color: var(--ap-ink); font-size: 18px; font-weight: 600; margin: 0 0 8px; }
+.iw-ops .ops-view :is(.so-heading, header) p, .iw-ops .ops-note {
+  color: var(--ap-muted);
+  margin: 0;
+  line-height: 1.5;
+}
+.iw-ops .ops-view :is(.pw-panel, .so-scan, .si-table, .si-filters, .pd-filters, .pd-choice, .ops-unavailable, .ops-filter) {
+  border: 1px solid var(--ap-border);
+  border-radius: var(--ap-radius);
+  background: var(--ap-surface);
+  box-shadow: none;
+  color: var(--ap-ink);
+}
+.iw-ops .ops-view :is(.pw-panel, .si-filters, .pd-filters, .pd-choice, .ops-filter, .ops-unavailable) {
+  padding: 16px;
+  margin: 0 0 16px;
+}
+.iw-ops .ops-view :is(.pw-panel, .si-filters, .pd-filters) label {
+  color: var(--ap-ink);
+  font-size: 14px;
+  font-weight: 500;
+}
+.iw-ops .ops-view :is(.pw-tag, .so-parcels article, .so-contacts > div) {
+  color: var(--ap-ink);
+  background: var(--ap-paper);
+  border-radius: var(--ap-radius);
+  border-color: var(--ap-border);
+}
+.iw-ops .ops-view :is(.so-scan fieldset, .ops-filter, .pd-filters, .ops-dashboard > header, .ops-dashboard nav) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.iw-ops .ops-view .so-scan fieldset {
+  display: grid;
+  grid-template-columns: minmax(160px, 1fr) minmax(224px, 2fr) auto;
+  gap: 8px 16px;
+  padding: 0;
+  border: 0;
+  margin: 0;
+}
+.iw-ops .ops-view .so-scan fieldset :is(input, button, select) { grid-row: 2; margin: 0; width: 100%; min-height: 44px; }
+.iw-ops .ops-view .so-scan label { margin: 0; }
+.iw-ops .ops-view .so-scan p { font-size: 13px; color: var(--ap-muted); margin: 12px 0 0; }
+.iw-ops .ops-view .so-scan input { font-variant-numeric: tabular-nums; font-size: 16px; }
+.iw-ops .ops-view :is(button:not(.ap-primary, .ap-secondary), .pw-secondary, .cp-secondary) {
+  background: var(--ap-surface);
+  color: var(--ap-ink);
+  border-radius: var(--ap-radius);
+  border: 1px solid var(--ap-line);
+  box-shadow: none;
+  padding: 8px 12px;
+  line-height: 20px;
+  font-size: 14px;
+  font-weight: 500;
+  min-height: 44px;
+}
+.iw-ops .ops-view button:not(:disabled):hover { background: var(--ap-hover); color: var(--ap-ink); border-color: var(--ap-ink); }
+.iw-ops .ops-view :is(button.cp-primary, button.pw-primary, button[aria-pressed=true]):not(:disabled) {
+  background: var(--ap-accent);
+  color: var(--ap-ink);
+  border-color: var(--ap-ink);
+  font-weight: 600;
+}
+.iw-ops .ops-view :is(button.cp-primary, button.pw-primary):hover:not(:disabled) { background: #b4ee28; }
+.iw-ops .ops-view button:disabled { background: var(--ap-hover); color: var(--ap-muted); opacity: 1; cursor: not-allowed; border-color: var(--ap-border); }
+.iw-ops .ops-view code { color: var(--ap-ink); font-size: 13px; letter-spacing: normal; }
+.iw-ops .ops-unavailable a { display: inline-block; text-decoration: none; margin: 0 8px 8px 0; }
+.iw-ops .ops-dashboard > header { justify-content: space-between; }
+.iw-ops .ops-view .ops-filter { align-items: end; }
+.iw-ops .ops-filter label { display: grid; min-width: 0; gap: 4px; font-weight: 500; flex: 1 1 180px; }
+.iw-ops .ops-filter .ops-site { display: grid; gap: 4px; min-width: 0; flex: 1 1 240px; }
+.iw-ops .ops-filter > label:first-child { flex-basis: 240px; }
+.iw-ops .ops-filter :is(input, select) { min-width: 0; width: 100%; }
+.iw-ops .ops-filter span { padding-block: 8px; color: var(--ap-muted); }
+.iw-ops .ops-dashboard nav { justify-content: end; margin: 12px 0; }
+.iw-ops .ops-table { border-radius: var(--ap-radius); border: 1px solid var(--ap-border); overflow-x: auto; background: var(--ap-surface); }
+.iw-ops .ops-table table { width: 100%; border-collapse: collapse; }
+.iw-ops .ops-table :is(th, td) { text-align: left; border: 0; border-bottom: 1px solid var(--ap-border); }
+.iw-ops .ops-table thead th { min-width: 100px; }
+.iw-ops .ops-table thead th:first-child { min-width: 172px; }
+.iw-ops .ops-table tbody th { background: none; font-size: 14px; font-weight: 500; }
+.iw-ops .ops-table tbody tr:last-child > * { border-bottom: 0; }
+.iw-ops .ops-table :is(small, time) { display: block; color: var(--ap-muted); font-size: 13px; font-weight: 400; }
+.iw-ops .ops-table :is(code, td > span) { display: block; white-space: nowrap; }
+.iw-ops .ops-table td > .ops-note { white-space: normal; font-size: 13px; }
+.iw-ops .ops-table td > .ops-pending { display: block; white-space: normal; color: var(--ap-warning); font-weight: 600; }
+.iw-ops .ops-table a { display: inline-block; color: var(--ap-ink); text-decoration: underline; text-underline-offset: 4px; padding: 8px; }
+.iw-ops .ops-table a:hover { background: var(--ap-hover); }
+.iw-ops .ops-table .ops-disclose { font-variant-numeric: tabular-nums; display: flex; gap: 12px; align-items: center; }
+.iw-ops .ops-view .ops-disclose[aria-expanded=true] { background: var(--ap-accent); }
+.iw-ops .ops-dashboard .ops-note { margin-top: 12px; }
+.iw-ops .ops-table .ops-workload { padding: 20px; background: var(--ap-paper); }
+.iw-ops .ops-workload ul { padding: 0; list-style: none; }
+.iw-ops .ops-workload li { display: grid; grid-template-columns: max-content minmax(100px, 1fr) 80px; gap: 16px; margin-bottom: 8px; align-items: center; }
+.iw-ops .ops-workload meter { width: 100%; accent-color: var(--ap-success); }
+
+.ops-access.staff-page { background: var(--ap-paper); color: var(--ap-ink); }
+.ops-access .staff-header { background: transparent; border-color: var(--ap-border); padding: 20px clamp(16px, 4vw, 48px); }
+.ops-access .staff-auth-card { background: var(--ap-surface); border-color: var(--ap-border); border-radius: var(--ap-radius); box-shadow: none; }
+.ops-access .staff-auth-card p { color: var(--ap-muted); margin: 8px 0 20px; }
+.ops-access .staff-auth-card label { color: var(--ap-ink); font-weight: 500; }
+.ops-access .staff-auth-card input { border: 1px solid var(--ap-line); border-radius: var(--ap-radius); min-height: 44px; color: var(--ap-ink); }
+.ops-access .staff-auth-card button.cp-primary { color: var(--ap-ink); background: var(--ap-accent); border: 1px solid var(--ap-ink); border-radius: var(--ap-radius); width: 100%; min-height: 44px; font-weight: 600; }
+.ops-access .staff-auth-card [role=alert] { color: var(--ap-error); }
+.ops-access :is(button, input):focus-visible { outline: 2px solid var(--ap-focus); outline-offset: 2px; }
+@media (max-width: 760px) {
+  .iw-ops .ops-view .so-scan fieldset { grid-template-columns: minmax(0, 1fr); }
+  .iw-ops .ops-view .so-scan fieldset :is(input, button, select) { grid-row: auto; }
+  .iw-ops .ops-view .so-scan label:not(:first-child) { margin-top: 8px; }
+  .iw-ops .ops-filter > button, .iw-ops .ops-filter label, .iw-ops .ops-filter .ops-site { flex-basis: 100%; }
+  .ops-access .staff-header { flex-wrap: wrap; gap: 8px; font-size: 13px; }
+  .ops-access .staff-header img { width: 128px; }
+  .ops-access .staff-auth-card { padding: 20px; margin-top: 24px; }
+}

@@ -343,6 +343,17 @@ final class ReturnRecipientSchemaPostgresCases {
         assertEquals(1,recovery.migrate().migrationsExecuted);
         recovery.validate();
         assertEquals(0,recovery.migrate().migrationsExecuted);
+        var successors=Flyway.configure().configuration(recovery.getConfiguration()).target("118").load();
+        assertEquals(1,successors.migrate().migrationsExecuted);
+        successors.validate();
+        assertEquals(0,successors.migrate().migrationsExecuted);
+        locations.add("classpath:pickup-calendar-test");
+        var calendar=Flyway.configure().configuration(successors.getConfiguration())
+                .locations(locations.toArray(String[]::new)).target("119").load();
+        assertEquals(1,calendar.migrate().migrationsExecuted);
+        calendar.validate();
+        assertEquals(0,calendar.migrate().migrationsExecuted);
+        assertFalse(jdbc.queryForObject("SELECT has_function_privilege('dispatch.guard_pickup_successor()','EXECUTE')",Boolean.class));
         assertFalse(jdbc.queryForObject("SELECT has_function_privilege('dispatch.guard_pickup_recovery()','EXECUTE')",Boolean.class));
         assertFalse(jdbc.queryForObject("SELECT has_table_privilege('dispatch.pickup_assignment','UPDATE')",Boolean.class));
         for (String kind:List.of("CONSENT","CLOSE")) {
