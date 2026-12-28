@@ -45,6 +45,17 @@ async function edit(page: Page, code: string) {
   return editor.getByRole('form', { name: 'Chỉnh sửa cấu hình mạng lưới', exact: true });
 }
 
+test('new Station explains the fixed drop-off binding before saving, not for a Hub', async ({ page, context }) => {
+  const f = await fixture(context, { writer: true });
+  await page.goto(origin + '/admin/network');
+  await page.getByRole('button', { name: 'Tạo điểm', exact: true }).click();
+  const notice = page.getByText(/Mã điểm không thể đổi sau khi lưu/);
+  await expect(notice).toBeVisible();
+  await page.getByLabel('Loại địa điểm', { exact: true }).selectOption('HUB');
+  await expect(notice).toHaveCount(0);
+  expect(f.writes).toHaveLength(0);
+});
+
 test('accepted Receiving capability is visible in Carrier list and both site details without write authority', async ({ page, context }) => {
   const f = await fixture(context);await page.goto(origin + '/admin/network');
   for (const site of [station, hub]) {

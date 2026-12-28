@@ -44,6 +44,27 @@ test('stale reply preserves editable content and cannot fabricate a staff result
   const calls = await fixture(context, async (route, call) => { if (!call.path.endsWith('/replies')) return false; await route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ code: 'PRECONDITION_STALE' }) }); return true; });
   await page.goto('/personal/support?ticket=' + supportId); await page.getByLabel('Nội dung phản hồi').fill('Synthetic retained reply'); await page.getByRole('button', { name: 'Gửi phản hồi', exact: true }).click(); await expect(page.getByRole('alert')).toContainText('đã thay đổi'); await expect(page.getByLabel('Nội dung phản hồi')).toHaveValue('Synthetic retained reply'); expect(calls.filter(c => c.method === 'POST' && !c.path.includes('/customer-auth/'))).toHaveLength(1); expect(calls.find(c => c.method === 'POST' && !c.path.includes('/customer-auth/'))?.version).toBe('"v1"');
 });
+test('only the customer conversation links to the personal shipment', async ({ page, context }) => {
+  const shipmentId = '10000000-0000-4000-8000-000000000081', accountId = '10000000-0000-4000-8000-000000000082';
+  const ticket = { ...supportSummaryFixture, kind: 'SHIPMENT', category: 'SHIPMENT_TRACE', shipmentId } as const;
+  const messages = supportDetailFixture(ticket).publicMessages;
+  messages.push({ ...messages[0], id: '10000000-0000-4000-8000-000000000083', authorKind: 'SUPPORT', eventType: 'ASSIGN' });
+  const calls = await fixture(context, async (route, { path }) => {
+    const reply = async (json: unknown) => { await route.fulfill({ json }); return true; };
+    if (path === '/api/v1/customer/support-tickets/' + supportId) return reply(supportDetailFixture(ticket));
+    if (path === '/api/v1/staff-auth/csrf') return reply({ csrfToken: 'synthetic-staff-challenge-123456' });
+    if (path === '/api/v1/staff-auth/refresh') return reply({ accessToken: 's'.repeat(128), accountId, expiresAt: new Date(Date.now() + 900000).toISOString() });
+    if (path === '/api/v1/staff-auth/me') return reply({ accountId, displayName: 'Synthetic Staff', principalType: 'STAFF', purpose: 'SUPPORT', environment: 'TEST' });
+    if (path === '/api/v1/support-operations/cases/' + supportId) return reply(supportDetailFixture({ ...ticket, version: 2 }, messages, ['START']));
+    return false;
+  });
+  await page.goto('/personal/support?ticket=' + supportId);
+  await expect(page.getByRole('link', { name: 'Xem vận đơn liên quan' })).toHaveAttribute('href', '/personal/shipments/' + shipmentId);
+  await page.goto('/staff/cases?scope=personal&case=' + supportId);
+  await expect(page.getByText(shipmentId, { exact: true })).toBeVisible();
+  await expect(page.locator('a[href^="/personal/shipments/"]')).toHaveCount(0);
+  expect(calls.some(call => call.path.includes('/shipments/'))).toBe(false);
+});
 test('Support operations deny customers without issuing assignment or state writes', async ({ page, context }) => {
   const calls = await fixture(context, async (route, call) => {
     if (call.path === '/api/v1/staff-auth/refresh' && call.method === 'POST') {

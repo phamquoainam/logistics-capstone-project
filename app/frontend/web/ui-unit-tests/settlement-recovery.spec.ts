@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { build } from 'vite';
 import react from '@vitejs/plugin-react';
 import { businessContextsFixture, organizationA, organizationB } from './support/business-fixture';
+import { financeFixture, reportingContext } from './support/business-report-fixture';
 
 // Browser regression only. All requests are intercepted, including the TEST login.
 const origin = 'https://finance.example.invalid';
@@ -249,6 +250,10 @@ test('bản kê theo tổ chức chỉ hiện số đã đối chiếu và xóa 
   let response: 'paid' | 'other' | 'revoked' = 'paid';
   await page.route('**/*', route => {
     const req = route.request(), url = new URL(req.url());
+    if (url.origin === origin && req.method() === 'GET'
+        && url.pathname === '/api/v1/merchant-organizations/' + organizationA + '/shipping-finance') {
+      return route.fulfill({ json: financeFixture(url.searchParams), headers: { 'Cache-Control': 'no-store' } });
+    }
     if (url.origin !== origin || url.search) return route.abort();
     const path = url.pathname;
     if (!path.startsWith('/api/')) {
@@ -264,7 +269,7 @@ test('bản kê theo tổ chức chỉ hiện số đã đối chiếu và xóa 
       verifiedEmail: 'synthetic@example.invalid', securityVersion: 1 });
     if (path.endsWith('/business-contexts')) return json({ schemaVersion: 'BUSINESS_CONTEXTS_V1',
       items: businessContextsFixture.map(c => c.organizationId === organizationA
-        ? { ...c, permissions: [...c.permissions, 'cod.statement.read'] } : c) });
+        ? { ...c, permissions: [...reportingContext.permissions, 'cod.statement.read'] } : c) });
     if (!path.includes('/cod-statements/')) return json({ code: 'RESOURCE_NOT_FOUND' }, 404);
     calls.push(path);
     expect(req.method()).toBe('POST');
@@ -283,7 +288,11 @@ test('bản kê theo tổ chức chỉ hiện số đã đối chiếu và xóa 
   });
   const view = page.getByRole('region', { name: 'Bản kê COD' });
   const search = view.getByRole('button');
-  await page.goto(origin + '/merchant/' + organizationA + '/statements');
+  await page.goto(origin + '/merchant/' + organizationA + '/finance');
+  await page.getByRole('button', { name: 'COD & Đối soát', exact: true }).click();
+  await page.getByRole('link', { name: 'Xem bản kê COD', exact: true }).click();
+  await expect(page).toHaveURL(origin + '/merchant/' + organizationA + '/statements');
+  await expect(page.getByRole('link', { name: 'Bản kê COD', exact: true })).toHaveAttribute('href', '/merchant/' + organizationA + '/statements');
   await view.getByLabel('Ngày đối soát').fill(businessDate);
   await search.click();
   await expect(view.getByText('Đã chi', { exact: true })).toBeVisible();

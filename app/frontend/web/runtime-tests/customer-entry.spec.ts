@@ -549,7 +549,7 @@ test('business workspace uses real organization membership without reusing Perso
     await businessPage.getByRole('navigation', { name: 'Điều hướng Business' }).getByRole('link', { name: 'Cước, COD & Đối soát', exact: true }).click(); await expect(businessPage.locator('.mr-table-scroll tbody tr')).toHaveCount(1); await expect(businessPage.locator('.mr-table-scroll')).toContainText(businessCode); await expect(businessPage.locator('.mr-table-scroll')).toContainText('UNPAID');
     await businessPage.screenshot({ path: process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/business-finance-real.png', fullPage: true, animations: 'disabled' });
     await businessPage.locator('.mr-table-scroll tbody a').first().click(); await expect(businessPage.locator('.pb-code')).toHaveText(businessCode); await businessPage.getByRole('link', { name: 'Quay lại cước & đối soát', exact: true }).click(); await expect(businessPage.getByRole('heading', { name: 'Cước, COD & Đối soát', exact: true })).toBeVisible();
-    await businessPage.getByRole('button', { name: 'COD & Đối soát', exact: true }).click(); await expect(businessPage.locator('.mr-dependencies')).toContainText('Chưa mở chính sách COD');
+    await businessPage.getByRole('button', { name: 'COD & Đối soát', exact: true }).click(); await expect(businessPage.locator('.mr-dependencies')).toContainText('Báo cáo này chỉ tổng hợp cước vận chuyển tại thời điểm đặt đơn.');
     // Keep the original first-row assignment/report/privacy checks above intact.
     // Complete the second imported Draft through actual UI writes and receipt recovery.
     await navigateToBusinessRead(importReadPath, () => businessPage.goto(importUrl));

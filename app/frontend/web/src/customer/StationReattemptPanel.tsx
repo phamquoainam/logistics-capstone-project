@@ -20,7 +20,7 @@ export default function StationReattemptPanel({ site, assignment, disabled, onBu
   const binding = [actor, site, assignment.assignment.id, assignment.assignment.version].join('|');
   const matches = (request: Pending | undefined) => request?.principal === actor && request.site === site
     && request.assignment.assignment.id === assignment.assignment.id && request.assignment.assignment.version === assignment.assignment.version;
-  const [selected, setSelected] = useState(assignment.labels[0]?.parcelId ?? '');
+  const [selected, setSelected] = useState(() => pending && matches(pending) ? pending.parcel : assignment.labels[0]?.parcelId ?? '');
   const [confirmed, setConfirmed] = useState(false), [busy, setBusy] = useState(false);
   const [uncertain, setUncertain] = useState(() => matches(pending));
   const [error, setError] = useState(''), [saved, setSaved] = useState<{ binding: string; value: ReattemptReceipt }>();
