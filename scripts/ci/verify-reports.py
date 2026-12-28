@@ -2481,7 +2481,10 @@ REQUIRED[BASE + 'identity.internal.infrastructure.NativeCodFinalLeaseTests'] = [
     'finalEntryRejectsUnqualifiedOrSharedTargets',
     'delegatedAndroidStillRequiresTheSeparateManualWebOperator',
 ]
-REQUIRED[IDENTITY_GRANTS].append('batchAdminRotatesOnceAfterAccessExpiryWithoutExtendingSession')
+REQUIRED[IDENTITY_GRANTS].insert(
+    REQUIRED[IDENTITY_GRANTS].index('sessionRefreshRotatesPredecessorAndPreservesDeadlines'),
+    'batchAdminRotatesOnceAfterAccessExpiryWithoutExtendingSession',
+)
 REQUIRED[BASE + 'identity.internal.web.CashierJournalGuardTests'] = [
     'bothHolderPostsRequireAnExactStationAndOriginalKey',
     'closingOnlyBindsTheOriginalPostStationAndSingleKey',
