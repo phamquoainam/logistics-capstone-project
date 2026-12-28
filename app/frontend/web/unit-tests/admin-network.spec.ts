@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { createAdminSession } from '../src/admin/session';
-import { parseCoveragePage, parseCoverageRevision, parseNetworkHistory, parseNetworkReceipt } from '../src/admin/network-data';
+import { pickupInstant, parsePickupDay, validOperatingHours, parseCoveragePage, parseCoverageRevision, parseNetworkHistory, parseNetworkReceipt } from '../src/admin/network-data';
 import type { NetworkWrite } from '../src/admin/network-data';
 
 const actor = '10000000-0000-4000-8000-000000000001', target = '20000000-0000-4000-8000-000000000001', realm = '30000000-0000-4000-8000-000000000001', key = '40000000-0000-4000-8000-000000000001';
@@ -92,4 +92,47 @@ test('Network history rejects coerced site fields, incompatible and malformed ca
   for (const capabilities of [null, {}, ['UNKNOWN_CAPABILITY'], ['SITE_READ', 'SITE_READ'], [['SITE_READ']], [true], [12], ['SITE_READ', 'STATION_INTAKE', 'LINEHAUL_RECEIVING', 'UNKNOWN_CAPABILITY']]) {
     expect(() => parseNetworkHistory({ items: [{ ...item, configuration: { ...item.configuration, capabilities } }], nextBeforeVersion: null }, 'site', target)).toThrow('RESPONSE_INVALID');
   }
+});
+
+test('operating hours preserve working days and reject overlaps and malformed windows', () => {
+  expect(validOperatingHours({ MON: ['08:00-12:00', '12:00-17:00'], SAT: [] })).toBe(true);
+  expect(validOperatingHours({})).toBe(true);
+  for (const invalid of [{ SUN: ['23:59-00:01'] }, { SUN: ['08:00-08:00'] }, { MON: ['08:00-13:00', '12:30-18:30'] },
+    { XYZ: [] }, { TUE: ['00:00-10:00', '11:00-13:00', '14:00-17:00'] }, { WED: ['24:00-24:01'] }, null]) {
+    expect(validOperatingHours(invalid)).toBe(false);
+  }
+});
+
+test('pickup uses station date, rejects DST ambiguity and cross-day data', () => {
+  expect(pickupInstant('2031-02-11', '06:30', 'Asia/Ho_Chi_Minh')).toBe('2031-02-10T23:30:00.000Z');
+  expect(pickupInstant('2026-03-08', '02:30', 'America/New_York')).toBeUndefined();
+  expect(pickupInstant('2026-11-01', '01:30', 'America/New_York')).toBeUndefined();
+  const day = { stationId: target, stationVersion: 1, date: '2031-02-11', closed: false, closureVersion: 0,
+    zoneId: 'Asia/Ho_Chi_Minh', slots: [{ id: realm, version: 1, datasetVersion: 'TEST', serviceCode: 'ROAD_ECO',
+      areaCode: 'A1', capacity: 2, booked: 1, startsAt: '2031-02-10T23:30:00Z', endsAt: '2031-02-11T00:00:00Z' }] };
+  expect(parsePickupDay(day, target, day.date)).toEqual(day);
+  expect(() => parsePickupDay(day, realm, day.date)).toThrow();
+  expect(() => parsePickupDay({ ...day, date: '2031-02-10' }, target, '2031-02-10')).toThrow();
+  expect(() => parsePickupDay({ ...day, slots: [...day.slots, ...day.slots] }, target, day.date)).toThrow();
+});
+
+test('pickup requires network grants and preserves the exact request if the receipt cannot be verified', async () => {
+  const request = { stationId: target, key, body: { operation: 'CLOSURE' as const, stationVersion: 2, date: '2031-02-11', expectedVersion: 1, reason: 'Synthetic reopening', closed: false } };
+  for (const grants of [['ADMIN_DASHBOARD_READ'], ['ADMIN_DASHBOARD_READ', 'ADMIN_NETWORK_READ']]) {
+    const f = fixture(() => { throw new Error('unexpected request'); }, grants);
+    await f.client.login('synthetic.network', 'synthetic-password');
+    if (grants.length === 1) await expect(f.client.pickupDay(target, request.body.date)).rejects.toMatchObject({ code: 'ACCESS_DENIED' });
+    await expect(f.client.writePickup(request)).rejects.toMatchObject({ code: 'ACCESS_DENIED' });
+    expect(f.calls.some(c => c.path.includes('pickup-calendar'))).toBe(false);
+  }
+  let count = 0;
+  const f = fixture(() => json({ operationId: key, targetId: realm, committedVersion: 2, replayed: count > 0 },
+    { ETag: ++count === 1 ? '"v1"' : '"v2"' }));
+  await f.client.login('synthetic.network', 'synthetic-password');
+  await expect(f.client.writePickup(request)).rejects.toMatchObject({ code: 'OUTCOME_UNKNOWN' });
+  expect(f.client.pendingPickup(target)).toEqual(request);
+  await expect(f.client.writePickup({ ...request, key: realm })).rejects.toMatchObject({ code: 'OUTCOME_UNKNOWN' });
+  expect(await f.client.writePickup(request)).toEqual({ version: 2, replayed: true });
+  expect(count).toBe(2);
+  expect(f.client.pendingPickup(target)).toBeUndefined();
 });

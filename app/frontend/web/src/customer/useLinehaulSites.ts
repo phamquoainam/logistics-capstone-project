@@ -1,3 +1,4 @@
+import { initialSite } from './operations-access';
 import { useCallback, useEffect, useEffectEvent, useState } from 'react';
 
 type Site = { code: string };
@@ -26,7 +27,7 @@ export function useLinehaulSites(
       if (!active) return;
       // A directory grant need not imply access to every trip list. After a
       // denial, show only freshly verified alternatives and await a selection.
-      const code = request.denied ? '' : rows[0]?.code ?? '';
+      const code = request.denied ? '' : initialSite(rows);
       setSites(rows.filter(row => row.code !== request.denied));
       setSite(code);
       ready(code);

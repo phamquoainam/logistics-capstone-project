@@ -1,3 +1,4 @@
+import { hasOperationsAccess, parseOperationsSites, type OperationsScreen, type OperationsSite } from './operations-access';
 import { stationReturnsEnabled, type ReturnLookup } from './return-handover';
 import { createPickupDispatch } from './pickup-dispatch';
 import { createPickupClient } from './pickup-receiving';
@@ -38,30 +39,42 @@ const uuid = (v: unknown): v is string => typeof v === 'string' && /^[a-f0-9]{8}
 const invalid = () => new CustomerApiError('RESPONSE_INVALID');
 function path(code: string, suffix: string) { const id = sites.get(code); if (!id) throw new CustomerApiError('AUTHORITY_REQUIRED'); return 'ops/sites/' + id + suffix; }
 function view(value: unknown, code: string, id?: string): CarrierStationView { return customerClient.parseCarrierStationView(value, code, id); }
-const siteDirectory = () => session.operationsRequest('ops/sites', value => {
-  if (!object(value) || Object.keys(value).length !== 1 || !Array.isArray(value.sites) || value.sites.length > 1000) throw invalid();
-  const next = new Map<string, string>();
-  const ids = new Set<string>();
-  const result: { id: string; code: string; name: string; version: number; type: string; capabilities: string[] }[] = [];
-  for (const site of value.sites) {
-    if (!object(site) || Object.keys(site).length !== 9 || !uuid(site.id) || ids.has(site.id)
-      || typeof site.code !== 'string' || !/^[A-Z0-9-]{1,32}$/.test(site.code) || next.has(site.code)
-      || typeof site.name !== 'string' || !site.name || (site.type !== 'STATION' && site.type !== 'HUB')
-      || site.state !== 'ACTIVE' || !Number.isSafeInteger(site.version) || Number(site.version) < 1
-      || !Array.isArray(site.capabilities) || !site.capabilities.every(v => v === 'SITE_READ' || v === 'STATION_INTAKE' || v === 'LINEHAUL_RECEIVING')
-      || new Set(site.capabilities).size !== site.capabilities.length
-      || typeof site.effectiveFrom !== 'string' || !Number.isFinite(Date.parse(site.effectiveFrom))
-      || site.effectiveTo !== null && (typeof site.effectiveTo !== 'string' || !Number.isFinite(Date.parse(site.effectiveTo)))) throw invalid();
-    ids.add(site.id);
-    next.set(site.code, site.id);
-    result.push({ id: site.id, code: site.code, name: site.name, version: Number(site.version), type: site.type, capabilities: site.capabilities });
-  }
+let currentSites: OperationsSite[] = [];
+let latestDirectory: Promise<OperationsSite[]> | undefined;
+
+const listeners = new Set<() => void>();
+function publishSites(rows: OperationsSite[]) {
   sites.clear();
-  next.forEach((id, code) => sites.set(code, id));
-  return result;
-});
+  rows.forEach(site => sites.set(site.code, site.id));
+  currentSites = rows;
+  listeners.forEach(notify => notify());
+}
+function readDirectory(): Promise<OperationsSite[]> {
+  const subject = session.getSnapshot().subject;
+  const request: Promise<OperationsSite[]> = session.operationsRequest('ops/sites', parseOperationsSites).then(rows => {
+    // Reads queue under the session lock. Never publish the previous screen's grants while the new read waits.
+    if (latestDirectory !== request) {
+      if (latestDirectory && subject === session.getSnapshot().subject) return latestDirectory;
+      throw new CustomerApiError('SESSION_INVALID', 401);
+    }
+    publishSites(rows);
+    return rows;
+  }, error => {
+    if (latestDirectory === request) publishSites([]);
+    throw error;
+  });
+  latestDirectory = request;
+  return request;
+}
+async function screenSites(screen: OperationsScreen) {
+  return (await readDirectory()).filter(site => hasOperationsAccess(site, screen));
+}
+function canAct(code: string, ...required: string[]) {
+  const site = currentSites.find(row => row.code === code);
+  return !!site && Date.now() < site.until && (!site.permissions || required.every(p => site.permissions?.includes(p)));
+}
 const station: StationOperationsClient = {
-  listStations: async () => (await siteDirectory()).filter(s => s.type === 'STATION').map(s => ({ code: s.code })),
+  listStations: async () => screenSites('station'),
   lookupStationParcel: (code, barcode) => { if (!/^AP-P-[a-f0-9]{32}$/.test(barcode)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED')); return session.operationsRequest(path(code, '/parcels/' + barcode), v => view(v, code)); },
   readStationShipment: (code, id) => { if (!uuid(id)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED')); return session.operationsRequest(path(code, '/shipments/' + id), v => view(v, code, id)); },
   readStationHistory: (code, id) => { if (!uuid(id)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED')); return session.operationsRequest(path(code, '/shipments/' + id + '/intake-receipt'), v => parseIntakeHistory(v, code, id, session.getSnapshot().subject?.accountId)); },
@@ -78,10 +91,18 @@ const station: StationOperationsClient = {
   downloadPilotLabel: (id, code) => { const site = code && sites.get(code); if (!site || !uuid(id)) return Promise.reject(new CustomerApiError('AUTHORITY_REQUIRED')); return session.operationsLabel(site, id); },
   logout: async () => { try { await session.logout(); } finally { sites.clear(); } },
 };
-session.subscribe(() => { if (session.getSnapshot().status !== 'authenticated') sites.clear(); });
+session.subscribe(() => {
+  if (session.getSnapshot().status !== 'authenticated') {
+    latestDirectory = undefined;
+    publishSites([]);
+  }
+});
 export const operationsClient = {
-  listCounterStations: async () => (await siteDirectory()).filter(s => s.type === 'STATION'
-    && s.capabilities.includes('SITE_READ') && s.capabilities.includes('STATION_INTAKE')),
+  loadWorkspace: readDirectory,
+  observeSites: (notify: () => void) => { listeners.add(notify); return () => { listeners.delete(notify); }; },
+  currentSites: () => currentSites,
+  canAct,
+  listCounterStations: () => screenSites('counter'),
   stationCounter: session.stationCounter,
   counterLabel: session.counterLabel,
   physicalReturnsEnabled: stationReturnsEnabled,
@@ -106,13 +127,10 @@ export const operationsClient = {
   returnHandoverComplete: session.returnHandoverComplete,
   returnHandoverReceipt: session.returnHandoverReceipt,
   pickupDispatch: createPickupDispatch(session, code => sites.get(code)),
-  listPickupDispatchStations: async () => (await siteDirectory())
-    .filter(site => site.type === 'STATION' && site.capabilities.includes('SITE_READ'))
-    .map(({ id, code, name, version }) => ({ id, code, name, version })),
+  listPickupDispatchStations: () => screenSites('pickup-requests'),
   pickup: createPickupClient(session.operationsRequest, code => sites.get(code)),
-  listPickupSites: async () => (await siteDirectory())
-    .filter(s => s.type === 'STATION' && s.capabilities.includes('SITE_READ')).map(s => ({ code: s.code })),
-  cashierStations: async () => (await siteDirectory()).filter(s => s.type === 'STATION' && s.capabilities.includes('SITE_READ')),
+  listPickupSites: () => screenSites('pickup-receiving'),
+  cashierStations: () => screenSites('cashier-shifts'),
   cashierCandidates: (site: string) => session.cashierShiftRequest(site,'candidates',{},shiftPeople),
   cashierShifts: (site: string, after: string | null) => session.cashierShiftRequest(site,'list',{ after },v => shiftPage(v,after)),
   cashierHistory: (site: string, row: Row) => session.cashierShiftRequest(site,'history',
@@ -149,7 +167,7 @@ export const operationsClient = {
     if (!site || !actor || !uuid(key) || expected !== undefined && !validCaseCommand(expected)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
     return session.operationsRequest(path(code, '/incident-case-commands/' + key), value => { const result = parseCaseResult(value, key, actor, site, expected); if (!result.receipt.replayed) throw invalid(); return result; });
   },
-  listIncidentSites: async () => (await siteDirectory()).filter(s => s.capabilities.includes('SITE_READ')).map(s => ({ code: s.code })),
+  listIncidentSites: () => screenSites('linehaul-incidents'),
   listLinehaulIncidents: (code: string, trip?: string, after?: string, limit = 25) => {
     const site = sites.get(code);if (!site || trip !== undefined && !uuid(trip) || after !== undefined && !uuid(after) || !Number.isSafeInteger(limit) || limit < 1 || limit > 50) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
     const query = new URLSearchParams({ limit: String(limit) });if (trip) query.set('tripId', trip);if (after) query.set('after', after);
@@ -217,7 +235,7 @@ export const operationsClient = {
       return handbackDetail(value, version, selected);
     });
   },
-  listAssignmentSites: async () => (await siteDirectory()).filter(s => s.type === 'STATION' && s.capabilities.includes('LINEHAUL_RECEIVING')).map(s => ({ id: s.id, code: s.code })),
+  listAssignmentSites: () => screenSites('delivery-assignments'),
   listDeliveryAssignments: (code: string, after?: string, limit = 25) => {
     const site = sites.get(code); if (!site || after !== undefined && !assignmentUuid(after) || !Number.isSafeInteger(limit) || limit < 1 || limit > 50) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
     const query = new URLSearchParams({ limit: String(limit) }); if (after) query.set('after', after);
@@ -244,7 +262,7 @@ export const operationsClient = {
     const body = command.operation === 'CREATE' ? { courierId: command.courierId, items: command.items.map(item => ({ ...item.binding, custodyVersion: item.custodyVersion })) } : command.operation === 'REASSIGN' ? { courierId: command.courierId } : {};
     return session.deliveryAssignmentRequest(path(code, suffix), value => parseAssignmentResult(value, site, key, command), 'POST', body, key, command.operation === 'CREATE' ? undefined : command.previous.version);
   },
-  listEligibilitySites: async () => (await siteDirectory()).filter(s => s.capabilities.includes('LINEHAUL_RECEIVING')).map(s => ({ code: s.code })),
+  listEligibilitySites: () => screenSites('delivery-eligibility'),
   listEligibility: (code: string, parcel?: string, after?: string, limit = 25) => {
     const site = sites.get(code);
     if (!site || parcel !== undefined && !uuid(parcel) || after !== undefined && !uuid(after) || parcel !== undefined && after !== undefined || !Number.isSafeInteger(limit) || limit < 1 || limit > 50) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
@@ -255,8 +273,15 @@ export const operationsClient = {
     const site = sites.get(code); if (!site || !uuid(parcel)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
     return session.operationsRequest(path(code, '/delivery-eligibility/' + parcel), v => parseEligibilityDetail(v, site, code, parcel));
   },
-  listInventorySites: async () => (await siteDirectory()).filter(s => s.type === 'STATION' && s.capabilities.includes('STATION_INTAKE') || s.capabilities.includes('LINEHAUL_RECEIVING')).map(s => ({ code: s.code })),
-  listReceivingSites: async () => (await siteDirectory()).filter(s => s.capabilities.includes('LINEHAUL_RECEIVING')).map(s => ({ code: s.code })),
+  listManifestSites: () => screenSites('manifests'),
+  listTransferSites: () => screenSites('transfers'),
+  listSortingSites: () => screenSites('sorting'),
+  listHandoverSites: () => screenSites('handovers'),
+  listHandbackSites: () => screenSites('handbacks'),
+  listReturnSites: () => screenSites('returns'),
+  listReturnHandoverSites: async () => (await screenSites('returns')).filter(site => canAct(site.code, 'RETURN_HANDOVER_CONFIRM')),
+  listInventorySites: () => screenSites('inventory'),
+  listReceivingSites: () => screenSites('receiving'),
   listIncoming: (code: string, after?: string, limit = 25) => {
     const site = sites.get(code);if (!site || after !== undefined && !uuid(after) || !Number.isSafeInteger(limit) || limit < 1 || limit > 50) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
     const query = new URLSearchParams({ limit: String(limit) });if (after) query.set('after', after);

@@ -151,6 +151,12 @@ final class NetworkRegistryPostgresCases {
                         assertTrue(System.nanoTime()<deadline,"Service routes not effective");
                         Thread.sleep(50);
                     }
+                    if (!physical) com.elogistic.backend.workflow.internal.PickupCalendarPostgresCases.verify(
+                            source,authority,request,sites.get("A1"));
+                    if (!physical && Boolean.getBoolean("test.pickup.calendar.https")) {
+                        var reader=fixture.admin(Set.of(AdminReadContext.ENTRY,AdminReadContext.NETWORK),password);
+                        NetworkHttpsRuntime.run(source,fixture,password,operator,reader,null,sites.get("A1"));
+                    }
                 } else {
                     var station = authority.executeNetwork(request,c -> registry.createSite(c,UUID.randomUUID(),
                             new CarrierNetworkCommands.SiteInput("SIM-DROP-A1","STATION",

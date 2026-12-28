@@ -25,10 +25,16 @@ public final class WorkforceSitesHttp {
     @GetMapping("/api/v1/admin/workforce/{accountId}/sites") public Map<String,Object> list(@PathVariable String accountId,HttpServletRequest http){
         var authority=authority();return authority.execute(hint(accountId),context->{
             UUID target=id(accountId);var staff=queries.getObject().detail(context,target);noQuery(http);try{if(http.getInputStream().read()!=-1)throw invalid();}catch(IOException unavailable){throw new StaffAdministration.Failure(SERVICE_UNAVAILABLE);}
-            return Map.of("items",assignments.list(new WorkforceSiteAssignments.Access(){
+            var access = new WorkforceSiteAssignments.Access(){
                 public UUID actorId(){return context.actorId();}public UUID realmId(){return context.realmId();}public UUID operationId(){context.requireCurrent();return null;}public UUID accountId(){context.requireCurrent();return target;}public UUID assignmentId(){context.requireCurrent();return null;}
                 public String purpose(){context.requireCurrent();return staff.purpose().name();}public String environment(){return context.environment();}public void requireCurrent(Object resource){authority.requireCurrent(context,resource);}
-            }));
+            };
+            var items = assignments.list(access);
+            if (!"application/vnd.argopost.workforce-sites.v2+json".equals(http.getHeader("Accept")))
+                return Map.of("items", items);
+            var candidates = commands.getObject().grantablePermissions(context, staff.purpose());
+            return Map.of("items", items, "grantablePermissions", "ACTIVE".equals(staff.accountStatus())
+                    ? assignments.supportedPermissions(access, candidates) : List.of());
         });
     }
     @PostMapping("/api/v1/admin/workforce/{accountId}/sites") public ResponseEntity<WorkforceCommands.Receipt> grant(@PathVariable String accountId,HttpServletRequest http){

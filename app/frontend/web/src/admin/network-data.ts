@@ -1,5 +1,16 @@
 import { identityUuid } from './identity-data';
 
+export const operatingDays = { MON: 'Thứ hai', TUE: 'Thứ ba', WED: 'Thứ tư', THU: 'Thứ năm', FRI: 'Thứ sáu', SAT: 'Thứ bảy', SUN: 'Chủ nhật' };
+export function validDailyHours(intervals: unknown): intervals is string[] {
+  return Array.isArray(intervals) && intervals.length <= 2 && intervals.every((interval, index) =>
+    typeof interval === 'string' && /^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$/.test(interval)
+    && interval.slice(0, 5) < interval.slice(6) && (!index || intervals[index - 1].slice(6) <= interval.slice(0, 5)));
+}
+export function validOperatingHours(value: unknown): value is Record<string, string[]> {
+  return !!value && typeof value === 'object' && !Array.isArray(value)
+    && Object.entries(value).every(([day, hours]) => Object.hasOwn(operatingDays, day) && validDailyHours(hours));
+}
+
 export const siteCapabilityCodes = ['SITE_READ', 'STATION_INTAKE', 'LINEHAUL_RECEIVING'] as const;
 export type SiteCapability = typeof siteCapabilityCodes[number];
 export function isSiteCapabilities(value: unknown): value is SiteCapability[] {
@@ -37,8 +48,7 @@ export function parseNetworkHistory(value: unknown, kind: 'site' | 'link', id: s
     if (kind === 'site') {
       text(row.code, 32);if (row.provenance !== 'SIMULATION') return invalid();
       text(config.name, 120);text(config.locationText, 500);text(config.areaCode, 32);text(config.timezone, 64);
-      if (!validSiteClassification(row.type, config.state, config.capabilities) || (config.latitude === null) !== (config.longitude === null) || config.latitude !== null && (typeof config.latitude !== 'number' || !Number.isFinite(config.latitude) || Math.abs(config.latitude) > 90 || typeof config.longitude !== 'number' || !Number.isFinite(config.longitude) || Math.abs(config.longitude) > 180) || !config.operatingHours || typeof config.operatingHours !== 'object' || Array.isArray(config.operatingHours)) return invalid();
-      for (const [day, hours] of Object.entries(config.operatingHours)) if (!['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'].includes(day) || !Array.isArray(hours) || hours.length > 2 || hours.some(hour => typeof hour !== 'string' || !/^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$/.test(hour))) return invalid();
+      if (!validSiteClassification(row.type, config.state, config.capabilities) || (config.latitude === null) !== (config.longitude === null) || config.latitude !== null && (typeof config.latitude !== 'number' || !Number.isFinite(config.latitude) || Math.abs(config.latitude) > 90 || typeof config.longitude !== 'number' || !Number.isFinite(config.longitude) || Math.abs(config.longitude) > 180) || !validOperatingHours(config.operatingHours)) return invalid();
       return row as SiteVersion;
     }
     if (!identityUuid(config.fromSiteId) || !identityUuid(config.toSiteId) || config.fromSiteId === config.toSiteId) return invalid();for (const key of ['serviceCode', 'areaCode', 'dropOffCode']) text(config[key], 32);text(config.datasetVersion, 64);return row as LinkVersion;
@@ -70,4 +80,66 @@ export function parseCoveragePage(value: unknown, after?: string): CoveragePage 
   const page = object(value, ['items', 'nextCursor']);if (!Array.isArray(page.items) || page.items.length > 20 || page.nextCursor !== null && !identityUuid(page.nextCursor)) return invalid();
   const items = page.items.map(value => parseCoverageRevision(value));let previous = after ?? '';for (const item of items) { if (item.id <= previous) return invalid();previous = item.id; }
   if (page.nextCursor !== null && (items.length !== 20 || page.nextCursor !== previous)) return invalid();return { items, nextCursor: page.nextCursor as string | null };
+}
+
+export type PickupSlot = {
+  id: string; version: number; datasetVersion: string; serviceCode: string; areaCode: string;
+  startsAt: string; endsAt: string; capacity: number; booked: number;
+};
+export type PickupDay = {
+  stationId: string; stationVersion: number; zoneId: string; date: string;
+  closed: boolean; closureVersion: number; slots: PickupSlot[];
+};
+export type PickupWrite = {
+  stationId: string; key: string;
+  body: { stationVersion: number; date: string; reason: string; expectedVersion: number } & (
+    { operation: 'CLOSURE'; closed: boolean } |
+    { operation: 'SLOT'; slotId: string | null } & Omit<PickupSlot, 'id' | 'version' | 'booked'>
+  );
+};
+
+export function stationTime(instant: string | number, timeZone: string) {
+  return new Date(instant).toLocaleString('sv-SE', { timeZone, dateStyle: 'short', timeStyle: 'medium' });
+}
+
+export function pickupInstant(date: string, clock: string, zone: string) {
+  const local = date + ' ' + clock + (clock.length === 5 ? ':00' : '');
+  const utc = Date.parse(local.replace(' ', 'T') + 'Z');
+  // Round-trip both offsets around a possible DST change. Reject skipped or ambiguous times.
+  const matches = new Set<string>();
+  for (const probe of [utc - 86400000, utc + 86400000]) {
+    const offset = Date.parse(stationTime(probe, zone).replace(' ', 'T') + 'Z') - probe;
+    const instant = new Date(utc - offset).toISOString();
+    if (stationTime(instant, zone) === local) matches.add(instant);
+  }
+  return matches.size === 1 ? [...matches][0] : undefined;
+}
+
+export function parsePickupDay(value: unknown, stationId: string, date: string): PickupDay {
+  const day = object(value, ['stationId', 'stationVersion', 'zoneId', 'date', 'closed', 'closureVersion', 'slots']);
+  const zone = text(day.zoneId, 64);
+  version(day.stationVersion);
+  if (day.stationId !== stationId || day.date !== date || typeof day.closed !== 'boolean'
+      || !Number.isSafeInteger(day.closureVersion) || Number(day.closureVersion) < (day.closed ? 1 : 0)
+      || !Array.isArray(day.slots)) return invalid();
+  new Intl.DateTimeFormat('vi-VN', { timeZone: zone });
+  const ids = new Set<string>();
+  for (const item of day.slots) {
+    const slot = object(item, ['id', 'version', 'datasetVersion', 'serviceCode', 'areaCode', 'startsAt', 'endsAt', 'capacity', 'booked']);
+    version(slot.version); version(slot.capacity);
+    text(slot.datasetVersion, 64); text(slot.serviceCode, 32); text(slot.areaCode, 32);
+    if (!identityUuid(slot.id) || ids.has(slot.id) || !Number.isSafeInteger(slot.booked) || Number(slot.booked) < 0
+        || Date.parse(time(slot.startsAt)) >= Date.parse(time(slot.endsAt))
+        || stationTime(String(slot.startsAt), zone).slice(0, 10) !== date) return invalid();
+    ids.add(slot.id);
+  }
+  return day as PickupDay;
+}
+
+export function parsePickupReceipt(value: unknown, { key, body }: PickupWrite) {
+  const row = object(value, ['operationId', 'targetId', 'committedVersion', 'replayed']);
+  if (row.operationId !== key || !identityUuid(row.targetId) || typeof row.replayed !== 'boolean'
+      || body.operation === 'SLOT' && body.slotId !== null && body.slotId !== row.targetId
+      || version(row.committedVersion) !== body.expectedVersion + 1) return invalid();
+  return { version: Number(row.committedVersion), replayed: row.replayed };
 }

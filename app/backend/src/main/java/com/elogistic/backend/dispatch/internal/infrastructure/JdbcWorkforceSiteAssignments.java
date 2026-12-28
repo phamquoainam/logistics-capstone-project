@@ -178,6 +178,10 @@ public final class JdbcWorkforceSiteAssignments implements WorkforceSiteAssignme
         return "LOCAL".equals(environment) || "TEST".equals(environment);
     }
     private Object current(Access access){Object resource=TransactionSynchronizationManager.getResource(source);if(resource==null||!TransactionSynchronizationManager.isActualTransactionActive())throw new Failure(SERVICE_UNAVAILABLE);access.requireCurrent(resource);return resource;}
+    @Override public List<String> supportedPermissions(Access access, List<String> candidates) {
+        current(access);
+        return candidates.stream().filter(code -> sitePermission(access, code)).toList();
+    }
     public List<Grant> list(Access access){
         Object resource=current(access);UUID target=access.accountId();jdbc.query("SELECT pg_advisory_xact_lock_shared(730021,1)",r->{});var rows=rows(target);current(access);
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization(){public void beforeCommit(boolean readOnly){if(TransactionSynchronizationManager.getResource(source)!=resource||!rows.equals(rows(target)))throw new Failure(AUTHORITY_REQUIRED);}});return rows;

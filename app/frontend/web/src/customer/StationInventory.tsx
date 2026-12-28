@@ -71,7 +71,7 @@ export default function StationInventory() {
   }
   return <section className="cp-card si-page si-inventory" aria-busy={busy}><header><h1>Tồn kho tại điểm</h1><p>Các kiện điểm này đang giữ. Giờ tiếp nhận ban đầu là lúc gửi kiện, tính theo giờ Việt Nam. Xem biên nhận khi hàng đến trong mục “Tiếp nhận điểm đích”.</p></header>
     <form onSubmit={event => { event.preventDefault(); void load(site, barcode.trim(), [undefined], 0); }}><fieldset disabled={busy || !sites.length}>
-      <label htmlFor="inventory-site">Điểm giữ</label><select id="inventory-site" value={site} onChange={event => { resetScope(); setSite(event.target.value); }}>{sites.map(item => <option key={item.code} value={item.code}>{item.code}</option>)}</select>
+      <label htmlFor="inventory-site">Điểm giữ</label><select id="inventory-site" value={site} onChange={event => { resetScope(); setSite(event.target.value); }}>{!site && <option value="" disabled>Chọn điểm giữ</option>}{sites.map(item => <option key={item.code} value={item.code}>{item.code}</option>)}</select>
       <label htmlFor="inventory-barcode">Mã kiện</label><input id="inventory-barcode" aria-describedby={edited ? 'inventory-search-hint' : undefined} value={barcode} maxLength={64} pattern="AP-P-[0-9a-f]{32}" autoComplete="off" placeholder="Để trống để xem tất cả" onChange={event => setBarcode(event.target.value)} />
       {edited && <p id="inventory-search-hint" role="status">Mã vừa sửa chưa áp dụng. Chọn “Xem tồn kho” để cập nhật kết quả.</p>}
       <button className="cp-primary" type="submit" disabled={!site}>Xem tồn kho</button>

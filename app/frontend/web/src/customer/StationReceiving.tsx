@@ -268,7 +268,7 @@ export default function StationReceiving() {
               <td>
                 {openMissing.has(parcelId) && <span className="st-open-case">Hồ sơ thiếu đang mở</span>}
                 {openDamaged.has(parcelId) && <span className="st-open-case">Hồ sơ hư hỏng đang mở</span>}
-                {scanned && <label><input type="checkbox" disabled={locked} checked={damaged.includes(parcelId)}
+                {scanned && operationsClient.canAct(site, 'RECEIVING_CONFIRM') && <label><input type="checkbox" disabled={locked} checked={damaged.includes(parcelId)}
                   onChange={e => updateDamage(trip.id, {
                     binding: receivingBinding(workspace),
                     parcelIds: e.target.checked ? [...damaged, parcelId] : damaged.filter(id => id !== parcelId)
@@ -279,7 +279,7 @@ export default function StationReceiving() {
           })}</tbody>
         </table>
       </div>
-      {trip.state !== 'RECEIVED' && <><LinehaulScanForm field={scanField} kind={kind} onKind={setKind} value={value} onValue={setValue}
+      {trip.state !== 'RECEIVED' && operationsClient.canAct(site, 'RECEIVING_CONFIRM') && <><LinehaulScanForm field={scanField} kind={kind} onKind={setKind} value={value} onValue={setValue}
         locked={locked} valid={validScan} onScan={() => void send('SCAN')} maxLength={160} warning={scanWarning} />{damaged.length > 0 && <p role="status">Đã chọn {damaged.length} kiện hư hỏng. Bấm Ghi nhận đối chiếu và sai lệch để lưu.</p>}<p>Ghi nhận hư hỏng tạo hồ sơ sai lệch còn mở và chặn tiếp nhận kiện đó. Các sai lệch cũ được giữ lại.</p><button disabled={locked || !!value} onClick={() => void send('RECONCILE')}>Ghi nhận đối chiếu và sai lệch</button><p>Chỉ các kiện đã quét hợp lệ được tiếp nhận. Kiện thiếu hoặc hư hỏng chưa được xác nhận tiếp nhận.</p><button className="cp-primary" disabled={locked || !!value || !workspace.canConfirm || damaged.length > 0} onClick={() => void send('CONFIRM')}>Xác nhận nhận {r.validScannedParcelIds.length} kiện hợp lệ</button></>}
       <details><summary><span>Lịch sử quét và hồ sơ sai lệch</span>{r.discrepancies.length > 0 && <> · {r.discrepancies.length} hồ sơ còn mở</>}</summary><ul>{workspace.scans.map(s => <li key={s.id}>{s.kind === 'SEAL' ? 'Niêm phong' : 'Kiện'} {s.value} · {scanName[s.classification]} · {time(s.observedAt)}</li>)}</ul>{!r.discrepancies.length && <p>Chưa có hồ sơ sai lệch.</p>}<ul>{r.discrepancies.map(d => <li key={d.id}>{discrepancyName[d.kind]}{d.parcelId && <> · {trip.items.find(i => i.parcelId === d.parcelId)?.barcode}</>}{d.extraLocator && <> · <bdi>{d.extraLocator}</bdi></>} · Còn mở · {time(d.recordedAt)}</li>)}</ul></details>
       <details><summary>Biên nhận tiếp nhận đã lưu</summary>{workspace.receivingReceipts.map(h => <p key={h.id}>{h.id} · {h.items.length} kiện · {time(h.confirmedAt)} · Phiên bản chuyến {h.tripVersion}</p>)}</details>

@@ -105,7 +105,20 @@ final class WorkforceHttpsRuntime {
                 var unassigned=nativeClient.call("GET","/api/v1/courier/sites",null,beforeScope.get("accessToken").asString(),false,Map.of());assertEquals(200,unassigned.statusCode());assertEquals(0,JSON.readTree(unassigned.body()).get("items").size());
                 String scopePath="/api/v1/admin/workforce/"+target+"/sites",scopeKey=UUID.randomUUID().toString();Instant scopeFrom=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
                 var scopeInput=Map.of("siteId",station.toString(),"permission","SITE_READ","effectiveFrom",scopeFrom.toString(),"effectiveTo",scopeFrom.plusSeconds(3600).toString(),"reason","Owned HTTPS site permission");var scopeHeaders=Map.of("If-Match","\"v7\"","Idempotency-Key",scopeKey);
-                assertEquals(200,browser.call("GET",scopePath,null,access,false,Map.of()).statusCode());assertEquals(201,browser.call("POST",scopePath,scopeInput,access,true,scopeHeaders).statusCode(),"WORKFORCE_GENUINE_HTTPS_SITE_GRANT");
+                var legacySites = browser.call("GET",scopePath,null,access,false,Map.of());
+                assertEquals(200, legacySites.statusCode());
+                var originalSites = JSON.readTree(legacySites.body());
+                assertTrue(originalSites.has("items"));
+                assertFalse(originalSites.has("grantablePermissions"));
+                var scopedSites = browser.call("GET",scopePath,null,access,false,
+                        Map.of("Accept","application/vnd.argopost.workforce-sites.v2+json"));
+                assertEquals(200, scopedSites.statusCode());
+                var catalog = JSON.readTree(scopedSites.body()).get("grantablePermissions");
+                assertTrue(catalog.isArray());
+                var codes = catalog.values().stream().map(tools.jackson.databind.JsonNode::asString).toList();
+                assertTrue(codes.containsAll(List.of("SITE_READ","DELIVERY_CONFIRM")));
+                assertTrue(Collections.disjoint(codes,List.of("STATION_INTAKE","DELIVERY_RELEASE","COD_CASHIER_ASSIGN")));
+                assertEquals(201,browser.call("POST",scopePath,scopeInput,access,true,scopeHeaders).statusCode(),"WORKFORCE_GENUINE_HTTPS_SITE_GRANT");
                 assertEquals(401,nativeClient.call("GET","/api/v1/courier/sites",null,beforeScope.get("accessToken").asString(),false,Map.of()).statusCode());
                 var granted=JSON.readTree(browser.call("GET",scopePath,null,access,false,Map.of()).body()).get("items");assertEquals(1,granted.size());String grantId=granted.get(0).get("id").asString();assertEquals(1,granted.get(0).get("version").asLong());
                 var scopedLogin=JSON.readTree(nativeClient.call("POST","/api/v1/courier-auth/login",Map.of("email",email,"password",recoveredPassword),null,false,Map.of()).body());

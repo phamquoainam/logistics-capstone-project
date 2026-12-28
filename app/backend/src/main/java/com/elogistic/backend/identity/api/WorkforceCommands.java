@@ -30,5 +30,7 @@ public interface WorkforceCommands {
     Receipt state(StaffAdministration.Context context,UUID operationId,StateChange command);
     Receipt disposition(UUID requestId,UUID operationId,InvitationDisposition command);
     Receipt disposition(StaffAdministration.Context context,UUID operationId,InvitationDisposition command);
+    /** Catalog only. Issuance still requires the exact site, version, dates and current authority. */
+    java.util.List<String> grantablePermissions(StaffAdministration.Context context,Purpose purpose);
     ScopePlan prepareScope(StaffAdministration.Context context,UUID operationId,ScopeMutation command);
 }

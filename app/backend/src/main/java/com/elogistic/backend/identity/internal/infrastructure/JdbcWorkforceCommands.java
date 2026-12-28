@@ -179,6 +179,26 @@ public final class JdbcWorkforceCommands implements WorkforceCommands {
     private static final Set<String> HANDBACK_OPERATIONS =
             Set.of("STATION_HANDBACK_READ", "STATION_HANDBACK_CONFIRM");
 
+    @Override public List<String> grantablePermissions(StaffAdministration.Context context, Purpose purpose) {
+        current(context);
+        if (purpose != Purpose.OPERATIONS && purpose != Purpose.COURIER) return List.of();
+        var candidates = new TreeSet<>(LEGACY_SITE_PERMISSIONS);
+        candidates.addAll(PICKUP_PERMISSIONS);
+        candidates.addAll(PICKUP_DISPATCH);
+        candidates.addAll(PICKUP_COURIER);
+        candidates.addAll(COD_COURIER);
+        candidates.addAll(isolatedPermissions);
+        return candidates.stream().filter(code -> sitePermission(context, code))
+                .filter(code -> switch (code) {
+                    case "SITE_READ", "DELIVERY_ASSIGNMENT_READ" -> true;
+                    case "LINEHAUL_TRIP_READ", "LINEHAUL_HANDOVER", "LINEHAUL_TRANSPORT",
+                         "LINEHAUL_INCIDENT_REPORT", "DELIVERY_LOAD_CONFIRM", "DELIVERY_CONFIRM",
+                         "DELIVERY_FAILURE_CONFIRM", "DELIVERY_HANDBACK_CONFIRM" -> purpose == Purpose.COURIER;
+                    default -> (PICKUP_COURIER.contains(code) || COD_COURIER.contains(code)
+                            || REMITTANCE.contains(code)) == (purpose == Purpose.COURIER) && !CASHIER.contains(code);
+                }).toList();
+    }
+
     private boolean sitePermission(StaffAdministration.Context context, String permission) {
         if (permission == null) return false;
         if (LEGACY_SITE_PERMISSIONS.contains(permission)) return true;

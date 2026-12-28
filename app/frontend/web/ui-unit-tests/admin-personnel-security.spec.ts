@@ -285,3 +285,48 @@ for (const scenario of ['denied', 'recovered'] as const) {
     expect(lookups).toBe(scenario === 'denied' ? 1 : 4);
   });
 }
+
+test('Workforce checks the current site catalog, duplicate grants and the time window before writing', async ({ page, context }) => {
+  await fixture(context);
+  const base = '/api/v1/admin/workforce';
+  const staff = { accountId: target, displayName: 'Synthetic Dispatcher', maskedEmail: 'o•••@example.invalid', purpose: 'OPERATIONS', accountStatus: 'ACTIVE', version: 7 };
+  const active = { id: target, accountId: target, siteId: other, permission: 'SITE_READ', state: 'ACTIVE', version: 1,
+    effectiveFrom: new Date(Date.now() - 60000).toISOString(), effectiveTo: new Date(Date.now() + 3600000).toISOString() };
+  const writes: string[] = [];
+  await context.route(origin + base + '**', route => {
+    const request = route.request(), path = new URL(request.url()).pathname;
+    const headers = { 'Cache-Control': 'no-store' };
+    if (path === base) return route.fulfill({ headers, json: { items: [staff], nextCursor: null } });
+    if (path === base + '/' + target) return route.fulfill({ headers: { ...headers, ETag: '"v7"' }, json: staff });
+    if (path === base + '/' + target + '/sites') {
+      if (request.method() === 'GET') {
+        expect(request.headers().accept).toBe('application/vnd.argopost.workforce-sites.v2+json');
+        return route.fulfill({ headers, json: { items: [active], grantablePermissions: ['SITE_READ', 'PICKUP_ASSIGNMENT_WRITE'] } });
+      }
+      expect(request.headers()['if-match']).toBe('"v7"');
+      const body = request.postDataJSON();
+      expect(body.siteId).toBe(other);
+      writes.push(body.permission);
+      return route.fulfill({ status: 412, headers, json: { code: 'PRECONDITION_STALE' } });
+    }
+    return route.fallback();
+  });
+  await page.goto(origin + '/admin/security/staff?tab=workforce');
+  await page.getByRole('button', { name: 'Chi tiết', exact: true }).click();
+  const select = page.getByLabel('Quyền được cấp');
+  await expect(select.locator('option')).toHaveCount(2);
+  await page.getByLabel('Mã Station/Hub').fill(other);
+  await page.getByLabel('Lý do cấp quyền').fill('Synthetic Pickup grant');
+  const grant = page.getByRole('button', { name: 'Cấp quyền địa điểm' });
+  await expect(grant).toBeDisabled();
+  await select.selectOption('PICKUP_ASSIGNMENT_WRITE');
+  const until = page.getByLabel('Hiệu lực đến');
+  const future = await until.inputValue();
+  await until.fill(await page.getByLabel('Hiệu lực từ').inputValue());
+  await expect(grant).toBeDisabled();
+  await until.fill(future);
+  await grant.click();
+  await expect(page.getByRole('alert')).toContainText('Dữ liệu đã thay đổi');
+  await expect(select).toHaveCount(0);
+  expect(writes).toEqual(['PICKUP_ASSIGNMENT_WRITE']);
+});

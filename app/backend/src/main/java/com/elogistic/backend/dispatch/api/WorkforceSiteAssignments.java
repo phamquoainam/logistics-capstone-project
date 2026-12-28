@@ -13,6 +13,7 @@ public interface WorkforceSiteAssignments {
     record GrantInput(UUID siteId,String permission,Instant effectiveFrom,Instant effectiveTo) {}
     record Grant(UUID id,UUID accountId,UUID siteId,String permission,String state,Instant effectiveFrom,Instant effectiveTo,long version) {}
     List<Grant> list(Access access);
+    List<String> supportedPermissions(Access access, List<String> candidates);
     Grant grant(Access access,GrantInput input);
     /** Check the original COD grant and the current Station. This path must never issue a new grant. */
     void verifyCodReplay(Access access, GrantInput original);

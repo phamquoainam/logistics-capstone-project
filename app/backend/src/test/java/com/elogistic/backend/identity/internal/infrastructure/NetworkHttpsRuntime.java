@@ -35,6 +35,8 @@ final class NetworkHttpsRuntime {
         com.elogistic.backend.workflow.internal.web.AdminDashboardHttp.class,com.elogistic.backend.notifications.internal.AdminDashboardConfiguration.class,
         com.elogistic.backend.orders.internal.infrastructure.JdbcAdminShipmentFacts.class,com.elogistic.backend.orders.internal.infrastructure.JdbcAdminOversightReads.class,
         com.elogistic.backend.finance.internal.infrastructure.JdbcAdminObligationFacts.class,com.elogistic.backend.merchant.internal.infrastructure.AdminApplicationSource.class,
+        com.elogistic.backend.merchant.internal.infrastructure.JdbcPickupCalendar.class,
+        com.elogistic.backend.workflow.internal.web.PickupCalendarHttp.class,
         com.elogistic.backend.dispatch.internal.infrastructure.AdminNetworkSource.class}) static class Host{
         @Bean static org.springframework.beans.factory.config.BeanPostProcessor safeAdmissionDiagnostics(){return new org.springframework.beans.factory.config.BeanPostProcessor(){public Object postProcessAfterInitialization(Object bean,String name){
             if(!(bean instanceof com.elogistic.backend.identity.api.admin.AdminAdmission))return bean;
@@ -52,6 +54,9 @@ final class NetworkHttpsRuntime {
         @Bean WebMvcConfigurer assets(){return new WebMvcConfigurer(){public void addViewControllers(ViewControllerRegistry routes){for(String path:List.of("/admin","/admin/login","/admin/network","/quote"))routes.addViewController(path).setViewName("forward:/index.html");}};}
     }
     static void run(DataSource source,AdminOnboardingPostgresFixture fixture,String password,UUID writerId,UUID readerId,UUID otherId)throws Exception{
+        run(source,fixture,password,writerId,readerId,otherId,null);
+    }
+    static void run(DataSource source,AdminOnboardingPostgresFixture fixture,String password,UUID writerId,UUID readerId,UUID otherId,UUID calendarSite)throws Exception{
         Path parent=Path.of(Objects.requireNonNull(System.getenv("TASK_C_PRIVATE_DIRECTORY"))).toRealPath(),dir=Files.createDirectory(parent.resolve("network-https-"+UUID.randomUUID()));
         String storePassword=PostgresTestcontainersSupport.password();var cert=AdminBrowserRuntime.certificate(dir,storePassword);var trust=KeyStore.getInstance(KeyStore.getDefaultType());trust.load(null,null);trust.setCertificateEntry("owned-test",cert);var tm=TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());tm.init(trust);var tls=SSLContext.getInstance("TLS");tls.init(null,tm.getTrustManagers(),new SecureRandom());
         int port;try(var listener=new java.net.ServerSocket()){listener.bind(new InetSocketAddress("127.0.0.1",0));port=listener.getLocalPort();}String origin="https://127.0.0.1:"+port;
@@ -67,12 +72,33 @@ final class NetworkHttpsRuntime {
         for(String purpose:List.of("staff","operations","courier-native")){properties.put("identity."+purpose+".enabled",true);properties.put("identity."+purpose+".environment","TEST");}
         properties.put("shipping.pilot.environment","TEST");properties.put("merchant.customer-profile.current-receipt-key","network-test");properties.put("merchant.customer-profile.receipt-keys","{\"network-test\":\""+Base64.getEncoder().encodeToString(Base64.getUrlDecoder().decode(PostgresTestcontainersSupport.password()))+"\"}");
         properties.put("identity.workforce-management.enabled",false);properties.put("dispatch.network-write.enabled",true);properties.put("merchant.network-coverage-write.enabled",true);
+        if(calendarSite!=null) properties.put("shipping.pilot.pickup-calendar-enabled",true);
         try(var inbox=new CustomerSmtpTestInbox(1,false,false,250,null,120000)){
             properties.put("customer.smtp.mode","TEST_LOOPBACK");properties.put("customer.smtp.host","127.0.0.1");properties.put("customer.smtp.port",inbox.port());properties.put("customer.smtp.sender","network-sender@example.invalid");properties.put("customer.smtp.approved-sender-domains","example.invalid");
             var env=new StandardServletEnvironment();env.getPropertySources().remove("systemEnvironment");env.getPropertySources().addFirst(new MapPropertySource("owned-network-https",properties));env.setActiveProfiles("identity","postgres","customer");
             try(var host=new SpringApplicationBuilder(Host.class).environment(env).logStartupInfo(false).initializers(c->c.getBeanFactory().registerSingleton("dataSource",source)).run();
                 var writer=new WorkforceHttpsRuntime.Client(origin,tls,true);var reader=new WorkforceHttpsRuntime.Client(origin,tls,true);var root=new WorkforceHttpsRuntime.Client(origin,tls,true);var other=new WorkforceHttpsRuntime.Client(origin,tls,true);var guest=new WorkforceHttpsRuntime.Client(origin,tls,false)){
-                var jdbc=new JdbcTemplate(source);String access=login(writer,jdbc,writerId,password),readAccess=login(reader,jdbc,readerId,password),rootAccess=login(root,jdbc,fixture.rootAccount(),password),otherAccess=login(other,jdbc,otherId,password);
+                var jdbc=new JdbcTemplate(source);String access=login(writer,jdbc,writerId,password),readAccess=login(reader,jdbc,readerId,password);
+                if(calendarSite!=null){
+                    var path="/api/v1/admin/carrier-sites/"+calendarSite+"/pickup-calendar";
+                    var date=LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh")).plusDays(14).toString();
+                    var readPath=path+"?date="+date;
+                    var current=reader.call("GET",readPath,null,readAccess,false,Map.of());
+                    assertEquals(200,current.statusCode());
+                    var body=Map.of("operation","CLOSURE","date",date,"expectedVersion",0,"closed",true,
+                            "stationVersion",JSON.readTree(current.body()).get("stationVersion").asLong(),"reason","Station maintenance");
+                    var key=Map.of("Idempotency-Key",UUID.randomUUID().toString());
+                    assertEquals(401,writer.call("POST",path,body,access,false,key).statusCode());
+                    assertEquals(403,reader.call("POST",path,body,readAccess,true,key).statusCode());
+                    for(boolean replay:List.of(false,true)){
+                        var result=writer.call("POST",path,body,access,true,key);
+                        assertEquals(200,result.statusCode());
+                        assertEquals(replay,JSON.readTree(result.body()).get("replayed").asBoolean());
+                    }
+                    assertTrue(JSON.readTree(reader.call("GET",readPath,null,readAccess,false,Map.of()).body()).get("closed").asBoolean());
+                    return;
+                }
+                String rootAccess=login(root,jdbc,fixture.rootAccount(),password),otherAccess=login(other,jdbc,otherId,password);
                 Instant starts=Instant.now().plusSeconds(120);var input=site("SIM-DROP-A1","STATION","SIM-A1",starts);String key=UUID.randomUUID().toString();var headers=Map.of("Idempotency-Key",key);
                 assertEquals(403,reader.call("POST","/api/v1/admin/carrier-sites","{bad",readAccess,true,headers).statusCode());
                 assertEquals(403,root.call("POST","/api/v1/admin/carrier-sites","{bad",rootAccess,true,headers).statusCode());

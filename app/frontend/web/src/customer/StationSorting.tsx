@@ -1,4 +1,5 @@
 import { readTogether } from './linehaul-refresh';
+import { initialSite } from './operations-access';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { operationsClient } from './operations-client';
 import { CustomerApiError } from './client';
@@ -58,7 +59,7 @@ export default function StationSorting() {
   }, [report]);
   useEffect(() => {
     const owner = { active: true }; lifetime.current = owner;
-    void operationsClient.listInventorySites().then(items => { if (owner.active) { setSites(items); const code = items[0]?.code ?? ''; setSite(code); if (code) void load(code, '', [undefined], 0); else setReading(false); } }).catch(e => { if (owner.active) { report(e); setReading(false); } });
+    void operationsClient.listSortingSites().then(items => { if (owner.active) { setSites(items); const code = initialSite(items); setSite(code); if (code) void load(code, '', [undefined], 0); else setReading(false); } }).catch(e => { if (owner.active) { report(e); setReading(false); } });
     return () => { owner.active = false; pending.current = undefined; };
   }, [load, report]);
   async function open(parcel: string, trigger: HTMLButtonElement) {
@@ -121,7 +122,7 @@ export default function StationSorting() {
   return <section className="si-page ss-page" aria-labelledby="sorting-title">
     <header><h1 id="sorting-title">Phân loại kiện</h1><p>Kiểm tra kiện đang do Station/Hub giữ và xác nhận tuyến hiện hành.</p></header>
     <form onSubmit={e => { e.preventDefault(); setReceipt(undefined); void load(site, barcode, [undefined], 0); }}>
-      <fieldset disabled={locked}><label htmlFor="sorting-site">Station/Hub được phân công</label><select id="sorting-site" value={site} onChange={e => { setSite(e.target.value); setBarcode(''); setReceipt(undefined); setReason(''); void load(e.target.value, '', [undefined], 0); }}>{sites.map(s => <option key={s.code} value={s.code}>{s.code}</option>)}</select><label htmlFor="sorting-barcode">Quét hoặc nhập mã kiện</label><input id="sorting-barcode" value={barcode} pattern="AP-P-[0-9a-f]{32}" title="Nhập AP-P- và đúng 32 ký tự từ 0–9 hoặc a–f." spellCheck={false} autoCapitalize="none" placeholder="AP-P-…" autoComplete="off" onChange={e => setBarcode(e.target.value)} /><button className="cp-primary" disabled={!site} type="submit">Tra cứu</button></fieldset>
+      <fieldset disabled={locked}><label htmlFor="sorting-site">Station/Hub được phân công</label><select id="sorting-site" value={site} onChange={e => { setSite(e.target.value); setBarcode(''); setReceipt(undefined); setReason(''); void load(e.target.value, '', [undefined], 0); }}>{!site && <option value="" disabled>Chọn điểm</option>}{sites.map(s => <option key={s.code} value={s.code}>{s.code}</option>)}</select><label htmlFor="sorting-barcode">Quét hoặc nhập mã kiện</label><input id="sorting-barcode" value={barcode} pattern="AP-P-[0-9a-f]{32}" title="Nhập AP-P- và đúng 32 ký tự từ 0–9 hoặc a–f." spellCheck={false} autoCapitalize="none" placeholder="AP-P-…" autoComplete="off" onChange={e => setBarcode(e.target.value)} /><button className="cp-primary" disabled={!site} type="submit">Tra cứu</button></fieldset>
     </form>
     {error && <p role="alert">{error}</p>}{busy && <p role="status">{writing ? 'Đang xác nhận kết quả…' : 'Đang đọc nguồn phân loại…'}</p>}
     {receipt && <p className="ss-success" role="status">Đã ghi nhận quyết định phiên bản {receipt.decision.version} lúc {time(receipt.decision.decidedAt)}. Khóa yêu cầu: <code>{receipt.receipt.operationId}</code>.</p>}

@@ -21,6 +21,10 @@ public interface OperationalStationIntake {
         public OperationalSite { capabilities=List.copyOf(capabilities); }
     }
     List<OperationalSite> sites(OperationalStaffAdmission.Context context);
+    record SiteAccess(OperationalSite site, List<String> permissions, Instant permissionsUntil) {
+        public SiteAccess { permissions = List.copyOf(permissions); }
+    }
+    List<SiteAccess> siteAccess(OperationalStaffAdmission.Context context);
     void require(OperationalStaffAdmission.Context context,UUID siteId);
     StationIntake.Scan scan(OperationalStaffAdmission.Context context,UUID siteId,PilotHandling.Cargo cargo,String barcode,UUID key);
     List<StationIntake.Scan> scans(OperationalStaffAdmission.Context context,UUID siteId,UUID shipment);

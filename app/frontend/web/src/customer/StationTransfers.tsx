@@ -38,7 +38,7 @@ async function readTripDriverOptions(code: string, trip: Trip, canPrepare: boole
 
 export default function StationTransfers() {
   const { sites, site, setSite, clearSites, retrySites } = useLinehaulSites(
-    operationsClient.listInventorySites,
+    operationsClient.listTransferSites,
     code => { if (code) void load(code, {}, [undefined], 0); else setReading(false); },
     failure => { report(failure); setReading(false); },
   );

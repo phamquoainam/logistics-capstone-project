@@ -25,6 +25,9 @@ import { CustomerApiError } from './client';
 import InternalShell from '../internal/InternalShell';
 import './customer.css';
 import './staff.css';
+import { hasOperationsAccess, operationsScreens, type OperationsScreen } from './operations-access';
+import OperationsDashboard from './OperationsDashboard';
+import './operations.css';
 
 function errorText(error: unknown) {
   if (error instanceof CustomerApiError) {
@@ -36,7 +39,7 @@ function errorText(error: unknown) {
   return 'Chưa thể hoàn tất. Kiểm tra cấu hình Local/Test hoặc liên hệ người quản trị.';
 }
 function Frame({ title, children }: { title: string; children: ReactNode }) {
-  return <main className="cp-app staff-page"><header className="staff-header"><Link to="/ops/login"><img src="/media/argopost-logo-primary.png" alt="ArgoPost" /></Link><span>Không gian Operations</span></header><section className="staff-auth-card"><h1>{title}</h1>{children}</section></main>;
+  return <main className="cp-app staff-page iw-ops ops-access"><header className="staff-header"><Link to="/ops/login"><img src="/media/argopost-logo-primary.png" alt="ArgoPost" /></Link><span>Không gian Operations</span></header><section className="staff-auth-card"><h1>{title}</h1>{children}</section></main>;
 }
 function StaffLogin() {
   const session = useSyncExternalStore(operationsClient.subscribe, operationsClient.getSnapshot, operationsClient.getSnapshot);
@@ -61,17 +64,87 @@ function StaffActivate() {
   return <Frame title="Kích hoạt tài khoản Operations">{!available ? <p role="alert">Mở liên kết lời mời còn hiệu lực trong email để tiếp tục.</p> : <><p>Xác minh email và đặt mật khẩu cho tài khoản nhân viên. Lời mời có hiệu lực 24 giờ và chỉ dùng một lần.</p><form onSubmit={e => { e.preventDefault(); void submit(); }}><fieldset disabled={busy || uncertain}><label htmlFor="staff-new-password">Mật khẩu mới</label><input id="staff-new-password" type="password" autoComplete="new-password" required maxLength={72} value={password} onChange={e => setPassword(e.target.value)} /><label htmlFor="staff-confirm-password">Nhập lại mật khẩu</label><input id="staff-confirm-password" type="password" autoComplete="new-password" required maxLength={72} value={confirmation} onChange={e => setConfirmation(e.target.value)} /></fieldset>{error && <p role="alert">{error}</p>}<button className="cp-primary" disabled={busy} type="submit">{busy ? 'Đang xác minh…' : uncertain ? 'Thử lại đúng yêu cầu' : 'Kích hoạt tài khoản'}</button></form></>}<Link to="/ops/login" onClick={clearOperationsInvitation}>Về đăng nhập Operations</Link></Frame>;
 }
 const counterEnabled = import.meta.env.VITE_STATION_COUNTER === 'true';
-function OperationsStation({ screen = 'station' }: { screen?: 'counter' | 'returns' | 'handbacks' | 'station' | 'inventory' | 'sorting' | 'manifests' | 'linehaul-incidents' | 'transfers' | 'handovers' | 'receiving' | 'delivery-eligibility' | 'delivery-assignments' | 'cashier-shifts' | 'pickup-requests' | 'pickup-receiving' }) {
-  const state = useSyncExternalStore(operationsClient.subscribe, operationsClient.getSnapshot, operationsClient.getSnapshot);
-  const [error, setError] = useState('');
+
+type Screen = OperationsScreen | 'dashboard' | 'shipments';
+function enabled(screen: Screen, environment: 'TEST' | 'LOCAL') {
+  switch (screen) {
+    case 'counter': return counterEnabled && environment === 'TEST';
+    case 'cashier-shifts': return assignmentEnabled && environment === 'TEST';
+    case 'returns': return operationsClient.physicalReturnsEnabled && environment === 'TEST';
+    case 'handbacks': return showStationHandbacks(environment);
+    case 'pickup-requests': return import.meta.env.VITE_PICKUP_DISPATCH === '1';
+    case 'pickup-receiving': return import.meta.env.VITE_PICKUP_RECEIVING_ENABLED === 'true';
+    default: return true;
+  }
+}
+
+function OperationsStation({ screen }: { screen: Screen }) {
+  const state = useSyncExternalStore(operationsClient.subscribe, operationsClient.getSnapshot);
   if (state.status === 'loading') return <Frame title="Đang kiểm tra phiên đăng nhập"><p role="status">Vui lòng chờ trong giây lát…</p></Frame>;
   if (state.status !== 'authenticated' || !state.subject) return <Navigate to="/ops/login" replace />;
-  if (screen === 'counter' && (!counterEnabled || state.subject.environment !== 'TEST')) return <Navigate to="/ops/station" replace />;
-  if (screen === 'returns' && (!operationsClient.physicalReturnsEnabled || state.subject.environment !== 'TEST')) return <Navigate to="/ops/station" replace />;
-  if (screen === 'handbacks' && !showStationHandbacks(state.subject.environment)) return <Navigate to="/ops/station" replace />;
-  return <InternalShell portal="ops" path={'/ops/' + screen} name={state.subject.displayName} environment={state.subject.environment} logout={() => { void operationsClient.logout().catch(e => setError(errorText(e))); }}>{error && <p role="alert">{error}</p>}<div key={state.subject.accountId}>{screen === 'counter' ? <StationCounter /> : screen === 'returns' ? <StationReturns /> : screen === 'handbacks' ? <StationHandbacks /> : screen === 'pickup-requests' ? <StationPickupDispatch /> : screen === 'pickup-receiving' ? <StationPickupReceiving /> : screen === 'cashier-shifts' ? <CashierAssignmentPage /> : screen === 'linehaul-incidents' ? <StationLinehaulIncidents /> : screen === 'delivery-assignments' ? <StationDeliveryAssignments /> : screen === 'delivery-eligibility' ? <StationDeliveryEligibility /> : screen === 'inventory' ? <StationInventory /> : screen === 'sorting' ? <StationSorting /> : screen === 'manifests' ? <StationManifests /> : screen === 'transfers' ? <StationTransfers /> : screen === 'handovers' ? <StationHandovers /> : screen === 'receiving' ? <StationReceiving /> : <StationOperations subject={state.subject} client={operationsClient} embedded />}</div></InternalShell>;
+  if (!enabled(screen, state.subject.environment)) return <Navigate to="/ops/station" replace />;
+  return <Workspace key={[state.subject.accountId, screen].join('/')} screen={screen} subject={state.subject} />;
 }
+
+function Workspace({ screen, subject }: { screen: Screen; subject: { displayName: string; environment: 'TEST' | 'LOCAL' } }) {
+  const [error, setError] = useState('');
+  const [revision, setRevision] = useState(0);
+  const [initial, setInitial] = useState(operationsClient.currentSites);
+  const rows = useSyncExternalStore(operationsClient.observeSites, operationsClient.currentSites);
+  // Every view reads its own directory before selecting a site. Ignore the previous route's snapshot.
+  const verified = initial !== rows;
+  const until = verified ? Math.min(...rows.map(site => site.until)) : Infinity;
+  useEffect(() => {
+    if (!Number.isFinite(until)) return;
+    let timer: number;
+    function check() {
+      window.clearTimeout(timer);
+      const left = until - Date.now();
+      if (left > 0) timer = window.setTimeout(check, Math.min(2147483647, left));
+      else {
+        setInitial(rows);
+        setRevision(n => n + 1);
+      }
+    }
+    check();
+    window.addEventListener('focus', check);
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('focus', check);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, [until, rows]);
+  const paths = ['/ops/dashboard'];
+  if (verified) for (const page of operationsScreens) {
+    if (enabled(page, subject.environment) && rows.some(site => hasOperationsAccess(site, page))) paths.push('/ops/' + page);
+  }
+  if (verified && rows.some(site => site.permissions && hasOperationsAccess(site, 'inventory'))) paths.push('/ops/shipments');
+  const path = '/ops/' + screen;
+  const denied = verified && rows.some(site => site.permissions) && !paths.includes(path);
+  return <InternalShell portal="ops" authenticated opsPaths={paths} path={path} name={subject.displayName} environment={subject.environment}
+    logout={() => { void operationsClient.logout().catch(e => setError(errorText(e))); }}>
+    {error && <p role="alert">{error}</p>}
+    <div className="ops-view" key={revision}>
+      {denied ? <section className="ops-unavailable">
+        <h1>{screen === 'station' ? 'Tiếp nhận tại Station' : 'Chưa có quyền tác nghiệp'}</h1>
+        <p role="alert">Không có điểm nào được cấp đủ quyền cho thao tác này. Kiểm tra lại phân công hoặc chọn công việc khác.</p>
+        <Link to="/ops/dashboard" className="ap-primary">Tổng quan vận hành</Link>
+        <button className="ap-secondary" onClick={() => { setInitial(rows); setRevision(n => n + 1); }}>Kiểm tra lại phân công</button>
+      </section> : screen === 'dashboard' || screen === 'shipments' ? <OperationsDashboard shipments={screen === 'shipments'} /> : <>{screen === 'counter' ? <StationCounter /> : screen === 'returns' ? <StationReturns /> : screen === 'handbacks' ? <StationHandbacks /> : screen === 'pickup-requests' ? <StationPickupDispatch /> : screen === 'pickup-receiving' ? <StationPickupReceiving /> : screen === 'cashier-shifts' ? <CashierAssignmentPage /> : screen === 'linehaul-incidents' ? <StationLinehaulIncidents /> : screen === 'delivery-assignments' ? <StationDeliveryAssignments /> : screen === 'delivery-eligibility' ? <StationDeliveryEligibility /> : screen === 'inventory' ? <StationInventory /> : screen === 'sorting' ? <StationSorting /> : screen === 'manifests' ? <StationManifests /> : screen === 'transfers' ? <StationTransfers /> : screen === 'handovers' ? <StationHandovers /> : screen === 'receiving' ? <StationReceiving /> : <StationOperations subject={subject} client={operationsClient} embedded />}</>}
+    </div>
+  </InternalShell>;
+}
+
 export default function OperationsApp() {
   useEffect(() => { void operationsClient.initialize(); }, []);
-  return <Routes><Route path="/ops/login" element={<StaffLogin />} /><Route path="/ops/activate" element={<StaffActivate />} /><Route path="/ops/station" element={<OperationsStation />} />{counterEnabled && <Route path="/ops/counter" element={<OperationsStation screen="counter" />} />}{assignmentEnabled && <Route path="/ops/cashier-shifts" element={<OperationsStation screen="cashier-shifts" />} />}<Route path="/ops/inventory" element={<OperationsStation screen="inventory" />} /><Route path="/ops/sorting" element={<OperationsStation screen="sorting" />} /><Route path="/ops/manifests" element={<OperationsStation screen="manifests" />} /><Route path="/ops/linehaul-incidents" element={<OperationsStation screen="linehaul-incidents" />} /><Route path="/ops/transfers" element={<OperationsStation screen="transfers" />} /><Route path="/ops/handovers" element={<OperationsStation screen="handovers" />} /><Route path="/ops/delivery-assignments" element={<OperationsStation screen="delivery-assignments" />} /><Route path="/ops/delivery-eligibility" element={<OperationsStation screen="delivery-eligibility" />} />{import.meta.env.VITE_PICKUP_DISPATCH === '1' && <Route path="/ops/pickup-requests" element={<OperationsStation screen="pickup-requests" />} />}{import.meta.env.VITE_PICKUP_RECEIVING_ENABLED === 'true' && <Route path="/ops/pickup-receiving" element={<OperationsStation screen="pickup-receiving" />} />}{operationsClient.physicalReturnsEnabled && <Route path="/ops/returns" element={<OperationsStation screen="returns" />} />}<Route path="/ops/handbacks" element={<OperationsStation screen="handbacks" />} /><Route path="/ops/receiving" element={<OperationsStation screen="receiving" />} /><Route path="*" element={<Navigate to="/ops/station" replace />} /></Routes>;
+  return <Routes>
+    <Route path="/ops/login" element={<StaffLogin />} />
+    <Route path="/ops/activate" element={<StaffActivate />} />
+    <Route path="/ops" element={<Navigate to="/ops/dashboard" replace />} />
+    <Route path="/ops/shipments" element={<OperationsStation screen="shipments" />} />
+    <Route path="/ops/dashboard" element={<OperationsStation screen="dashboard" />} />
+    {operationsScreens.map(screen => <Route key={screen} path={'/ops/' + screen} element={<OperationsStation screen={screen} />} />)}
+    <Route path="*" element={<Navigate to="/ops/station" replace />} />
+  </Routes>;
 }

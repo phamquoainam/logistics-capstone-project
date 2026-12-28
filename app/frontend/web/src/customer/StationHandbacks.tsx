@@ -51,7 +51,7 @@ export default function StationHandbacks() {
   }, [detail, scanning, uncertain]);
 
   const { sites, site, setSite, clearSites, retrySites } = useLinehaulSites(
-    operationsClient.listAssignmentSites,
+    operationsClient.listHandbackSites,
     code => {
       if (code) void load(code);
       else setBusy(false);
@@ -245,7 +245,7 @@ export default function StationHandbacks() {
         <button disabled={locked} onClick={() => { setDetail(undefined); selected.current?.focus(); }}>Đóng chi tiết</button></div>
       <p>Mã lô <code>{detail.summary.shipment}</code></p>
       <p role="status">Bạn đã quét {scanned}/{detail.summary.count} kiện. {!pending && !confirming && 'Lô vẫn do nhân viên giao hàng giữ đến khi trạm xác nhận nhận đủ.'}</p>
-      {scanned !== detail.summary.count && <form className="si-filters" aria-label="Quét kiện trả về"
+      {operationsClient.canAct(site, 'STATION_HANDBACK_CONFIRM') && scanned !== detail.summary.count && <form className="si-filters" aria-label="Quét kiện trả về"
         onSubmit={event => { event.preventDefault(); void recordScan(); }}>
         {!uncertain && <label>Mã vạch trên kiện
           <input ref={input} required disabled={busy || scanning} autoComplete="off" spellCheck={false}
@@ -265,7 +265,7 @@ export default function StationHandbacks() {
           </tr>)}</tbody>
         </table>
       </div>
-      {scanned === detail.summary.count && <form className="hb-confirm" aria-label="Xác nhận nhận hàng tại trạm"
+      {operationsClient.canAct(site, 'STATION_HANDBACK_CONFIRM') && scanned === detail.summary.count && <form className="hb-confirm" aria-label="Xác nhận nhận hàng tại trạm"
         onSubmit={event => { event.preventDefault(); void confirmReceipt(); }}>
         {!pending && <label><input type="checkbox" checked={consent} disabled={confirming} required
           onChange={event => setConsent(event.target.checked)} />

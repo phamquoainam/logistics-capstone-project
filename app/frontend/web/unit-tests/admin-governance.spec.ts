@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { currentPolicyVersion, parseApplicationRevisions, parseApplication, parseApplicationPage, parseGovernanceContext, parseReviewers, parseApplicationEvents, parseOrganization, parseOrganizationPage } from '../src/admin/governance';
+import { merchantWorkAccess, currentPolicyVersion, parseApplicationRevisions, parseApplication, parseApplicationPage, parseGovernanceContext, parseReviewers, parseApplicationEvents, parseOrganization, parseOrganizationPage } from '../src/admin/governance';
 
 const actor = '10000000-0000-4000-8000-000000000001', realm = '20000000-0000-4000-8000-000000000001', policy = '30000000-0000-4000-8000-000000000001', app = '40000000-0000-4000-8000-000000000001';
 const summary = { id: app, state: 'SUBMITTED', revision: 2, version: 8, legalNameMasked: 'S***', legalIdentifierMasked: '***1234', policyId: policy, reviewerId: null, firstSubmittedAt: '2026-11-24T00:00:00Z', updatedAt: '2026-11-24T01:00:00Z', activation: null, allowedActions: ['ASSIGN_REVIEWER'] };
@@ -59,4 +59,18 @@ test('organization directory distinguishes immutable activation from current sta
   expect(() => parseOrganization({ ...value, activation: { ...value.activation, organizationId: app } })).toThrow();
   expect(() => parseOrganizationPage({ items: [value, value], page: 0, size: 20, hasNext: false }, 0)).toThrow();
   expect(parseOrganization({ ...value, activation: null, admissionOrigin: 'LOCAL_OPERATOR_PROVISIONED', allowedActions: [] })).toBeTruthy();
+});
+
+test('My Approvals requires a single current decision policy and the Merchant entry grant', () => {
+  const now = Date.parse('2026-12-05T00:00:00Z');
+  const read = ['ADMIN_DASHBOARD_READ', 'ADMIN_MERCHANT_READ'];
+  const base = { id: app, version: 1, scopeType: 'POLICY' as const, policyId: policy, organizationId: null,
+    permissions: ['task.read', 'application.read'], expiresAt: new Date(now + 60000).toISOString() };
+  const decide = { ...base, permissions: [...base.permissions, 'application.decide'] };
+  expect(merchantWorkAccess([decide], read, now)).toEqual({ canRead: true, canApprove: true, canReview: false });
+  expect(merchantWorkAccess([base, { ...decide, id: realm, policyId: actor, permissions: ['application.decide'] }], read, now))
+    .toEqual({ canRead: true, canApprove: false, canReview: false });
+  expect(merchantWorkAccess([decide], read, now + 60000).canApprove).toBe(false);
+  expect(merchantWorkAccess([decide], ['ADMIN_DASHBOARD_READ'], now).canApprove).toBe(false);
+  expect(merchantWorkAccess([{ ...decide, scopeType: 'ORGANIZATION', policyId: null, organizationId: realm }], read, now).canApprove).toBe(false);
 });

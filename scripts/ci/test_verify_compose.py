@@ -43,10 +43,13 @@ class PortableMigrationInventoryTests(unittest.TestCase):
                       'realmState': 'INACTIVE', 'accounts': 0, 'applicationGrants': 0, 'adminEnvironmentBound': True,
                       'staffEnvironmentBound': True, 'envBindReceipts': 1, 'envBindAudit': 1}
 
-    def verify(self, facts, bad_headers=False, detached=None):
+    def verify(self, facts, bad_headers=False, detached=None, admin_capacity=False):
         def run(command, **kwargs):
             self.assertEqual(['fixture-docker', 'compose', '-p', 'guard-fixture'], command[:4])
             args = command[4:]
+            if admin_capacity:
+                self.assertEqual(['-f', 'compose.yaml', '-f', 'infra/local/compose.admin-capacity.yaml'], args[:4])
+                args = args[4:]
             if args[:2] == ['run', '--rm']:
                 out = json.dumps({'database': 'argopost_admin_uat_000000000001', 'deploymentId': 'guard-fixture'})
             elif args[:3] == ['exec', '-T', 'postgres']:
@@ -68,7 +71,7 @@ class PortableMigrationInventoryTests(unittest.TestCase):
             return types.SimpleNamespace(returncode=0, stdout=out)
         output = io.StringIO()
         with patch.object(compose, 'docker_path', return_value='fixture-docker'), patch.object(compose.subprocess, 'run', side_effect=run), contextlib.redirect_stdout(output):
-            code = compose.main('guard-fixture')
+            code = compose.main('guard-fixture', admin_capacity)
         return code, json.loads(output.getvalue())
 
     def test_java_finite_reviewed_baseline_matches_exact_source_and_portable_stream(self):
@@ -85,6 +88,16 @@ class PortableMigrationInventoryTests(unittest.TestCase):
         self.assertEqual(0, code)
         self.assertEqual('PASS', result['verification'])
         self.assertTrue(result['scriptsMatchSource'] and result['operatorBoundary'] and result['healthPass'] and result['responseHeadersPass'] and result['noAutomaticAccounts'])
+
+    def test_seven_permission_overlay_is_explicit_and_keeps_exact_inventory(self):
+        facts = copy.deepcopy(self.facts)
+        self.assertEqual(1, self.verify(facts, admin_capacity=True)[0])
+        facts['migrations'].append({'script': 'V117__local_admin_seven_permission_capacity.sql'})
+        facts['migrationCount'] += 1
+        self.assertEqual(1, self.verify(facts)[0])
+        self.assertEqual(0, self.verify(facts, admin_capacity=True)[0])
+        facts['migrations'][-1]['script'] = 'V96_3__persistent_admin_seven_permission_capacity.sql'
+        self.assertEqual(1, self.verify(facts, admin_capacity=True)[0])
 
     def test_healthy_companions_on_stale_loopback_fail_verification(self):
         for service in ('mail', 'scanner', 'backend'):

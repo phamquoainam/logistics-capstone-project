@@ -148,3 +148,74 @@ for (const [field, invalid] of [['type', ['STATION']], ['state', ['ACTIVE']]] as
     expect(f.calls.filter(c => c.path.startsWith(base)).every(c => c.method === 'GET')).toBe(true);
   });
 }
+
+test('pickup calendar is opt-in, station-only and read-only without network write', async ({ context, page }) => {
+  await fixture(context);
+  await page.goto(origin + '/admin/network');
+  const calendar = page.getByRole('region', { name: 'Lịch lấy hàng' });
+  await page.getByRole('button', { name: 'Xem ' + hub.code }).click();
+  await expect(page.getByRole('region', { name: 'Chi tiết điểm Carrier' })).toContainText(hub.code);
+  await expect(calendar).toHaveCount(0);
+  await page.getByRole('button', { name: 'Xem ' + station.code }).click();
+  await expect(page.getByRole('region', { name: 'Chi tiết điểm Carrier' })).toContainText(station.code);
+  if (process.env.VITE_PICKUP_CALENDAR !== '1') return expect(calendar).toHaveCount(0);
+  await page.route('**/pickup-calendar?*', route => route.fulfill({ headers: { 'Cache-Control': 'no-store' },
+    json: { stationId: station.id, stationVersion: 1, date: '2099-01-08', zoneId: station.timezone, closureVersion: 0, closed: false, slots: [] } }));
+  await calendar.getByLabel(/Ngày lấy hàng/).fill('2099-01-08');
+  await calendar.getByRole('button', { name: 'Xem lịch' }).click();
+  await expect(calendar).toContainText('Chưa có khung giờ');
+  await expect(calendar.getByRole('button')).toHaveCount(1);
+});
+
+test('pickup calendar binds slot and closure changes to the selected local date and revisions', async ({ context, page }) => {
+  test.skip(process.env.VITE_PICKUP_CALENDAR !== '1', 'Opt-in calendar build');
+  const service = { datasetVersion: 'SYNTHETIC', serviceCode: 'ROAD_ECO' };
+  await fixture(context, { writer: true, invalidDetail: { outgoing: [{ id: hub.id, toSiteId: hub.id, dropOffCode: 'TEST', ...service }] } });
+  const day = { stationId: station.id, stationVersion: 1, date: '2099-01-08', zoneId: station.timezone,
+    closureVersion: 0, closed: false, slots: [] as Record<string, unknown>[] };
+  const writes: Record<string, unknown>[] = [];
+  await page.route(origin + base + '/' + station.id + '/pickup-calendar*', route => {
+    const req = route.request();
+    const headers = { 'Cache-Control': 'no-store' };
+    if (req.method() === 'GET') return route.fulfill({ headers, json: day });
+    const body = req.postDataJSON();
+    writes.push(body);
+    const version = body.expectedVersion + 1;
+    if (body.operation === 'CLOSURE') Object.assign(day, { closureVersion: version, closed: body.closed });
+    else day.slots = [{ id: hub.id, version, ...service, areaCode: station.areaCode, startsAt: body.startsAt,
+      endsAt: body.endsAt, capacity: body.capacity, booked: 0 }];
+    return route.fulfill({ headers: { ...headers, ETag: '"v' + version + '"' },
+      json: { operationId: req.headers()['idempotency-key'], targetId: hub.id, committedVersion: version, replayed: false } });
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(origin + '/admin/network');
+  await page.getByRole('button', { name: 'Xem ' + station.code }).click();
+  const calendar = page.getByRole('region', { name: 'Lịch lấy hàng' });
+  const click = (name: string) => calendar.getByRole('button', { name, exact: true }).click();
+  const save = async () => { await calendar.getByLabel('Lý do cập nhật lịch').fill('Synthetic calendar'); await click('Lưu lịch'); };
+  await calendar.getByLabel(/Ngày lấy hàng/).fill(day.date);
+  await click('Xem lịch');
+  await click('Thêm khung giờ');
+  await calendar.getByLabel('Dịch vụ và bộ dữ liệu').selectOption('0');
+  await calendar.getByLabel('Sức chứa').fill('4');
+  await calendar.getByLabel('Giờ bắt đầu').fill('08:00');
+  await calendar.getByLabel('Giờ kết thúc').fill('09:00');
+  await save();
+  await expect(calendar.getByRole('table')).toContainText('0 / 4');
+  expect(writes[0]).toEqual({ ...service, areaCode: station.areaCode, date: day.date, operation: 'SLOT', stationVersion: 1,
+    slotId: null, expectedVersion: 0, reason: 'Synthetic calendar', startsAt: '2099-01-08T01:00:00.000Z', endsAt: '2099-01-08T02:00:00.000Z', capacity: 4 });
+  await click('Sửa khung giờ');
+  await calendar.getByLabel('Sức chứa').fill('5');
+  await save();
+  await expect(calendar.getByRole('table')).toContainText('0 / 5');
+  expect(writes[1]).toMatchObject({ slotId: hub.id, expectedVersion: 1, capacity: 5 });
+  await click('Đặt ngày nghỉ'); await save();
+  await click('Mở lại ngày lấy hàng'); await save();
+  await expect(calendar).toContainText('Phiên bản lịch nghỉ 2');
+  expect(writes[3]).toMatchObject({ operation: 'CLOSURE', closed: false, date: day.date, expectedVersion: 1 });
+  day.slots[0].booked = 1;
+  await click('Tải lại lịch');
+  await expect(calendar.getByRole('table')).toContainText('1 / 5');
+  await expect(calendar.getByRole('button', { name: /Sửa khung giờ|Đặt ngày nghỉ/ })).toHaveCount(0);
+  expect(await calendar.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+});

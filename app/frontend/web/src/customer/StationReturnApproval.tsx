@@ -6,14 +6,14 @@ import { shipmentDate } from './shipment-management';
 import type { ReturnApprovalView, ReturnApprovalCommand } from './return-handover';
 import './station.css';
 
-type Client = Pick<typeof operationsClient, 'listAssignmentSites' | 'returnApprovalPending' | 'returnApprovalCurrent' | 'returnApprovalSubmit' | 'returnApprovalReceipt'>;
+type Client = Pick<typeof operationsClient, 'listReturnSites' | 'returnApprovalPending' | 'returnApprovalCurrent' | 'returnApprovalSubmit' | 'returnApprovalReceipt'>;
 export default function StationReturnApproval({ client = operationsClient }: { client?: Client }) {
   const [busy, setBusy] = useState(true), [message, setMessage] = useState('');
   const [reference, setReference] = useState(''), [view, setView] = useState<ReturnApprovalView>();
   const [acknowledged, acknowledge] = useState(false), [unknown, setUnknown] = useState(false);
   const original = useRef<ReturnApprovalCommand | undefined>(undefined), running = useRef(false), generation = useRef(0);
   useEffect(() => () => { generation.current++; }, []);
-  const { sites, site, setSite, retrySites } = useLinehaulSites(client.listAssignmentSites,
+  const { sites, site, setSite, retrySites } = useLinehaulSites(client.listReturnSites,
     () => setBusy(false), () => { setBusy(false); setMessage('Chưa tải được trạm được phân công. Hãy thử lại.'); });
   async function execute(operation: 'current' | 'approve' | 'receipt') {
     if (running.current || !site || operation === 'approve' && (!acknowledged || view?.status !== 'REQUESTED' || original.current)) return;

@@ -60,7 +60,21 @@ public final class OperationalStationHttp {
         return result;
     }
     private Map<String,Object> view(Scope s,UUID shipment){var cargo=handling.atStation(s,shipment);policy(s,cargo);return Map.of("cargo",cargo,"scans",intake.scans(s.context,s.site,shipment),"paymentState","UNPAID","simulation",true,"policyVersion","BR13-LOCAL-INTAKE-01");}
-    @GetMapping("/api/v1/ops/sites") public Map<String,Object> sites(){var r=requests.current();return admission.execute(r.encodedAccess(),r.requestId(),c->Map.of("sites",intake.sites(c)));}
+    @GetMapping("/api/v1/ops/sites") public Map<String,Object> sites(HttpServletRequest request) {
+        var r=requests.current();
+        boolean scoped="application/vnd.argopost.ops-sites.v2+json".equals(request.getHeader("Accept"));
+        return admission.execute(r.encodedAccess(),r.requestId(),c -> Map.of("sites", scoped
+                ? intake.siteAccess(c).stream().map(SiteView::new).toList() : intake.sites(c)));
+    }
+    private record SiteView(UUID id,String code,String name,String type,String state,long version,
+            List<String> capabilities,java.time.Instant effectiveFrom,java.time.Instant effectiveTo,
+            List<String> permissions,java.time.Instant permissionsUntil) {
+        SiteView(OperationalStationIntake.SiteAccess access) {
+            this(access.site().id(),access.site().code(),access.site().name(),access.site().type(),
+                    access.site().state(),access.site().version(),access.site().capabilities(),
+                    access.site().effectiveFrom(),access.site().effectiveTo(),access.permissions(),access.permissionsUntil());
+        }
+    }
     @GetMapping("/api/v1/ops/sites/{siteId}/parcels/{barcode}") public Map<String,Object> parcel(@PathVariable("siteId") String site,@PathVariable String barcode,HttpServletRequest request){return execute(site,s->{if(v2(request)){var cargo=handling.carrierLookup(s,barcode);return viewV2(s,cargo.shipmentId());}var cargo=handling.lookup(s,barcode);return view(s,cargo.shipment().id());});}
     @GetMapping("/api/v1/ops/sites/{siteId}/shipments/{id}") public Map<String,Object> shipment(@PathVariable("siteId") String site,@PathVariable String id,HttpServletRequest request){return execute(site,s->v2(request)?viewV2(s,uuid(id)):view(s,uuid(id)));}
     @GetMapping("/api/v1/ops/sites/{siteId}/shipments/{id}/intake-receipt") public Object history(@PathVariable("siteId") String site,@PathVariable String id,HttpServletRequest request){

@@ -27,7 +27,7 @@ function errorText(code: string | null) {
   }
 }
 function Brand() {
-  return <Link className="ap-brand" to="/admin/login" aria-label="ArgoPost Administration Console"><img src="/media/argopost-logo-primary.png" alt="ArgoPost" /><span>INTERNAL · ADMINISTRATION</span></Link>;
+  return <Link className="ap-brand" to="/admin/login" aria-label="ArgoPost Administration Console"><img src="/media/argopost-logo-primary.png" alt="ArgoPost" /><span>Quản trị nội bộ</span></Link>;
 }
 function Login() {
   const location = useLocation();
@@ -44,14 +44,15 @@ function Login() {
     catch (failure) { setError(failure instanceof AdminSessionError ? failure.code : 'SERVICE_UNAVAILABLE'); }
     finally { setPassword(''); setVisible(false); setBusy(false); running.current = false; }
   }
-  return <main className="ap-root ap-login">
+  return <main className="iw-admin ap-root ap-login">
     <header><Brand /><a className="ap-public-link" href="/">Website ArgoPost</a></header>
     <div className="ap-login-layout">
       <aside className="ap-introduction">
-        <span className="ap-eyebrow">KHÔNG GIAN ĐIỀU HÀNH</span>
-        <h1>Kết nối dữ liệu.<br /><em>Quyết định rõ ràng.</em></h1>
-        <p>Cổng quản trị dành cho nhân sự được ArgoPost cấp quyền.</p>
-        <div className="ap-grid-art" aria-hidden="true"><span /><span /><span /><span /></div>
+        <h1>Quản trị mạng lưới ArgoPost</h1>
+        <p>Theo dõi vận đơn, quản lý điểm phục vụ và kiểm tra quyền của nhân viên theo phạm vi được giao.</p>
+        <ol className="ap-login-route" aria-label="Tuyến vận chuyển">
+          <li>Điểm gửi</li><li>Trung chuyển</li><li>Điểm phát</li>
+        </ol>
       </aside>
       <section className="ap-login-card" aria-labelledby="admin-login-title">
         <span className="ap-auth-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6l8-3Z" /><path d="m8.5 12 2.5 2.5 4.5-5" /></svg></span>
@@ -82,7 +83,7 @@ function AccessBoundary() {
   const location = useLocation();
   const session = useSyncExternalStore(adminSession.subscribe, adminSession.getSnapshot, adminSession.getSnapshot);
   const [busy, setBusy] = useState(false);
-  if (session.status === 'loading') return <main className="ap-root ap-checking"><p role="status">Đang kiểm tra phiên quản trị…</p></main>;
+  if (session.status === 'loading') return <main className="iw-admin ap-root ap-checking"><p role="status">Đang kiểm tra phiên quản trị…</p></main>;
   if (session.status !== 'authenticated' || !session.subject) return <Navigate to="/admin/login" replace />;
   if (['/admin/platform/iam-invitations', '/admin/audit/iam'].includes(location.pathname)) return <IamOperations key={`${session.subject.id}:${session.subject.authorizationVersion}:${location.pathname}:${location.search}`} subject={session.subject} logoutBusy={busy} logout={() => { if (busy) return; setBusy(true); void adminSession.logout().catch(() => {}).finally(() => setBusy(false)); }} />;
   if (location.pathname === '/admin/account' && adminSession.hasIdentityManagement()) return <IamAccountCenter key={`${session.subject.id}:${session.subject.authorizationVersion}:${location.search}`} subject={session.subject} logoutBusy={busy} logout={() => { if (busy) return; setBusy(true); void adminSession.logout().catch(() => {}).finally(() => setBusy(false)); }} />;

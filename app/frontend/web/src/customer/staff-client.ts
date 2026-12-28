@@ -48,7 +48,7 @@ function staffTransport(ports: Ports, purpose: string, prefix: string, forget: (
           || !response.headers.get('Cache-Control')?.split(',').some(item => item.trim().toLowerCase() === 'no-store')))
       throw invalid();
     let value: unknown;
-    try { const text = await response.text(); if (text.length > 1048576) throw invalid(); if (response.status === 204) { if (text) throw invalid(); } else { const contentType = response.headers.get('Content-Type')?.split(';', 1)[0];if (contentType !== 'application/json' && !(purpose === 'OPERATIONS' && headers.Accept === 'application/vnd.argopost.station-cargo.v2+json' && contentType === headers.Accept)) throw invalid(); value = JSON.parse(text); } }
+    try { const text = await response.text(); if (text.length > 1048576) throw invalid(); if (response.status === 204) { if (text) throw invalid(); } else { const contentType = response.headers.get('Content-Type')?.split(';', 1)[0];if (contentType !== 'application/json' && !(purpose === 'OPERATIONS' && ['application/vnd.argopost.station-cargo.v2+json', 'application/vnd.argopost.ops-sites.v2+json'].includes(headers.Accept) && contentType === headers.Accept)) throw invalid(); value = JSON.parse(text); } }
     catch {
       // An unreadable error body must preserve explicit denials and session expiry.
       if ((purpose === 'OPERATIONS' || protectedRead)
@@ -154,7 +154,8 @@ export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING'
     if (purpose === 'FINANCE' && (!path.startsWith('finance-operations/charges') || method !== 'GET')) throw new CustomerApiError('AUTHORITY_REQUIRED');
     const current = await currentAccess(operator);
     const headers: Record<string, string> = { Authorization: 'Bearer ' + current.token };
-    if (purpose === 'OPERATIONS' && intake && !/^ops\/sites\/[a-f0-9-]{36}\/(?:pickup-(?:receiving|recoveries)(?:[/?]|$)|pickup-requests(?:\/[a-f0-9-]{36}\/couriers)?(?:\?|$))/.test(path)) headers.Accept = 'application/vnd.argopost.station-cargo.v2+json';
+    if (purpose === 'OPERATIONS' && path === 'ops/sites') headers.Accept = 'application/vnd.argopost.ops-sites.v2+json';
+    else if (purpose === 'OPERATIONS' && intake && !/^ops\/sites\/[a-f0-9-]{36}\/(?:pickup-(?:receiving|recoveries)(?:[/?]|$)|pickup-requests(?:\/[a-f0-9-]{36}\/couriers)?(?:\?|$))/.test(path)) headers.Accept = 'application/vnd.argopost.station-cargo.v2+json';
     if (assignment === 'pickup') {
       if (!Number.isSafeInteger(version) || Number(version) < 1) throw new CustomerApiError('VALIDATION_FAILED');
       headers['If-Match'] = '"' + version + '"';

@@ -1,8 +1,8 @@
 import type { IdentityProvisionInput } from './identity-data';
 import type { WorkforceReceipt, WorkforceWrite } from './workforce-data';
 import type { FinanceCapabilityWrite } from './finance-capabilities-data';
-import { networkOperation } from './network-data';
-import type { NetworkWrite } from './network-data';
+import { networkOperation, parsePickupDay, parsePickupReceipt } from './network-data';
+import type { NetworkWrite, PickupWrite } from './network-data';
 import { maskIdentityEmail } from './identity-data';
 /** Accepted SYSTEM session and bounded IAM/Administration operations. Bearer stays private. */
 type Subject = Readonly<{ id: string; displayName: string; authorizationVersion: number }>;
@@ -11,7 +11,7 @@ type Ports = { fetch: typeof fetch; now: () => number; protocol: () => string; l
 export type OwnAdminProfile = Readonly<{ id: string; username: string; displayName: string; emailMasked: string; grants: readonly Readonly<{ role: string; scopeType: 'IDENTITY'; scopeId: string }>[] }>;
 type Account = { id: string; displayName: string; signature: string; identityManagement: boolean; networkRead: boolean; networkWrite: boolean; realm: string; profile: OwnAdminProfile };
 type ScopedCommand = { id?: string; version?: number; key: string; body: unknown; method: 'POST' | 'PUT'; expected: 200 | 201; tag: boolean; resultOperation: string };
-type IdentityCommand = { operation: 'disable' | 'reactivate' | 'resend'; id: string; version: number; key: string; reason: string } | { operation: 'provision'; input: IdentityProvisionInput; key: string } | (ScopedCommand & ({ operation: 'workforce' } | { operation: 'network' }));
+type IdentityCommand = { operation: 'disable' | 'reactivate' | 'resend'; id: string; version: number; key: string; reason: string } | { operation: 'provision'; input: IdentityProvisionInput; key: string } | (ScopedCommand & { operation: 'workforce' | 'network' | 'pickup' });
 export const workforceOperations = { invite: 'INVITE', resend: 'RESEND', cancel: 'CANCEL', disable: 'DISABLE', reactivate: 'REACTIVATE', grant: 'GRANT_SITE', revoke: 'REVOKE_SITE' } as const satisfies Record<WorkforceWrite['kind'], WorkforceReceipt['operation']>;
 export class AdminSessionError extends Error {
   constructor(readonly code: string) { super(code); this.name = 'AdminSessionError'; }
@@ -40,6 +40,7 @@ export function createAdminSession(ports: Ports = { fetch: (...args) => fetch(..
   let expiresAt = 0;
   let signature: string | undefined, authorizationVersion = 0;
   let identityManagement = false, networkRead = false, networkWrite = false;
+  const pendingPickup = new Map<string, PickupWrite>();
   const pendingNetwork = new Map<string, NetworkWrite>();
   let identityRealm: string | undefined;
   let state: State = Object.freeze({ status: 'loading', subject: null, error: null });
@@ -86,6 +87,7 @@ export function createAdminSession(ports: Ports = { fetch: (...args) => fetch(..
     try { await ports.lock(async () => { await establish(await request('refresh', undefined, await csrf())); }); }
     catch (error) { forget(error instanceof AdminSessionError ? error.code : 'SERVICE_UNAVAILABLE'); }
   }
+  const workforceSitesType = 'application/vnd.argopost.workforce-sites.v2+json';
   /** Existing IAM HTTP contract, separate from Dashboard admission; never exposes the bearer. */
   async function identityRequest<T>(path: string, parse: (value: unknown) => T, command?: IdentityCommand, permission: 'iam' | 'network-read' | 'network-write' = 'iam') {
     try {
@@ -94,16 +96,17 @@ export function createAdminSession(ports: Ports = { fetch: (...args) => fetch(..
       const requestedActor = state.subject?.id;
       if (expiresAt <= ports.now() + 30000) await establish(await request('refresh', undefined, await csrf()));
       if (state.status !== 'authenticated' || state.subject?.id !== requestedActor) throw new AdminSessionError('SESSION_INVALID');
+      const siteCatalog = !command && path.startsWith('/api/v1/admin/workforce/') && path.endsWith('/sites');
       const authorized = () => permission === 'iam' ? identityManagement : permission === 'network-write' ? networkWrite : networkRead;
       if (!authorized()) throw new AdminSessionError('ACCESS_DENIED');
       if (permission === 'iam' && command && command.operation !== 'provision' && command.id === state.subject?.id) throw new AdminSessionError('SELF_MANAGEMENT_FORBIDDEN');
       if (command?.operation === 'provision' && command.input.grants[0].scopeId !== identityRealm) throw new AdminSessionError('ACCESS_DENIED');
       const actor = state.subject?.id, generation = authorizationVersion;
-      const workforce = command?.operation === 'workforce' || command?.operation === 'network' ? command : undefined;
-      const serialized = command ? JSON.stringify(command.operation === 'workforce' || command.operation === 'network' ? command.body : command.operation === 'provision' ? command.input : { reason: command.reason }) : undefined;
+      const workforce = command && 'body' in command ? command : undefined;
+      const serialized = command ? JSON.stringify('body' in command ? command.body : command.operation === 'provision' ? command.input : { reason: command.reason }) : undefined;
       if (workforce && (serialized === undefined || new TextEncoder().encode(serialized).length > (command?.operation === 'network' ? 32768 : 16384))) throw new AdminSessionError('VALIDATION_FAILED');
       let response: Response;
-      try { response = await ports.fetch(path, { method: workforce?.method ?? (command ? 'POST' : 'GET'), ...(command ? { body: serialized } : {}), headers: { Authorization: 'Bearer ' + token, ...(command ? { 'Content-Type': 'application/json', ...(command.operation === 'provision' || workforce && workforce.version === undefined ? {} : { 'If-Match': '"v' + command.version + '"' }), 'Idempotency-Key': command.key } : {}) }, credentials: 'same-origin', mode: 'same-origin', redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(15000) }); }
+      try { response = await ports.fetch(path, { method: workforce?.method ?? (command ? 'POST' : 'GET'), ...(command ? { body: serialized } : {}), headers: { Authorization: 'Bearer ' + token, ...(siteCatalog ? { Accept: workforceSitesType } : {}), ...(command ? { 'Content-Type': 'application/json', ...(command.operation === 'provision' || workforce && workforce.version === undefined ? {} : { 'If-Match': '"v' + command.version + '"' }), 'Idempotency-Key': command.key } : {}) }, credentials: 'same-origin', mode: 'same-origin', redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(15000) }); }
       catch { throw new AdminSessionError(command ? 'OUTCOME_UNKNOWN' : 'NETWORK_UNAVAILABLE'); }
       if (state.status !== 'authenticated' || state.subject?.id !== actor || generation !== authorizationVersion) throw new AdminSessionError(command ? 'OUTCOME_UNKNOWN' : 'SESSION_INVALID');
       if (!response.ok) {
@@ -116,10 +119,12 @@ export function createAdminSession(ports: Ports = { fetch: (...args) => fetch(..
       try {
         const text = await response.text();
         const expected = workforce?.expected ?? (command?.operation === 'provision' ? 201 : command?.operation === 'resend' ? 202 : 200);
-        if (response.status !== expected || text.length > 1048576 || !response.headers.get('Content-Type')?.toLowerCase().startsWith('application/json') || response.headers.get('Cache-Control') !== 'no-store') throw invalid();
+        const mediaType = response.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase();
+        if (response.status !== expected || text.length > 1048576 || !(mediaType === 'application/json' || siteCatalog && mediaType === workforceSitesType) || response.headers.get('Cache-Control') !== 'no-store') throw invalid();
         const value: unknown = JSON.parse(text);
+        if (mediaType === workforceSitesType && (!record(value) || !Array.isArray(value.grantablePermissions))) throw invalid();
         if (!workforce && command?.operation !== 'resend' && (command || /^\/api\/v1\/admin\/users\/[a-f0-9-]{36}$/.test(path)) && (!record(value) || response.headers.get('ETag') !== '"v' + value.version + '"' || command && command.operation !== 'provision' && (!Number.isSafeInteger(value.version) || Number(value.version) <= Number(command.version)))) throw invalid();
-        if (workforce && (!record(value) || value.operationId !== workforce.key || workforce.id !== undefined && value.targetId !== workforce.id || value.operation !== workforce.resultOperation || workforce.tag && response.headers.get('ETag') !== '"v' + value.committedVersion + '"' || workforce.resultOperation === 'INVITE' && response.headers.get('Location') !== '/api/v1/admin/workforce/' + value.targetId)) throw invalid();
+        if (workforce && (!record(value) || value.operationId !== workforce.key || workforce.id !== undefined && value.targetId !== workforce.id || workforce.operation !== 'pickup' && value.operation !== workforce.resultOperation || workforce.tag && response.headers.get('ETag') !== '"v' + value.committedVersion + '"' || workforce.resultOperation === 'INVITE' && response.headers.get('Location') !== '/api/v1/admin/workforce/' + value.targetId)) throw invalid();
         if (command?.operation === 'network' && (!record(value) || response.headers.get('Location') !== '/api/v1/admin/' + (command.resultOperation.startsWith('COVERAGE_') ? 'network-coverage/' : command.resultOperation.startsWith('SITE_') ? 'carrier-sites/' : 'carrier-links/') + value.targetId)) throw invalid();
         if (!command && /^\/api\/v1\/admin\/(workforce|network-coverage)\/[a-f0-9-]{36}$/.test(path) && (!record(value) || response.headers.get('ETag') !== '"v' + value.version + '"')) throw invalid();
         if (!command && /^\/api\/v1\/admin\/workforce\/[a-f0-9-]{36}\/finance-capabilities$/.test(path) && (!record(value) || response.headers.get('ETag') !== '"v' + value.targetVersion + '"')) throw invalid();
@@ -137,6 +142,32 @@ export function createAdminSession(ports: Ports = { fetch: (...args) => fetch(..
     initialize: () => initialization ??= restore(),
     discard: () => forget('SESSION_INVALID'),
     hasIdentityManagement: () => state.status === 'authenticated' && identityManagement,
+    hasNetworkRead: () => state.status === 'authenticated' && networkRead,
+    pickupDay: (id: string, date: string) => ports.lock(async () => {
+      if (!uuid(id) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new AdminSessionError('VALIDATION_FAILED');
+      return identityRequest('/api/v1/admin/carrier-sites/' + id + '/pickup-calendar?date=' + date,
+        value => parsePickupDay(value, id, date), undefined, 'network-read');
+    }),
+    pendingPickup: (id: string) => structuredClone(pendingPickup.get(state.subject?.id + '/' + id)),
+    writePickup: (input: PickupWrite) => ports.lock(async () => {
+      if (!networkWrite || !state.subject) throw new AdminSessionError('ACCESS_DENIED');
+      const { stationId, key, body } = structuredClone(input);
+      if (!uuid(stationId) || !uuid(key)) throw new AdminSessionError('VALIDATION_FAILED');
+      const scope = state.subject.id + '/' + stationId;
+      const prior = pendingPickup.get(scope);
+      if (prior && JSON.stringify(prior) !== JSON.stringify({ stationId, key, body })) throw new AdminSessionError('OUTCOME_UNKNOWN');
+      pendingPickup.set(scope, { stationId, key, body });
+      try {
+        const result = await identityRequest('/api/v1/admin/carrier-sites/' + stationId + '/pickup-calendar',
+          value => parsePickupReceipt(value, { stationId, key, body }),
+          { operation: 'pickup', key, body, method: 'POST', expected: 200, tag: true, resultOperation: body.operation }, 'network-write');
+        pendingPickup.delete(scope);
+        return result;
+      } catch (error) {
+        if (error instanceof AdminSessionError && !['OUTCOME_UNKNOWN', 'SESSION_INVALID'].includes(error.code)) pendingPickup.delete(scope);
+        throw error;
+      }
+    }),
     hasNetworkWrite: () => state.status === 'authenticated' && networkWrite,
     pendingNetwork: () => { const id = state.subject?.id;return id && pendingNetwork.has(id) ? structuredClone(pendingNetwork.get(id)!) : undefined; },
     networkRead: <T>(kind: 'site' | 'link' | 'receipt', id: string, parse: (value: unknown) => T, before?: number): Promise<T> => ports.lock(async () => {

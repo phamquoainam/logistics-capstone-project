@@ -7,6 +7,7 @@ import argparse
 import json
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -46,10 +47,12 @@ def verify_response_headers(run):
     return True
 
 
-def main(project):
+def main(project, admin_capacity=False):
     if not project or not all(c.islower() or c.isdigit() or c in '-_' for c in project):
         raise RuntimeError('EXACT_COMPOSE_PROJECT_REQUIRED')
     command = [docker_path(), 'compose', '-p', project]
+    if admin_capacity:
+        command.extend(['-f', 'compose.yaml', '-f', 'infra/local/compose.admin-capacity.yaml'])
 
     def run(args, text=None):
         result = subprocess.run(command + args, cwd=ROOT, input=text, capture_output=True, text=True)
@@ -60,7 +63,7 @@ def main(project):
     source = "console.log(require('fs').readFileSync('/run/database/installation.json','utf8'))"
     meta = json.loads(run(['run', '--rm', '--no-deps', '--entrypoint', 'node', 'material', '-e', source]))
     database = meta['database']
-    if not database.startswith('argopost_admin_uat_') or len(database.removeprefix('argopost_admin_uat_')) != 12:
+    if not re.fullmatch(r'argopost_admin_uat_[a-f0-9]{12}', database):
         raise RuntimeError('EXACT_PORTABLE_TARGET_REQUIRED')
     catalog = run(['exec', '-T', 'postgres', 'psql', '-X', '-U', 'argopost_bootstrap', '-d', database,
                    '-qAt', '-v', 'ON_ERROR_STOP=1'], """BEGIN READ ONLY;
@@ -87,7 +90,13 @@ SELECT json_build_object(
 COMMIT;
 """)
     facts = json.loads(catalog)
-    expected = sorted(p.name for p in (ROOT / 'app/backend/src/main/resources/db/migration').glob('V*.sql'))
+    source = ROOT / 'app/backend/src/main/resources/db'
+    expected = sorted(p.name for p in (source / 'migration').glob('V*.sql'))
+    if admin_capacity:
+        overlay = [p.name for p in (source / 'local-admin').glob('V*.sql')]
+        if overlay != ['V117__local_admin_seven_permission_capacity.sql']:
+            raise RuntimeError('ADMIN_CAPACITY_INVENTORY_MISMATCH')
+        expected = sorted(expected + overlay)
     actual = sorted(m['script'] for m in facts['migrations'])
     facts['scriptsMatchSource'] = expected == actual
     flags = facts['operatorFlags']
@@ -107,7 +116,7 @@ COMMIT;
     facts['healthPass'] = facts['sharedLoopback'] and all(any(s['service'] == name and s['health'] == 'healthy' for s in facts['services']) for name in ['postgres', 'backend', 'web', 'mail', 'scanner'])
     facts['responseHeadersPass'] = verify_response_headers(run)
     passed = (facts['responseHeadersPass'] and int(facts['postgresVersion']) >= 180000 and int(facts['postgresVersion']) < 190000
-              and facts['migrationCount'] == len(expected) == 89 and facts['migrationFailureCount'] == 0
+              and facts['migrationCount'] == len(expected) == (90 if admin_capacity else 89) and facts['migrationFailureCount'] == 0
               and facts['scriptsMatchSource'] and facts['loginOwnedDomainTables'] == 0 and facts['operatorBoundary']
               and not facts['runtimeControlSystem'] and not facts['operatorControlSystem'] and facts['operatorPrivateRelationAccess'] == 0
               and facts['adminEnvironmentBound'] and facts['staffEnvironmentBound']
@@ -120,9 +129,10 @@ COMMIT;
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--project', default='argopost-baseline')
+    parser.add_argument('--admin-capacity', action='store_true', help='Require the isolated compose.admin-capacity.yaml migration')
     args = parser.parse_args()
     try:
-        sys.exit(main(args.project))
+        sys.exit(main(args.project, args.admin_capacity))
     except Exception:
         print('COMPOSE_VERIFICATION_FAILED; no credentials or raw SQL diagnostics published', file=sys.stderr)
         sys.exit(1)
