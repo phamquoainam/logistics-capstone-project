@@ -68,7 +68,7 @@ export default function FinanceChargeWorkbench({ client }: { client: FinanceChar
     return load(0, true);
   }
   return <section className="fc-workbench" aria-busy={busy}>
-    <header><h1>Nghĩa vụ cước</h1><p>Khoản cước đã chốt từ Booking. UNPAID là nghĩa vụ chưa thanh toán, không phải tiền đã thu hoặc doanh thu.</p></header>
+    <header><h1>Nghĩa vụ cước</h1><p>Cước gốc tại thời điểm đặt đơn. UNPAID chỉ cho biết lúc đó cước chưa thanh toán. Hãy đối chiếu biên nhận hủy và chứng từ thanh toán trước khi xác định số còn phải thu.</p></header>
     {error && <p role="alert">{error}</p>}
     {busy && <p role="status">Đang kiểm tra dữ liệu và quyền hiện hành…</p>}
     {detail ? <>
@@ -77,7 +77,8 @@ export default function FinanceChargeWorkbench({ client }: { client: FinanceChar
         <dt>Shipment</dt><dd>{detail.charge.shipmentId}</dd><dt>Nghĩa vụ</dt><dd>{detail.charge.id}</dd>
         <dt>Loại khách hàng</dt><dd>{detail.charge.ownerType === 'BUSINESS' ? 'Business' : 'Personal'}</dd>
         <dt>Organization</dt><dd>{detail.charge.organizationId ?? '—'}</dd><dt>Địa điểm Merchant</dt><dd>{detail.charge.facilityId ?? '—'}</dd>
-        <dt>Tổng cước</dt><dd>{money(detail.charge.amountVnd)}</dd><dt>Trạng thái</dt><dd>UNPAID · Chưa thanh toán</dd>
+        <dt>Cước gốc</dt><dd>{money(detail.charge.amountVnd)}</dd><dt>Khi đặt đơn</dt><dd>UNPAID · Chưa thanh toán</dd>
+        <dt>Khả năng thu hiện tại</dt><dd>Chưa xác minh</dd>
         <dt>Ngày ghi nhận</dt><dd>{date(detail.charge.createdAt)}</dd><dt>Quote</dt><dd>{detail.charge.quoteId}</dd>
         <dt>Phiên bản giá đã chốt</dt><dd>{detail.booking.tariffVersion}</dd><dt>Hợp đồng Business</dt><dd>{detail.booking.contractId ? `${detail.booking.contractId} · v${detail.booking.contractVersion}` : '—'}</dd>
       </dl>
@@ -88,12 +89,12 @@ export default function FinanceChargeWorkbench({ client }: { client: FinanceChar
           <tbody>{detail.booking.feeLines.map(line => <tr key={line.parcelNumber}><td>{line.parcelNumber}</td><td>{line.actualGrams}</td><td>{line.chargeableGrams}</td><td>{money(line.feeVnd)}</td></tr>)}</tbody>
         </table>
       </div>
-      <p>Người trả: bên gửi · Phương thức theo policy: tiền mặt khi bàn giao. Màn hình chỉ đọc; không xác nhận đã thu tiền. Snapshot LOCAL/TEST không phải hóa đơn thuế.</p>
+      <p>Phương thức đã chọn khi đặt đơn là bên gửi trả tiền mặt lúc bàn giao. Bảng cước này không thay thế biên nhận thu tiền hoặc hóa đơn thuế.</p>
     </> : <>
       <form className="fc-filters" onSubmit={e => { e.preventDefault(); void run(apply); }}>
         <label>Shipment<input value={shipment} onChange={e => setShipment(e.target.value)} maxLength={36} autoComplete="off" placeholder="UUID chính xác" /></label>
         <label>Khách hàng<select value={owner} onChange={e => setOwner(e.target.value)}><option value="">Tất cả trong quyền hiện hành</option><option value="PERSONAL">Personal</option><option value="BUSINESS">Business</option></select></label>
-        <label>Trạng thái<select value={state} onChange={e => setState(e.target.value)}><option value="">Tất cả trạng thái được hỗ trợ</option><option value="UNPAID">UNPAID · Chưa thanh toán</option></select></label>
+        <label>Trạng thái gốc<select value={state} onChange={e => setState(e.target.value)}><option value="">Tất cả trạng thái được hỗ trợ</option><option value="UNPAID">UNPAID · Chưa thanh toán</option></select></label>
         <label>Từ thời điểm UTC<input type="datetime-local" value={from} onChange={e => setFrom(e.target.value)} /></label>
         <label>Trước thời điểm UTC<input type="datetime-local" value={until} onChange={e => setUntil(e.target.value)} /></label>
         <button className="cp-primary" disabled={busy} type="submit">Lọc danh sách</button><button disabled={busy} type="button" onClick={() => void run(() => load(0, true))}>Tải lại</button>
@@ -102,7 +103,7 @@ export default function FinanceChargeWorkbench({ client }: { client: FinanceChar
         <div className="fc-table" role="region" aria-labelledby={tableCaptionId} tabIndex={0}>
           <table>
             <caption id={tableCaptionId}>Cước trong phạm vi được cấp</caption>
-            <thead><tr><th>Shipment</th><th>Khách hàng</th><th>Khoản phí</th><th>Số tiền</th><th>Trạng thái</th><th>Ghi nhận</th><th>Chi tiết</th></tr></thead>
+            <thead><tr><th>Shipment</th><th>Khách hàng</th><th>Khoản phí</th><th>Cước gốc</th><th>Khi đặt đơn</th><th>Ghi nhận</th><th>Chi tiết</th></tr></thead>
             <tbody>{page.items.map(charge => <tr key={charge.id}><td><code>{charge.shipmentId}</code></td><td>{charge.ownerType === 'BUSINESS' ? 'Business' : 'Personal'}</td><td>Cước vận chuyển</td><td>{money(charge.amountVnd)}</td><td>UNPAID</td><td>{date(charge.createdAt)}</td><td><button disabled={busy} onClick={() => void run(() => open(charge.id))}>Xem chi tiết</button></td></tr>)}</tbody>
           </table>
         </div>

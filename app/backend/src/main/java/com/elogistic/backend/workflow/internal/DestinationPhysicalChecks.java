@@ -13,7 +13,7 @@ import java.util.function.Function;
 /** Final-destination predicate only. A verified physical path is neither a
  * complete eligibility decision nor assignment, release or Delivery authority. */
 public final class DestinationPhysicalChecks {
-    public enum Blocker { NOT_RECEIVED, INTERMEDIATE_SITE, WRONG_DESTINATION, ROUTE_MISMATCH, OPEN_DISCREPANCY }
+    public enum Blocker { NOT_RECEIVED, INTERMEDIATE_SITE, WRONG_DESTINATION, ROUTE_MISMATCH, OPEN_DISCREPANCY, RESTRICTION_OUTSIDE_POLICY_SCOPE }
     public enum Reason { PHYSICAL_SOURCE_INCOMPLETE, BOOKED_ROUTE_UNAVAILABLE, BOOKED_ROUTE_INCOMPLETE }
     public sealed interface Result permits Verified, Unavailable {}
     public record Verified(StationParcelRoutingReads.Routing original,List<Blocker> blockers) implements Result {
@@ -62,7 +62,7 @@ public final class DestinationPhysicalChecks {
                     if(resource[0]==null||!binding.parcelId().equals(original.parcelId())||!binding.shipmentId().equals(original.shipmentId()))throw denied();
                     if(!text(original.serviceCode())||!text(original.datasetVersion())||!text(original.originCode())
                         ||!text(original.destinationCode())||!text(original.dropOffCode())||original.handlingVersion()<1
-                        ||!Set.of("INTRA","INTER").contains(Objects.toString(original.classification(),"")))result=new Unavailable(Reason.BOOKED_ROUTE_INCOMPLETE);
+                        ||!Set.of("INTRA","INTER","LOCAL").contains(Objects.toString(original.classification(),"")))result=new Unavailable(Reason.BOOKED_ROUTE_INCOMPLETE);
                     else result=assess(page.site(),held.getFirst(),original);
                 }
             }
@@ -107,6 +107,7 @@ public final class DestinationPhysicalChecks {
             ||held.custodyVersion()<1
             ||held.physicalRevision()==null||!held.physicalRevision().matches("[0-9a-f]{64}"))return false;
         if(held.nonDeliveryReceipt())return "STATION".equals(site.type());
+        if(held.pickupArrival())return true; // V112 validated the full path but withheld the release proof.
         if(held.custodyVersion()%2!=1||held.completedLegs()!=(held.custodyVersion()-1)/2)return false;
         var receiving=held.receiving();
         if(held.completedLegs()==0)return receiving==null&&held.currentMovementId()==null;
@@ -117,7 +118,8 @@ public final class DestinationPhysicalChecks {
     }
     private static Verified assess(DestinationDeliveryFacts.Site site,DestinationDeliveryFacts.Held held,StationParcelRoutingReads.Routing original){
         var blockers=new ArrayList<Blocker>();
-        if(held.receiving()==null)blockers.add(Blocker.NOT_RECEIVED);
+        if(held.pickupArrival())blockers.add(Blocker.RESTRICTION_OUTSIDE_POLICY_SCOPE);
+        else if(held.receiving()==null)blockers.add(Blocker.NOT_RECEIVED);
         if(!"STATION".equals(site.type()))blockers.add(Blocker.INTERMEDIATE_SITE);
         if(!original.destinationCode().equals(site.areaCode()))blockers.add(Blocker.WRONG_DESTINATION);
         if(held.receiving()!=null){

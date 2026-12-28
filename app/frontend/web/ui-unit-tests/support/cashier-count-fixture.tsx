@@ -25,13 +25,17 @@ const actions: CashierCountActions = {
   async confirm(order) {
     document.body.dataset.writes = String(++writes);
     sent = structuredClone(order);
-    if (scenario === 'loss' || scenario === 'journal-loss') throw Error('NO_RESPONSE');
+    if (scenario === 'loss' || scenario === 'journal-loss' || scenario === 'batch-loss') throw Error('NO_RESPONSE');
     if (scenario === 'denied' || scenario === 'expired') return scenario;
     return { receiptId: id(9), original: order };
   },
   async recover(order) {
     if (!sent || JSON.stringify(order) !== JSON.stringify(sent)) return 'denied';
     document.body.dataset.reads = String(++reads);
+    if (scenario === 'batch-loss' && reads === 1) {
+      const [first, second] = sent.counts;
+      return { receiptId: id(9), original: { ...sent, counts: [first, second, second] } };
+    }
     if (reads === 1) {
       const counts = sent.counts.map((row, i) => i ? row : {
         ...row, notes: [{ denominationVnd: 50000, quantity: 2 }, { denominationVnd: 1, quantity: 1 }],
@@ -156,7 +160,10 @@ const journal: CashierJournalSource = {
 };
 function Fixture() {
   const [version, change] = useState(2);
-  const ready: CountView = { status: 'ready', desk: { ...desk, shiftVersion: version }, actions };
+  const lines = scenario === 'batch-loss' ? [7, 8, 10].map(n => ({
+    collectionId: id(n), assignmentVersion: 1, dueVnd: 345678, declaredVnd: 345678,
+  })) : desk.lines;
+  const ready: CountView = { status: 'ready', desk: { ...desk, lines, shiftVersion: version }, actions };
   const [retry, setRetry] = useState(false);
   return <div className="iw-app"><div className="iw-content"><main className="iw-main">
     {scenario?.startsWith('journal') ? <CashierJournal

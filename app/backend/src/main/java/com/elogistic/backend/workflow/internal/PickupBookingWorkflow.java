@@ -18,6 +18,7 @@ import com.elogistic.backend.pricing.api.BusinessQuotes;
 import com.elogistic.backend.pricing.api.PickupPolicy;
 import com.elogistic.backend.pricing.api.PickupSelection;
 import com.elogistic.backend.pricing.api.PilotQuotes;
+import com.elogistic.backend.pricing.api.RoadService;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.List;
@@ -70,15 +71,31 @@ public final class PickupBookingWorkflow {
     public record Window(UUID slotId, long slotVersion, Instant startsAt, Instant endsAt, String zoneId) {}
     public record Schedule(List<Window> items, int page, boolean hasMore) {}
 
+    public boolean roadOptions() { return policy.roadOptions(); }
+
+    private String pickupService(String code) {
+        if (policy.service().equals(code)) return code;
+        if (policy.roadOptions() && ("ROAD_ECO".equals(code) || "ROAD_EXPRESS".equals(code))) return code;
+        throw unavailable();
+    }
+
+    private String scheduledService(PilotQuotes.Rules rules) {
+        if (rules == null) throw unavailable();
+        if (policy.tariffVersion().equals(rules.version())) return policy.service();
+        for (var extra : List.of(RoadService.ROAD_ECO, RoadService.ROAD_EXPRESS))
+            if (extra.pilotVersion().equals(rules.version())) return pickupService(extra.name());
+        throw unavailable();
+    }
+
     public Schedule schedule(ShippingDrafts.Access actor, ShippingDrafts.Draft draft, PilotQuotes.Route route,
                              PilotQuotes.Rules rules, int page) {
-        return schedule(new PickupSender.Personal(source, actor, draft, route, null),
+        return schedule(new PickupSender.Personal(source, actor, draft, route, null, scheduledService(rules)),
                 new Ref(draft.id(), draft.version()), route, rules, page);
     }
 
     public Schedule schedule(BusinessPreparations.Access actor, BusinessPreparations.Draft draft,
                              PilotQuotes.Route route, PilotQuotes.Rules rules, int page) {
-        return schedule(new PickupSender.Business(source, actor, draft, route, null, false),
+        return schedule(new PickupSender.Business(source, actor, draft, route, null, false, scheduledService(rules)),
                 new Ref(draft.id(), draft.version()), route, rules, page);
     }
 
@@ -86,8 +103,7 @@ public final class PickupBookingWorkflow {
                               PilotQuotes.Rules rules, int page) {
         var resource = joined();
         var service = sender.requireRoute(resource, draft, route);
-        if (rules == null || !policy.tariffVersion().equals(rules.version())
-                || !policy.service().equals(service.serviceCode())) throw unavailable();
+        if (!scheduledService(rules).equals(service.serviceCode())) throw unavailable();
         return schedule(sender,sender,service,page,null);
     }
 
@@ -143,7 +159,8 @@ public final class PickupBookingWorkflow {
                                         PilotQuotes.Route route, Runnable admission) {
         admission.run();
         if (selection == null || route.dropOffCode()!=null) throw PickupManagement.denied();
-        if (!policy.version().equals(selection.policyVersion()) || !policy.service().equals(selection.serviceCode())
+        pickupService(selection.serviceCode());
+        if (!policy.version().equals(selection.policyVersion())
                 || !policy.environment().equals(selection.environment())) throw unavailable();
         return new PickupManagement(this,source,joined(),amendments,history,coverage,network,requests,
                 sender,selection,route,admission);
@@ -151,12 +168,24 @@ public final class PickupBookingWorkflow {
 
     public PilotQuotes.Access pricing(ShippingDrafts.Access actor, ShippingDrafts.Draft draft,
                                       PilotQuotes.Route route, PickupSelection.Choice choice) {
-        return pricing(new PickupSender.Personal(source, actor, draft, route, choice), new Ref(draft.id(), draft.version()));
+        return pricing(actor,draft,route,choice,null);
+    }
+
+    public PilotQuotes.Access pricing(ShippingDrafts.Access actor, ShippingDrafts.Draft draft,
+                                         PilotQuotes.Route route, PickupSelection.Choice choice, RoadService service) {
+        String code = service == null ? policy.service() : pickupService(service.name());
+        return pricing(new PickupSender.Personal(source, actor, draft, route, choice, code), new Ref(draft.id(), draft.version()));
     }
 
     public BusinessQuotes.Access pricing(BusinessPreparations.Access actor, BusinessPreparations.Draft draft,
                                          PilotQuotes.Route route, PickupSelection.Choice choice) {
-        return pricing(new PickupSender.Business(source, actor, draft, route, choice, false), new Ref(draft.id(), draft.version()));
+        return pricing(actor,draft,route,choice,null);
+    }
+
+    public BusinessQuotes.Access pricing(BusinessPreparations.Access actor, BusinessPreparations.Draft draft,
+                                         PilotQuotes.Route route, PickupSelection.Choice choice, RoadService service) {
+        String code = service == null ? policy.service() : pickupService(service.name());
+        return pricing(new PickupSender.Business(source, actor, draft, route, choice, false, code), new Ref(draft.id(), draft.version()));
     }
 
     public PilotShipments.Shipment book(ShippingDrafts.Access actor, ShippingDrafts.Draft draft,
@@ -165,7 +194,7 @@ public final class PickupBookingWorkflow {
         if (!draft.id().equals(selected.draftId()) || draft.version() != selected.draftVersion()
                 || !draft.accountId().equals(selected.accountId()) || !route.equals(selected.route())
                 || selected.pickupSelection() == null) throw unavailable();
-        var sender = new PickupSender.Personal(source, actor, draft, route, selected.pickupSelection().choice());
+        var sender = new PickupSender.Personal(source, actor, draft, route, selected.pickupSelection().choice(), pickupService(selected.pickupSelection().serviceCode()));
         return personal(sender, new Ref(draft.id(), draft.version()), selected.id(), key, quotes, shipments, finance);
     }
 
@@ -176,7 +205,7 @@ public final class PickupBookingWorkflow {
                 || !draft.organizationId().equals(selected.organizationId()) || !Objects.equals(draft.facilityId(), selected.facilityId())
                 || !route.equals(selected.route()) || selected.pickupSelection() == null
                 || !actor.actorAccountId().equals(selected.creatorAccountId())) throw unavailable();
-        var sender = new PickupSender.Business(source, actor, draft, route, selected.pickupSelection().choice(), true);
+        var sender = new PickupSender.Business(source, actor, draft, route, selected.pickupSelection().choice(), true, pickupService(selected.pickupSelection().serviceCode()));
         return business(sender, new Ref(draft.id(), draft.version()), selected.id(), key, quotes, shipments, finance);
     }
 

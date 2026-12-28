@@ -57,14 +57,15 @@ export type ShippingDraft = { id: string; accountId: string; ownerType: 'PERSONA
 export type ShippingDraftPage = { items: ShippingDraft[]; page: number; size: number; hasNext: boolean };
 export type DraftOperation = 'createShippingDraft' | 'updateShippingDraft' | 'archiveShippingDraft';
 export type ManagementPage = { schemaVersion: 'PERSONAL_MANAGEMENT_1'; generatedAt: string; timeZone: 'Asia/Ho_Chi_Minh'; summary: { totalShipments: string; waitingForHandover: string; atStation: string }; total: string; page: number; size: 20; hasNext: boolean; items: { record: PilotShipmentView; status: 'WAITING_FOR_HANDOVER' | 'AT_STATION' }[] };
-export type PilotRoute = { datasetVersion: string; originCode: string; destinationCode: string; classification: 'INTRA' | 'INTER'; dropOffCode: string };
+export type PilotRoute = { datasetVersion: string; originCode: string; destinationCode: string; classification: 'INTRA' | 'INTER' | 'LOCAL'; dropOffCode: string };
 export type PickupTime = { startsAt: string; endsAt: string; zoneId: string };
-export type PickupStatus = PickupTime & { version: number; cancelled: boolean; changeAllowed: boolean; recordedAt: string };
-export type PickupEdit = { key: string; expected: number; slot?: PickupSlot };
+export type PickupStatus = PickupTime & { version: number; cancelled: boolean; changeAllowed: boolean; recordedAt: string; recovery?: 'PENDING' | 'AVAILABLE' };
+export type PickupEdit = { key: string; expected: number; slot?: PickupSlot; consent?: boolean };
 export type PickupSlot = PickupTime & { slotId: string; slotVersion: number };
 export type PickupSummary = PickupTime & { surchargeVnd: number };
 export type PickupPage = { items: PickupSlot[]; page: number; hasMore: boolean };
-export type PilotCatalog = { pickupEnabled?: true; simulation: true; serviceCode: 'ROAD_STANDARD'; quoteEnabled: true; bookingEnabled: true; coverage: { datasetVersion: string; namespace: string; provenance: 'SIMULATION'; effectiveFrom: string; areas: { code: string; region: string; label: string; dropOffCode: string }[]; routes: PilotRoute[] }; tariff: { version: string; intraFirstVnd: number; intraStepVnd: number; interFirstVnd: number; interStepVnd: number; stepGrams: number; volumetricDivisor: number; maxParcels: number; maxActualGrams: number; maxDimensionMm: number; maxGirthMm: number; ttlSeconds: number; taxTreatment: 'SIMULATION_NOT_TAX_INVOICE' }; paymentMethod: 'CASH_ON_HANDOVER'; payer: 'SENDER'; paymentCollectionEnabled: false };
+export type ExtraService = 'ROAD_ECO' | 'ROAD_EXPRESS';
+export type PilotCatalog = { roadOptionsEnabled?: true; dropOffOffers?: Partial<Record<ExtraService, PilotCatalog['tariff']>>; pickupEnabled?: true; simulation: true; serviceCode: 'ROAD_STANDARD'; quoteEnabled: true; bookingEnabled: true; coverage: { datasetVersion: string; namespace: string; provenance: 'SIMULATION'; effectiveFrom: string; areas: { code: string; region: string; label: string; dropOffCode: string }[]; routes: PilotRoute[] }; tariff: { local?: { firstVnd: number; stepVnd: number }; version: string; intraFirstVnd: number; intraStepVnd: number; interFirstVnd: number; interStepVnd: number; stepGrams: number; volumetricDivisor: number; maxParcels: number; maxActualGrams: number; maxDimensionMm: number; maxGirthMm: number; ttlSeconds: number; taxTreatment: 'SIMULATION_NOT_TAX_INVOICE' }; paymentMethod: 'CASH_ON_HANDOVER'; payer: 'SENDER'; paymentCollectionEnabled: false };
 export type PilotQuote = { id: string; accountId: string; draftId: string; draftVersion: number; tariffVersion: string; route: Omit<PilotRoute, 'dropOffCode'> & { dropOffCode: string | null }; parcels: { weightGrams: number; lengthMm: number; widthMm: number; heightMm: number }[]; feeLines: { parcelNumber: number; actualGrams: number; chargeableGrams: number; feeVnd: number }[]; totalVnd: number; taxTreatment: 'SIMULATION_NOT_TAX_INVOICE'; createdAt: string; expiresAt: string; consumedBy: string | null };
 export type PilotQuoteView = { pickup?: PickupSummary; quote: PilotQuote; usable: boolean; serverTime: string };
 export type BusinessQuote = Omit<PilotQuote, 'accountId' | 'draftId' | 'draftVersion'> & { organizationId: string; facilityId: string | null; creatorAccountId: string; preparationId: string; preparationVersion: number; contractId: string; contractVersion: number };
@@ -79,7 +80,8 @@ export type Station = { code: string; datasetVersion: 'ARGO-SIM-COVERAGE-1'; ass
 export type StationScan = { id: string; shipmentId: string; parcelId: string; barcode: string; stationCode: string; scannedAt: string };
 export type StationView = { cargo: { shipment: PilotShipment; handling: PilotHandling }; scans: StationScan[]; paymentState: 'UNPAID'; simulation: true; policyVersion: 'BR13-LOCAL-INTAKE-01' };
 export type CarrierCargo = { shipmentId: string; shipmentCode: string; ownerType: 'PERSONAL' | 'BUSINESS'; accountId: string | null; organizationId: string | null; facilityId: string | null; quoteId: string; totalVnd: number; createdAt: string; input: ShippingDraftInput; route: PilotRoute; parcels: PilotShipment['parcels']; handling: PilotHandling };
-export type CarrierStationView = { cargo: CarrierCargo; scans: StationScan[]; paymentState: 'UNPAID'; simulation: true; policyVersion: 'BR13-LOCAL-INTAKE-01' | 'BR13-BUSINESS-INTAKE-01' };
+export type StationMeasurement = { scanId: string; weightGrams: number; lengthMm: number; widthMm: number; heightMm: number };
+export type CarrierStationView = { serviceCode?: ExtraService; firstAttemptDue?: string; cargo: CarrierCargo; scans: StationScan[]; paymentState: 'UNPAID'; simulation: true; policyVersion: 'BR13-LOCAL-INTAKE-01' | 'BR13-BUSINESS-INTAKE-01' };
 export type SessionState = Readonly<{ status: 'loading' | 'guest' | 'authenticated'; subject: Subject | null; error: string | null }>;
 type Access = { accessToken: string; expiresAt: string; accountId: string };
 type Lock = <T>(work: () => Promise<T>) => Promise<T>;
@@ -292,7 +294,7 @@ export function createCustomerClient(ports: Ports = { fetch: (...args) => fetch(
   }
   const date = (v: unknown): v is string => typeof v === 'string' && Number.isFinite(Date.parse(v));
   const money = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) > 0 && (v as number) <= 1e12;
-  function validRoute(v: unknown, pickup: boolean) { return record(v) && exact(v, ['datasetVersion', 'originCode', 'destinationCode', 'classification', 'dropOffCode']) && text(v.datasetVersion, 64) && text(v.originCode, 32) && text(v.destinationCode, 32) && v.originCode !== v.destinationCode && ['INTRA', 'INTER'].includes(String(v.classification)) && (pickup ? v.dropOffCode === null : text(v.dropOffCode, 32)); }
+  function validRoute(v: unknown, pickup: boolean) { return record(v) && exact(v, ['datasetVersion', 'originCode', 'destinationCode', 'classification', 'dropOffCode']) && text(v.datasetVersion, 64) && text(v.originCode, 32) && text(v.destinationCode, 32) && v.originCode !== v.destinationCode && (['INTRA', 'INTER'].includes(String(v.classification)) || v.classification === 'LOCAL' && !pickup && v.originCode === 'SIM-A1' && v.destinationCode === 'SIM-A3' && v.dropOffCode === 'SIM-DROP-A1') && (pickup ? v.dropOffCode === null : text(v.dropOffCode, 32)); }
   function validWindow(v: Record<string, unknown>) {
     if (!date(v.startsAt) || !date(v.endsAt) || !text(v.zoneId, 80)
         || !v.startsAt.endsWith('Z') || !v.endsAt.endsWith('Z')
@@ -326,11 +328,13 @@ export function createCustomerClient(ports: Ports = { fetch: (...args) => fetch(
     }
     return v as PickupPage;
   }
-  function quoteBody(originCode: string, destinationCode: string, ordinaryGoodsConfirmed: boolean, slot?: PickupSlot) {
+  function quoteBody(originCode: string, destinationCode: string, ordinaryGoodsConfirmed: boolean, slot?: PickupSlot, serviceCode?: ExtraService) {
     const facts = { originCode, destinationCode, ordinaryGoodsConfirmed };
-    if (!slot) return facts;
+    if (serviceCode && (!['ROAD_ECO', 'ROAD_EXPRESS'].includes(serviceCode)
+        || (slot && (originCode !== 'SIM-A1' || destinationCode !== 'SIM-A2')))) throw new CustomerApiError('VALIDATION_FAILED');
+    if (!slot) return serviceCode ? { ...facts, serviceCode } : facts;
     if (!uuid.test(slot.slotId) || !version(slot.slotVersion)) throw new CustomerApiError('VALIDATION_FAILED');
-    return { ...facts, pickup: { slotId: slot.slotId, slotVersion: slot.slotVersion } };
+    return { ...facts, ...(serviceCode ? { serviceCode } : {}), pickup: { slotId: slot.slotId, slotVersion: slot.slotVersion } };
   }
   function pilotQuote(v: unknown, owner = state.subject?.accountId, pickup = false): PilotQuote {
     if (!record(v) || !exact(v, ['id', 'accountId', 'draftId', 'draftVersion', 'tariffVersion', 'route', 'parcels', 'feeLines', 'totalVnd', 'taxTreatment', 'createdAt', 'expiresAt', 'consumedBy']) || typeof v.id !== 'string' || !uuid.test(v.id) || v.accountId !== owner || typeof v.draftId !== 'string' || !uuid.test(v.draftId) || !version(v.draftVersion) || !text(v.tariffVersion, 64) || !validRoute(v.route, pickup) || !money(v.totalVnd) || v.taxTreatment !== 'SIMULATION_NOT_TAX_INVOICE' || !date(v.createdAt) || !date(v.expiresAt) || Date.parse(v.expiresAt) - Date.parse(v.createdAt) !== 900000 || v.consumedBy !== null && (typeof v.consumedBy !== 'string' || !uuid.test(v.consumedBy)) || !Array.isArray(v.parcels) || !v.parcels.length || v.parcels.length > 5 || !Array.isArray(v.feeLines) || v.feeLines.length !== v.parcels.length) malformed();
@@ -341,10 +345,21 @@ export function createCustomerClient(ports: Ports = { fetch: (...args) => fetch(
     if (typeof v.id !== 'string' || !uuid.test(v.id) || !text(v.tariffVersion, 64) || !validRoute(v.route, pickup) || !money(v.totalVnd) || v.taxTreatment !== 'SIMULATION_NOT_TAX_INVOICE' || !date(v.createdAt) || !date(v.expiresAt) || Date.parse(v.expiresAt) - Date.parse(v.createdAt) !== 900000 || v.consumedBy !== null && (typeof v.consumedBy !== 'string' || !uuid.test(v.consumedBy)) || !Array.isArray(v.parcels) || !v.parcels.length || v.parcels.length > 5 || !Array.isArray(v.feeLines) || v.feeLines.length !== v.parcels.length) malformed();
     if (!v.parcels.every(p => record(p) && exact(p, ['weightGrams', 'lengthMm', 'widthMm', 'heightMm']) && Object.values(p).every(version)) || !v.feeLines.every((line, i) => record(line) && exact(line, ['parcelNumber', 'actualGrams', 'chargeableGrams', 'feeVnd']) && line.parcelNumber === i + 1 && line.actualGrams === (v.parcels as PilotQuote['parcels'])[i].weightGrams && version(line.chargeableGrams) && line.chargeableGrams % 500 === 0 && money(line.feeVnd)) || v.feeLines.reduce((sum, line) => sum + (line as { feeVnd: number }).feeVnd, 0) !== v.totalVnd) malformed();
   }
+  function serviceFacts(v: Record<string, unknown>) {
+    if ('roadOptionsEnabled' in v && (v.roadOptionsEnabled !== true || !v.pickupEnabled || !('dropOffOffers' in v))) malformed();
+    if (!('dropOffOffers' in v)) return;
+    if (!record(v.dropOffOffers) || !record(v.tariff) || !v.quoteEnabled) malformed();
+    const versions = new Set([v.tariff.version]);
+    for (const [service, card] of Object.entries(v.dropOffOffers)) {
+      if (!['ROAD_ECO', 'ROAD_EXPRESS'].includes(service) || !record(card) || versions.has(card.version)) malformed();
+      catalogFacts(v.coverage, card);
+      versions.add(card.version);
+    }
+  }
   function catalogFacts(c: unknown, t: unknown) {
     if (!record(c) || t !== null && !record(t)) malformed();
     if (!exact(c, ['datasetVersion', 'namespace', 'provenance', 'effectiveFrom', 'areas', 'routes']) || !text(c.datasetVersion, 64) || !text(c.namespace, 64) || c.provenance !== 'SIMULATION' || !date(c.effectiveFrom) || !Array.isArray(c.areas) || c.areas.length > 100 || !c.areas.every(a => record(a) && exact(a, ['code', 'region', 'label', 'dropOffCode']) && Object.values(a).every(x => text(x, 160))) || !Array.isArray(c.routes) || c.routes.length > 100 || !c.routes.every(r => validRoute(r, false))) malformed();
-    const fields = ['version', 'intraFirstVnd', 'intraStepVnd', 'interFirstVnd', 'interStepVnd', 'stepGrams', 'volumetricDivisor', 'maxParcels', 'maxActualGrams', 'maxDimensionMm', 'maxGirthMm', 'ttlSeconds', 'taxTreatment']; if (t !== null && (!exact(t, fields) || !text(t.version, 64) || t.taxTreatment !== 'SIMULATION_NOT_TAX_INVOICE' || !fields.filter(k => !['version', 'taxTreatment'].includes(k)).every(k => version(t[k])))) malformed();
+    const fields = ['version', 'intraFirstVnd', 'intraStepVnd', 'interFirstVnd', 'interStepVnd', 'stepGrams', 'volumetricDivisor', 'maxParcels', 'maxActualGrams', 'maxDimensionMm', 'maxGirthMm', 'ttlSeconds', 'taxTreatment']; if (t !== null && (!exact(t, fields, ['local']) || ('local' in t && (!record(t.local) || !exact(t.local, ['firstVnd','stepVnd']) || !version(t.local.firstVnd) || !version(t.local.stepVnd))) || !text(t.version, 64) || t.taxTreatment !== 'SIMULATION_NOT_TAX_INVOICE' || !fields.filter(k => !['version', 'taxTreatment'].includes(k)).every(k => version(t[k])))) malformed();
   }
   function businessQuote(v: unknown, context: BusinessContext, pickup: boolean): BusinessQuote {
     if (!record(v) || !exact(v, ['id', 'organizationId', 'facilityId', 'creatorAccountId', 'preparationId', 'preparationVersion', 'contractId', 'contractVersion', 'tariffVersion', 'route', 'parcels', 'feeLines', 'totalVnd', 'taxTreatment', 'createdAt', 'expiresAt', 'consumedBy']) || v.organizationId !== context.organizationId || !['creatorAccountId', 'preparationId', 'contractId'].every(k => typeof v[k] === 'string' && uuid.test(v[k])) || !version(v.preparationVersion) || !version(v.contractVersion) || v.facilityId !== null && (typeof v.facilityId !== 'string' || !uuid.test(v.facilityId))) malformed();
@@ -410,7 +425,9 @@ export function createCustomerClient(ports: Ports = { fetch: (...args) => fetch(
     if (shipment && d.id !== shipment || d.quote.route.dropOffCode !== station || d.parcels.length !== h.parcels.length || d.parcels.some((p, i) => p.id !== h.parcels[i].parcelId) || h.events.some(e => e.stationCode !== station) || scans.some(s => s.shipmentId !== d.id || !d.parcels.some(p => p.id === s.parcelId)) || new Set(scans.map(s => s.parcelId)).size !== scans.length) malformed();return v as StationView;
   }
   function carrierStationView(v: unknown, station: string, shipment?: string): CarrierStationView {
-    if (!record(v) || !exact(v, ['cargo', 'scans', 'paymentState', 'simulation', 'policyVersion']) || v.simulation !== true || v.paymentState !== 'UNPAID' || !record(v.cargo) || !Array.isArray(v.scans) || v.scans.length > 5) malformed();
+    if (!record(v) || !exact(v, ['cargo', 'scans', 'paymentState', 'simulation', 'policyVersion'], ['serviceCode', 'firstAttemptDue'])
+        || 'firstAttemptDue' in v && (!v.serviceCode || !date(v.firstAttemptDue))
+        || 'serviceCode' in v && v.serviceCode !== 'ROAD_ECO' && v.serviceCode !== 'ROAD_EXPRESS' || v.simulation !== true || v.paymentState !== 'UNPAID' || !record(v.cargo) || !Array.isArray(v.scans) || v.scans.length > 5) malformed();
     const c = v.cargo;
     if (!exact(c, ['shipmentId', 'shipmentCode', 'ownerType', 'accountId', 'organizationId', 'facilityId', 'quoteId', 'totalVnd', 'createdAt', 'input', 'route', 'parcels', 'handling']) || !applicationId(c.shipmentId) || !applicationId(c.quoteId) || c.shipmentCode !== 'AP-SIM-' + c.shipmentId.replaceAll('-', '') || !money(c.totalVnd) || !date(c.createdAt) || !shippingInput(c.input) || !record(c.route) || !validRoute(c.route, false) || c.route.dropOffCode !== station || !Array.isArray(c.parcels) || c.parcels.length !== c.input.parcels.length || shipment !== undefined && c.shipmentId !== shipment) malformed();
     if (c.ownerType === 'PERSONAL' ? !applicationId(c.accountId) || c.organizationId !== null || c.facilityId !== null || v.policyVersion !== 'BR13-LOCAL-INTAKE-01' : c.ownerType !== 'BUSINESS' || c.accountId !== null || !applicationId(c.organizationId) || c.facilityId !== null && !applicationId(c.facilityId) || v.policyVersion !== 'BR13-BUSINESS-INTAKE-01') malformed();
@@ -713,7 +730,9 @@ export function createCustomerClient(ports: Ports = { fetch: (...args) => fetch(
       const path = pickupPath(shipment, context);
       const { value: v, response } = context ? await businessPreparationRequest(context, path) : await pilotRead(path);
       if (response.headers.get('Cache-Control') !== 'no-store' || !record(v)
-          || !exact(v, ['version', 'cancelled', 'changeAllowed', 'startsAt', 'endsAt', 'zoneId', 'recordedAt'])
+          || !exact(v, ['version', 'cancelled', 'changeAllowed', 'startsAt', 'endsAt', 'zoneId', 'recordedAt',
+            ...(v.recovery === 'AVAILABLE' || v.recovery === 'PENDING' ? ['recovery'] : [])])
+          || v.recovery && (v.cancelled || v.changeAllowed)
           || !version(v.version) || response.headers.get('ETag') !== '"v' + v.version + '"'
           || !validWindow(v) || !date(v.recordedAt) || !v.recordedAt.endsWith('Z')
           || typeof v.changeAllowed !== 'boolean' || typeof v.cancelled !== 'boolean'
@@ -734,22 +753,23 @@ export function createCustomerClient(ports: Ports = { fetch: (...args) => fetch(
       if (!uuid.test(key) || !version(expected) || !Number.isSafeInteger(expected + 1)
           || slot !== undefined && (!slot || !uuid.test(slot.slotId) || !version(slot.slotVersion)))
         throw new CustomerApiError('VALIDATION_FAILED');
-      const path = pickupPath(shipment, context) + (slot ? '/reschedule' : '/cancel');
+      if (edit.consent && !slot) throw new CustomerApiError('VALIDATION_FAILED');
+      const path = pickupPath(shipment, context) + (edit.consent ? '/consent' : slot ? '/reschedule' : '/cancel');
       const body = slot ? { slotId: slot.slotId, slotVersion: slot.slotVersion } : {};
       const { value: v, response } = context ? await businessPreparationRequest(context, path, 'POST', body, key, expected)
         : await pilotWrite(path, body, '"v' + expected + '"', key);
       if (response.status !== 200 || response.headers.get('Cache-Control') !== 'no-store'
-          || !record(v) || !exact(v, ['version', 'operation', 'recordedAt']) || v.version !== expected + 1
-          || v.operation !== (slot ? 'RESCHEDULE' : 'CANCEL') || !date(v.recordedAt) || !v.recordedAt.endsWith('Z')) throw unknown();
+          || !record(v) || !exact(v, ['version', 'operation', 'recordedAt']) || v.version !== (edit.consent ? expected : expected + 1)
+          || v.operation !== (edit.consent ? 'CONSENT' : slot ? 'RESCHEDULE' : 'CANCEL') || !date(v.recordedAt) || !v.recordedAt.endsWith('Z')) throw unknown();
       return { version: v.version, recordedAt: v.recordedAt };
     }),
     readPickupSlots: (draft: ShippingDraft | BusinessPreparation, originCode: string, destinationCode: string,
-                       page: number, context?: BusinessContext) => ports.lock(async () => {
+                       page: number, context?: BusinessContext, service?: ExtraService) => ports.lock(async () => {
       if (!uuid.test(draft.id) || !version(draft.version) || !Number.isInteger(page) || page < 0 || page > 9999
           || !text(originCode, 32) || !text(destinationCode, 32)
           || (context ? !('organizationId' in draft) || draft.organizationId !== context.organizationId
             : !('accountId' in draft) || draft.accountId !== state.subject?.accountId)) throw new CustomerApiError('VALIDATION_FAILED');
-      const path = draft.id + '/pickup-slots?' + new URLSearchParams({ originCode, destinationCode, page: String(page) });
+      const path = draft.id + '/pickup-slots?' + new URLSearchParams({ originCode, destinationCode, page: String(page), ...(service ? { serviceCode: service } : {}) });
       const result = context
         ? await businessPreparationRequest(context, 'shipment-preparations/' + path, 'GET', undefined, undefined, draft.version)
         : await pilotRead('shipment-drafts/' + path, 65536, draft.version);
@@ -758,18 +778,18 @@ export function createCustomerClient(ports: Ports = { fetch: (...args) => fetch(
     }),
     readBusinessCatalog: (context: BusinessContext) => ports.lock(async (): Promise<BusinessCatalog> => {
       const { value: v } = await businessPreparationRequest(context, 'shipping-catalog');
-      if (!record(v) || !exact(v, ['simulation', 'serviceCode', 'quoteEnabled', 'bookingEnabled', 'coverage', 'tariff', 'contract', 'paymentMethod', 'payer', 'paymentCollectionEnabled'], ['pickupEnabled','codMaximumVnd']) || ('codMaximumVnd' in v && !version(v.codMaximumVnd)) || Object.hasOwn(v, 'pickupEnabled') && v.pickupEnabled !== true || v.simulation !== true || v.serviceCode !== 'ROAD_STANDARD' || typeof v.quoteEnabled !== 'boolean' || typeof v.bookingEnabled !== 'boolean' || v.paymentMethod !== 'CASH_ON_HANDOVER' || v.payer !== 'SENDER' || v.paymentCollectionEnabled !== false) malformed();
-      catalogFacts(v.coverage, v.tariff); const c = v.contract;
+      if (!record(v) || !exact(v, ['simulation', 'serviceCode', 'quoteEnabled', 'bookingEnabled', 'coverage', 'tariff', 'contract', 'paymentMethod', 'payer', 'paymentCollectionEnabled'], ['pickupEnabled','codMaximumVnd','dropOffOffers','roadOptionsEnabled']) || ('codMaximumVnd' in v && !version(v.codMaximumVnd)) || Object.hasOwn(v, 'pickupEnabled') && v.pickupEnabled !== true || v.simulation !== true || v.serviceCode !== 'ROAD_STANDARD' || typeof v.quoteEnabled !== 'boolean' || typeof v.bookingEnabled !== 'boolean' || v.paymentMethod !== 'CASH_ON_HANDOVER' || v.payer !== 'SENDER' || v.paymentCollectionEnabled !== false) malformed();
+      catalogFacts(v.coverage, v.tariff); serviceFacts(v); const c = v.contract;
       if (c !== null && (!record(c) || !exact(c, ['id', 'organizationId', 'version', 'tariffVersion', 'state', 'effectiveFrom', 'effectiveTo']) || typeof c.id !== 'string' || !uuid.test(c.id) || c.organizationId !== context.organizationId || !version(c.version) || !text(c.tariffVersion, 64) || !['ACTIVE', 'SUSPENDED'].includes(String(c.state)) || !date(c.effectiveFrom) || c.effectiveTo !== null && !date(c.effectiveTo))) malformed();
       if ((v.quoteEnabled || v.bookingEnabled) && (!record(c) || c.state !== 'ACTIVE' || !record(v.tariff) || c.tariffVersion !== v.tariff.version)) malformed(); return v as BusinessCatalog;
     }),
-    createBusinessQuote: (context: BusinessContext, draft: BusinessPreparation, originCode: string, destinationCode: string, ordinaryGoodsConfirmed: boolean, key: string, selection?: PickupSlot | number) => ports.lock(async () => {
+    createBusinessQuote: (context: BusinessContext, draft: BusinessPreparation, originCode: string, destinationCode: string, ordinaryGoodsConfirmed: boolean, key: string, selection?: PickupSlot | number, service?: ExtraService) => ports.lock(async () => {
       if (draft.organizationId !== context.organizationId || !uuid.test(draft.id)) throw new CustomerApiError('VALIDATION_FAILED');
       const slot = typeof selection === 'number' ? undefined : selection;
       const codAmountVnd = typeof selection === 'number' ? selection : undefined;
-      if (codAmountVnd !== undefined && !version(codAmountVnd)) throw new CustomerApiError('VALIDATION_FAILED');
+      if (codAmountVnd !== undefined && (!version(codAmountVnd) || (service && (originCode !== 'SIM-A1' || destinationCode !== 'SIM-A2')))) throw new CustomerApiError('VALIDATION_FAILED');
       const r = await businessPreparationRequest(context, 'shipment-preparations/' + draft.id + '/quotes', 'POST', {
-        ...quoteBody(originCode, destinationCode, ordinaryGoodsConfirmed, slot),
+        ...quoteBody(originCode, destinationCode, ordinaryGoodsConfirmed, slot, service),
         ...(codAmountVnd === undefined ? {} : { codAmountVnd }),
       }, key, draft.version);
       try { const v = businessQuoteView(r.value, context); if (v.codAmountVnd !== codAmountVnd || !!v.pickup !== !!slot || v.quote.preparationId !== draft.id || v.quote.preparationVersion !== draft.version || v.quote.facilityId !== draft.facilityId || v.quote.creatorAccountId !== access?.accountId || v.quote.route.originCode !== originCode || v.quote.route.destinationCode !== destinationCode) malformed(); return v; } catch { throw unknown(); }
@@ -931,11 +951,11 @@ export function createCustomerClient(ports: Ports = { fetch: (...args) => fetch(
     }),
     readPilotCatalog: () => ports.lock(async (): Promise<PilotCatalog> => {
       const { value: v } = await pilotRead('shipping-catalog');
-      if (!record(v) || !exact(v, ['simulation', 'serviceCode', 'quoteEnabled', 'bookingEnabled', 'coverage', 'tariff', 'paymentMethod', 'payer', 'paymentCollectionEnabled'], ['pickupEnabled']) || Object.hasOwn(v, 'pickupEnabled') && v.pickupEnabled !== true || v.simulation !== true || v.serviceCode !== 'ROAD_STANDARD' || v.quoteEnabled !== true || v.bookingEnabled !== true || v.paymentMethod !== 'CASH_ON_HANDOVER' || v.payer !== 'SENDER' || v.paymentCollectionEnabled !== false || !record(v.coverage) || !record(v.tariff)) malformed();
-      catalogFacts(v.coverage, v.tariff); return v as PilotCatalog;
+      if (!record(v) || !exact(v, ['simulation', 'serviceCode', 'quoteEnabled', 'bookingEnabled', 'coverage', 'tariff', 'paymentMethod', 'payer', 'paymentCollectionEnabled'], ['pickupEnabled','dropOffOffers','roadOptionsEnabled']) || Object.hasOwn(v, 'pickupEnabled') && v.pickupEnabled !== true || v.simulation !== true || v.serviceCode !== 'ROAD_STANDARD' || v.quoteEnabled !== true || v.bookingEnabled !== true || v.paymentMethod !== 'CASH_ON_HANDOVER' || v.payer !== 'SENDER' || v.paymentCollectionEnabled !== false || !record(v.coverage) || !record(v.tariff)) malformed();
+      catalogFacts(v.coverage, v.tariff); serviceFacts(v); return v as PilotCatalog;
     }),
-    createPilotQuote: (draft: string, version: number, originCode: string, destinationCode: string, ordinaryGoodsConfirmed: boolean, key: string, slot?: PickupSlot) => ports.lock(async () => {
-      if (!uuid.test(draft) || !Number.isSafeInteger(version) || version < 1) throw new CustomerApiError('VALIDATION_FAILED'); const result = await pilotWrite('shipment-drafts/' + draft + '/quotes', quoteBody(originCode, destinationCode, ordinaryGoodsConfirmed, slot), '"v' + version + '"', key);
+    createPilotQuote: (draft: string, version: number, originCode: string, destinationCode: string, ordinaryGoodsConfirmed: boolean, key: string, slot?: PickupSlot, service?: ExtraService) => ports.lock(async () => {
+      if (!uuid.test(draft) || !Number.isSafeInteger(version) || version < 1) throw new CustomerApiError('VALIDATION_FAILED'); const result = await pilotWrite('shipment-drafts/' + draft + '/quotes', quoteBody(originCode, destinationCode, ordinaryGoodsConfirmed, slot, service), '"v' + version + '"', key);
       try { const value = quoteView(result.value); if (value.quote.draftId !== draft || value.quote.draftVersion !== version || value.quote.route.originCode !== originCode || value.quote.route.destinationCode !== destinationCode) malformed(); return value; } catch { throw unknown(); }
     }),
     readPilotQuote: (id: string) => ports.lock(async () => { if (!uuid.test(id)) throw new CustomerApiError('VALIDATION_FAILED'); const r = await pilotRead('shipping-quotes/' + id); const v = quoteView(r.value); if (v.quote.id !== id) malformed(); return v; }),

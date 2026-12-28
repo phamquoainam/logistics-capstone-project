@@ -77,6 +77,8 @@ test('tampered navigation money or quote metadata cannot become a preparation in
 });
 test('label PDF and ZIP use authorized bytes, no financial or Carrier writes; documents retain return context', async ({ page, context }) => {
   const { calls } = await fixture(context); await page.goto('/personal/labels'); await expect(page.locator('.st-label-list tbody tr')).toHaveCount(2);
+  await expect(page.locator('.st-label-list tbody')).toContainText('Chưa tiếp nhận');
+  await expect(page.locator('.st-label-list tbody')).toContainText('Đã tiếp nhận tại Station');
   await expect(page.locator('.st-label-list tbody')).toContainText('Có thể có trang tiếp nối'); await expect(page.locator('.st-label-list tbody')).not.toContainText('trang /');
   await page.getByLabel('Chọn tất cả nhãn trên trang').check(); const download = page.waitForEvent('download'); await page.getByRole('button', { name: 'Tải nhãn đã chọn (.zip)', exact: true }).click(); expect((await download).suggestedFilename()).toBe('argopost-private-labels.zip');
   await page.getByRole('button', { name: 'Xem / In nhãn', exact: true }).first().click(); await expect(page.locator('.st-label-preview')).toContainText('chọn đủ các trang mang cùng mã Parcel'); await page.getByRole('button', { name: 'Tải / In nhãn', exact: true }).click(); await expect(page.getByRole('link', { name: 'Lưu PDF', exact: true })).toHaveAttribute('href', /^blob:/);

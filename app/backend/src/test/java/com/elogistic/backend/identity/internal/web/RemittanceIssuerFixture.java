@@ -1,5 +1,7 @@
 package com.elogistic.backend.identity.internal.web;
 
+import com.elogistic.backend.identity.api.staff.StaffRequestContext;
+
 import com.elogistic.backend.dispatch.internal.infrastructure.JdbcStationReceivingScope;
 import com.elogistic.backend.finance.api.CashierShiftAccess;
 import com.elogistic.backend.finance.api.CashierShiftAccess.Action;
@@ -104,6 +106,16 @@ public final class RemittanceIssuerFixture {
     public record BrowserIssuers(IsolatedReconciliationIssuer reader, IsolatedReconciliationIssuer closer,
                                  IsolatedReconciliationIssuer preparer, IsolatedReconciliationIssuer approver,
                                  IsolatedReconciliationIssuer payer) {}
+
+    /** For the three BL-501 commands only. Each receipt belongs to its original signed actor. */
+    public record SettlementReceiptReaders(Map<UUID, IsolatedReconciliationIssuer> byKey, UUID payoutKey) {
+        public SettlementReceiptReaders {
+            byKey = Map.copyOf(byKey);
+            if (!byKey.containsKey(payoutKey) || byKey.size() != 3 || java.util.Set.copyOf(byKey.values()).size() != 3)
+                throw new SecurityException();
+        }
+        @Override public String toString() { return "SettlementReceiptReaders[redacted]"; }
+    }
 
     /** Exact, preassigned record/recovery duties. A request cannot create or
      * repurpose an issuer. Each operation retains its original finite duty. */
@@ -214,8 +226,30 @@ public final class RemittanceIssuerFixture {
             return ports.close();
         }
         @org.springframework.context.annotation.Bean
-        com.elogistic.backend.workflow.internal.web.SettlementPreviewHttp.ReadAdmission eSettlementReads(BrowserAdmissions ports){
-            return ports.settlements();
+        com.elogistic.backend.workflow.internal.web.SettlementPreviewHttp.ReadAdmission eSettlementReads(
+                BrowserAdmissions ports,
+                com.elogistic.backend.identity.internal.ProductionFinanceChargesComposition.Services services,
+                java.util.Optional<SettlementReceiptReaders> receipts,
+                org.springframework.beans.factory.ObjectProvider<jakarta.servlet.http.HttpServletRequest> requests){
+            if (receipts.isEmpty()) return ports.settlements();
+            var readers = receipts.orElseThrow().byKey();
+            return new com.elogistic.backend.workflow.internal.web.SettlementPreviewHttp.ReadAdmission() {
+                public <T> T read(StaffRequestContext.Request session, CodSettlementAccess.Operation operation,
+                                  Function<CodSettlementAccess,T> work) {
+                    var http = requests.getObject();
+                    var prefix = http.getContextPath() + "/api/v1/finance-operations/organizations/"
+                            + operation.organization() + "/settlements/";
+                    if (!"POST".equals(http.getMethod())) throw new SecurityException();
+                    if (http.getRequestURI().equals(prefix + "preview") || http.getRequestURI().equals(prefix + "history"))
+                        return ports.settlements().read(session, operation, work);
+                    if (!http.getRequestURI().equals(prefix + "receipt")) throw new SecurityException();
+                    // The canonical filter has bound the exact path and original key. The key only
+                    // selects a finite READ issuer; both session and original actor are still checked.
+                    var selected = readers.get(UUID.fromString(http.getHeader("Idempotency-Key")));
+                    if (selected == null) throw new SecurityException();
+                    return browserSettlement(services.guard(), selected, session, SettlementRoute.RECEIPT, operation, work);
+                }
+            };
         }
         @org.springframework.context.annotation.Bean
         com.elogistic.backend.workflow.internal.web.SettlementPreparationHttp.Admission eSettlementPrepare(BrowserAdmissions ports){
@@ -226,8 +260,27 @@ public final class RemittanceIssuerFixture {
             return ports.approve();
         }
         @org.springframework.context.annotation.Bean
-        com.elogistic.backend.workflow.internal.web.SettlementPayoutHttp.Admission eSettlementPayout(BrowserAdmissions ports){
-            return ports.payout();
+        com.elogistic.backend.workflow.internal.web.SettlementPayoutHttp.Admission eSettlementPayout(
+                BrowserAdmissions ports, java.util.Optional<SettlementReceiptReaders> batch,
+                org.springframework.context.ApplicationContext host){
+            if(batch.isEmpty())return ports.payout();
+            var once=new java.util.concurrent.atomic.AtomicBoolean();
+            return new com.elogistic.backend.workflow.internal.web.SettlementPayoutHttp.Admission(){
+                public <T> T payout(com.elogistic.backend.identity.api.staff.StaffRequestContext.Request request,
+                        CodSettlementAccess.Operation operation,Function<CodSettlementAccess,T> work){
+                    if(!batch.get().payoutKey().equals(operation.key()))throw new SecurityException();
+                    var intent=ports.payout().payout(request,operation,work);
+                    if(once.compareAndSet(false,true)){
+                        var jdbc=new org.springframework.jdbc.core.JdbcTemplate(host.getBean(javax.sql.DataSource.class));
+                        com.elogistic.backend.finance.internal.infrastructure.BatchSettlementCredit.finish(
+                            jdbc,host,operation,step->ports.payout().payout(request,operation,access->{
+                                step.accept(access);
+                                return Boolean.TRUE;
+                            }));
+                    }
+                    return intent;
+                }
+            };
         }
     }
 

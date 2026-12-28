@@ -15,8 +15,10 @@ public final class StationInventoryQueries {
     public record Holder(UUID siteId,String stationCode) {}
     /** Legacy wire name lastCustody: these are immutable INITIAL intake anchors,
      * never destination receiving time or a claim about the most recent movement. */
-    public record Custody(UUID acceptanceId,UUID scanId,Instant occurredAt,String provenance) {}
-    public record Item(UUID parcelId,UUID shipmentId,String barcode,Holder holder,Custody lastCustody) {}
+    public sealed interface InitialCustody permits Custody, PickupCustody {}
+    public record Custody(UUID acceptanceId,UUID scanId,Instant occurredAt,String provenance) implements InitialCustody {}
+    public record PickupCustody(String source,Instant occurredAt,String provenance) implements InitialCustody {}
+    public record Item(UUID parcelId,UUID shipmentId,String barcode,Holder holder,InitialCustody lastCustody) {}
     public record Page(UUID siteId,List<Item> items,long total,UUID nextAfter) {
         public Page {items=List.copyOf(items);}
     }
@@ -41,14 +43,24 @@ public final class StationInventoryQueries {
     private List<Item> items(StationInventory.View view,List<StationInventory.Held> held){
         var refs=held.stream().map(h->new StationParcelReads.Binding(h.parcelId(),h.shipmentId())).toList();
         // Current physical holdings are proved by Dispatch's issued view. Orders
-        // contributes immutable labels only; initial S1 state is not current custody.
+        // contributes immutable labels and the original V90 event for Pickup.
         var source=parcels.labels(projection(view),refs);if(source==null||source.size()!=held.size())throw unavailable();
         var result=new ArrayList<Item>();
         for(int i=0;i<held.size();i++){
             var h=held.get(i);var p=source.get(i);
             if(p==null||!h.parcelId().equals(p.parcelId())||!h.shipmentId().equals(p.shipmentId())
                 ||!("AP-P-"+h.parcelId().toString().replace("-","")).equals(p.barcode()))throw unavailable();
-            result.add(new Item(p.parcelId(),p.shipmentId(),p.barcode(),new Holder(h.siteId(),h.stationCode()),new Custody(h.acceptanceId(),h.scanId(),h.occurredAt(),h.provenance())));
+            InitialCustody initial;
+            if(h.pickupOrigin()!=null){
+                var origin=parcels.pickupOrigin(projection(view),refs.get(i));
+                if(h.acceptanceId()!=null || h.scanId()!=null || origin==null || !h.pickupOrigin().equals(origin.stationCode())
+                        || h.occurredAt().isAfter(origin.receivedAt()) || !"SIMULATION".equals(origin.provenance()))throw unavailable();
+                initial=new PickupCustody("PICKUP",h.occurredAt(),origin.provenance());
+            } else {
+                if(h.acceptanceId()==null||h.scanId()==null)throw unavailable();
+                initial=new Custody(h.acceptanceId(),h.scanId(),h.occurredAt(),h.provenance());
+            }
+            result.add(new Item(p.parcelId(),p.shipmentId(),p.barcode(),new Holder(h.siteId(),h.stationCode()),initial));
         }
         return List.copyOf(result);
     }

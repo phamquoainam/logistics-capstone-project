@@ -11,7 +11,10 @@ const site = {
   id: '30000000-0000-4000-8000-000000000001', code: 'SIM-STATION-A', name: 'Station thử nghiệm A',
   type: 'STATION', state: 'ACTIVE', version: 1, locationText: 'Địa điểm thử nghiệm',
   areaCode: 'SIM-A', timezone: 'Asia/Ho_Chi_Minh', capabilities: ['SITE_READ'],
-  provenance: 'SIMULATION', outgoing: [],
+  provenance: 'SIMULATION', outgoing: [{
+    id: '30000000-0000-4000-8000-000000000004', toSiteId: '30000000-0000-4000-8000-000000000002',
+    serviceCode: 'ROAD_STANDARD', datasetVersion: 'ARGO-SIM-COVERAGE-1', dropOffCode: 'SIM-DROP-A',
+  }],
 };
 
 const coverageBase = '/api/v1/admin/network-coverage';
@@ -67,12 +70,16 @@ test('denied Carrier detail removes previously displayed site data and preserves
 });
 
 test('retrying a failed Carrier detail clears the error after a successful read', async ({ page, context }) => {
-  await fixture(context, { unavailableDetail: true });
+  const calls = await fixture(context, { unavailableDetail: true });
   await page.goto(origin + '/admin/network');
   await page.getByRole('button', { name: 'Xem ' + site.code, exact: true }).click();
   await expect(page.getByRole('alert')).toBeVisible();
-  await page.getByRole('button', { name: 'Xem ' + site.code, exact: true }).click();
-  await expect(page.getByRole('region', { name: 'Chi tiết điểm Carrier' })).toBeVisible();
+  await page.getByRole('button', { name: 'Thử lại', exact: true }).click();
+  const detail = page.getByRole('region', { name: 'Chi tiết điểm Carrier' });
+  await expect(detail.getByText(site.id, { exact: true })).toBeVisible();
+  await expect(detail.getByText(site.outgoing[0].id, { exact: true })).toBeVisible();
+  expect(calls.filter(call => call.path === base + '/' + site.id)).toHaveLength(2);
+  expect(calls.filter(call => call.path === base)).toHaveLength(1);
   await expect(page.getByRole('alert')).toHaveCount(0);
   if (process.env.ARGOPOST_LOCAL_VISUAL === '1' && process.env.GITHUB_ACTIONS !== 'true') {
     await page.screenshot({ path: fileURLToPath(new URL('../../../../.demo/m0-hoang-carrier-desktop.png', import.meta.url)), fullPage: true });

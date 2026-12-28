@@ -132,13 +132,47 @@ public final class AdminDashboardPostgresCases implements AutoCloseable {
             new JdbcPilotObligations(source,time,true).recordUnpaid(access,booked.id(),quote.id(),booked.totalVnd());return booked;
         });
     }
-    void accept(PilotShipments.Shipment shipment)throws Exception{
+    private record Staff(UUID actorId,UUID requestId) implements StationIntake.Access,PilotHandling.CarrierAccess {
+        public String stationCode(){return "SIM-DROP-A1";}
+        public void requireCurrent(){assertTrue(TransactionSynchronizationManager.isActualTransactionActive());}
+        public void meaningfulAction(){requireCurrent();}
+    }
+    UUID accept(PilotShipments.Shipment shipment)throws Exception{
         // Current intake reader requires the approved owner-neutral V48 schema.
         // Preserve historical onboarding targets; upgrade only this live shipping fixture.
         db.flyway("latest",REALM).migrate();db.flyway("latest",REALM).validate();
         UUID staff=UUID.randomUUID();db.ownerExecute("SET argopost.operator_environment='TEST';SELECT dispatch.configure_pilot_station_staff('"+staff+"','SIM-DROP-A1','GRANT')");
-        record Staff(UUID actorId,UUID requestId) implements StationIntake.Access,PilotHandling.CarrierAccess {public String stationCode(){return "SIM-DROP-A1";}public void requireCurrent(){assertTrue(TransactionSynchronizationManager.isActualTransactionActive());}public void meaningfulAction(){requireCurrent();}}
         new TransactionTemplate(new JdbcTransactionManager(source)).execute(status->{var access=new Staff(staff,UUID.randomUUID());var handling=new JdbcPilotHandling(source,true,"TEST");var stations=new JdbcStationIntake(source,clock,true,"TEST");var cargo=handling.atStation(access,shipment.id());var scans=cargo.handling().parcels().stream().map(p->stations.scan(access,"SIM-DROP-A1",cargo,p.barcode(),UUID.randomUUID()).id()).toList();var accepted=stations.accept(access,"SIM-DROP-A1",cargo,scans,0,"MATCHED",UUID.randomUUID());handling.accept(access,shipment.id(),0,accepted.id(),accepted.occurredAt());return null;});
+        return staff;
+    }
+    private void verifyClosedCounter(UUID staff,UUID accepted,UUID waiting) {
+        var zone=ZoneId.of("Asia/Ho_Chi_Minh");
+        var close=LocalDate.now(clock.withZone(zone)).plusDays(1).atTime(18,0).atZone(zone).toInstant();
+        var handling=new JdbcPilotHandling(source,true,"TEST");
+        var stations=new JdbcStationIntake(source,Clock.fixed(close,zone),true,"TEST",null,handling,false,Optional.empty(),true);
+        var tx=new TransactionTemplate(new JdbcTransactionManager(source));
+        tx.executeWithoutResult(status->{
+            var access=new Staff(staff,UUID.randomUUID());
+            var site=access.stationCode();
+            var cargo=handling.atStation(access,waiting);
+            var scans=cargo.handling().parcels().stream()
+                .map(p->stations.scan(access,site,cargo,p.barcode(),UUID.randomUUID()).id()).toList();
+            assertEquals(PilotHandlingFailure.Code.INTAKE_POLICY_BLOCKED,assertThrows(PilotHandlingFailure.class,
+                ()->stations.accept(access,site,cargo,scans,0,"MATCHED",UUID.randomUUID())).code());
+            assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM dispatch.pilot_custody WHERE shipment_id=?",Integer.class,waiting));
+            status.setRollbackOnly(); // Keep the dashboard's waiting shipment untouched.
+        });
+        tx.executeWithoutResult(status->{
+            var access=new Staff(staff,UUID.randomUUID());
+            var site=access.stationCode();
+            var key=jdbc.queryForObject("SELECT operation_key FROM dispatch.pilot_intake_receipt WHERE shipment_id=? AND operation='ACCEPT'",UUID.class,accepted);
+            var receipt=stations.receipt(access,site,key);
+            var scans=stations.scans(access,site,accepted).stream().map(StationIntake.Scan::id).toList();
+            var replay=stations.accept(access,site,handling.atStation(access,accepted),scans,0,"MATCHED",key);
+            assertFalse(replay.newlyCommitted());
+            assertEquals(receipt.targetId(),replay.id());
+            assertEquals(scans.size(),jdbc.queryForObject("SELECT count(*) FROM dispatch.pilot_custody WHERE shipment_id=?",Integer.class,accepted));
+        });
     }
     private AdminCommandAdmission commandAdmission(UUID actor,Clock time)throws Exception{
         return commandAdmission(login(actor),time);
@@ -1214,7 +1248,9 @@ assertEquals(applicant,jdbc.queryForObject("SELECT account_id FROM merchant.memb
         }
     }
     public void canonicalBookingsParcelsAcceptanceFeesAndDrillthroughReconcileWithoutPii()throws Exception{
-        var first=book(customer(),3,clock);book(customer(),2,clock);accept(first);var browser=login(admin);
+        var first=book(customer(),3,clock);var waiting=book(customer(),2,clock);
+        verifyClosedCounter(accept(first),first.id(),waiting.id());
+        var browser=login(admin);
         var report=read(browser,"/api/v1/admin/dashboard?"+query());assertEquals(200,report.getStatus());assertEquals("2",metric(report,"BOOKINGS"));assertEquals("5",metric(report,"PARCELS"));assertEquals("1",metric(report,"ACCEPTED"));assertEquals("1",metric(report,"WAITING_HANDOVER"));assertEquals("125000",metric(report,"CONFIRMED_FEES"));assertEquals("125000",metric(report,"UNPAID_FEES"));
         var list=read(browser,listPath(query(),selector(report),"ACCEPTED"));assertEquals(200,list.getStatus());var items=JSON.readTree(list.getContentAsString()).get("items");assertEquals(1,items.size());assertEquals(first.id().toString(),items.get(0).get("id").asString());assertEquals(3,items.get(0).get("parcelCount").asInt());
         for(String body:List.of(report.getContentAsString(),list.getContentAsString()))for(String forbidden:List.of("Synthetic private","0901234567","recipient","sender","email","password","\"PAID\""))assertFalse(body.contains(forbidden),"PII_OR_UNSUPPORTED_METRIC");
@@ -1317,18 +1353,25 @@ assertEquals(applicant,jdbc.queryForObject("SELECT account_id FROM merchant.memb
     }
     public UUID verifyCodOriginalBooking()throws Exception{ return verifyCodOriginalBooking(null); }
     public UUID verifyCodOriginalBooking(com.elogistic.backend.finance.internal.infrastructure.CodReviewEvidencePostgresCases proof)throws Exception{
-        return verifyCodOriginalBooking(proof,false);
+        return verifyCodOriginalBooking(proof,false,1);
     }
     /** Original Finance facts issue coverage; no synthetic reviewer/document. */
-    public UUID verifyCodFreshCoverage()throws Exception{ return verifyCodOriginalBooking(null,true); }
+    public UUID verifyCodFreshCoverage()throws Exception{ return verifyCodOriginalBooking(null,true,1); }
+    public void verifyCodMultipleCoverage()throws Exception{ verifyCodOriginalBooking(null,true,3); }
     private UUID verifyCodOriginalBooking(com.elogistic.backend.finance.internal.infrastructure.CodReviewEvidencePostgresCases proof,
-            boolean originalCoverage)throws Exception{
+            boolean originalCoverage,int limit)throws Exception{
         db.flyway("91",REALM).migrate();
         db.flyway("91",REALM).validate();
         if(proof!=null || originalCoverage) com.elogistic.backend.finance.internal.infrastructure.CodReviewEvidencePostgresCases.migrate(codUpgradeFixture(),REALM,false);
         UUID customer=customer(),org=UUID.randomUUID();
-        var coverage=originalCoverage?new com.elogistic.backend.finance.internal.infrastructure.FreshCodReviewCoverage(source,org):null;
+        var coverage=originalCoverage?new com.elogistic.backend.finance.internal.infrastructure.FreshCodReviewCoverage(source,org,limit):null;
         db.ownerExecute("SET argopost.operator_environment='TEST';SELECT merchant.configure_local_workspace('"+UUID.randomUUID()+"','PROVISION','"+org+"','Synthetic organization','"+customer+"','OWNER',ARRAY['dashboard.read','shipment.draft.read','shipment.draft.write','shipment.quote','shipment.book','shipment.finance.read'],'Synthetic isolated fixture');SELECT pricing.configure_local_business_contract('"+UUID.randomUUID()+"','"+org+"','ACTIVATE',0,'Synthetic isolated approved tariff')");
+        if(originalCoverage && limit==3){
+            var opening=java.nio.file.Path.of(getClass().getResource("/bl501-opening.csv").toURI());
+            coverage.openRegister(opening);
+            assertThrows(com.elogistic.backend.finance.api.CodReconciliationReceipts.Unavailable.class,
+                ()->coverage.openRegister(opening));
+        }
         var protection=new BusinessPreparationProtection(Map.of("v1",key()),"v1");
         var workspaces=new com.elogistic.backend.merchant.internal.infrastructure.JdbcBusinessWorkspaces(source,true,"TEST");
         var access=new com.elogistic.backend.merchant.api.customer.BusinessWorkspaces.Access(){public UUID accountId(){return customer;}public void requireCurrent(){assertTrue(TransactionSynchronizationManager.isActualTransactionActive());}public boolean eligibleAccount(UUID id){return id.equals(customer);}};
@@ -1338,8 +1381,11 @@ assertEquals(applicant,jdbc.queryForObject("SELECT account_id FROM merchant.memb
                 final UUID request=UUID.randomUUID();public UUID actorAccountId(){return customer;}public UUID requestId(){return request;}public UUID organizationId(){return org;}public com.elogistic.backend.merchant.api.customer.BusinessWorkspaces.Scope scope(){return scope;}public void requireCurrent(){scope.requireCurrent();}public void meaningfulAction(){requireCurrent();}public void requirePermission(String permission,UUID facility){requireCurrent();assertTrue(scope.permits(permission,facility),"CANONICAL_MERCHANT_PERMISSION_REQUIRED");}
             }
             var a=new BusinessAccess();var drafts=new JdbcBusinessPreparations(source,clock,protection);var contact=new ShippingDrafts.Contact("Synthetic Business Contact","0901234567",new ShippingDrafts.Address("VN","Synthetic Area","Synthetic Locality","Synthetic business address"));var parcels=List.of(new ShippingDrafts.Parcel("Synthetic business box",1,500,100,100,100,0),new ShippingDrafts.Parcel("Second box",1,600,100,100,100,0));
-            var draft=drafts.create(a,new BusinessPreparations.Input(null,"WEB","SYNTHETIC-ORDER","SYNTHETIC",null,contact,contact,parcels),UUID.randomUUID());
-            var booked=com.elogistic.backend.workflow.internal.CodQuotePostgresProbe.book(source,key(),clock,a,drafts,protection,draft.id(),draft.version(),bookingKey,attempt==1,
+            var orderRef=limit>1?"SYNTHETIC-ORDER-"+attempt:"SYNTHETIC-ORDER";
+            var draft=drafts.create(a,new BusinessPreparations.Input(null,"WEB",orderRef,"SYNTHETIC",null,contact,contact,parcels),UUID.randomUUID());
+            var booked=com.elogistic.backend.workflow.internal.CodQuotePostgresProbe.book(source,key(),clock,a,drafts,protection,draft.id(),draft.version(),
+                    limit>1?UUID.randomUUID():bookingKey,attempt==1,
+                    limit>1?java.util.Optional.of(coverage):
                     proof==null && coverage==null?java.util.Optional.empty():java.util.Optional.of((resource,organization,order,obligation)->{
                         assertSame(TransactionSynchronizationManager.getResource(source),resource);
                         assertEquals(org,organization);
@@ -1353,6 +1399,32 @@ assertEquals(applicant,jdbc.queryForObject("SELECT account_id FROM merchant.memb
                     }));
             return booked;
         }));
+        if(limit>1) {
+            var denied=com.elogistic.backend.finance.api.CodReconciliationReceipts.Unavailable.class;
+            var tx=new TransactionTemplate(new JdbcTransactionManager(source));
+            var shipments=List.of(operation.apply(0),operation.apply(2),operation.apply(3));
+            assertEquals(limit,java.util.Set.copyOf(shipments).size());
+            var dues=shipments.stream().map(shipment->jdbc.queryForObject(
+                    "SELECT id FROM finance.cod_obligation WHERE shipment_id=?",UUID.class,shipment)).toList();
+            assertEquals(limit,java.util.Set.copyOf(dues).size());
+            var roster=tx.execute(t->coverage.originalBatch());
+            for(int i=0;i<limit;i++)assertEquals(dues.get(i),roster.get(shipments.get(i)));
+            assertThrows(denied,()->tx.executeWithoutResult(t->coverage.requireCommitted(
+                    TransactionSynchronizationManager.getResource(source),shipments.getFirst(),dues.getLast())));
+            assertThrows(denied,()->tx.execute(t->coverage.countedBatch()));
+            assertThrows(denied,()->operation.apply(4));
+            com.elogistic.backend.finance.internal.infrastructure.CodReviewEvidencePostgresCases
+                    .verifyOriginalHost(source,coverage,org,limit);
+            for(String table:List.of("orders.pilot_shipment","finance.cod_obligation","finance.cod_review_evidence"))
+                assertEquals(limit,jdbc.queryForObject("SELECT count(*) FROM "+table+" WHERE organization_id=?",Integer.class,org));
+            assertEquals(6,jdbc.queryForObject("""
+                    SELECT count(*) FROM orders.pilot_parcel p
+                    JOIN orders.pilot_shipment s ON s.id=p.shipment_id WHERE s.organization_id=?
+                    """,Integer.class,org));
+            com.elogistic.backend.finance.internal.infrastructure.EFinanceBusinessClockPostgresCases
+                    .verify(db,REALM,source,shipments.getFirst(),coverage);
+            return shipments.getFirst();
+        }
         if(proof!=null || originalCoverage) {
             var missing=assertThrows(IllegalStateException.class,()->operation.apply(2));
             assertEquals("COD_FRESH_BOOKING_UNAVAILABLE",missing.getMessage());

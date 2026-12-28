@@ -37,6 +37,16 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Scoped query tests only. They cannot establish real delivery, a closed period or payment. */
 public class ReconciliationJournalTests {
+    @Test void batchSourceNeedsCompleteIndependentOpening() throws Exception {
+        var rows=java.nio.file.Files.readAllLines(java.nio.file.Path.of(getClass().getResource("/bl501-opening.csv").toURI()));
+        BatchOpeningRegister.requireOpening(rows);
+        var unavailable=com.elogistic.backend.finance.api.CodReconciliationReceipts.Unavailable.class;
+        assertThrows(unavailable,()->BatchOpeningRegister.requireOpening(rows.subList(0,4)));
+        for(var item:java.util.List.of("0_DISPUTES","1_HOLD","0_PAID","0_ADJUSTED","0_DEDUCTED")){
+            var changed=rows.stream().map(line->line.replace(item,"UNKNOWN")).toList();
+            assertThrows(unavailable,()->BatchOpeningRegister.requireOpening(changed));
+        }
+    }
     private final UUID org = randomUUID(), courier = randomUUID(), cashier = randomUUID();
     private final UUID due = randomUUID(), cash = randomUUID(), request = randomUUID();
     private final UUID reviewer = randomUUID();
@@ -244,6 +254,10 @@ public class ReconciliationJournalTests {
     }
 
     private Original reviewed() {
+        return reviewed(stableChecks);
+    }
+
+    private Original reviewed(JdbcReconciliationJournal.Sources checks) {
         var proof = closing.issued;
         var reader = new Reader() {
             @Override public Assignment requireCurrent(Object resource, UUID organization) {
@@ -251,9 +265,90 @@ public class ReconciliationJournalTests {
                 return new Assignment(proof.actorId(),proof.assignmentId(),proof.version(),org,Action.READ);
             }
         };
-        var preview = journal.previews(day.zone(),stableChecks);
+        var preview = journal.previews(day.zone(),checks);
         var result = tx.execute(s -> preview.preview(reader,org,day.date()));
         return new Original(org,day.date(),randomUUID(),result.digest());
+    }
+
+    private UUID countedShipment(UUID obligation,UUID parcel) {
+        UUID otherCash=randomUUID();
+        obligation(obligation,org);
+        db.update("insert into finance.cod_collection values(?,?,'TEST',?,100,?,true,'SIMULATED_CASH',random_uuid())",
+                otherCash,obligation,courier,day.start());
+        db.update("insert into finance.cod_remittance_item values(?,?,null,100,100)",request,otherCash);
+        db.update("insert into finance.cod_count_item values(?,?,100,100,null,0,0)",request,otherCash);
+        db.update("insert into finance.cod_collection_item values(?,?,?,?)",otherCash,parcel,randomUUID(),randomUUID());
+        return otherCash;
+    }
+
+    @Test void closesEligibleLinesWhenAnotherShipmentIsOnHold() {
+        collect();
+        submit(request,null,day.start());
+        count(request,100,cashier);
+        attachPair();
+        UUID second=randomUUID(), secondParcel=randomUUID(), held=randomUUID(), heldParcel=randomUUID();
+        var secondCash=countedShipment(second,secondParcel);
+        var heldCash=countedShipment(held,heldParcel);
+        closeSchema();
+        db.execute("alter table finance.cod_reconciliation_line add xmin bigint default 1");
+        review(second,2,reviewer,false,true,false);
+        var checks=new JdbcReconciliationSources(source,access->{
+            var receipt=access.requireCurrent(TransactionSynchronizationManager.getResource(source));
+            if(receipt.collection().equals(cash))return List.of(timing(left),timing(right));
+            if(receipt.collection().equals(secondCash))return List.of(timing(secondParcel));
+            assertEquals(heldCash,receipt.collection());
+            return List.of(timing(heldParcel));
+        },noPending);
+        var writer=new JdbcReconciliationClose(source,"TEST",day.zone(),checks);
+        var previews=journal.previews(day.zone(),checks);
+        review(null,2,reviewer,false,true,false);
+        var frozen=tx.execute(s->previews.preview(new Reader(),org,day.date()));
+        assertEquals(3,frozen.lineCount());
+        assertEquals(0,frozen.matchedCount());
+        assertEquals(0,frozen.matchedVnd());
+        review(null,3,reviewer,false,false,false);
+        // The same matched total must not authorize a different set of shipments.
+        assertEquals(200,tx.execute(s->previews.preview(new Reader(),org,day.date())).matchedVnd());
+        var stale=reviewed(checks);
+        review(second,3,reviewer,false,false,false);
+        review(held,2,reviewer,false,true,false);
+        assertThrows(Conflict.class,()->tx.execute(s->writer.close(closing,stale)));
+        assertEquals(0,db.queryForObject("select count(*) from finance.cod_reconciliation_period",Integer.class));
+        var cmd=reviewed(checks);
+        assertNotEquals(stale.digest(),cmd.digest());
+        testClock.set(day.cutoff().minusMillis(1));
+        try {
+            assertThrows(Conflict.class,()->tx.execute(s->writer.close(closing,cmd)));
+            assertEquals(0,db.queryForObject("select count(*) from finance.cod_reconciliation_period",Integer.class));
+            assertEquals(0,db.queryForObject("select count(*) from finance.cod_reconciliation_line",Integer.class));
+        } finally {
+            testClock.remove();
+        }
+        assertThrows(Unavailable.class,()->tx.executeWithoutResult(s->{
+            writer.close(closing,cmd);
+            review(due,2,reviewer,true,false,false);
+        }));
+        assertEquals(0,db.queryForObject("select count(*) from finance.cod_reconciliation_period",Integer.class));
+        assertEquals(0,db.queryForObject("select count(*) from finance.cod_reconciliation_line",Integer.class));
+        var receipt=tx.execute(s->writer.close(closing,cmd));
+        assertEquals(day.cutoff(),receipt.closedAt());
+        assertEquals(3,receipt.lines());
+        assertEquals(200,receipt.matchedVnd());
+        assertEquals(receipt,tx.execute(s->writer.close(closing,cmd)));
+        assertEquals("FINANCIAL_HOLD",db.queryForObject(
+                "select exclusion_reason from finance.cod_reconciliation_line where obligation_id=?",String.class,held));
+        assertEquals("MATCHED",db.queryForObject(
+                "select outcome from finance.cod_reconciliation_line where obligation_id=?",String.class,due));
+        // Read the actual FIN-04 journal with the FIN-05 reader on the same database.
+        var accepted=tx.execute(s->JdbcSettlementPeriod.closed(db,day.zone(),org,day.date()));
+        assertEquals(receipt.period(),accepted.id());
+        assertEquals(receipt.matchedVnd(),accepted.total());
+        assertEquals(cmd.digest(),accepted.digest());
+        assertEquals(Set.of(due,second),accepted.lines().stream().map(line->line.obligation())
+                .collect(java.util.stream.Collectors.toSet()));
+        // A later clearance cannot change a closed period.
+        review(held,3,reviewer,false,false,false);
+        assertEquals(accepted,tx.execute(s->JdbcSettlementPeriod.closed(db,day.zone(),org,day.date())));
     }
 
     @Test void closesOnePeriodAndRecoversOnlyTheOriginalReceipt() {

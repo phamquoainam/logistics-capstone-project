@@ -52,7 +52,9 @@ public final class PilotShippingHttp {
                     "quoteEnabled",quotes.enabled(),"bookingEnabled",quotes.enabled(),"coverage",coverage.catalog(s.context),
                     "tariff",quotes.rules(s),"paymentMethod","CASH_ON_HANDOVER","payer","SENDER",
                     "paymentCollectionEnabled",false));
+            if (quotes.enabled()) PickupShipping.offers(result,quotes.dropOffOffers(s),coverage,s.context);
             if (pickup != null && quotes.enabled()) result.put("pickupEnabled",true);
+            if (pickup != null && pickup.roadOptions() && result.containsKey("dropOffOffers")) result.put("roadOptionsEnabled",true);
             return result;
         });
     }
@@ -68,8 +70,10 @@ public final class PilotShippingHttp {
             var d = drafts.get(s, target);
             if (d.version() != expected || !"DRAFT".equals(d.state())) throw new PilotQuoteFailure(PRECONDITION_STALE);
             var selected = PickupShipping.route(route(s, query.origin(), query.destination()));
+            PickupShipping.requireRoadOptions(pickup,query.service(),selected);
+            var rules = query.service() == null ? quotes.rules(s) : quotes.dropOffOffers(s).get(query.service());
             return PickupShipping.execute(() -> PickupShipping.require(pickup)
-                    .schedule(s, d, selected, quotes.rules(s), query.page()));
+                    .schedule(s, d, selected, rules, query.page()));
         });
         return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore()).body(result);
     }
@@ -87,10 +91,12 @@ public final class PilotShippingHttp {
             var selected = choice == null ? catalog : PickupShipping.route(catalog);
             var facts = d.input().parcels().stream().map(p -> new PilotQuotes.Parcel(
                     p.weightGrams(), p.lengthMm(), p.widthMm(), p.heightMm())).toList();
+            var service = PickupShipping.service(body);
+            if (choice != null) PickupShipping.requireRoadOptions(pickup,service,selected);
             var input = new PilotQuotes.Request(draft, version, selected, facts,
-                    body.get("ordinaryGoodsConfirmed").asBoolean(), choice);
+                    body.get("ordinaryGoodsConfirmed").asBoolean(), choice,service);
             var priced = choice == null ? quotes.create(s, input, key) : PickupShipping.execute(() ->
-                    quotes.create(PickupShipping.require(pickup).pricing(s, d, selected, choice), input, key));
+                    quotes.create(PickupShipping.require(pickup).pricing(s,d,selected,choice,service), input, key));
             return quoteView(s, priced);
         });
         var priced = (PilotQuotes.Quote) result.get("quote");
@@ -110,7 +116,8 @@ public final class PilotShippingHttp {
                         ? catalog.equals(q.route()) && quotes.usable(s, q)
                         : pickup != null && PickupShipping.route(catalog).equals(q.route())
                         && PickupShipping.execute(() -> quotes.usable(pickup.pricing(
-                                s, draft, q.route(), q.pickupSelection().choice()), q)));
+                                s, draft, q.route(), q.pickupSelection().choice(),
+                                PickupShipping.quotedService(q.pickupSelection())), q)));
             } catch (ShippingDraftFailure missing) {
                 if (missing.code() != ShippingDraftFailure.Code.RESOURCE_NOT_FOUND) throw missing;
                 usable = false;
@@ -174,6 +181,15 @@ public final class PilotShippingHttp {
         var command = PickupShipping.command(key(request),version(request),body(request,Set.of()));
         return PickupShipping.response(execute(a -> PickupShipping.execute(() ->
                 pickupManagement(a,target).change(command))));
+    }
+
+    @PostMapping("/api/v1/customer/shipments/{id}/pickup/consent")
+    public ResponseEntity<PickupManagement.ConsentReceipt> consentPickup(@PathVariable String id, HttpServletRequest request) throws IOException {
+        PickupShipping.noQuery(request);
+        var target = uuid(id);
+        var command = PickupShipping.command(key(request),version(request),body(request,Set.of("slotId","slotVersion")));
+        return PickupShipping.response(execute(a -> PickupShipping.execute(() ->
+                pickupManagement(a,target).consent(command))));
     }
 
     @PostMapping("/api/v1/customer/shipments/{id}/pickup/reschedule")

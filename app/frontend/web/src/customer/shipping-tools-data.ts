@@ -32,7 +32,7 @@ export function dimensionalGrams(numerator: string, divisor: string): string {
 export type PreparationSeed = { source: 'CATALOG_ESTIMATE_1'; originCode: string; destinationCode: string; parcels: MeasuredParcel[] };
 export function preparationSeed(value: unknown): PreparationSeed {
   const record = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
-  if (!record(value) || Object.keys(value).sort().join() !== ['source', 'originCode', 'destinationCode', 'parcels'].sort().join() || value.source !== 'CATALOG_ESTIMATE_1' || !['SIM-A1/SIM-A2', 'SIM-A2/SIM-A1', 'SIM-A1/SIM-B1', 'SIM-B1/SIM-A1'].includes(value.originCode + '/' + value.destinationCode) || !Array.isArray(value.parcels) || value.parcels.length < 1 || value.parcels.length > 5) throw new Error('PREPARATION_INVALID');
+  if (!record(value) || Object.keys(value).sort().join() !== ['source', 'originCode', 'destinationCode', 'parcels'].sort().join() || value.source !== 'CATALOG_ESTIMATE_1' || !['SIM-A1/SIM-A2', 'SIM-A2/SIM-A1', 'SIM-A1/SIM-B1', 'SIM-B1/SIM-A1', 'SIM-A1/SIM-A3'].includes(value.originCode + '/' + value.destinationCode) || !Array.isArray(value.parcels) || value.parcels.length < 1 || value.parcels.length > 5) throw new Error('PREPARATION_INVALID');
   for (const p of value.parcels) if (!record(p) || Object.keys(p).sort().join() !== ['weightGrams', 'lengthMm', 'widthMm', 'heightMm', 'declaredValueVnd'].sort().join() || !['weightGrams', 'lengthMm', 'widthMm', 'heightMm', 'declaredValueVnd'].every(k => Number.isSafeInteger(p[k]) && Number(p[k]) >= (k === 'declaredValueVnd' ? 0 : 1)) || Number(p.weightGrams) > 20000 || Number(p.declaredValueVnd) > 1_000_000_000_000 || ['lengthMm', 'widthMm', 'heightMm'].some(k => Number(p[k]) > 1000) || Number(p.lengthMm) + 2 * (Number(p.widthMm) + Number(p.heightMm)) > 2000) throw new Error('PREPARATION_INVALID');
   return structuredClone(value) as PreparationSeed;
 }
@@ -43,10 +43,12 @@ export function indicativeEstimate(catalog: PilotCatalog, origin: string, destin
   if (issues.length) throw new Error(issues.join(' '));
   if (parcels.some(p => !Number.isSafeInteger(p.declaredValueVnd) || p.declaredValueVnd < 0 || p.declaredValueVnd > 1_000_000_000_000)) throw new Error('Giá trị khai báo chưa hợp lệ.');
   const t = catalog.tariff, step = BigInt(t.stepGrams), divisor = BigInt(t.volumetricDivisor);
+  const local = route.classification === 'LOCAL';
+  if (local && !t.local) throw new Error('Chưa có biểu phí nội tỉnh phù hợp.');
   const lines = parcels.map(p => {
     const volume = BigInt(p.lengthMm) * BigInt(p.widthMm) * BigInt(p.heightMm), actual = BigInt(p.weightGrams) * divisor;
     const basis = volume > actual ? volume : actual, chargeable = (basis + divisor * step - 1n) / (divisor * step) * step;
-    const base = BigInt(route.classification === 'INTRA' ? t.intraFirstVnd : t.interFirstVnd), increment = BigInt(route.classification === 'INTRA' ? t.intraStepVnd : t.interStepVnd), additional = (chargeable / step - 1n) * increment;
+    const base = BigInt(local ? t.local!.firstVnd : route.classification === 'INTRA' ? t.intraFirstVnd : t.interFirstVnd), increment = BigInt(local ? t.local!.stepVnd : route.classification === 'INTRA' ? t.intraStepVnd : t.interStepVnd), additional = (chargeable / step - 1n) * increment;
     return { actualGrams: String(p.weightGrams), dimensionalNumerator: String(volume), dimensionalDivisor: String(divisor), chargeableGrams: String(chargeable), baseVnd: String(base), additionalVnd: String(additional), totalVnd: String(base + additional) };
   });
   return { lines, totalVnd: String(lines.reduce((n, p) => n + BigInt(p.totalVnd), 0n)), route, tariffVersion: t.version };

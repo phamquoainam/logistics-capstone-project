@@ -286,6 +286,85 @@ final class ReturnRecipientSchemaPostgresCases {
         var mixed=Flyway.configure().configuration(forward.getConfiguration()).locations(locations.toArray(String[]::new)).target("106").load();
         assertEquals(1,mixed.migrate().migrationsExecuted);mixed.validate();assertEquals(0,mixed.migrate().migrationsExecuted);
         assertEquals(authority,jdbc.queryForObject(reader,String.class));
+        locations.add("classpath:return-personal-test");
+        var testOnly=new HashMap<>(mixed.getConfiguration().getPlaceholders());
+        testOnly.put("isolatedRestore","true");
+        var amended=Flyway.configure().configuration(mixed.getConfiguration()).locations(locations.toArray(String[]::new))
+                .placeholders(testOnly).target("116").load();
+        assertEquals(1,amended.migrate().migrationsExecuted);
+        amended.validate();
+        assertEquals(0,amended.migrate().migrationsExecuted);
+        assertEquals(authority,jdbc.queryForObject(reader,String.class));
+    }
+
+    static void roadServices(Database db,Flyway baseline)throws Exception {
+        var jdbc=new JdbcTemplate(new DriverManagerDataSource(db.url(),db.runtime(),db.runtimePassword()));
+        var locations=new ArrayList<>(List.of("classpath:db/migration","classpath:remittance-workforce",
+                "classpath:cod-remittance-migration","classpath:persistent-admin-compatibility",
+                "classpath:persistent-exception-compatibility","classpath:persistent-reattempt-pod-compatibility",
+                "classpath:return-recipient-migration","classpath:return-reverse-compatibility",
+                "classpath:return-handover-compatibility","classpath:return-origin-call-compatibility",
+                "classpath:return-reverse-facts-compatibility","classpath:return-delivery-read-compatibility"));
+        var inherited=new HashMap<>(baseline.getConfiguration().getPlaceholders());
+        inherited.put("persistentTestDatabase",db.name());
+        var mixed=Flyway.configure().configuration(baseline.getConfiguration()).locations(locations.toArray(String[]::new))
+                .placeholders(inherited).target("106").load();
+        mixed.migrate();
+        String acl="""
+                SELECT jsonb_agg(jsonb_build_array(oid,proowner,proacl,prosecdef,proconfig) ORDER BY oid)::text
+                FROM pg_proc WHERE proname IN ('pilot_drop_off_bound','check_business_booking','station_require_sort_facts',
+                'station_sort_read','station_manifest_read','linehaul_source','destination_delivery_read')
+                """;
+        var before=jdbc.queryForObject(acl,String.class);
+        locations.add("classpath:road-services-test");
+        var params=new HashMap<>(mixed.getConfiguration().getPlaceholders());
+        params.put("isolatedRoadTestDatabase","wrong_target");
+        assertThrows(org.flywaydb.core.api.FlywayException.class,()->Flyway.configure().configuration(mixed.getConfiguration())
+                .locations(locations.toArray(String[]::new)).placeholders(params).target("107").load().migrate());
+        params.put("isolatedRoadTestDatabase",jdbc.queryForObject("SELECT current_database()",String.class));
+        var services=Flyway.configure().configuration(mixed.getConfiguration()).locations(locations.toArray(String[]::new))
+                .placeholders(params).target("109").load();
+        assertEquals(3,services.migrate().migrationsExecuted);
+        services.validate();
+        assertEquals(0,services.migrate().migrationsExecuted);
+        locations.add("classpath:pickup-inventory-test");
+        params.put("isolatedRestore","false");
+        assertThrows(org.flywaydb.core.api.FlywayException.class,()->Flyway.configure().configuration(services.getConfiguration())
+                .locations(locations.toArray(String[]::new)).placeholders(params).target("111").load().migrate());
+        params.put("isolatedRestore","true");
+        var inventory=Flyway.configure().configuration(services.getConfiguration()).locations(locations.toArray(String[]::new))
+                .placeholders(params).target("111").load();
+        assertEquals(1,inventory.migrate().migrationsExecuted);
+        var destination=Flyway.configure().configuration(inventory.getConfiguration()).target("112").load();
+        assertEquals(1,destination.migrate().migrationsExecuted);
+        destination.validate();
+        assertEquals(0,destination.migrate().migrationsExecuted);
+        var recovery=Flyway.configure().configuration(destination.getConfiguration()).target("113").load();
+        assertEquals(1,recovery.migrate().migrationsExecuted);
+        recovery.validate();
+        assertEquals(0,recovery.migrate().migrationsExecuted);
+        assertFalse(jdbc.queryForObject("SELECT has_function_privilege('dispatch.guard_pickup_recovery()','EXECUTE')",Boolean.class));
+        assertFalse(jdbc.queryForObject("SELECT has_table_privilege('dispatch.pickup_assignment','UPDATE')",Boolean.class));
+        for (String kind:List.of("CONSENT","CLOSE")) {
+            var missing = assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
+                    () -> jdbc.update("""
+                        INSERT INTO dispatch.pickup_assignment (entry_id,kind,request_id,recovery_assignment,recovery_slot)
+                        VALUES (gen_random_uuid(),?,gen_random_uuid(),gen_random_uuid(),gen_random_uuid())
+                        """,kind));
+            assertTrue(missing.getMostSpecificCause().getMessage().contains("PICKUP_RECOVERY_CONFLICT"));
+        }
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM dispatch.pickup_assignment",Integer.class));
+        assertFalse(jdbc.queryForObject("SELECT has_table_privilege('dispatch.pickup_receiving_receipt','SELECT')",Boolean.class));
+        assertFalse(jdbc.queryForObject("SELECT has_column_privilege('dispatch.pilot_custody','pickup_proof_id','SELECT')",Boolean.class));
+        assertEquals(before,jdbc.queryForObject(acl,String.class));
+        assertFalse(jdbc.queryForObject("SELECT has_schema_privilege('merchant_coverage_reader','merchant','CREATE')",Boolean.class));
+        assertEquals(8,jdbc.queryForObject("SELECT count(*) FROM merchant.pilot_route WHERE service_code IN ('ROAD_ECO','ROAD_EXPRESS')",Integer.class));
+        for (var table:List.of("pricing.organization_contract_service","dispatch.intake_measurement")) {
+            for (var op:List.of("SELECT","INSERT","UPDATE","DELETE","TRUNCATE","REFERENCES","TRIGGER")) {
+                assertEquals(op.equals("SELECT") || op.equals("INSERT") && table.startsWith("dispatch."),
+                        jdbc.queryForObject("SELECT has_table_privilege(?,?)",Boolean.class,table,op));
+            }
+        }
     }
 
     private static String ownerRead(Database db,String sql) throws java.sql.SQLException {

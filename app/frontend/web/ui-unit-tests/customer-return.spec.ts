@@ -57,8 +57,14 @@ test('Return unavailable and read-only states never offer a write; disabled mode
   await open(page, 'disabled'); await expect(page.getByRole('region', { name: 'Yêu cầu hoàn hàng', exact: true })).toHaveCount(0);
 });
 
-for (const width of [360, 1280]) test('physical Return requires recipient ACK then independent Station result at ' + width, async ({ page }) => {
-  await page.setViewportSize({ width, height: 900 }); await open(page, 'physical');
+test('another Personal account cannot open a return request or receipt', async ({ page }) => {
+  await open(page, 'physical-personal-foreign');
+  await expect(page.locator('.sd-page')).toBeAttached();
+  await expect(page.getByRole('region')).toHaveCount(0);
+  await expect(page.getByRole('button')).toHaveCount(0);
+});
+for (const scenario of ['physical', 'physical-personal']) for (const width of [360, 1280]) test(scenario + ' Return requires recipient ACK then independent Station result at ' + width, async ({ page }) => {
+  await page.setViewportSize({ width, height: 900 }); await open(page, scenario);
   const receiving = page.getByRole('region', { name: 'Nhận lại hàng hoàn', exact: true });
   await receiving.getByRole('button', { name: 'Kiểm tra nhận hoàn', exact: true }).click();
   const confirm = receiving.getByRole('button', { name: 'Xác nhận đã nhận lại hàng', exact: true });
@@ -69,6 +75,7 @@ for (const width of [360, 1280]) test('physical Return requires recipient ACK th
   await receiving.getByRole('button', { name: 'Cập nhật biên nhận nhận hoàn', exact: true }).click();
   await expect(receiving.getByRole('status')).toContainText('Đã hoàn tất bàn giao hoàn 2 kiện');
   await expect(receiving.getByRole('status')).toContainText('10000000-0000-4000-8000-000000000129');
+  await expect(page.getByText('chờ Carrier xử lý', { exact: false })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 test('physical Return unknown only permits original receipt recovery and unavailable source cannot write', async ({ page }) => {

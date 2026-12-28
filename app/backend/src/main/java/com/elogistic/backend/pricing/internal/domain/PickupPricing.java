@@ -34,7 +34,7 @@ public final class PickupPricing {
         if (rates.isEmpty() || access == null)
             throw new PilotQuoteFailure(PILOT_DISABLED);
         var offer = access.requirePickup(route, choice);
-        if (offer == null || !choice.equals(offer.choice()) || !now.isBefore(offer.end()))
+        if (offer == null || !choice.equals(offer.choice()) || !now.isBefore(offer.start()))
             throw new PilotQuoteFailure(PRECONDITION_STALE);
         var rate = resolve(offer.serviceCode(), rules, now);
         var fee = rate.issue(offer.serviceCode(), rules, now);

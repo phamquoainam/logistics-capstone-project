@@ -28,6 +28,7 @@ public final class JdbcPickupPool implements PickupPoolReads {
     private final JdbcPickupCourierSchedule schedule;
     private final String environment;
     private final BooleanSupplier replacements;
+    private final boolean recoveryEnabled;
 
     public JdbcPickupPool(DataSource source, String environment, BooleanSupplier enabled,
                           PickupRequestReads orders, PickupEligibility eligibility, CarrierNetworkReads network) {
@@ -37,6 +38,13 @@ public final class JdbcPickupPool implements PickupPoolReads {
     public JdbcPickupPool(DataSource source, String environment, BooleanSupplier enabled,
                           PickupRequestReads orders, PickupEligibility eligibility, CarrierNetworkReads network,
                           BooleanSupplier replacements) {
+        this(source,environment,enabled,orders,eligibility,network,replacements,false);
+    }
+
+    public JdbcPickupPool(DataSource source, String environment, BooleanSupplier enabled,
+                          PickupRequestReads orders, PickupEligibility eligibility, CarrierNetworkReads network,
+                          BooleanSupplier replacements, boolean recoveryEnabled) {
+        this.recoveryEnabled = recoveryEnabled && "TEST".equals(environment);
         this.replacements = Objects.requireNonNull(replacements);
         stations = new JdbcStationReceivingScope(source, environment, () -> false, enabled);
         this.environment = environment;
@@ -79,6 +87,32 @@ public final class JdbcPickupPool implements PickupPoolReads {
 
     private Instant now() {
         return jdbc.queryForObject("SELECT clock_timestamp()", Timestamp.class).toInstant();
+    }
+
+    @Override public List<Recovery> recoveries(PickupDispatcher dispatcher, Ref station) {
+        if (!recoveryEnabled) throw new CourierSites.ScopeChanged();
+        return stations.operations(dispatcher, station.id(), Operation.PICKUP_ASSIGNMENT_WRITE, (resource, actor, scope) -> {
+            dispatcher.requireCurrent(resource);
+            if (!actor.equals(dispatcher.accountId())) throw new CourierSites.ScopeChanged();
+            scope.require(Operation.PICKUP_ASSIGNMENT_WRITE, actor, station.id(), station.version());
+            return JdbcPickupRecovery.pending(jdbc,station,actor);
+        });
+    }
+
+    @Override public Recovery confirm(PickupDispatcher dispatcher, Ref station, UUID consent, UUID key) {
+        if (!recoveryEnabled) throw new CourierSites.ScopeChanged();
+        return stations.operations(dispatcher, station.id(), Operation.PICKUP_ASSIGNMENT_WRITE, (resource, actor, scope) -> {
+            Runnable check = () -> {
+                dispatcher.requireCurrent(resource);
+                if (!actor.equals(dispatcher.accountId())) throw new CourierSites.ScopeChanged();
+                scope.require(Operation.PICKUP_ASSIGNMENT_WRITE, actor, station.id(), station.version());
+            };
+            check.run();
+            var result = JdbcPickupRecovery.confirm(jdbc,station,actor,consent,key);
+            check.run();
+            // stations.operations revalidates private IAM and Station facts before commit.
+            return result;
+        });
     }
 
     @Override public Options candidates(PickupDispatcher dispatcher, Candidates query) {
@@ -146,7 +180,7 @@ public final class JdbcPickupPool implements PickupPoolReads {
                            Function<UUID,Optional<String>> resolve) {
         // Every reader locks Couriers in the same order. Never expose an ineligible ID as the cursor.
         var ids = roster.shifts().stream()
-                .filter(shift -> shift.station().equals(query.station()) && slot.equals(shift.slot()))
+                .filter(shift -> shift.covers(query.station(), slot))
                 .map(PickupCourierSchedule.Shift::courier)
                 .filter(id -> !actor.equals(id) && (query.after() == null || id.toString().compareTo(query.after().toString()) > 0))
                 .sorted(Comparator.comparing(UUID::toString)).toList();

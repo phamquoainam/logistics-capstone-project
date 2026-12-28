@@ -64,15 +64,30 @@ final class NetworkRegistryPostgresCases {
 
     void pickupBookingBrowser() throws Exception { pickupBookings(true); }
 
-    private void pickupBookings(boolean browser) throws Exception {
+    private void pickupBookings(boolean browser) throws Exception { bookings(browser,false); }
+    void roadBookings() throws Exception { bookings(false,true); }
+
+    private void bookings(boolean browser,boolean road) throws Exception {
+        boolean recovery=road && "true".equals(System.getenv("ARGOPOST_PICKUP_RECOVERY_TEST"));
+        boolean physical=road && ("true".equals(System.getenv("ARGOPOST_ROAD_FLOW_TEST")) || recovery);
         var realm = UUID.randomUUID();
         var password = PostgresTestcontainersSupport.password();
-        try (var fixture = new AdminOnboardingPostgresFixture(container,realm)) {
+        try (var fixture = new AdminOnboardingPostgresFixture(container,realm,!physical)) {
             var db = fixture.database();
             db.flyway("latest",realm).migrate();
             fixture.staffOperator();
+            if (road) ReturnRecipientSchemaPostgresCases.roadServices(db,db.flyway("latest",realm));
             var source = new DriverManagerDataSource(db.url(),db.runtime(),db.runtimePassword());
             var jdbc = new JdbcTemplate(source);
+            if (physical) {
+                try(var pending=fixture.pendingToken(fixture.rootAccount())) {
+                    byte[] raw=pending.token();
+                    try { new LocalAdminInvitationActivation(source,fixture.protection(),Clock.systemUTC(),"TEST",true)
+                        .accept(pending.proof(),raw,password,UUID.randomUUID(),UUID.randomUUID()); }
+                    finally { java.util.Arrays.fill(raw,(byte)0); }
+                }
+                fixture.roots().activate(new LocalRealmBootstrapProvisioner.OfflineRealmCommand(UUID.randomUUID(),realm,"Isolated road flow test"));
+            }
             var operator = fixture.admin(Set.of(AdminReadContext.ENTRY, AdminReadContext.NETWORK,
                     AdminReadContext.NETWORK_WRITE),password);
             var policy = new AdminSessionPolicy(source,true,"TEST");
@@ -93,46 +108,94 @@ final class NetworkRegistryPostgresCases {
                 var authority = new JdbcAdminCommandAdmission(source,admission,policy,Clock.systemUTC(),true);
                 var registry = new JdbcCarrierNetworkCommands(source,authority,true);
                 var from = Instant.now().plusSeconds(5).truncatedTo(java.time.temporal.ChronoUnit.MICROS);
-                var station = authority.executeNetwork(request,c -> registry.createSite(c,UUID.randomUUID(),
-                        new CarrierNetworkCommands.SiteInput("SIM-DROP-A1","STATION",
-                        site("Pickup Station","SIM-A1","ACTIVE",from,true)),"Pickup origin station"));
-                var hub = authority.executeNetwork(request,c -> registry.createSite(c,UUID.randomUUID(),
-                        new CarrierNetworkCommands.SiteInput("PICKUP-HUB-A2","HUB",
-                        site("Pickup Hub","SIM-A2","ACTIVE",from,false)),"Pickup destination hub"));
-                var link = authority.executeNetwork(request,c -> registry.createLink(c,UUID.randomUUID(),
-                        new CarrierNetworkCommands.LinkInput(station.targetId(),hub.targetId(),"ROAD_STANDARD",
-                                "ARGO-SIM-COVERAGE-1","SIM-A1","SIM-DROP-A1",from.plusSeconds(1),null),
-                        "Pickup coverage link"));
-                var coverage = new JdbcCoverageAdministration(source,authority,true);
-                var active = from.plusSeconds(2);
-                var draft = authority.executeNetwork(request,c -> coverage.create(c,UUID.randomUUID(),
-                        new CoverageAdministration.Configuration("ARGO-SIM-COVERAGE-1","ROAD_STANDARD","SIM-A1",
-                                "SIM-A2",station.targetId(),hub.targetId(),link.targetId(),active,null),
-                        "Pickup service coverage"));
-                authority.executeNetwork(request,c -> coverage.publish(c,UUID.randomUUID(),draft.targetId(),1,
-                        "Published pickup coverage"));
-                var start = active.atZone(ZoneId.of("Asia/Ho_Chi_Minh")).toLocalDate()
-                        .with(java.time.temporal.TemporalAdjusters.next(DayOfWeek.MONDAY))
-                        .atTime(9,0).atZone(ZoneId.of("Asia/Ho_Chi_Minh")).toInstant();
-                db.ownerExecute("INSERT INTO merchant.pickup_slot_revision VALUES ('"+slot+"',1,'TEST',"
-                        +"'ARGO-SIM-COVERAGE-1','SIM-A1','ROAD_STANDARD','"+station.targetId()+"',1,"
-                        +"'Asia/Ho_Chi_Minh','"+start+"','"+start.plusSeconds(3600)+"','"+active+"',NULL,2)");
-                db.ownerExecute("INSERT INTO merchant.pickup_slot_revision SELECT '"+UUID.randomUUID()+"',1,environment,"
-                        +"dataset_version,area_code,service_code,station_id,station_version,zone_id,"
-                        +"starts_at+interval '1 hour',ends_at+interval '1 hour',effective_from,effective_to,capacity "
-                        +"FROM merchant.pickup_slot_revision WHERE slot_id='"+slot+"'");
-                // A superseded offer must disappear even when its replacement moved to a different area.
-                var retired = UUID.randomUUID();
-                db.ownerExecute("INSERT INTO merchant.pickup_slot_revision SELECT '"+retired+"',1,environment,"
-                        +"dataset_version,area_code,service_code,station_id,station_version,zone_id,starts_at,ends_at,"
-                        +"effective_from,effective_to,capacity FROM merchant.pickup_slot_revision WHERE slot_id='"+slot+"';"
-                        +"INSERT INTO merchant.pickup_slot_revision SELECT '"+retired+"',2,environment,dataset_version,"
-                        +"'SIM-A2',service_code,station_id,station_version,zone_id,starts_at,ends_at,effective_from,"
-                        +"effective_to,capacity FROM merchant.pickup_slot_revision WHERE slot_id='"+slot+"'");
-                var deadline = System.nanoTime()+TimeUnit.SECONDS.toNanos(12);
-                while (networkTime(jdbc).isBefore(active)) {
-                    assertTrue(System.nanoTime()<deadline,"Coverage not effective");
-                    Thread.sleep(50);
+                if (road) {
+                    var hours=new LinkedHashMap<String,List<String>>();
+                    for (String day:List.of("MON","TUE","WED","THU","FRI","SAT","SUN"))
+                        hours.put(day,List.of(recovery ? "00:00-23:59" : "08:00-18:00"));
+                    var sites=new LinkedHashMap<String,UUID>();
+                    for (String area:List.of("A1","A2","A3")) {
+                        var name=area.equals("A1")?"Ben Nam - An Phu":area.equals("A3")?"Cho Moi - An Phu":"Dong Cang - Binh Hai";
+                        var config=new CarrierNetworkCommands.SiteConfiguration(name,"Synthetic counter "+name,
+                                "SIM-"+area,null,null,"Asia/Ho_Chi_Minh",hours,
+                                List.of("SITE_READ","STATION_INTAKE","LINEHAUL_RECEIVING"),"ACTIVE",from,null);
+                        var created=authority.executeNetwork(request,c->registry.createSite(c,UUID.randomUUID(),
+                                new CarrierNetworkCommands.SiteInput("SIM-DROP-"+area,"STATION",config),"Isolated service counter"));
+                        sites.put(area,created.targetId());
+                    }
+                    var coverage=new JdbcCoverageAdministration(source,authority,true);
+                    var active=from.plusSeconds(2);
+                    for (String service:List.of("ROAD_STANDARD","ROAD_ECO","ROAD_EXPRESS")) {
+                        for (String target:List.of("A2","A3")) for(String origin:List.of("A1",target)) {
+                            var destination=origin.equals("A1")?target:"A1";
+                            var link=authority.executeNetwork(request,c->registry.createLink(c,UUID.randomUUID(),
+                                    new CarrierNetworkCommands.LinkInput(sites.get(origin),sites.get(destination),service,
+                                            "ARGO-SIM-COVERAGE-1","SIM-"+origin,"SIM-DROP-"+origin,from.plusSeconds(1),null),
+                                    "Directed counter link for isolated service test"));
+                            var config=new CoverageAdministration.Configuration("ARGO-SIM-COVERAGE-1",service,
+                                    "SIM-"+origin,"SIM-"+destination,sites.get(origin),sites.get(destination),link.targetId(),active,null);
+                            var draft=authority.executeNetwork(request,c->coverage.create(c,UUID.randomUUID(),config,"Isolated service coverage"));
+                            authority.executeNetwork(request,c->coverage.publish(c,UUID.randomUUID(),draft.targetId(),1,"Verified service route"));
+                        }
+                    }
+                    var day=active.atZone(ZoneId.of("Asia/Ho_Chi_Minh")).toLocalDate().plusDays(2);
+                    var start=day.atTime(physical ? 9 : 8,0).atZone(ZoneId.of("Asia/Ho_Chi_Minh")).toInstant();
+                    var end=day.atTime(10,0).atZone(ZoneId.of("Asia/Ho_Chi_Minh")).toInstant();
+                    for(String service:List.of("ROAD_STANDARD","ROAD_ECO","ROAD_EXPRESS")){
+                        var slotId=UUID.randomUUID();
+                        db.ownerExecute("INSERT INTO merchant.pickup_slot_revision VALUES ('"+slotId+"',1,'TEST',"
+                            +"'ARGO-SIM-COVERAGE-1','SIM-A1','"+service+"','"+sites.get("A1")+"',1,"
+                            +"'Asia/Ho_Chi_Minh','"+start+"','"+end+"','"+active+"',NULL,10)");
+                    }
+                    var deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(12);
+                    while(networkTime(jdbc).isBefore(active)) {
+                        assertTrue(System.nanoTime()<deadline,"Service routes not effective");
+                        Thread.sleep(50);
+                    }
+                } else {
+                    var station = authority.executeNetwork(request,c -> registry.createSite(c,UUID.randomUUID(),
+                            new CarrierNetworkCommands.SiteInput("SIM-DROP-A1","STATION",
+                            site("Pickup Station","SIM-A1","ACTIVE",from,true)),"Pickup origin station"));
+                    var hub = authority.executeNetwork(request,c -> registry.createSite(c,UUID.randomUUID(),
+                            new CarrierNetworkCommands.SiteInput("PICKUP-HUB-A2","HUB",
+                            site("Pickup Hub","SIM-A2","ACTIVE",from,false)),"Pickup destination hub"));
+                    var link = authority.executeNetwork(request,c -> registry.createLink(c,UUID.randomUUID(),
+                            new CarrierNetworkCommands.LinkInput(station.targetId(),hub.targetId(),"ROAD_STANDARD",
+                                    "ARGO-SIM-COVERAGE-1","SIM-A1","SIM-DROP-A1",from.plusSeconds(1),null),
+                            "Pickup coverage link"));
+                    var coverage = new JdbcCoverageAdministration(source,authority,true);
+                    var active = from.plusSeconds(2);
+                    var draft = authority.executeNetwork(request,c -> coverage.create(c,UUID.randomUUID(),
+                            new CoverageAdministration.Configuration("ARGO-SIM-COVERAGE-1","ROAD_STANDARD","SIM-A1",
+                                    "SIM-A2",station.targetId(),hub.targetId(),link.targetId(),active,null),
+                            "Pickup service coverage"));
+                    authority.executeNetwork(request,c -> coverage.publish(c,UUID.randomUUID(),draft.targetId(),1,
+                            "Published pickup coverage"));
+                    var zone = ZoneId.of("Asia/Ho_Chi_Minh");
+                    var monday = active.atZone(zone).toLocalDate()
+                            .with(java.time.temporal.TemporalAdjusters.next(DayOfWeek.MONDAY));
+                    // Keep the two-slot capacity boundary fixture separate from the Web schedule.
+                    int[] hours = browser ? new int[]{8,10,13,15} : new int[]{9,10};
+                    for (int hour : hours) {
+                        var start = monday.atTime(hour,0).atZone(zone).toInstant();
+                        var end = start.plusSeconds(browser ? 7200 : 3600);
+                        var id = hour == hours[0] ? slot : UUID.randomUUID();
+                        db.ownerExecute("INSERT INTO merchant.pickup_slot_revision VALUES ('"+id+"',1,'TEST',"
+                                +"'ARGO-SIM-COVERAGE-1','SIM-A1','ROAD_STANDARD','"+station.targetId()+"',1,"
+                                +"'Asia/Ho_Chi_Minh','"+start+"','"+end+"','"+active+"',NULL,"+(browser ? 10 : 2)+")");
+                    }
+                    // A superseded offer must disappear even when its replacement moved to a different area.
+                    var retired = UUID.randomUUID();
+                    db.ownerExecute("INSERT INTO merchant.pickup_slot_revision SELECT '"+retired+"',1,environment,"
+                            +"dataset_version,area_code,service_code,station_id,station_version,zone_id,starts_at,ends_at,"
+                            +"effective_from,effective_to,capacity FROM merchant.pickup_slot_revision WHERE slot_id='"+slot+"';"
+                            +"INSERT INTO merchant.pickup_slot_revision SELECT '"+retired+"',2,environment,dataset_version,"
+                            +"'SIM-A2',service_code,station_id,station_version,zone_id,starts_at,ends_at,effective_from,"
+                            +"effective_to,capacity FROM merchant.pickup_slot_revision WHERE slot_id='"+slot+"'");
+                    var deadline = System.nanoTime()+TimeUnit.SECONDS.toNanos(12);
+                    while (networkTime(jdbc).isBefore(active)) {
+                        assertTrue(System.nanoTime()<deadline,"Coverage not effective");
+                        Thread.sleep(50);
+                    }
                 }
             }
             S003CustomerBrowserRuntime.registerVerifiedOperationsCustomer(source);
@@ -142,14 +205,33 @@ final class NetworkRegistryPostgresCases {
                 S003CustomerBrowserRuntime.runPickupBooking(source, slot);
                 return;
             }
-            var org = UUID.randomUUID();
-            db.ownerExecute("SET argopost.operator_environment='TEST';SELECT merchant.configure_local_workspace('"
-                    +UUID.randomUUID()+"','PROVISION','"+org+"','Synthetic Pickup organization','"+customer
-                    +"','OWNER',ARRAY['dashboard.read','shipment.draft.read','shipment.draft.write','shipment.quote',"
-                    +"'shipment.book','shipment.finance.read'],'Isolated Booking regression');"
-                    +"SELECT pricing.configure_local_business_contract('"+UUID.randomUUID()+"','"+org
-                    +"','ACTIVATE',0,'Isolated Pickup contract')");
-            com.elogistic.backend.workflow.internal.PickupBookingPostgresCases.verify(source,customer,org,slot);
+            var trackingChecks=new java.util.ArrayList<Runnable>();
+            var roadOrgs=new java.util.ArrayList<UUID>();
+            for(String code:road?List.of("ROAD_ECO","ROAD_EXPRESS"):List.of("ROAD_STANDARD")) {
+                var org = UUID.randomUUID();
+                if(road) roadOrgs.add(org);
+                var name=road ? (code.equals("ROAD_ECO")?"An Phu Trading TEST":"Binh Hai Goods TEST") : "Synthetic Pickup organization";
+                db.ownerExecute("SET argopost.operator_environment='TEST';SELECT merchant.configure_local_workspace('"
+                        +UUID.randomUUID()+"','PROVISION','"+org+"','"+name+"','"+customer
+                        +"','OWNER',ARRAY['dashboard.read','shipment.draft.read','shipment.draft.write','shipment.quote',"
+                        +"'shipment.book','shipment.finance.read'],'Isolated Booking regression');"
+                        +"SELECT pricing.configure_local_business_contract('"+UUID.randomUUID()+"','"+org
+                        +"','ACTIVATE',0,'Isolated Pickup contract')");
+                if (road) {
+                    trackingChecks.add(com.elogistic.backend.workflow.internal.PickupBookingPostgresCases.verifyRoad(source,customer,org,slot,code,()->
+                        db.ownerExecute("INSERT INTO pricing.organization_contract_service SELECT c.id,c.version,c.organization_id,t.service_code,t.version,"
+                            +"transaction_timestamp(),transaction_timestamp()+interval '1 day' FROM pricing.organization_pilot_contract c "
+                            +"CROSS JOIN pricing.pilot_tariff_version t WHERE c.organization_id='"+org+"' AND c.state='ACTIVE' "
+                            +"AND t.service_code IN ('ROAD_ECO','ROAD_EXPRESS')")));
+                } else com.elogistic.backend.workflow.internal.PickupBookingPostgresCases.verify(source,customer,org,slot);
+            }
+            if (recovery) {
+                LinehaulSourceOrderingPostgresCases.pickupRecovery(fixture,source,password,customer,roadOrgs.getFirst());
+            } else if (physical && LinehaulSourceOrderingPostgresCases.roadFlow(fixture,source,password)==4) {
+                trackingChecks.forEach(Runnable::run);
+                System.out.println("ROAD_FLOW_POD=8 TRACKING=4 NOTICE=4");
+            }
+            if(road && !recovery) com.elogistic.backend.workflow.internal.PickupBookingPostgresCases.roadPickup(source,customer,roadOrgs);
         }
     }
 
@@ -290,11 +372,51 @@ final class NetworkRegistryPostgresCases {
     void businessCodThroughIntakeWithReviewCoverage() throws Exception {
         genuineOpenBookingAndCustodyRejectNetworkChanges(true,false,ReceivingCase.COD_INTAKE_REVIEW);
     }
+    /** BL-501 owns one Browser, original issuer and database through the continuation.
+     * No single-E credential, clock or prepared marker can opt into this path. */
+    @FunctionalInterface interface BatchContinuation {
+        void accept(AdminOnboardingPostgresFixture fixture,javax.sql.DataSource source,UUID organization,
+                    UUID station,UUID hub,com.elogistic.backend.finance.internal.infrastructure.FreshCodReviewCoverage coverage,
+                    Map<UUID,UUID> originals) throws Exception;
+    }
+    static List<List<com.elogistic.backend.orders.api.StationParcelReads.Label>> requireIntakePairs(
+            AdminOnboardingPostgresFixture fixture,javax.sql.DataSource source,Map<UUID,UUID> originals) throws Exception {
+        var jdbc=new org.springframework.jdbc.core.JdbcTemplate(source);
+        assertEquals(3,originals.size());
+        var pairs=new ArrayList<List<com.elogistic.backend.orders.api.StationParcelReads.Label>>();
+        var baseline=CourierCompletionWriterPostgresCases.unrelated(fixture);
+        for(var order:new TreeMap<>(originals).entrySet()) {
+            var original=NativeCodCohortProof.readOriginal(source,order.getKey());
+            assertEquals(order.getValue(),original.obligation());
+            var labels=jdbc.queryForList("SELECT id FROM orders.pilot_parcel WHERE shipment_id=? ORDER BY id",
+                    UUID.class,order.getKey()).stream().map(id->
+                    new com.elogistic.backend.orders.api.StationParcelReads.Label(id,order.getKey(),
+                    com.elogistic.backend.orders.internal.infrastructure.PilotLabelRenderer.barcode(id))).toList();
+            NativeCodCohortProof.requireUnassigned(source,labels,original,baseline);
+            pairs.add(labels);
+        }
+        return List.copyOf(pairs);
+    }
+    void businessCodBatchThroughIntake(BatchContinuation next)throws Exception {
+        batchHost(ReceivingCase.COD_INTAKE_REVIEW,Objects.requireNonNull(next));
+    }
+    private void batchHost(ReceivingCase mode,BatchContinuation next)throws Exception {
+        if(finalDevice!=null || financeContinuation!=null || completionConsumer!=ReleasedCompletionCohortConsumer.DEFAULT
+                || Boolean.getBoolean("test.e.business-clock") || !System.getProperty("test.pod.final-mode","").isEmpty()
+                || Boolean.getBoolean("test.return-source"))
+            throw new IllegalStateException("BL501_FRESH_ORIGINAL_HOST_REQUIRED");
+        genuineOpenBookingAndCustodyRejectNetworkChanges(true,false,mode,null,
+                LinehaulIncidentReportPostgresCases.ReceivingProof.NONE,null,next);
+    }
     void businessCodThroughAssignment() throws Exception {
         assertTrue(Boolean.getBoolean("test.pod.full-application"));
-        genuineOpenBookingAndCustodyRejectNetworkChanges(true,false,ReceivingCase.COD_ASSIGNMENT);
+        if(Boolean.getBoolean("test.bl501.counter"))
+            NativeCodFinalAcceptance.requireCounterBatch(Boolean.getBoolean("test.bl501.assignments"),
+                    System.getProperty("test.bl501.device"),Boolean.getBoolean("test.e.business-clock"));
+        if(Boolean.getBoolean("test.bl501.assignments"))batchHost(ReceivingCase.COD_BATCH_ASSIGNMENT,null);
+        else genuineOpenBookingAndCustodyRejectNetworkChanges(true,false,ReceivingCase.COD_ASSIGNMENT);
     }
-    private enum ReceivingCase { COD_ASSIGNMENT,COD_INTAKE,COD_INTAKE_REVIEW,REROUTE_APPROVAL,REROUTE_CONTEXT,INCIDENT_ASSIGNMENT,INCIDENT,NONE,CURRENT,HISTORICAL,NEGATIVE,FRESH_SOURCE,FRESH_BUSINESS_SOURCE,ASSIGNMENT,RELEASE,RELEASE_WORKFLOW,RELEASE_WORKFLOW_BUSINESS,COMPLETION,COMPLETION_BUSINESS,MANIFEST_CUSTODY }
+    private enum ReceivingCase { COD_BATCH_ASSIGNMENT,COD_ASSIGNMENT,COD_INTAKE,COD_INTAKE_REVIEW,REROUTE_APPROVAL,REROUTE_CONTEXT,INCIDENT_ASSIGNMENT,INCIDENT,NONE,CURRENT,HISTORICAL,NEGATIVE,FRESH_SOURCE,FRESH_BUSINESS_SOURCE,ASSIGNMENT,RELEASE,RELEASE_WORKFLOW,RELEASE_WORKFLOW_BUSINESS,COMPLETION,COMPLETION_BUSINESS,MANIFEST_CUSTODY }
     void genuineLinehaulIncidentNativeHost(LinehaulIncidentReportPostgresCases.NativeConsumer consumer)throws Exception{
         genuineOpenBookingAndCustodyRejectNetworkChanges(false,false,ReceivingCase.INCIDENT_ASSIGNMENT,Objects.requireNonNull(consumer));
     }
@@ -331,15 +453,27 @@ final class NetworkRegistryPostgresCases {
             LinehaulIncidentReportPostgresCases.NativeConsumer nativeConsumer,
             LinehaulIncidentReportPostgresCases.ReceivingProof receivingProof,
             ReleasedCompletionCohortConsumer.DeadlineAware completion) throws Exception {
+        genuineOpenBookingAndCustodyRejectNetworkChanges(handover,sourceOrdering,mode,nativeConsumer,receivingProof,completion,null);
+    }
+    private void genuineOpenBookingAndCustodyRejectNetworkChanges(boolean handover,boolean sourceOrdering,ReceivingCase mode,
+            LinehaulIncidentReportPostgresCases.NativeConsumer nativeConsumer,
+            LinehaulIncidentReportPostgresCases.ReceivingProof receivingProof,
+            ReleasedCompletionCohortConsumer.DeadlineAware completion,BatchContinuation batch) throws Exception {
         if(receivingProof!=LinehaulIncidentReportPostgresCases.ReceivingProof.NONE)assertEquals(ReceivingCase.REROUTE_APPROVAL,mode);
 
         boolean codAssignment=mode==ReceivingCase.COD_ASSIGNMENT;
-        boolean codCoverage=mode==ReceivingCase.COD_INTAKE_REVIEW||codAssignment;
+        boolean batchAssignment=mode==ReceivingCase.COD_BATCH_ASSIGNMENT;
+        Instant batchUntil=batchAssignment?NativeCodFinalAcceptance.batchDeadline(Instant.now()):null;
+        if(batchAssignment && Boolean.getBoolean("test.bl501.one-pass"))
+            com.elogistic.backend.workflow.internal.BusinessCodBrowserConfiguration.startIndependentTestCase(batchUntil);
+        boolean codCoverage=mode==ReceivingCase.COD_INTAKE_REVIEW||codAssignment||batchAssignment;
         if(finalDevice!=null && !codAssignment)throw new IllegalStateException("E_ONLY");
         boolean reroute=mode==ReceivingCase.REROUTE_CONTEXT||mode==ReceivingCase.REROUTE_APPROVAL;
         boolean receiving=mode!=ReceivingCase.NONE&&mode!=ReceivingCase.INCIDENT_ASSIGNMENT&&!reroute,historicalReceiving=mode==ReceivingCase.HISTORICAL,freshRestrictions=reroute||codAssignment||codCoverage||mode==ReceivingCase.COD_INTAKE||mode==ReceivingCase.FRESH_SOURCE||mode==ReceivingCase.FRESH_BUSINESS_SOURCE||mode==ReceivingCase.ASSIGNMENT||mode==ReceivingCase.RELEASE||mode==ReceivingCase.RELEASE_WORKFLOW||mode==ReceivingCase.RELEASE_WORKFLOW_BUSINESS||mode==ReceivingCase.COMPLETION||mode==ReceivingCase.COMPLETION_BUSINESS||mode==ReceivingCase.MANIFEST_CUSTODY;
         UUID realm=UUID.randomUUID();String password=PostgresTestcontainersSupport.password();
-        try(var fixture=new AdminOnboardingPostgresFixture(container,realm,false)){
+        try(var android=batchAssignment && System.getProperty("test.bl501.device")!=null
+                    ?NativeCodFinalAcceptance.prepareBatch():null;
+            var fixture=new AdminOnboardingPostgresFixture(container,realm,false)){
             var database=fixture.database();database.flyway(mode==ReceivingCase.REROUTE_APPROVAL?"79":mode==ReceivingCase.COMPLETION?"73":freshRestrictions?"latest":handover?"63":"latest",realm).migrate();fixture.staffOperator();
             if(codCoverage)com.elogistic.backend.finance.internal.infrastructure.CodReviewEvidencePostgresCases.migrate(database,realm,false);
             if(Boolean.getBoolean("test.e.business-clock")){
@@ -370,7 +504,7 @@ final class NetworkRegistryPostgresCases {
                 // This scenario genuinely needs destination Ops TRANSFER_READ.
                 // Configure the registered receiving capability before any work;
                 // never weaken Workforce capability rules or inject a Site row.
-                var hubConfig=reroute?new CarrierNetworkCommands.SiteConfiguration(hubBase.name(),hubBase.locationText(),hubBase.areaCode(),hubBase.latitude(),hubBase.longitude(),hubBase.timezone(),hubBase.operatingHours(),List.of("SITE_READ","LINEHAUL_RECEIVING"),hubBase.state(),hubBase.effectiveFrom(),hubBase.effectiveTo()):hubBase;
+                var hubConfig=(reroute||batchAssignment)?new CarrierNetworkCommands.SiteConfiguration(hubBase.name(),hubBase.locationText(),hubBase.areaCode(),hubBase.latitude(),hubBase.longitude(),hubBase.timezone(),hubBase.operatingHours(),List.of("SITE_READ","LINEHAUL_RECEIVING"),hubBase.state(),hubBase.effectiveFrom(),hubBase.effectiveTo()):hubBase;
                 var hub=authority.executeNetwork(request,c->registry.createSite(c,UUID.randomUUID(),new CarrierNetworkCommands.SiteInput("OPEN-WORK-HUB-A2","HUB",hubConfig),"Owned genuine intake Hub prerequisite"));
                 var input=new CarrierNetworkCommands.LinkInput(station.targetId(),hub.targetId(),"ROAD_STANDARD","ARGO-SIM-COVERAGE-1","SIM-A1","SIM-DROP-A1",starts.plusSeconds(2),null);
                 var link=authority.executeNetwork(request,c->registry.createLink(c,UUID.randomUUID(),input,"Owned genuine intake link prerequisite"));
@@ -389,12 +523,15 @@ final class NetworkRegistryPostgresCases {
                 // CSRF rechecks borrow a separate runtime connection while the Ops transaction is open.
                 // Coverage keeps one pool/store for the owning fixture lifetime.
                 // Other cases retain their existing Browser-local pool.
-                var financeCoverage=codCoverage?new com.elogistic.backend.finance.internal.infrastructure.FreshCodReviewCoverage(source,organization):null;
+                var financeCoverage=codCoverage?new com.elogistic.backend.finance.internal.infrastructure.FreshCodReviewCoverage(
+                        source,organization,batch==null&&!batchAssignment?1:3):null;
                 if(completionConsumer instanceof ReturnCompletionPostgresCases returns) {
                     returns.prepare(fixture,source,organization);
-                    S003CustomerBrowserRuntime.runOperations(source,fixture.operationsTestOperator(),station.targetId(),freshRestrictions,organization,false,null,returns);
+                    S003CustomerBrowserRuntime.runOperations(source,fixture.operationsTestOperator(),station.targetId(),freshRestrictions,organization,false,null,returns,null);
                 }else if(codCoverage){
-                    S003CustomerBrowserRuntime.runOperations(source,fixture.operationsTestOperator(),station.targetId(),freshRestrictions,organization,codIntake,financeCoverage);
+                    if(batchAssignment && NativeCodFinalAcceptance.financeRequested())
+                        financeCoverage.openRegister(NativeCounterWeb.validated("BL501_OPENING_REGISTER"));
+                    S003CustomerBrowserRuntime.runOperations(source,fixture.operationsTestOperator(),station.targetId(),freshRestrictions,organization,codIntake,financeCoverage,null,batchUntil);
                     assertFalse(lifetime.isClosed(),"BOOKING_HOST_MUST_NOT_CLOSE_FINANCE_DATASOURCE");
                     try(var next=new org.springframework.context.support.GenericApplicationContext()){
                         next.getBeanFactory().registerSingleton("dataSource",source);
@@ -404,6 +541,27 @@ final class NetworkRegistryPostgresCases {
                             Class.forName("com.elogistic.backend.finance.internal.infrastructure.JdbcCodReviewEvidence")).length);
                     }
                     assertFalse(lifetime.isClosed(),"NEXT_HOST_MUST_NOT_CLOSE_FINANCE_DATASOURCE");
+                    if(batch!=null||batchAssignment){
+                        var tx=new org.springframework.transaction.support.TransactionTemplate(
+                                new org.springframework.jdbc.support.JdbcTransactionManager(source));
+                        var originals=Objects.requireNonNull(tx.execute(t->financeCoverage.originalBatch()));
+                        requireIntakePairs(fixture,source,originals);
+                        assertEquals(0,jdbc.queryForObject(
+                                "SELECT count(*) FROM finance.cod_review_evidence WHERE kind<>'COVERAGE'",Integer.class));
+                        if(batchAssignment) {
+                            var publishing=new JdbcCoverageAdministration(source,authority,true);
+                            var effective=Instant.now().plusSeconds(4).truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+                            var route=new CoverageAdministration.Configuration("ARGO-SIM-COVERAGE-1","ROAD_STANDARD",
+                                    "SIM-A1","SIM-A2",station.targetId(),hub.targetId(),link.targetId(),effective,batchUntil);
+                            var draft=authority.executeNetwork(request,c->publishing.create(c,UUID.randomUUID(),route,"Owned batch Sorting route"));
+                            authority.executeNetwork(request,c->publishing.publish(c,UUID.randomUUID(),draft.targetId(),1,"Owned batch route publication"));
+                            new LinehaulReceivingCommandPostgresCases().assignBatch(fixture,source,password,
+                                    station.targetId(),hub.targetId(),authority,registry,request,financeCoverage,effective,batchUntil,android);
+                        } else batch.accept(fixture,source,organization,station.targetId(),hub.targetId(),financeCoverage,originals);
+                        assertFalse(lifetime.isClosed(),"BL501_ISSUER_LIFETIME");
+                        assertEquals(originals,tx.execute(t->financeCoverage.originalBatch()));
+                        return;
+                    }
                 }else try(var pool=runtimePool(source,"owned-s003-operations-browser")){
                     S003CustomerBrowserRuntime.runOperations(pool,fixture.operationsTestOperator(),station.targetId(),freshRestrictions,organization,codIntake);
                 }

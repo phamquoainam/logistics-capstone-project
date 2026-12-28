@@ -44,11 +44,54 @@ tăng cap43, COD Pickup hoặc Production. Chưa có runtime acceptance M5.1.
   phân công. Đổi lịch ghi version mới và kiểm lại Coverage/Slot. Cả hai thao tác
   làm mất hiệu lực version cũ đối với pool và assignment.
 - Assignment và hủy/đổi lịch phải kiểm lại current version trong transaction,
-  bảo đảm tối đa một kết quả hợp lệ. Phân công xong thì chặn hủy/đổi lịch.
+  bảo đảm tối đa một kết quả hợp lệ. Sau phân công, người gửi không được
+  trực tiếp hủy hoặc đổi lịch.
 - Sau khi Courier đã thực nhận, giữ immutable proof/history và current
   custody đến khi có policy handback/Return riêng và chuyển giao vật lý thật.
   Request, Booking hay Merchant READY chỉ xác nhận đặt lịch hoặc chuẩn bị.
   Chúng không cấp quyền tự giải phóng assignment, chuyển holder hay tạo Return.
+
+### Đề xuất giờ mới sau khi lấy thất bại hoặc lỡ giờ · BL-401
+
+Chỉ áp dụng cho TEST có [V113](../../app/backend/src/test/resources/pickup-inventory-test/V113__pickup_sender_consent_and_closure.sql)
+và bật rõ `shipping.pilot.pickup-recovery-enabled`. Giao diện điều phối dùng
+`VITE_PICKUP_RECOVERY=1` cùng chức năng điều phối Pickup. Không mặc định bản
+V110 đã có luồng này.
+
+1. Chỉ xét đúng phân công hiện hành đã ghi nhận `FAIL`, hoặc đã hết khung giờ
+   mà chưa có lần lấy nào. Chặn khi đã nhận hàng, có bằng chứng thu kiện,
+   custody hoặc sự kiện Tracking. Không tự suy diễn đã lấy thất bại từ việc
+   chưa thấy biên nhận trong giờ hẹn.
+2. Người gửi có quyền trên vận đơn chọn **Đề xuất giờ lấy hàng**. Gửi
+   `POST {base}/shipments/{id}/pickup/consent`, với `base` là
+   `/api/v1/customer` hoặc `/api/v1/merchant-organizations/{organizationId}`.
+   Kiểm phiên bản hiện tại qua `If-Match`, gửi `slotId` và `slotVersion` của
+   khung giờ khác còn hiệu lực. Biên nhận `CONSENT` giữ nguyên phiên bản
+   yêu cầu. Trạng thái từ `AVAILABLE` sang `PENDING` vẫn hiển thị lịch cũ.
+   Đề xuất mới thay đề xuất cũ, giữ lịch sử.
+3. Điều phối viên đọc `GET /api/v1/ops/sites/{siteId}/pickup-recoveries?stationVersion=…`
+   và xác nhận bằng `POST /api/v1/ops/sites/{siteId}/pickup-recoveries/{consentId}`
+   với `stationVersion` trong body. Người xác nhận phải khác người gửi và
+   Courier đã phân công. Kiểm `SITE_READ`, `PICKUP_ASSIGNMENT_READ` và
+   `PICKUP_ASSIGNMENT_WRITE` còn hiệu lực tại trạm. Chỉ chấp nhận đề xuất
+   hiện hành đã commit, kiểm lại khung giờ, Coverage và quyền đến commit.
+4. Trong cùng giao dịch, ghi `CLOSE` cho phân công cũ và `RESCHEDULE` cho
+   phiên bản yêu cầu kế tiếp. Đọc lại hàng chờ để phân công mới. Không tự
+   phân công, tạo Booking mới, đổi giá hoặc chuyển custody.
+
+Mỗi POST có `Idempotency-Key` riêng. Khi mất phản hồi, kiểm tra trạng thái
+và chỉ gửi lại đúng nội dung với khóa gốc để đối chiếu biên nhận. Không coi
+phản hồi không rõ là thành công. Kiểm hai phía trong
+[Web người gửi](../../app/frontend/web/ui-unit-tests/pilot-ui.spec.ts) và
+[Web điều phối](../../app/frontend/web/ui-unit-tests/pickup-dispatch.spec.ts).
+Các ca trên dùng API mô phỏng. Ca tích hợp [Pickup Booking](../../app/frontend/web/runtime-tests/pickup-booking-runtime.spec.ts)
+chạy với `roadServiceBookingIsolated`, `ARGOPOST_PICKUP_RECOVERY_TEST=true`
+và PostgreSQL TEST dùng một lần. Build Web customer với
+`VITE_PICKUP_RECOVERY=1` và `VITE_PICKUP_DISPATCH=1`. Nếu dùng thư mục
+build riêng cho Ops, truyền `-Dtest.pickup.recovery.web=<đường dẫn tuyệt đối>`.
+Hai phiên trình duyệt tách biệt gửi và xác nhận cùng đề xuất. Sau khi tải lại,
+đề xuất đã xử lý rời hàng chờ. Đối chiếu phiên bản mới, biên nhận gốc và
+lịch sử phân công trong cùng cơ sở dữ liệu.
 
 ### Hợp đồng bàn giao logic
 

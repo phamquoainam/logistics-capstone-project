@@ -29,23 +29,32 @@ async function login(page: import('@playwright/test').Page) {
 }
 test('real SYSTEM HTTPS login reads confirmed PostgreSQL counts and exact unpaid obligations', async ({ page }) => {
   await login(page); await expect(page.getByRole('button', { name: 'Kiện hàng: 5 kiện' })).toBeVisible(); await expect(page.getByRole('button', { name: 'Đã tiếp nhận: 1 vận đơn' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Cước chưa thanh toán: 125.000 VND' })).toBeVisible(); await expect(page.getByRole('heading', { name: 'Tình trạng API quản trị' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Cước chưa thanh toán khi đặt đơn: 125.000 VND' })).toBeVisible(); await expect(page.getByRole('heading', { name: 'Tình trạng API quản trị' })).toBeVisible();
   await page.getByText('Nguồn dữ liệu & phạm vi thống kê', { exact: true }).click(); await expect(page.getByText('Nguồn nghiệp vụ chưa được triển khai').first()).toBeVisible(); await expect(page.getByText('Giao thành công', { exact: true })).toHaveCount(0);
   await page.screenshot({ path: resolve(directory!, 'admin-real-desktop.png'), fullPage: true, animations: 'disabled' });
   await expect(page.locator('.iw-nav-group')).toHaveCount(9);
   await expect(page.getByRole('tab')).toHaveCount(7);
   await page.getByRole('tab', { name: 'Finance Exposure', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Cước chưa thanh toán: 125.000 VND' })).toBeVisible();
+  await expect(page.getByText(/Cước gốc bao gồm cả đơn đã hủy/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Cước chưa thanh toán khi đặt đơn: 125.000 VND' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Vận đơn đã đặt: 2 vận đơn' })).toHaveCount(0);
   await page.getByRole('tab', { name: 'Merchant Queue', exact: true }).click();
   await expect(page.locator('[data-state="UNAVAILABLE"]')).toContainText('Chưa có nguồn hồ sơ');
   await expect(page.locator('.ap-kpi')).toHaveCount(0);
+  const network = page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/admin/carrier-sites' && r.request().method() === 'GET');
   await page.getByRole('tab', { name: 'Network & SLA', exact: true }).click();
-  await expect(page.locator('[data-state="UNAVAILABLE"]')).toContainText('SIM-DROP');
+  const sites = await network;
+  expect(sites.status()).toBe(200);
+  expect(await sites.json()).toMatchObject({ total: 0, items: [] });
+  await expect(page.getByText('0 địa điểm trong phạm vi hiện tại', { exact: true })).toBeVisible();
+  await expect(page.getByText(/Chưa có số liệu về đối tác hoặc mức độ đáp ứng SLA/)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Cấu hình và lịch sử' })).toHaveCount(0);
   await page.getByRole('tab', { name: 'Decisions', exact: true }).click();
   await expect(page.locator('[data-state="UNAVAILABLE"]')).toContainText('ApprovalTask');
   await page.getByRole('tab', { name: 'Platform Health', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Tình trạng API quản trị' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Tình trạng dịch vụ', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Administration API', exact: true })).toBeVisible();
+  await expect(page.getByText('Đang phản hồi', { exact: true })).toBeVisible();
   const health = page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/admin/dashboard/platform');
   await page.goto('/admin/platform/health'); expect((await health).status()).toBe(200);
   await expect(page.getByRole('heading', { name: 'Tình trạng dịch vụ', exact: true })).toBeVisible();

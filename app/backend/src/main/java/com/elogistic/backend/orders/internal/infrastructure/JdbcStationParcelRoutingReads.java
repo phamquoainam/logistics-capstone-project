@@ -53,12 +53,14 @@ public final class JdbcStationParcelRoutingReads implements StationParcelRouting
         var before = parcel(access, binding);
         var rows = jdbc.query("SELECT s.quote_id,CAST(s.quote_snapshot AS VARCHAR) FROM orders.pilot_shipment s "
             + "JOIN orders.pilot_parcel p ON p.shipment_id=s.id WHERE p.id=? AND s.id=? AND s.booking_state='CONFIRMED'",
-            (r,n) -> snapshot(r.getObject(1, UUID.class), r.getString(2)), binding.parcelId(), binding.shipmentId());
+            (r,n) -> decode(r.getObject(1, UUID.class), r.getString(2),()->parcels.pickupOrigin(access,binding).stationCode()),
+            binding.parcelId(), binding.shipmentId());
         if (rows.size() != 1) throw unavailable();
         var booked = rows.getFirst();
         // Quote JSON has no service: resolve the exact immutable tariff, never a current price.
         var service = tariffs.get(access::requireCurrent, booked.tariffVersion());
         if (service == null || !booked.tariffVersion().equals(service.tariffVersion())
+                || booked.pickupService()!=null && !booked.pickupService().equals(service.serviceCode())
                 || service.serviceCode() == null || !service.serviceCode().matches("[A-Z][A-Z0-9_]{0,31}")) throw unavailable();
         var after = parcel(access, binding);
         if (!before.equals(after)) throw unavailable();
@@ -167,9 +169,13 @@ public final class JdbcStationParcelRoutingReads implements StationParcelRouting
     }
 
     record Booked(String tariffVersion, String datasetVersion, String originCode,
-                          String destinationCode, String classification, String dropOffCode) {}
+                          String destinationCode, String classification, String dropOffCode, String pickupService) {}
 
     static Booked snapshot(UUID quote, String raw) {
+        return decode(quote,raw,null);
+    }
+
+    private static Booked decode(UUID quote,String raw,java.util.function.Supplier<String> pickupOrigin) {
         try {
             JsonNode root = JSON.readTree(raw);
             if (root == null || !root.isObject() || quote == null || quote.equals(new UUID(0,0))
@@ -178,9 +184,15 @@ public final class JdbcStationParcelRoutingReads implements StationParcelRouting
             if (route == null || !route.isObject() || !route.propertyNames().equals(Set.of(
                     "datasetVersion","originCode","destinationCode","classification","dropOffCode"))) throw unavailable();
             String classification = text(route,"classification",8);
-            if (!Set.of("INTRA","INTER").contains(classification)) throw unavailable();
+            if (!Set.of("INTRA","INTER","LOCAL").contains(classification)) throw unavailable();
+            var pickup=root.get("pickupSelection");
+            if (pickup!=null && (!route.get("dropOffCode").isNull() || pickupOrigin==null
+                    || !"TEST".equals(text(pickup,"environment",8))
+                    || !text(route,"originCode",32).equals(text(pickup,"areaCode",32)))) throw unavailable();
             return new Booked(text(root,"tariffVersion",64), text(route,"datasetVersion",64),
-                text(route,"originCode",32), text(route,"destinationCode",32), classification, text(route,"dropOffCode",32));
+                text(route,"originCode",32), text(route,"destinationCode",32), classification,
+                pickup==null ? text(route,"dropOffCode",32) : pickupOrigin.get(),
+                pickup==null ? null : text(pickup,"serviceCode",32));
         } catch (RuntimeException malformed) { throw unavailable(); }
     }
 

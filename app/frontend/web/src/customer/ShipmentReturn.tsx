@@ -76,8 +76,8 @@ function ReturnForm({ scope, shipment }: { scope: ReturnCommand; shipment: Props
   }
   return <section className="sr-request" aria-label="Yêu cầu hoàn hàng">
     <h3 ref={heading} tabIndex={-1}>Yêu cầu hoàn hàng</h3>
-    <p>Chỉ dành cho kiện non-COD đủ điều kiện theo xác minh của Carrier. Yêu cầu không tự duyệt hoàn, chuyển người giữ kiện hoặc xác nhận đã hoàn hàng.</p>
-    {receipt ? <><div role="status"><p>Đã ghi nhận yêu cầu cho {receipt.parcelIds.length} kiện; chờ Carrier xử lý theo điều kiện nghiệp vụ.</p>
+    {!receipt && <p>Bạn có thể yêu cầu hoàn các kiện không thu hộ (COD) đủ điều kiện. ArgoPost sẽ kiểm tra từng kiện trước khi duyệt.</p>}
+    {receipt ? <><div role="status"><p>Đã ghi nhận yêu cầu cho {receipt.parcelIds.length} kiện.</p>
       <dl className="se-facts"><div><dt>Mã yêu cầu</dt><dd className="pb-code">{receipt.requestId}</dd></div>
         <div><dt>Biên nhận yêu cầu</dt><dd className="pb-code">{receipt.receiptId}</dd></div>
         <div><dt>Thời điểm</dt><dd>{shipmentDate(receipt.recordedAt)}</dd></div></dl>

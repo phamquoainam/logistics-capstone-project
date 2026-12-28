@@ -3,6 +3,7 @@ package com.elogistic.backend.orders.internal.infrastructure;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.Revision;
 import com.elogistic.backend.orders.api.ReturnHandoverReads;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.*;
 import javax.sql.DataSource;
@@ -37,6 +38,34 @@ public final class ReturnClaimPostgresCases {
         tx.executeWithoutResult(status->guard.guard((ConnectionHolder)TransactionSynchronizationManager.getResource(source),shipment,requester));
     }
 
+    // Synthetic review input only. No approval, receipt, handover or custody change.
+    public static void verifyPersonal(DataSource source,ReturnHandoverReads.RequesterAccess access,long boundary) {
+        var sql=new JdbcTemplate(source);
+        var current=new java.util.concurrent.atomic.AtomicBoolean(true);
+        record Booking(String database,UUID owner,UUID shipment,UUID key) {}
+        var booking=sql.queryForObject("""
+                SELECT current_database(),owner_id,shipment_id,operation_key FROM orders.pilot_booking_receipt
+                """,(r,n)->new Booking(r.getString(1),r.getObject(2,UUID.class),r.getObject(3,UUID.class),r.getObject(4,UUID.class)));
+        var shipment=booking.shipment();
+        var owner=booking.owner();
+        var parcels=sql.queryForList("SELECT id FROM orders.pilot_parcel WHERE shipment_id=?",UUID.class,shipment);
+        var review=new JdbcBusinessReturnEligibility.PersonalReview(booking.database(),boundary,owner,shipment,
+                booking.key(),Set.copyOf(parcels),UUID.randomUUID(),"b".repeat(64));
+        var guard=new JdbcBusinessReturnEligibility(source,access,review,current::get);
+        requireFresh(source,guard,shipment,owner);
+        assertThrows(IllegalStateException.class,()->requireFresh(source,guard,shipment,UUID.randomUUID()));
+        var changed=new JdbcBusinessReturnEligibility.PersonalReview(review.database(),boundary,owner,shipment,
+                review.booking(),Set.of(parcels.getFirst(),UUID.randomUUID()),review.reviewer(),review.evidenceSha256());
+        var wrongPair=new JdbcBusinessReturnEligibility(source,access,changed,current::get);
+        assertThrows(IllegalStateException.class,()->requireFresh(source,wrongPair,shipment,owner));
+
+        var tx=new TransactionTemplate(new DataSourceTransactionManager(source));
+        tx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        lostCoverageRollsBack(tx,()->guard.guard((ConnectionHolder)TransactionSynchronizationManager.getResource(source),
+                shipment,owner),current);
+        assertThrows(IllegalStateException.class,()->requireFresh(source,guard,shipment,owner));
+    }
+
     public static void verify(DataSource source,JdbcBusinessReturnEligibility guard,
             JdbcBusinessReturnEligibility foreign,UUID shipment,UUID requester,
             java.util.concurrent.atomic.AtomicBoolean coverage,Callable<Boolean> revoke,
@@ -49,6 +78,20 @@ public final class ReturnClaimPostgresCases {
         tx.executeWithoutResult(s->verify.run());
         assertThrows(IllegalStateException.class,()->tx.executeWithoutResult(s->foreign.guard(
                 (ConnectionHolder)TransactionSynchronizationManager.getResource(source),shipment,requester)));
+        lostCoverageRollsBack(tx,verify,coverage);
+        coverage.set(true);
+        assertTrue(contend(source,tx,verify,revoke));
+        assertThrows(RuntimeException.class,()->tx.executeWithoutResult(s->verify.run()));
+        assertTrue(restore.call());
+        tx.executeWithoutResult(s->verify.run());
+        assertEquals(201,contend(source,tx,verify,claim));
+        assertThrows(IllegalStateException.class,()->tx.executeWithoutResult(s->verify.run()));
+        assertEquals(200,closeClaim.call());
+        assertThrows(IllegalStateException.class,()->tx.executeWithoutResult(s->verify.run()));
+    }
+
+    private static void lostCoverageRollsBack(TransactionTemplate tx,Runnable verify,
+            java.util.concurrent.atomic.AtomicBoolean coverage) {
         var completion=new java.util.concurrent.atomic.AtomicInteger(-1);
         assertThrows(IllegalStateException.class,()->tx.executeWithoutResult(s->{
             verify.run();
@@ -59,15 +102,6 @@ public final class ReturnClaimPostgresCases {
         }));
         assertEquals(TransactionSynchronization.STATUS_ROLLED_BACK,completion.get());
         assertFalse(coverage.get());
-        coverage.set(true);
-        assertTrue(contend(source,tx,verify,revoke));
-        assertThrows(RuntimeException.class,()->tx.executeWithoutResult(s->verify.run()));
-        assertTrue(restore.call());
-        tx.executeWithoutResult(s->verify.run());
-        assertEquals(201,contend(source,tx,verify,claim));
-        assertThrows(IllegalStateException.class,()->tx.executeWithoutResult(s->verify.run()));
-        assertEquals(200,closeClaim.call());
-        assertThrows(IllegalStateException.class,()->tx.executeWithoutResult(s->verify.run()));
     }
 
     private static void missingApproval(DataSource source,JdbcBusinessReturnEligibility guard,TransactionTemplate tx) {

@@ -28,7 +28,9 @@ import static org.junit.jupiter.api.Assertions.*;
 public final class AdminBrowserRuntime {
     @TestConfiguration(proxyBeanMethods=false) @EnableAutoConfiguration
     @Import({ProductionIdentityHttpConfiguration.class,ProductionIdentityReads.class,ProductionIdentityErrors.class,
-        AdminDashboardHttp.class,MerchantOrganizationGovernanceHttp.class,AdminWorkNotificationsHttp.class,
+        AdminDashboardHttp.class,CarrierNetworkHttp.class,
+        com.elogistic.backend.dispatch.internal.infrastructure.JdbcCarrierNetworkReads.class,
+        MerchantOrganizationGovernanceHttp.class,AdminWorkNotificationsHttp.class,
         com.elogistic.backend.notifications.internal.AdminWorkNotificationsConfiguration.class,
         com.elogistic.backend.workflow.internal.AdminWorkNotificationsComposition.class,
         com.elogistic.backend.merchant.internal.AdminAssignmentNoticesConfiguration.class,com.elogistic.backend.notifications.internal.AdminDashboardConfiguration.class,

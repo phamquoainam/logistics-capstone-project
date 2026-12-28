@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useState } from 'react';
 import { customerClient, CustomerApiError } from './client';
 import type { BusinessContext } from './business-data';
-import type { BusinessPreparation, PickupPage, PickupSlot, PickupTime, ShippingDraft } from './client';
+import type { BusinessPreparation, ExtraService, PickupPage, PickupSlot, PickupTime, ShippingDraft } from './client';
 
 export function pickupTimeLabel(time: PickupTime) {
   const formatter = new Intl.DateTimeFormat('vi-VN', {
@@ -19,16 +19,17 @@ export function samePickup(a?: PickupTime, b?: PickupTime) {
 type Props = {
   draft: ShippingDraft | BusinessPreparation;
   business?: BusinessContext;
+  service?: ExtraService;
   origin: string;
   destination: string;
   selected?: PickupSlot;
   onSelect: (slot?: PickupSlot) => void;
 };
 
-export function PickupSchedule({ draft, business, origin, destination, selected, onSelect }: Props) {
+export function PickupSchedule({ draft, business, service, origin, destination, selected, onSelect }: Props) {
   const address = draft.input.sender.address;
-  const read = useCallback((page: number) => customerClient.readPickupSlots(draft, origin, destination, page, business),
-    [draft, origin, destination, business]);
+  const read = useCallback((page: number) => customerClient.readPickupSlots(draft, origin, destination, page, business, service),
+    [draft, origin, destination, business, service]);
   return <PickupTimes selected={selected} onSelect={onSelect}
     address={[address.addressLine, address.locality, address.administrativeArea].join(', ')}
     read={read} />;

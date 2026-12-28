@@ -38,10 +38,10 @@ public final class JdbcPersonalShipmentManagement implements PersonalShipmentMan
         int page=Integer.parseInt(rawPage);if(page>500||!"20".equals(p.getOrDefault("size","20")))throw invalid();
         String status=option(p,"status","",Set.of("","WAITING_FOR_HANDOVER","AT_STATION"));
         String sort=option(p,"sort","NEWEST",Set.of("NEWEST","OLDEST","FEE_DESC","FEE_ASC"));
-        String service=option(p,"service","",Set.of("","ROAD_STANDARD"));
+        String service=option(p,"service","",Set.of("","ROAD_STANDARD","ROAD_ECO","ROAD_EXPRESS"));
         option(p,"obligation","",Set.of("","UNPAID"));
         String origin=p.getOrDefault("origin",""),destination=p.getOrDefault("destination","");
-        if(p.containsKey("origin")!=p.containsKey("destination")||p.containsKey("origin")&&!Set.of("SIM-A1/SIM-A2","SIM-A2/SIM-A1","SIM-A1/SIM-B1","SIM-B1/SIM-A1").contains(origin+"/"+destination))throw invalid();
+        if(p.containsKey("origin")!=p.containsKey("destination")||p.containsKey("origin")&&!Set.of("SIM-A1/SIM-A2","SIM-A2/SIM-A1","SIM-A1/SIM-B1","SIM-B1/SIM-A1","SIM-A1/SIM-A3").contains(origin+"/"+destination))throw invalid();
         Instant now=clock.instant().truncatedTo(ChronoUnit.MICROS),end=now.plusNanos(1000),from=null;
         if(p.containsKey("from")!=p.containsKey("until"))throw invalid();
         if(p.containsKey("from"))try{
@@ -55,7 +55,10 @@ public final class JdbcPersonalShipmentManagement implements PersonalShipmentMan
         if(from!=null){where.append(" AND s.created_at>=?");args.add(Timestamp.from(from));}
         if(find!=null){where.append(" AND lower(concat_ws(' ',s.code,s.draft_snapshot->>'reference',s.draft_snapshot#>>'{sender,name}',s.draft_snapshot#>>'{sender,phone}',s.draft_snapshot#>>'{recipient,name}',s.draft_snapshot#>>'{recipient,phone}')) LIKE ? ESCAPE '!'");args.add(find);}
         if(recipient!=null){where.append(" AND lower(concat_ws(' ',s.draft_snapshot#>>'{recipient,name}',s.draft_snapshot#>>'{recipient,phone}')) LIKE ? ESCAPE '!'");args.add(recipient);}
-        if(!service.isEmpty())where.append(" AND s.quote_snapshot->>'tariffVersion'='ARGO-ROAD-TARIFF-1'");
+        if(!service.isEmpty()){
+            where.append(" AND s.quote_snapshot->>'tariffVersion'=?");
+            args.add(com.elogistic.backend.pricing.api.RoadService.valueOf(service).pilotVersion());
+        }
         if(!origin.isEmpty()){where.append(" AND s.quote_snapshot#>>'{route,originCode}'=? AND s.quote_snapshot#>>'{route,destinationCode}'=?");args.add(origin);args.add(destination);}
         String selected=status.isEmpty()?"true":status.equals("AT_STATION")?"accepted":"NOT accepted";
         String ordering=switch(sort){case "OLDEST"->"created_at ASC,id ASC";case "FEE_DESC"->"total_vnd DESC,id ASC";case "FEE_ASC"->"total_vnd ASC,id ASC";default->"created_at DESC,id ASC";};

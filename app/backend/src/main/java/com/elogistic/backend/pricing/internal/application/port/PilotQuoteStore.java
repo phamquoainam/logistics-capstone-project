@@ -6,6 +6,7 @@ public interface PilotQuoteStore {
     record Stored(Quote quote,String keyId,byte[] hash){public Stored{hash=hash.clone();}@Override public byte[] hash(){return hash.clone();}@Override public String toString(){return "StoredQuote[redacted]";}}
     void lockOwner(UUID owner);
     Rules rules(Instant now);
+    default Map<com.elogistic.backend.pricing.api.RoadService,Rules> dropOffOffers(Instant now) { return Map.of(); }
     Optional<Rules> issuedRules(String version,Instant issuedAt);
     Optional<Stored> byKey(UUID owner,UUID key);
     Optional<Quote> find(UUID owner,UUID id,boolean lock);

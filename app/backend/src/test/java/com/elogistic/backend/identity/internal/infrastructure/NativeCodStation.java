@@ -1,6 +1,8 @@
 package com.elogistic.backend.identity.internal.infrastructure;
 
 import com.elogistic.backend.dispatch.api.DeliveryAssignments;
+import com.elogistic.backend.finance.internal.infrastructure.FreshCodReviewCoverage;
+import com.elogistic.backend.identity.internal.infrastructure.CurrentLegCommandPostgresCases.ReadyForAssignment;
 import com.elogistic.backend.dispatch.api.DestinationDeliveryFacts;
 import com.elogistic.backend.orders.api.StationParcelReads.Binding;
 import com.elogistic.backend.dispatch.api.StationDeliveryRelease.*;
@@ -134,6 +136,45 @@ final class NativeCodStation {
         }
     }
 
+    // Only this isolated issuer and its three original final receiving proofs can expand the page.
+    static final class Batch {
+        private final FreshCodReviewCoverage coverage;
+        private final List<ReadyForAssignment> ready;
+        private final Set<UUID> released=new HashSet<>();
+        Batch(FreshCodReviewCoverage coverage,List<ReadyForAssignment> ready) {
+            this.coverage=Objects.requireNonNull(coverage);
+            this.ready=List.copyOf(ready);
+            require(this.ready.size()==3 && this.ready.stream().map(ReadyForAssignment::trip).distinct().count()==3
+                    && this.ready.stream().map(ReadyForAssignment::confirmKey).distinct().count()==3);
+        }
+        void requireReceipt(UUID trip,UUID key) {
+            require(ready.stream().anyMatch(r->trip.equals(r.trip()) && key.equals(r.confirmKey())));
+        }
+        synchronized List<Row> held(NativeCodCohortProof.Original original,UUID trip,UUID courier,boolean release) {
+            var originals=coverage.originalBatch();
+            require(original.obligation().equals(originals.get(original.shipment()))
+                    && !released.contains(original.shipment()) && (release || released.isEmpty()));
+            var unseen=new HashSet<>(originals.keySet());
+            var parcels=new HashSet<UUID>();
+            var rows=new ArrayList<Row>();
+            for(var proof:ready) {
+                var items=proof.create().items();
+                require(courier.equals(proof.create().courierId()) && items.size()==2);
+                UUID shipment=items.getFirst().binding().shipmentId();
+                require(unseen.remove(shipment) && trip.equals(proof.trip())==shipment.equals(original.shipment()));
+                for(var item:items) {
+                    UUID id=item.binding().parcelId();
+                    require(parcels.add(id) && shipment.equals(item.binding().shipmentId()));
+                    if(!released.contains(shipment))
+                        rows.add(new Row(id,shipment,PilotLabelRenderer.barcode(id),item.custodyVersion()));
+                }
+            }
+            require(unseen.isEmpty());
+            return List.copyOf(rows);
+        }
+        private synchronized void released(UUID shipment) { released.add(shipment); }
+    }
+
     private final DataSource source;
     private final JdbcOperationalStaffAdmission admission;
     private final DestinationDeliveryFacts physical;
@@ -141,10 +182,17 @@ final class NativeCodStation {
     private final ReceivingReceipt receipt;
     private final List<Label> labels;
     private final NativeCodCohortProof.Original original;
+    private final Batch batch;
 
     NativeCodStation(DataSource source, JdbcOperationalStaffAdmission admission, DestinationDeliveryFacts physical,
                      UUID staff, UUID site, UUID trip, ReceivingReceipt receipt, List<Label> labels,
                      NativeCodCohortProof.Original original) {
+        this(source,admission,physical,staff,site,trip,receipt,labels,original,null);
+    }
+    NativeCodStation(DataSource source, JdbcOperationalStaffAdmission admission, DestinationDeliveryFacts physical,
+                     UUID staff, UUID site, UUID trip, ReceivingReceipt receipt, List<Label> labels,
+                     NativeCodCohortProof.Original original,Batch batch) {
+        this.batch=batch;
         this.source=Objects.requireNonNull(source);
         this.admission=Objects.requireNonNull(admission);
         this.physical=Objects.requireNonNull(physical);
@@ -155,6 +203,11 @@ final class NativeCodStation {
         this.labels=List.copyOf(labels);
         this.original=Objects.requireNonNull(original);
         require(original.shipment().equals(NativeCodCohortProof.shipment(labels)));
+    }
+
+    NativeCodStation afterReleaseGrant(JdbcOperationalStaffAdmission current) {
+        require(batch!=null);
+        return new NativeCodStation(source,current,physical,staff,site,trip,receipt,labels,original,batch);
     }
 
     Instant bound(Instant until) { return NativeCodCohortProof.deadline(until,original); }
@@ -288,6 +341,7 @@ final class NativeCodStation {
                 require(pending.isEmpty());
             } finally { c.rollback(); }
         }
+        if(batch!=null)batch.released(original.shipment());
     }
     void configure(Map<String,Object> settings) {
         NativeCodCohortProof.configureStation(source,labels,original,settings);
@@ -298,8 +352,11 @@ final class NativeCodStation {
         var snapshot=admission.execute("scoped-issued-ops",UUID.randomUUID(),ctx -> {
             require(staff.equals(ctx.actor().accountId()));
             return physical.list(DestinationDeliveryPhysicalPostgresCases.access(admission,ctx),site,null,null,25,view -> {
-                var result=match(view.page(),site,expectedCode,trip,receipt,labels);
-                for (var label:labels) view.requireHeld(label.parcelId(),label.shipmentId());
+                boolean release=Boolean.TRUE.equals(input.get("codRelease"));
+                var held=batch==null?null:batch.held(original,trip,(UUID)input.get("courier"),release);
+                var result=match(view.page(),site,expectedCode,trip,receipt,labels,held);
+                for (var row:held==null?result.labels():held) view.requireHeld(row.parcelId(),row.shipmentId());
+                if(held!=null && !release)input.put("batchHeld",held);
                 return result;
             });
         });
@@ -313,11 +370,22 @@ final class NativeCodStation {
 
     static Snapshot match(DestinationDeliveryFacts.Page page, UUID site, String code, UUID trip,
                           ReceivingReceipt receipt, List<Label> labels) {
+        return match(page,site,code,trip,receipt,labels,null);
+    }
+    static Snapshot match(DestinationDeliveryFacts.Page page, UUID site, String code, UUID trip,
+                          ReceivingReceipt receipt, List<Label> labels,List<Row> expected) {
         var shipment=NativeCodCohortProof.shipment(labels);
+        int count=expected==null?2:expected.size();
         require(DestinationDeliveryFacts.SCHEMA.equals(page.schemaVersion()) && page.matchesWindow(null,null,25)
-                && page.total()==2 && page.nextAfter()==null && site.equals(page.site().id())
+                && page.total()==count && page.items().size()==count && page.nextAfter()==null && site.equals(page.site().id())
                 && code.equals(page.site().code()) && "STATION".equals(page.site().type()) && page.site().version()>0);
-        NativeCodCohortProof.requirePair(labels,page.items().stream().map(DestinationDeliveryFacts.Held::parcelId).toList());
+        if(expected!=null) {
+            var actual=page.items().stream().map(i->new Row(i.parcelId(),i.shipmentId(),
+                    PilotLabelRenderer.barcode(i.parcelId()),i.custodyVersion())).toList();
+            require(Set.copyOf(expected).size()==count && Set.copyOf(expected).equals(Set.copyOf(actual)));
+        }
+        NativeCodCohortProof.requirePair(labels,page.items().stream().filter(i->shipment.equals(i.shipmentId()))
+                .map(DestinationDeliveryFacts.Held::parcelId).toList());
         NativeCodCohortProof.requirePair(labels,receipt.items().stream().map(i->i.parcelId()).toList());
         List<Row> rows=new ArrayList<>();
         for (var label:labels) {

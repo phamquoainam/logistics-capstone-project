@@ -15,7 +15,7 @@ final class StationReleaseWorkflowPostgresCases {
     interface Call {StationDeliveryRelease.Result run(UUID key,StationDeliveryRelease.Command command,Runnable afterWrite);}
     interface Read {StationDeliveryRelease.Workspace run(Function<StationDeliveryRelease.View,StationDeliveryRelease.Workspace> projection);}
     interface Recover {StationDeliveryRelease.Workspace run(UUID key, StationDeliveryRelease.Command command);}
-    private static StationDeliveryRelease.Command scan(StationDeliveryRelease.Reference reference,StationParcelReads.Label label){return new StationDeliveryRelease.Command(reference,StationDeliveryRelease.Operation.SCAN,new StationDeliveryRelease.Scan(new StationParcelReads.Binding(label.parcelId(),label.shipmentId()),label.barcode()),null);}
+    static StationDeliveryRelease.Command scan(StationDeliveryRelease.Reference reference,StationParcelReads.Label label){return new StationDeliveryRelease.Command(reference,StationDeliveryRelease.Operation.SCAN,new StationDeliveryRelease.Scan(new StationParcelReads.Binding(label.parcelId(),label.shipmentId()),label.barcode()),null);}
 
     @FunctionalInterface
     interface StationBrowser {

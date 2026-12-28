@@ -34,7 +34,13 @@ public interface BusinessQuotes {
                    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
                    Long codAmountVnd,
                    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
-                   PickupSelection.Choice pickup) {
+                   PickupSelection.Choice pickup,
+                   @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+                   RoadService serviceCode) {
+        public Request(UUID preparationId,long preparationVersion,UUID facilityId,PilotQuotes.Route route,
+                       List<PilotQuotes.Parcel> parcels,boolean ordinaryGoodsConfirmed,Long codAmountVnd,PickupSelection.Choice pickup) {
+            this(preparationId,preparationVersion,facilityId,route,parcels,ordinaryGoodsConfirmed,codAmountVnd,pickup,null);
+        }
         public Request(UUID preparationId,long preparationVersion,UUID facilityId,PilotQuotes.Route route,
                        List<PilotQuotes.Parcel> parcels,boolean ordinaryGoodsConfirmed) {
             this(preparationId,preparationVersion,facilityId,route,parcels,ordinaryGoodsConfirmed,null,null);
@@ -48,6 +54,7 @@ public interface BusinessQuotes {
             this(preparationId,preparationVersion,facilityId,route,parcels,ordinaryGoodsConfirmed,null,pickup);
         }
         public Request {
+            if (serviceCode == RoadService.ROAD_STANDARD) serviceCode = null;
             if (pickup != null && codAmountVnd != null) throw new IllegalArgumentException("COD_DROP_OFF_REQUIRED");
             parcels=List.copyOf(parcels);
         }
@@ -87,6 +94,7 @@ public interface BusinessQuotes {
     }
     Optional<Contract> contract(Access access);
     PilotQuotes.Rules rules(Access access);
+    default Map<RoadService,PilotQuotes.Rules> dropOffOffers(Access access) { return Map.of(); }
     Quote create(Access access,Request request,UUID key);
     Quote get(Access access,UUID id);
     boolean usable(Access access,Quote quote);

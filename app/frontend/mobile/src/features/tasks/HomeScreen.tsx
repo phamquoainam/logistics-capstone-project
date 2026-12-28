@@ -131,7 +131,7 @@ export function HomeScreen({ sessionManager, subject, sites, deliveryAssignments
         ) : taking && pickup ? (
           !refreshing && !errorMessage && <CourierPickupPanel key={scope} service={pickup} sites={sites} />
         ) : (
-          <CourierDeliveryAssignmentsPanel service={deliveryAssignments} releaseService={deliveryRelease} completionService={deliveryCompletion} accountId={subject?.accountId ?? null}
+          !refreshing && !errorMessage && <CourierDeliveryAssignmentsPanel service={deliveryAssignments} releaseService={deliveryRelease} completionService={deliveryCompletion} accountId={subject?.accountId ?? null}
             securityVersion={subject?.securityVersion ?? null} sites={sites} refreshSequence={refreshSequence} revealPod={revealPod} />
         )}
 

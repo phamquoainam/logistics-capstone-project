@@ -19,6 +19,9 @@ public interface StationParcelReads {
         void requireHeld(Binding binding);
     }
     record Binding(UUID parcelId, UUID shipmentId) {}
+    /** Original Pickup receiving event for an exact held binding. Never proof of present custody. */
+    record PickupOrigin(String stationCode, java.time.Instant receivedAt, String provenance) {}
+    default PickupOrigin pickupOrigin(Access access,Binding binding){throw new IllegalStateException("STATION_PARCEL_SOURCE_UNAVAILABLE");}
     record Parcel(UUID parcelId, UUID shipmentId, String barcode, String parcelState,
                   String handlingState, long handlingVersion) {}
     /** Immutable booked identity only; contains no current custody/lifecycle claim. */

@@ -30,7 +30,7 @@ public final class JdbcAdminOversightReads implements AdminOversightReads {
             var actual=new HashSet<>(jdbc.query("SELECT parcel_id FROM orders.pilot_parcel_event WHERE event_id=? AND shipment_id=?",(r,n)->r.getObject(1,UUID.class),event.id(),id));
             if(!actual.equals(new HashSet<>(parcels.stream().map(Parcel::id).toList())))throw new AdminOversightReads.Failure("SERVICE_UNAVAILABLE");
             acceptance=events.getFirst().getValue();
-        }else if(!row.status().equals("BOOKED"))throw new AdminOversightReads.Failure("SERVICE_UNAVAILABLE");
+        }else if(!Set.of("BOOKED","CANCELLED").contains(row.status()))throw new AdminOversightReads.Failure("SERVICE_UNAVAILABLE");
         actor.requireOversightFacts();return new Facts(row,parcels,events.stream().map(Map.Entry::getKey).toList(),acceptance);
     }
 }

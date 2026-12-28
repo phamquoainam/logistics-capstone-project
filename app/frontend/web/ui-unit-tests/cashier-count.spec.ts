@@ -63,6 +63,10 @@ test('Không giành lại ô nhập khi thu ngân chọn mệnh giá ngay sau kh
   await expect(page.getByRole('alert')).toContainText('999');
 });
 
+function countReceipt(page: Page) {
+  return page.getByRole('status').filter({ hasText: 'Đã ghi nhận kiểm đếm. Mã biên nhận' }).locator('strong');
+}
+
 for (const width of [1280, 360]) {
   test('Kiểm đếm từng khoản, không bù trừ tại ' + width, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
@@ -98,10 +102,33 @@ for (const width of [1280, 360]) {
       (button as HTMLButtonElement).click();
     });
     await expect(page.getByRole('heading', { name: /Biên nhận kiểm đếm/ })).toBeVisible();
+    await expect(countReceipt(page)).toHaveText('10000000-0000-4000-8000-000000000009');
     await expect(page.locator('body')).toHaveAttribute('data-writes', '1');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   });
 }
+
+test('Ba khoản bằng nhau, từ chối biên nhận trùng mã thu dù tổng đúng và chỉ tra lại', async ({ page }) => {
+  await openSheet(page, 'batch-loss');
+  for (let i = 0; i < 3; i++) {
+    if (i) await page.getByRole('button', { name: /Đếm tiếp/ }).click();
+    await page.getByLabel(/^100\.000/).fill('3');
+    await page.getByLabel(/^20\.000/).fill('2');
+    await page.getByLabel(/^5\.000/).fill('1');
+    await page.getByLabel(/Lẻ/).fill('678');
+  }
+  await expect(page.locator('tfoot td').filter({ hasText: /1\.037\.034/ })).toHaveCount(3);
+  await page.getByRole('button', { name: /Kiểm tra trước/ }).click();
+  await page.getByRole('button', { name: /Xác nhận số thực/ }).click();
+  const recover = page.getByRole('button', { name: 'Tra biên nhận' });
+  await recover.click();
+  await expect(page.getByRole('alert')).toContainText('Chưa xác minh');
+  await expect(countReceipt(page)).toHaveCount(0);
+  await recover.click();
+  await expect(countReceipt(page)).toHaveText('10000000-0000-4000-8000-000000000009');
+  await expect(page.locator('body')).toHaveAttribute('data-writes', '1');
+  await expect(page.locator('body')).toHaveAttribute('data-reads', '2');
+});
 
 test('Mất phản hồi, cùng tổng sai mệnh giá, chỉ tra lại đúng lệnh gốc', async ({ page }) => {
   await openSheet(page, 'loss');
@@ -110,9 +137,11 @@ test('Mất phản hồi, cùng tổng sai mệnh giá, chỉ tra lại đúng l
   const recover = page.getByRole('button', { name: 'Tra biên nhận' });
   await recover.click();
   await expect(page.getByRole('alert')).toContainText('Chưa xác minh');
+  await expect(countReceipt(page)).toHaveCount(0);
   await expect(page.getByRole('button')).toHaveCount(1);
   await recover.click();
   await expect(page.getByText(/Đã ghi nhận kiểm đếm/)).toBeVisible();
+  await expect(countReceipt(page)).toHaveText('10000000-0000-4000-8000-000000000009');
   await expect(page.locator('body')).toHaveAttribute('data-writes', '1');
   await expect(page.locator('body')).toHaveAttribute('data-reads', '2');
 });

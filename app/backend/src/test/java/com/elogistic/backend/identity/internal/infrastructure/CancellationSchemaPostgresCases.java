@@ -88,6 +88,32 @@ final class CancellationSchemaPostgresCases {
         }
         assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM orders.shipment_action_revision WHERE decision='CANCELLED'",Integer.class));
         assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM finance.pilot_shipping_obligation WHERE state='UNPAID'",Integer.class));
+        assertEquals(2,jdbc.queryForObject("""
+                SELECT count(DISTINCT s.id) FROM orders.pilot_shipment s
+                JOIN pricing.pilot_quote q ON q.id=s.quote_id AND q.consumed_by=s.id
+                JOIN finance.pilot_shipping_obligation f ON f.shipment_id=s.id AND f.quote_id=q.id
+                WHERE f.state='UNPAID' AND f.currency='VND'
+                  AND f.amount_vnd=s.total_vnd AND f.amount_vnd=q.total_vnd
+                  AND to_jsonb(q)->>'cod_selection' IS NULL AND to_jsonb(q)->>'pickup_selection' IS NULL
+                """,Integer.class));
+        var facts=new com.elogistic.backend.orders.internal.infrastructure.JdbcAdminShipmentFacts(source);
+        var from=jdbc.queryForObject("SELECT min(created_at) FROM orders.pilot_shipment",java.sql.Timestamp.class).toInstant();
+        var cancelledAt=jdbc.queryForObject(
+                "SELECT recorded_at FROM orders.shipment_action_revision WHERE kind='CANCEL' AND decision='CANCELLED'",
+                java.sql.Timestamp.class).toInstant();
+        var cancelledId=jdbc.queryForObject(
+                "SELECT shipment_id FROM orders.shipment_action_revision WHERE kind='CANCEL' AND decision='CANCELLED'",
+                java.util.UUID.class);
+        var until=cancelledAt.plusSeconds(1);
+        assertThrows(SecurityException.class,()->facts.capture(()->{throw new SecurityException();},from,until,cancelledAt,null));
+        // Scoped adapter check against the real browser cancellation. No grant or endpoint is added.
+        com.elogistic.backend.orders.api.AdminShipmentFacts.Access read=()->{};
+        assertTrue(facts.capture(read,from,until,cancelledAt.minusNanos(1000),"BOOKED").stream()
+                .anyMatch(row->row.id().equals(cancelledId)));
+        assertTrue(facts.capture(read,from,until,cancelledAt,null).stream()
+                .anyMatch(row->row.id().equals(cancelledId)&&row.status().equals("CANCELLED")));
+        assertFalse(facts.capture(read,from,until,cancelledAt,"BOOKED").stream()
+                .anyMatch(row->row.id().equals(cancelledId)));
     }
     /** Executes the actual gate against catalog changes before any business records exist.
      * Expected results are literal: the admitted V91 schema passes; each loss of proof denies. */

@@ -6,6 +6,10 @@ import java.util.*;
 
 /** Dedicated OPS admission into the existing Dispatch intake transaction. */
 public interface OperationalStationIntake {
+    record Measurement(int weightGrams,int lengthMm,int widthMm,int heightMm) {}
+    default StationIntake.Acceptance acceptMeasured(OperationalStaffAdmission.Context context,UUID site,
+            PilotHandling.CarrierCargo cargo,List<UUID> scans,long expected,String inspection,UUID key,
+            Map<UUID,Measurement> measuredByScan) { throw new IllegalStateException("INTAKE_MEASUREMENT_UNAVAILABLE"); }
     record HeldParcel(UUID parcelId,UUID scanId,String stationCode) {}
     record ReceiptDetail(StationIntake.Receipt receipt,UUID actorId,Instant occurredAt,List<HeldParcel> parcels) {
         public ReceiptDetail { parcels=List.copyOf(parcels); }

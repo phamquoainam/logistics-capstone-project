@@ -68,9 +68,9 @@ const station: StationOperationsClient = {
   scanStationParcel: (code, barcode, key) => session.operationsRequest(path(code, '/scans'), value => {
     if (!object(value) || Object.keys(value).length !== 6 || !uuid(value.id) || !uuid(value.shipmentId) || !uuid(value.parcelId) || value.stationCode !== code || value.barcode !== barcode || typeof value.scannedAt !== 'string' || !Number.isFinite(Date.parse(value.scannedAt))) throw invalid(); return value as StationScan;
   }, 'POST', { barcode }, key),
-  acceptStationShipment: (code, id, scanIds, version, key) => {
+  acceptStationShipment: (code, id, scanIds, version, key, measurements) => {
     if (!uuid(id) || ![0, 1].includes(version) || !scanIds.length || scanIds.length > 5 || !scanIds.every(uuid) || new Set(scanIds).size !== scanIds.length) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
-    return session.operationsRequest(path(code, '/shipments/' + id + '/acceptance'), value => { const v = view(value, code, id); if (v.cargo.handling.state !== 'AT_STATION') throw invalid(); return v; }, 'POST', { scanIds, inspection: 'MATCHED' }, key, version);
+    return session.operationsRequest(path(code, '/shipments/' + id + '/acceptance'), value => { const v = view(value, code, id); if (v.cargo.handling.state !== 'AT_STATION') throw invalid(); return v; }, 'POST', { scanIds, inspection: 'MATCHED', ...(measurements && { measurements }) }, key, version);
   },
   stationReceipt: (code, key) => { if (!uuid(key)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED')); return session.operationsRequest(path(code, '/receipts/' + key), value => {
     if (!object(value) || Object.keys(value).length !== 4 || !['SCAN', 'ACCEPT'].includes(String(value.operation)) || !uuid(value.targetId) || !uuid(value.shipmentId) || value.outcome !== 'COMMITTED') throw invalid(); return value as { operation: 'SCAN' | 'ACCEPT'; targetId: string; shipmentId: string; outcome: 'COMMITTED' };
@@ -80,6 +80,10 @@ const station: StationOperationsClient = {
 };
 session.subscribe(() => { if (session.getSnapshot().status !== 'authenticated') sites.clear(); });
 export const operationsClient = {
+  listCounterStations: async () => (await siteDirectory()).filter(s => s.type === 'STATION'
+    && s.capabilities.includes('SITE_READ') && s.capabilities.includes('STATION_INTAKE')),
+  stationCounter: session.stationCounter,
+  counterLabel: session.counterLabel,
   physicalReturnsEnabled: stationReturnsEnabled,
   returnPlanningPending: session.returnPlanningPending,
   returnPlanning: (code: string, returnId: string, shipmentId: string, manifestId: string | null = null, afterManifest: string | null = null) => session.returnPlanning({

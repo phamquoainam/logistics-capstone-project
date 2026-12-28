@@ -12,6 +12,50 @@ Hard minimum contracts: L004. Consumer/soft: none. Hard là dependency chức n�
 
 Blockers của full target: DEC-07; DEC-08; D-V3-04. [Decision register](../../docs/reconciliation/v3/decisions.md). Bounded M0 exception: [Owner-approved pricing amendment 2026-12-01](../../docs/decisions/shipping-policy-v1-owner-packet.md#m0-pricing-amendment--owner-nam-accepted-2026-12-01) cho LOCAL/TEST D1/D3, R28 scoped draft/publish, R29 proposal-only, immutable unexpired Quote snapshot và Guest public estimate. Không cần duyệt lại bốn quyết định này; current capability, security, runtime và CI vẫn phải được chứng minh. Không tuyên bố full spec accepted.
 
+### PRC-02 — So sánh dịch vụ trên LOCAL/TEST
+
+Trên `/quote`, cờ `shipping.pilot.comparison-enabled=true` trong cấu hình Backend LOCAL/TEST cho phép so sánh cước hàng thông thường trên các tuyến mô phỏng hiện hành. Mặc định tắt. [Hợp đồng ước tính](../../contracts/openapi/public-shipping-estimates.yaml) giữ `ROAD_STANDARD` khi bỏ qua mã dịch vụ. Chỉ hiển thị dịch vụ bổ sung do máy chủ công bố. Từ chối mã không khả dụng, không thay bằng STANDARD.
+
+| Biểu phí ước tính | Nội vùng, VND | Liên vùng, VND |
+|---|---:|---:|
+| ROAD_ECO · ARGO-ROAD-ECO-1 | 20.000 + 2.500 | 30.000 + 4.000 |
+| ROAD_EXPRESS · ARGO-ROAD-EXPRESS-1 | 33.000 + 4.000 | 50.000 + 6.500 |
+
+Số đầu áp dụng cho 500 g đầu tiên của từng kiện. Mỗi 500 g tiếp theo làm tròn lên và cộng số thứ hai. Dùng mức lớn hơn giữa khối lượng thực và thể tích (cm³) chia 5.000 để quy ra kg. Hai biểu phí dùng giới hạn kiện và thời hạn của `ARGO-ROAD-TARIFF-1` khi phiên bản này đang có hiệu lực. Kết quả chỉ dùng để so sánh, không cam kết thời gian giao, tạo Quote, đặt đơn hoặc thu tiền.
+
+### SERVICE-BOOKING-TEST-1 và SERVICE-DB-1 · PostgreSQL TEST cô lập
+
+Phân biệt cước so sánh với dịch vụ nhận đặt. Khi bật `shipping.pilot.service-booking-enabled`
+(mặc định tắt) trong TEST đã có V107 cô lập, dịch vụ bổ sung chỉ nhận đơn mới
+Personal hoặc Business có phụ lục đúng tổ chức, phiên bản hợp đồng và kỳ hiệu lực.
+Gửi tại quầy Bến Nam, An Phú đến Đông Cảng, Bình Hải hoặc Chợ Mới, An Phú,
+1–5 kiện hàng thường, cùng dịch vụ, không COD. Chiều ngược chỉ dành cho hoàn
+hợp lệ. Ở giai đoạn V107–V108, Pickup, COD, Walk-in và nhập Excel giữ STANDARD.
+
+Trên TEST lưu bền, xem [phạm vi dịch vụ theo tuyến của SERVICE-COMPOSE-2](design.md#service-compose-2--test-road-services-on-the-bến-nam--đông-cảng-route)
+trước khi chọn Pickup hoặc COD. Chỉ dùng dịch vụ đã công bố cho đúng tuyến
+và phương thức gửi. Một đơn không thể vừa Pickup vừa COD.
+
+| VND mỗi kiện, 500 g đầu + mỗi 500 g tiếp theo | Nội tỉnh | Liên tỉnh cùng vùng | Liên vùng | Mốc phát lần đầu trước 18h |
+|---|---:|---:|---:|---|
+| ECO | 15.000 + 2.000 | 20.000 + 2.500 | 30.000 + 4.000 | D+3 |
+| STANDARD | 19.000 + 2.500 | 25.000 + 3.000 | 38.000 + 5.000 | D+2 |
+| EXPRESS | 26.000 + 3.500 | 33.000 + 4.000 | 50.000 + 6.500 | D+1 |
+
+Áp dụng quy tắc cân quy đổi ở trên. Nội tỉnh cần hai điểm khác nhau cùng tỉnh
+được Network xác minh. SERVICE-LOCAL-DB-2 bổ sung Bến Nam → Chợ Mới
+(`SIM-A1` → `SIM-A3`, `LOCAL`) cho cả ba dịch vụ. Bến Nam → Đông Cảng
+(`SIM-A1` → `SIM-A2`, `INTRA`) là liên tỉnh cùng vùng. Thiếu giá nội tỉnh thì
+dừng báo giá, không thay bằng giá khác. Chỉ báo giá dịch vụ đã được công bố cho
+tuyến và khách gửi. Giữ giá 900 giây theo phiên bản gốc, kiểm lại quyền, hợp
+đồng và tuyến khi đặt. Đổi dịch vụ phải báo giá lại bằng khóa mới.
+
+Với lịch TEST hằng ngày 08h–18h theo Asia/Ho_Chi_Minh, D là ngày nhận đủ kiện
+trước 16h hoặc ngày phục vụ tiếp theo nếu nhận từ 16h. Ngoài giờ không nhận.
+Xem [báo giá](../../contracts/openapi/personal-pilot-booking.yaml) và
+[đo tại quầy](../../contracts/m0-foundation/station-intake-history.md).
+V107 và V108 chỉ nằm trong test resources, không triển khai trên Compose lưu bền.
+
 ## Requirements và acceptance từng BC
 
 ### REQ-V3-BC-002 — Ước tính cước vận chuyển

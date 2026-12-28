@@ -10,6 +10,9 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import com.elogistic.backend.pricing.api.PickupSelection;
 import com.elogistic.backend.pricing.api.PilotQuotes;
+import com.elogistic.backend.pricing.api.RoadService;
+import com.elogistic.backend.merchant.api.customer.PilotCoverage;
+import com.elogistic.backend.identity.api.customer.CustomerAdmission;
 import com.elogistic.backend.workflow.internal.PickupBookingWorkflow;
 import java.time.Instant;
 import java.util.Map;
@@ -26,11 +29,59 @@ final class PickupShipping {
     static final Set<String> QUOTE = Set.of("originCode", "destinationCode", "ordinaryGoodsConfirmed");
     private static final Set<String> PICKUP = Set.of("originCode", "destinationCode", "ordinaryGoodsConfirmed", "pickup");
 
-    record Query(String origin, String destination, int page) {}
+    private static final Set<String> SERVICE = Set.of("originCode","destinationCode","ordinaryGoodsConfirmed","serviceCode");
+
+    static void offers(Map<String,Object> result, Map<RoadService,PilotQuotes.Rules> rates,
+                       PilotCoverage coverage,CustomerAdmission.Context context) {
+        if (result.get("tariff") instanceof PilotQuotes.Rules standard && standard.local()!=null
+            && !coverage.published(context,RoadService.ROAD_STANDARD.name(),"SIM-A1","SIM-A3"))
+            result.put("tariff", standard.withoutLocal());
+        if (rates.isEmpty()) return;
+        var published=new java.util.EnumMap<RoadService,PilotQuotes.Rules>(RoadService.class);
+        rates.forEach((service,rules)->{
+            if (coverage.published(context,service.name(),"SIM-A1","SIM-A2")) {
+                boolean local=rules.local()!=null && coverage.published(context,service.name(),"SIM-A1","SIM-A3");
+                published.put(service,local ? rules : rules.withoutLocal());
+            }
+        });
+        if (!published.isEmpty()) result.put("dropOffOffers",published);
+    }
+
+    private static final Set<String> SERVICE_PICKUP = Set.of("originCode","destinationCode","ordinaryGoodsConfirmed","pickup","serviceCode");
+
+    static RoadService service(JsonNode body) {
+        if (!body.has("serviceCode")) return null;
+        if (!body.get("serviceCode").isString() || !(validShape(body,QUOTE)
+                || body.propertyNames().equals(Set.of("originCode","destinationCode","ordinaryGoodsConfirmed","codAmountVnd","serviceCode"))))
+            throw problem(400,"VALIDATION_FAILED");
+        return extraService(body.get("serviceCode").asString());
+    }
+
+    static RoadService quotedService(PickupSelection selection) {
+        return RoadService.ROAD_STANDARD.name().equals(selection.serviceCode())
+                ? null : extraService(selection.serviceCode());
+    }
+
+    private static RoadService extraService(String code) {
+        return switch (code) {
+            case "ROAD_ECO" -> RoadService.ROAD_ECO;
+            case "ROAD_EXPRESS" -> RoadService.ROAD_EXPRESS;
+            default -> throw problem(400,"VALIDATION_FAILED");
+        };
+    }
+
+    record Query(String origin, String destination, int page, RoadService service) {}
+
+    static void requireRoadOptions(PickupBookingWorkflow pickup, RoadService service, PilotQuotes.Route route) {
+        if (service == null) return;
+        if (pickup == null || !pickup.roadOptions() || !"SIM-A1".equals(route.originCode())
+                || !"SIM-A2".equals(route.destinationCode()) || !"INTRA".equals(route.classification()))
+            throw problem(400,"VALIDATION_FAILED");
+    }
 
     static Query query(jakarta.servlet.http.HttpServletRequest request) {
         var params = request.getParameterMap();
-        if (!Set.of("originCode","destinationCode","page").containsAll(params.keySet())
+        if (!Set.of("originCode","destinationCode","page","serviceCode").containsAll(params.keySet())
                 || params.values().stream().anyMatch(values -> values.length != 1))
             throw problem(400, "VALIDATION_FAILED");
         String origin = request.getParameter("originCode");
@@ -39,12 +90,14 @@ final class PickupShipping {
         if (origin == null || destination == null || origin.isBlank() || destination.isBlank()
                 || origin.length() > 32 || destination.length() > 32
                 || page != null && !page.matches("0|[1-9][0-9]{0,3}")) throw problem(400, "VALIDATION_FAILED");
-        return new Query(origin, destination, page == null ? 0 : Integer.parseInt(page));
+        String code = request.getParameter("serviceCode");
+        return new Query(origin, destination, page == null ? 0 : Integer.parseInt(page), code == null ? null : extraService(code));
     }
 
     static boolean validShape(JsonNode value, Set<String> expected) {
         return value != null && value.isObject() && (value.propertyNames().equals(expected)
-                || QUOTE.equals(expected) && value.propertyNames().equals(PICKUP));
+                || QUOTE.equals(expected) && (value.propertyNames().equals(PICKUP) || value.propertyNames().equals(SERVICE)
+                || value.propertyNames().equals(SERVICE_PICKUP)));
     }
 
     static PickupSelection.Choice choice(JsonNode body) {

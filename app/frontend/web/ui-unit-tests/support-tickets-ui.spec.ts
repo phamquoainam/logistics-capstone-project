@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import type { BrowserContext, Route } from '@playwright/test';
-import { supportDetailFixture, supportId, supportSummaryFixture } from './support/support-ticket-fixture';
+import { ticketDeadlinesFixture, supportDetailFixture, supportId, supportSummaryFixture } from './support/support-ticket-fixture';
 type Call = { path: string; method: string; body?: Record<string, unknown>; key?: string; version?: string };
 async function fixture(context: BrowserContext, extra?: (route: Route, call: Call) => Promise<boolean>) {
   const calls: Call[] = [], owner = '10000000-0000-4000-8000-000000000001';
@@ -21,12 +21,15 @@ test('Ticket create keeps an unknown command locked and resolves by receipt with
   const calls = await fixture(context, async (route, call) => {
     if (call.method === 'POST' && call.path === '/api/v1/customer/support-tickets') { committed = true; await route.abort('failed'); return true; }
     if (call.path.includes('/support-receipts/CREATE/')) { receipts++; await route.fulfill({ status: receipts === 1 ? 404 : 200, contentType: 'application/json', body: JSON.stringify(receipts === 1 ? { code: 'RESOURCE_NOT_FOUND' } : { operationId: 'CREATE', targetId: supportId, outcome: 'COMMITTED', version: 1 }) }); return true; }
-    if (committed && call.path.endsWith('/' + supportId)) { await route.fulfill({ contentType: 'application/json', body: JSON.stringify(supportDetailFixture()) }); return true; } return false;
+    if (committed && call.path.endsWith('/' + supportId)) { await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ...supportDetailFixture(), ...ticketDeadlinesFixture(supportSummaryFixture.createdAt) }) }); return true; } return false;
   });
   await page.goto('/personal/support'); await page.getByRole('button', { name: 'Tạo yêu cầu hỗ trợ', exact: true }).click(); await page.getByLabel('Tiêu đề', { exact: true }).fill(supportSummaryFixture.subject); await page.getByLabel('Mô tả vấn đề').fill('Synthetic initial message'); await page.getByRole('button', { name: 'Gửi yêu cầu hỗ trợ', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('Chưa xác định'); await expect(page.getByLabel('Tiêu đề', { exact: true })).toBeDisabled(); await expect(page.getByText('Đã gửi thành công', { exact: false })).toHaveCount(0);
   await page.getByRole('button', { name: 'Kiểm tra kết quả gửi' }).click(); await expect(page.getByRole('alert')).toContainText('vẫn chưa xác định');
-  await page.getByRole('button', { name: 'Kiểm tra kết quả gửi' }).click(); await expect(page.getByRole('heading', { name: 'Chi tiết yêu cầu', exact: true })).toBeVisible(); await expect(page.locator('.su-conversation')).toContainText('Synthetic initial message'); expect(calls.filter(c => c.method === 'POST' && !c.path.includes('/customer-auth/'))).toHaveLength(1);
+  await page.getByRole('button', { name: 'Kiểm tra kết quả gửi' }).click(); await expect(page.getByRole('heading', { name: 'Chi tiết yêu cầu', exact: true })).toBeVisible(); await expect(page.locator('.su-conversation')).toContainText('Synthetic initial message');
+  await expect(page.locator('time[datetime="2026-11-02T01:00:00.000Z"]')).toContainText('08:00');
+  await expect(page.locator('time[datetime="2026-11-04T01:00:00.000Z"]')).toBeVisible();
+  expect(calls.filter(c => c.method === 'POST' && !c.path.includes('/customer-auth/'))).toHaveLength(1);
 });
 test('Ticket filter hides prior cohort while loading and failed reads cannot become empty success', async ({ page, context }) => {
   let release!: () => void; const pending = new Promise<void>(r => { release = r; });
@@ -40,6 +43,27 @@ for (const width of [1440, 390]) test(`Ticket conversation is readable and hosti
 test('stale reply preserves editable content and cannot fabricate a staff result', async ({ page, context }) => {
   const calls = await fixture(context, async (route, call) => { if (!call.path.endsWith('/replies')) return false; await route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ code: 'PRECONDITION_STALE' }) }); return true; });
   await page.goto('/personal/support?ticket=' + supportId); await page.getByLabel('Nội dung phản hồi').fill('Synthetic retained reply'); await page.getByRole('button', { name: 'Gửi phản hồi', exact: true }).click(); await expect(page.getByRole('alert')).toContainText('đã thay đổi'); await expect(page.getByLabel('Nội dung phản hồi')).toHaveValue('Synthetic retained reply'); expect(calls.filter(c => c.method === 'POST' && !c.path.includes('/customer-auth/'))).toHaveLength(1); expect(calls.find(c => c.method === 'POST' && !c.path.includes('/customer-auth/'))?.version).toBe('"v1"');
+});
+test('only the customer conversation links to the personal shipment', async ({ page, context }) => {
+  const shipmentId = '10000000-0000-4000-8000-000000000081', accountId = '10000000-0000-4000-8000-000000000082';
+  const ticket = { ...supportSummaryFixture, kind: 'SHIPMENT', category: 'SHIPMENT_TRACE', shipmentId } as const;
+  const messages = supportDetailFixture(ticket).publicMessages;
+  messages.push({ ...messages[0], id: '10000000-0000-4000-8000-000000000083', authorKind: 'SUPPORT', eventType: 'ASSIGN' });
+  const calls = await fixture(context, async (route, { path }) => {
+    const reply = async (json: unknown) => { await route.fulfill({ json }); return true; };
+    if (path === '/api/v1/customer/support-tickets/' + supportId) return reply(supportDetailFixture(ticket));
+    if (path === '/api/v1/staff-auth/csrf') return reply({ csrfToken: 'synthetic-staff-challenge-123456' });
+    if (path === '/api/v1/staff-auth/refresh') return reply({ accessToken: 's'.repeat(128), accountId, expiresAt: new Date(Date.now() + 900000).toISOString() });
+    if (path === '/api/v1/staff-auth/me') return reply({ accountId, displayName: 'Synthetic Staff', principalType: 'STAFF', purpose: 'SUPPORT', environment: 'TEST' });
+    if (path === '/api/v1/support-operations/cases/' + supportId) return reply(supportDetailFixture({ ...ticket, version: 2 }, messages, ['START']));
+    return false;
+  });
+  await page.goto('/personal/support?ticket=' + supportId);
+  await expect(page.getByRole('link', { name: 'Xem vận đơn liên quan' })).toHaveAttribute('href', '/personal/shipments/' + shipmentId);
+  await page.goto('/staff/cases?scope=personal&case=' + supportId);
+  await expect(page.getByText(shipmentId, { exact: true })).toBeVisible();
+  await expect(page.locator('a[href^="/personal/shipments/"]')).toHaveCount(0);
+  expect(calls.some(call => call.path.includes('/shipments/'))).toBe(false);
 });
 test('Support operations deny customers without issuing assignment or state writes', async ({ page, context }) => {
   const calls = await fixture(context, async (route, call) => {

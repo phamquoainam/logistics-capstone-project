@@ -46,7 +46,7 @@ public final class IamOnboardingPostgresCases implements AutoCloseable {
         var generator=KeyPairGenerator.getInstance("RSA");generator.initialize(3072);var pair=generator.generateKeyPair();
         accessTokens=new ProductionAccessTokens("https://issuer.example.invalid","iam-test","synthetic",(RSAPrivateKey)pair.getPrivate(),Map.of("synthetic",(RSAPublicKey)pair.getPublic()),clock);var tokens=accessTokens;
         var auth=new ProductionAuthenticationHttp(new IdentitySessions(store,new ProtectedSessionCredentials(),sessionAdmission,clock),sessionAdmission,browser,limiter,tokens,ORIGIN,clock);
-        inbox=new CustomerSmtpTestInbox(3,false,false,250,null,120000);
+        inbox=new CustomerSmtpTestInbox(4,false,false,250,null,120000);
         var transport=new SmtpCustomerDelivery(new SmtpCustomerDelivery.Settings("127.0.0.1",inbox.port(),SmtpCustomerDelivery.Mode.TEST_LOOPBACK,null,null,"iam-sender@example.invalid",Set.of("example.invalid"),ORIGIN,true),clock);
         var policy=new JdbcInvitationOutbox.Policy(3,Duration.ofSeconds(30),Duration.ofSeconds(30));
         var outbox=new JdbcInvitationOutbox(source,fixture.protection(),policy,clock);
@@ -225,6 +225,26 @@ public final class IamOnboardingPostgresCases implements AutoCloseable {
         // Real plan evidence only; current small fixture is not a production throughput benchmark.
         var plans=Map.of("audit",jdbc.queryForList("EXPLAIN (FORMAT JSON) SELECT id,event_type,occurred_at FROM identity.audit_entry WHERE actor_id=? AND target_id=? ORDER BY occurred_at DESC,id DESC LIMIT 26",String.class,fixture.rootAccount(),target),"outbox",jdbc.queryForList("EXPLAIN (FORMAT JSON) SELECT created_at,status FROM identity.invitation_outbox WHERE account_id=? AND realm_id=? ORDER BY created_at DESC,id DESC LIMIT 1",String.class,target,realm));
         java.nio.file.Files.writeString(java.nio.file.Path.of(System.getenv("TASK_C_PRIVATE_DIRECTORY"),"d7-query-plans.json"),JSON.writeValueAsString(plans));
+
+        String failedAccount = USERS + "/" + failedTarget;
+        var reason = Map.of("reason", "Retry after permanent delivery failure");
+        UUID recoveryKey = UUID.randomUUID();
+        int before = inbox.received().size();
+        // Target-specific commands conceal accounts outside the caller's authority.
+        assertEquals(404, write(login(reader), failedAccount + "/invitation", UUID.randomUUID(), "\"v1\"", reason).getStatus());
+        assertFalse(jobs.sendOne());
+        assertEquals(202, write(root, failedAccount + "/invitation", recoveryKey, "\"v1\"", reason).getStatus());
+        delivered(before + 1);
+        assertEquals(202, write(root, failedAccount + "/invitation", recoveryKey, "\"v1\"", reason).getStatus());
+        assertFalse(jobs.sendOne());
+        assertEquals(before + 1, inbox.received().size());
+        var recovered = readStaff(root, failedAccount + "/invitation-delivery");
+        assertEquals("SENT", JSON.readTree(recovered.getContentAsString()).get("invitation").get("status").asString());
+        assertEquals(List.of("FAILED", "SENT"), jdbc.queryForList(
+                "SELECT status FROM identity.invitation_outbox WHERE account_id=? ORDER BY created_at,id", String.class, failedTarget));
+        assertEquals(1, jdbc.queryForObject(
+                "SELECT count(*) FROM identity.audit_entry WHERE actor_id=? AND target_id=? AND event_type='IDENTITY_INVITATION_RESENT'",
+                Integer.class, fixture.rootAccount(), failedTarget));
     }
     public void iamOperationsReadTimeoutFailsClosedAndRecovers()throws Exception{
         String root=login(fixture.rootAccount());UUID target=target(write(root,USERS,UUID.randomUUID(),null,input("d7-timeout")));String path=USERS+"/"+target+"/invitation-delivery";

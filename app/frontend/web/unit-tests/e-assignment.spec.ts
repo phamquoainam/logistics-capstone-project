@@ -126,6 +126,34 @@ for (const reverse of [false, true]) test('E preserves native order, reverse=' +
   expect(() => checkCommand(items, courier, null, body)).toThrow('E_ORIGINAL_COMMAND_REQUIRED');
 });
 
+test('BL-501 verifies all three original pairs but submits only the selected shipment', () => {
+  const batch = structuredClone(page);
+  for (const n of [3,4,5,6]) {
+    const parcelId = second.slice(0,-1) + n;
+    batch.items.push({ ...first, parcelId, shipmentId: shipment.slice(0,-1) + (n <= 4 ? 2 : 3),
+      barcode: 'AP-P-' + parcelId.replaceAll('-', '') });
+  }
+  batch.totalHeld = 6;
+  const batchHeld = batch.items.map(({ parcelId, shipmentId, barcode, custodyVersion }) =>
+    ({ parcelId, shipmentId, barcode, custodyVersion }));
+  expect(() => checkedPair(scope,batch)).toThrow();
+  expect(() => checkedPair({...scope,batchHeld},page)).toThrow();
+  for (const offset of [0,2,4]) {
+    const selected = batchHeld.slice(offset,offset + 2);
+    const candidate = {...scope, shipmentId:selected[0].shipmentId,labels:selected,batchHeld};
+    const {items,loadLabels} = checkedPair(candidate,batch);
+    expect(items.map(i => i.binding.parcelId)).toEqual(selected.map(i => i.parcelId));
+    expect(loadLabels.map(i => i.shipmentId)).toEqual(selected.map(i => i.shipmentId));
+    batch.items[offset].status = 'INELIGIBLE';
+    batch.items[offset].reasons = ['ACTIVE_ASSIGNMENT'];
+    expect(() => checkedPair(candidate,batch)).toThrow('E_BINDING');
+  }
+  for (const change of [{shipmentId:key},{custodyVersion:11},{parcelId:second}]) {
+    const changed = [...batchHeld.slice(0,5), {...batchHeld[5],...change}];
+    expect(() => checkedPair({...scope,batchHeld:changed},batch)).toThrow('E_BATCH_SCOPE');
+  }
+});
+
 test('E rejects mismatched Station, receipt, parcel or eligibility before submission', () => {
   for (const wrong of [{ ...scope, siteId: courier }, { ...scope, siteCode: 'ELSEWHERE' }, { ...scope, stationVersion: 2 },
     { ...scope, shipmentId: courier }, { ...scope, labels: labels.slice(1) }, { ...scope, labels: [...labels,labels[0]] },

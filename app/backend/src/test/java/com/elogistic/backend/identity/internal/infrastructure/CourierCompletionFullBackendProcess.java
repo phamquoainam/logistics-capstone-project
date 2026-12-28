@@ -68,6 +68,10 @@ final class CourierCompletionFullBackendProcess implements AutoCloseable {
         try(var out=Files.newOutputStream(settings,StandardOpenOption.CREATE_NEW)){properties.store(out,null);}
         if(Files.getFileStore(settings).supportsFileAttributeView("posix"))Files.setPosixFilePermissions(settings,java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"));
         var command=new ProcessBuilder(Path.of(System.getProperty("java.home"),"bin",System.getProperty("os.name").startsWith("Windows")?"java.exe":"java").toString(),"-Xms64m","-Xmx384m","-Djava.io.tmpdir="+tmp,"-jar",jar.toString(),"--spring.config.additional-location="+settings.toUri());
+        // BL-501 starts a fresh application per Web assignment and release alongside the emulator.
+        if ("BL501_THREE".equals(System.getProperty("test.bl501.device"))) {
+            command.command().addAll(1, List.of("-XX:TieredStopAtLevel=1", "-XX:ActiveProcessorCount=2"));
+        }
         var inherited=new HashMap<>(command.environment());command.environment().clear();for(String key:List.of("SystemRoot","WINDIR","PATH"))if(inherited.containsKey(key))command.environment().put(key,inherited.get(key));
         command.directory(directory.toFile()).redirectErrorStream(true).redirectOutput(log.toFile());
         CourierCompletionFullBackendProcess owned=null;

@@ -24,8 +24,14 @@ public final class JdbcPickupAssignmentHistory implements PickupAssignmentHistor
     private final DataSource source;
     private final JdbcTemplate jdbc;
     private final Supplier<Optional<String>> policy;
+    private final boolean recoveryEnabled;
 
     public JdbcPickupAssignmentHistory(DataSource source, String environment, Supplier<Optional<String>> policy) {
+        this(source,environment,policy,false);
+    }
+
+    public JdbcPickupAssignmentHistory(DataSource source, String environment, Supplier<Optional<String>> policy, boolean recovery) {
+        this.recoveryEnabled = recovery && "TEST".equals(environment);
         if (!"LOCAL".equals(environment) && !"TEST".equals(environment)) throw unavailable();
         this.source = Objects.requireNonNull(source);
         this.jdbc = new JdbcTemplate(source);
@@ -41,6 +47,7 @@ public final class JdbcPickupAssignmentHistory implements PickupAssignmentHistor
 
     @Override public PickupAssignmentHistory bind(Current original, PickupAssignmentHistory.Exclusive exclusive) {
         var ledger = open(original, exclusive);
+        ledger.lifetime = true;
         var history = new LockedPickupHistory(ledger);
         return new PickupAssignmentHistory() {
             @Override public void initializeFresh(FreshBooking access, Snapshot booked) {
@@ -52,6 +59,20 @@ public final class JdbcPickupAssignmentHistory implements PickupAssignmentHistor
 
             @Override public Observation read(Access access, Snapshot locked) {
                 return history.read(access, locked);
+            }
+
+            @Override public Recovery recovery(Access access, Snapshot current) {
+                if (!recoveryEnabled || history.read(access,current).history()!=History.ASSIGNED) return null;
+                return JdbcPickupRecovery.status(jdbc,current);
+            }
+
+            @Override public java.time.Instant consent(Access access, Snapshot current, Snapshot next, UUID sender, UUID key) {
+                return ledger.mutate(() -> {
+                    if (recovery(access,current)==null) throw new IllegalStateException("PICKUP_STALE");
+                    var result = JdbcPickupRecovery.consent(jdbc,current,next,sender,key);
+                    access.requireCurrent(ledger.requireLocked(current.request().id()), current);
+                    return result;
+                });
             }
         };
     }
@@ -81,6 +102,7 @@ public final class JdbcPickupAssignmentHistory implements PickupAssignmentHistor
         private final Connection connection;
         private final Thread owner = Thread.currentThread();
         private final String expectedPolicy = version();
+        private boolean lifetime;
 
         private Ledger(Snapshot initial, PickupAssignmentHistory.Exclusive exclusive, ConnectionHolder holder) {
             this.initial = initial;
@@ -149,7 +171,7 @@ public final class JdbcPickupAssignmentHistory implements PickupAssignmentHistor
 
         @Override public Evidence completeHistory(UUID requestId) {
             requireLocked(requestId);
-            var evidence = inspect(jdbc, initial);
+            var evidence = inspect(jdbc, initial, lifetime);
             requireLocked(requestId);
             return evidence;
         }
@@ -157,17 +179,23 @@ public final class JdbcPickupAssignmentHistory implements PickupAssignmentHistor
 
     /** Only inside an Orders shared request view or the exclusive command ledger. */
     static Evidence inspect(JdbcTemplate jdbc, Snapshot initial) {
-        // LEFT JOIN deliberately exposes empty headers. Never filter out inactive or earlier revisions.
+        return inspect(jdbc, initial, false);
+    }
+
+    private static Evidence inspect(JdbcTemplate jdbc, Snapshot initial, boolean lifetime) {
+        // Sender changes require lifetime history. A closed assignment may leave the operational pool only.
         var rows = jdbc.query("""
                     SELECT a.entry_id,a.kind,a.request_revision,a.station_id,a.station_version,
                            a.shipment_id,i.parcel_id
                       FROM dispatch.pickup_assignment a LEFT JOIN dispatch.pickup_assignment_item i
                         ON i.entry_id=a.entry_id AND i.shipment_id=a.shipment_id
-                     WHERE a.request_id=?
+                     WHERE a.request_id=? AND a.kind IN ('BOOK','ASSIGN')
+                       AND (? OR a.kind='BOOK' OR NOT EXISTS (SELECT FROM dispatch.pickup_assignment closed
+                             WHERE closed.kind='CLOSE' AND closed.request_id=a.request_id AND closed.request_revision=a.request_revision))
                      ORDER BY a.entry_id,i.parcel_id
                     """, (r,n) -> new Item(r.getObject(1, UUID.class), r.getString(2), r.getLong(3),
                             r.getObject(4, UUID.class), r.getLong(5), r.getObject(6, UUID.class),
-                            r.getObject(7, UUID.class)), initial.request().id());
+                            r.getObject(7, UUID.class)), initial.request().id(), lifetime);
         return verify(initial, rows);
     }
 

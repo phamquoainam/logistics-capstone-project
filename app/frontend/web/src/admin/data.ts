@@ -9,10 +9,11 @@ export type Metric = { key: MetricKey; value: string; unit: 'SHIPMENT' | 'PARCEL
 export type Point = { from: string; to: string; metric: MetricKey; value: string };
 export type Section = { key: 'MERCHANT' | 'NETWORK' | 'SHIPMENTS' | 'FINANCE' | 'SLA' | 'PRIORITIES'; availability: 'AVAILABLE' | 'SOURCE_NOT_IMPLEMENTED' | 'POLICY_NOT_CONFIGURED'; reasonCode: string; metrics: Metric[]; series: Point[] };
 export type Dashboard = { query: Query; generatedAt: string; snapshotId: string; sections: Section[] };
-export type Shipment = { id: string; code: string; ownerKind: 'PERSONAL' | 'BUSINESS'; bookedAt: string; status: 'BOOKED' | 'AT_STATION'; parcelCount: number };
+export const shipmentStatusLabels = { BOOKED: 'Chờ bàn giao', AT_STATION: 'Đã tiếp nhận', CANCELLED: 'Đã hủy' } as const;
+export type Shipment = { id: string; code: string; ownerKind: 'PERSONAL' | 'BUSINESS'; bookedAt: string; status: keyof typeof shipmentStatusLabels; parcelCount: number };
 export type ShipmentPage = { items: Shipment[]; page: number; size: number; hasNext: boolean; snapshotId: string };
 export type PlatformStatus = { checkedAt: string; apiAvailability: 'UP' | 'UNAVAILABLE'; queues: { availability: string; metrics: Metric[] }; scheduledJobs: { availability: string; metrics: Metric[] }; integrationFailures: { availability: string; metrics: Metric[] } };
-export const metricLabels: Record<MetricKey, string> = { BOOKINGS: 'Vận đơn đã đặt', WAITING_HANDOVER: 'Chờ bàn giao', ACCEPTED: 'Đã tiếp nhận', PARCELS: 'Kiện hàng', CONFIRMED_FEES: 'Cước đã xác nhận', UNPAID_FEES: 'Cước chưa thanh toán' };
+export const metricLabels: Record<MetricKey, string> = { BOOKINGS: 'Vận đơn đã đặt', WAITING_HANDOVER: 'Chờ bàn giao', ACCEPTED: 'Đã tiếp nhận', PARCELS: 'Kiện hàng', CONFIRMED_FEES: 'Cước đã xác nhận', UNPAID_FEES: 'Cước chưa thanh toán khi đặt đơn' };
 const fail = (): never => { throw new AdminSessionError('RESPONSE_INVALID'); };
 function obj(value: unknown, keys: string[]): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return fail();
@@ -81,7 +82,11 @@ export function parseDashboard(value: unknown, context: AdminContext, expected: 
     }
     if (s.key === 'SHIPMENTS') {
       const metrics = s.metrics as Metric[], get = (k: MetricKey) => BigInt(metrics.find(m => m.key === k)!.value);
-      if (get('WAITING_HANDOVER') + get('ACCEPTED') !== get('BOOKINGS') || get('PARCELS') < get('BOOKINGS') || get('PARCELS') > get('BOOKINGS') * 5n) return fail();
+      const remainder = get('BOOKINGS') - get('WAITING_HANDOVER') - get('ACCEPTED');
+      // Only an unfiltered cohort with confirmed cancellations may have a remainder.
+      const includesCancelled = s.reasonCode === 'BOOKING_COHORT_WITH_CANCELLATIONS';
+      if (includesCancelled ? q.shipmentStatus !== null || remainder <= 0n : remainder !== 0n) return fail();
+      if (get('PARCELS') < get('BOOKINGS') || get('PARCELS') > get('BOOKINGS') * 5n) return fail();
     }
   }
   return v as Dashboard;
@@ -92,7 +97,7 @@ export function parseShipments(value: unknown, report: Dashboard, metric: Metric
   const ids = new Set<string>();
   for (const raw of v.items) {
     const row = obj(raw, ['id', 'code', 'ownerKind', 'bookedAt', 'status', 'parcelCount']);
-    if (!id(row.id) || ids.has(row.id) || typeof row.code !== 'string' || !/^AP-SIM-[a-f0-9]{32}$/.test(row.code) || !['PERSONAL', 'BUSINESS'].includes(String(row.ownerKind)) || !instant(row.bookedAt) || !['BOOKED', 'AT_STATION'].includes(String(row.status)) || !Number.isInteger(row.parcelCount) || Number(row.parcelCount) < 1 || Number(row.parcelCount) > 5 || Date.parse(row.bookedAt) > Date.parse(report.generatedAt)) return fail();
+    if (!id(row.id) || ids.has(row.id) || typeof row.code !== 'string' || !/^AP-SIM-[a-f0-9]{32}$/.test(row.code) || !['PERSONAL', 'BUSINESS'].includes(String(row.ownerKind)) || !instant(row.bookedAt) || typeof row.status !== 'string' || !Object.hasOwn(shipmentStatusLabels, row.status) || !Number.isInteger(row.parcelCount) || Number(row.parcelCount) < 1 || Number(row.parcelCount) > 5 || Date.parse(row.bookedAt) > Date.parse(report.generatedAt)) return fail();
     const at = new Date(Date.parse(row.bookedAt) + 7 * 3600000).toISOString().slice(0, 10);
     if (at < report.query.from || at > report.query.to || report.query.shipmentStatus && row.status !== report.query.shipmentStatus || metric === 'ACCEPTED' && row.status !== 'AT_STATION' || metric === 'WAITING_HANDOVER' && row.status !== 'BOOKED') return fail();
     ids.add(row.id);
@@ -123,7 +128,7 @@ export function parseShipmentOversight(value: unknown, expected: Shipment, repor
     const event = obj(raw, ['id', 'kind', 'occurredAt']);
     if (!id(event.id) || event.kind !== 'CARRIER_ACCEPTED_AT_STATION' || !instant(event.occurredAt) || Date.parse(event.occurredAt) < Date.parse(row.bookedAt) || Date.parse(event.occurredAt) > Date.parse(report.generatedAt)) return fail();
   }
-  if (row.status === 'BOOKED') { if (v.acceptance !== null || v.tracking.length) return fail(); }
+  if (row.status !== 'AT_STATION') { if (v.acceptance !== null || v.tracking.length) return fail(); }
   else {
     if (v.tracking.length !== 1) return fail();
     const a = obj(v.acceptance, ['eventId', 'occurredAt', 'stationCode']);

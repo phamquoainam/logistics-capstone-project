@@ -75,7 +75,7 @@ public final class JdbcDeliveryRestrictionReads implements DeliveryRestrictionRe
                 ||parcelCount<1||!quote.path("parcels").isArray()||!quote.path("feeLines").isArray()
                 ||quote.path("parcels").size()!=parcelCount||quote.path("feeLines").size()!=parcelCount)return false;
             var route=quote.path("route");return route.isObject()&&route.propertyNames().equals(Set.of("datasetVersion","originCode","destinationCode","classification","dropOffCode"))
-                &&Set.of("INTRA","INTER").contains(route.path("classification").asString());
+                &&Set.of("INTRA","INTER","LOCAL").contains(route.path("classification").asString());
         }catch(RuntimeException invalid){return false;}
     }
     private record SourceRow(Snapshot snapshot,boolean inScope){}

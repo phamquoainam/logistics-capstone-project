@@ -127,6 +127,9 @@ export function CourierRemittanceSelectionPanel({ courierId, sites, service }: P
     <Text accessibilityRole="header" style={styles.heading}>Chọn khoản thu hộ</Text>
     {state.kind === 'stations' && <>
       <Text style={styles.text}>Chọn trạm nộp quỹ để kiểm tra ca đang mở.</Text>
+      {service.canSubmitRemittance && <Text style={styles.text}>
+        Nếu không tra được biên nhận sau khi gửi, hãy nhờ thu ngân tại trạm đối chiếu sổ ca. Không nộp lại khi chưa rõ kết quả.
+      </Text>}
       {sites.filter(site => site.type === 'STATION').map(station => <View key={state.epoch + ':' + station.id} style={styles.group}>
         <Choice label={station.name + ' · ' + station.code} press={() => void load(station, null)} />
         {service.canSubmitRemittance && service.remittanceKeys(courierId, station.id).map((key, index) =>

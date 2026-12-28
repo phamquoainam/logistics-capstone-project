@@ -443,6 +443,32 @@ it('blocks a late review and does not post after session rotation', async () => 
   expect(fetch).toHaveBeenCalledTimes(1);
 });
 
+it('recovers three equal collections after loss without accepting duplicate IDs or resubmitting', async () => {
+  const ids = [id(7), id(8), id(9)];
+  const items = ids.map(collectionId => ({ ...due, collectionId, dueVnd: 345678 }));
+  const entries = ids.map(collectionId => ({ collectionId, declaredVnd: 345678 }));
+  const lines = entries.map(entry => ({ ...entry, count: {
+    ...verifiedCount, countedVnd: 345678, acceptedVnd: 345678, discrepancy: false,
+  } }));
+  const review = () => response('/review', { ...reviewed, items });
+  const fetch = jest.fn().mockResolvedValueOnce(review()).mockResolvedValueOnce(review())
+    .mockRejectedValueOnce(new Error('lost'))
+    .mockResolvedValueOnce(response('/receipt', { ...pending, lines: [lines[0], lines[1], lines[1]] }))
+    .mockResolvedValueOnce(response('/receipt', { ...pending, lines: [...lines].reverse() }));
+  const { service } = await signedIn(fetch, false, true);
+  const quote = await service.reviewRemittance(actor, station.id, shift, ids, active);
+  await expect(service.submitRemittance(quote, entries, id(12), active)).rejects.toMatchObject({ status: 503 });
+  await expect(service.remittanceReceipt(id(12), active)).rejects.toThrow();
+  const receipt = await service.remittanceReceipt(id(12), active);
+  expect(receipt.lines.map(line => line.collectionId)).toEqual(ids);
+  expect(receipt.lines.reduce((sum, line) => sum + line.count!.acceptedVnd, 0)).toBe(1037034);
+  expect(fetch.mock.calls.slice(2).map(([route]) => route)).toEqual([submitUrl, submitUrl + '/receipt', submitUrl + '/receipt']);
+  for (const [, request] of fetch.mock.calls.slice(3)) {
+    expect(request.body).toBe(fetch.mock.calls[2][1].body);
+    expect(request.headers['Idempotency-Key']).toBe(id(12));
+  }
+});
+
 it('checks the exact review twice, prevents duplicate writes and only reconciles the original after loss', async () => {
   const fetch = jest.fn().mockResolvedValueOnce(readReview()).mockResolvedValueOnce(readReview())
     .mockRejectedValueOnce(new Error('lost')).mockResolvedValueOnce(response('/receipt', null, 404))
@@ -507,6 +533,21 @@ it.each(['covered', 'background', 'stale press'])('requires a fresh, visible rem
   await fireEvent.press(ui.getByText('Trạm Bắc · ST1'));
   expect(await ui.findByText(new RegExp(shift.shiftId))).toBeTruthy();
   expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+it('directs the Courier to the cashier after losing the original command without issuing a new request', async () => {
+  const fetch = jest.fn().mockResolvedValueOnce(readReview()).mockResolvedValueOnce(readReview())
+    .mockRejectedValueOnce(new Error('lost'));
+  const previous = await signedIn(fetch, false, true);
+  const quote = await previous.service.reviewRemittance(actor, station.id, shift, [id(7)], active);
+  await expect(previous.service.submitRemittance(quote, [declaration], id(12), active)).rejects.toThrow();
+  expect(previous.service.remittanceKeys(actor, station.id)).toEqual([id(12)]);
+  await previous.session.logout();
+  const { service } = await signedIn(fetch, false, true);
+  const ui = await render(<CourierRemittanceSelectionPanel courierId={actor} sites={[station]} service={service} />);
+  expect(ui.getByText(/nhờ thu ngân tại trạm đối chiếu sổ ca\. Không nộp lại/)).toBeTruthy();
+  expect(ui.queryByText(/Tra biên nhận lần nộp/)).toBeNull();
+  expect(fetch.mock.calls.map(([route]) => route).filter(route => route === submitUrl)).toEqual([submitUrl]);
 });
 
 async function openReview(service: CourierDeliveryAssignmentService, keys = [id(7)]) {

@@ -26,5 +26,25 @@ class ProductionOperationsConfigurationTests {
             e.setProperty(flag,"true");e.setProperty("shipping.pilot.courier-failure-enabled","false");assertFalse(current.getAsBoolean());
         }
     }
+    @Test void stationCounterRequiresBothTestBindingsAndOptIn(){
+        var e=valid().withProperty("shipping.pilot.environment","TEST");
+        String flag="shipping.pilot.station-counter-enabled";
+        e.setProperty(flag,"true");
+        assertFalse(ProductionOperationsConfiguration.stationCounterEnabled(e));
+        e.setActiveProfiles("customer","identity","postgres","test");
+        assertTrue(ProductionOperationsConfiguration.stationCounterEnabled(e));
+        for (String key:new String[]{"identity.operations.environment","shipping.pilot.environment"}) {
+            e.setProperty(key,"LOCAL");
+            assertFalse(ProductionOperationsConfiguration.stationCounterEnabled(e));
+            e.setProperty(key,"TEST");
+        }
+        for(String state:new String[]{"false","TRUE",""}) {
+            e.setProperty(flag,state);
+            assertFalse(ProductionOperationsConfiguration.stationCounterEnabled(e));
+        }
+        e.setProperty(flag,"true");
+        e.setActiveProfiles("customer","identity","postgres","test","demo");
+        assertThrows(IllegalStateException.class,()->ProductionOperationsConfiguration.stationCounterEnabled(e));
+    }
     private MockEnvironment valid(){var e=new MockEnvironment().withProperty("identity.operations.enabled","true").withProperty("identity.operations.environment","TEST").withProperty("customer.rollout","SANDBOX");e.setActiveProfiles("customer","identity","postgres");return e;}
 }

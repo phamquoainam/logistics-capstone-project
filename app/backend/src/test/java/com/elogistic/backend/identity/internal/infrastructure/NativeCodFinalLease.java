@@ -25,9 +25,11 @@ final class NativeCodFinalLease implements AutoCloseable {
     private final List<Grant> issued=new ArrayList<>(5);
     private boolean consumed;
     private boolean remittance;
+    private boolean releaseOnly;
     private boolean revoked;
     private boolean completed;
     private boolean handedOff;
+    private Instant deliveryEnd;
     NativeCodFinalLease(Authority authority){this.authority=authority;}
 
     static NativeCodFinalLease forFixture(AdminOnboardingPostgresFixture fixture,DataSource source,
@@ -77,23 +79,34 @@ final class NativeCodFinalLease implements AutoCloseable {
     }
 
     void open(UUID staff,UUID driver,UUID site,Instant originalDeadline) {
+        open(staff,driver,site,originalDeadline,false);
+    }
+    void openReleaseOnly(UUID staff,UUID driver,UUID site,Instant originalDeadline) {
+        open(staff,driver,site,originalDeadline,true);
+    }
+    private void open(UUID staff,UUID driver,UUID site,Instant originalDeadline,boolean releaseOnly) {
         if(consumed || remittance) throw denied();
+        this.releaseOnly=releaseOnly;
         consumed=true;
         var until=originalDeadline.truncatedTo(ChronoUnit.MICROS);
         if(staff==null || driver==null || site==null || staff.equals(driver)
                 || List.of(staff,driver,site).contains(new UUID(0,0))
                 || !Instant.now().isBefore(until) || until.isAfter(Instant.now().plusSeconds(900))) throw denied();
-        issue(List.of(new Binding(staff,site,"DELIVERY_RELEASE"),
+        var approved=List.of(new Binding(staff,site,"DELIVERY_RELEASE"),
                 new Binding(driver,site,"DELIVERY_LOAD_CONFIRM"),new Binding(driver,site,"DELIVERY_CONFIRM"),
-                new Binding(driver,site,"COD_COLLECTION_READ"),new Binding(driver,site,"COD_COLLECTION_CONFIRM")),until);
+                new Binding(driver,site,"COD_COLLECTION_READ"),new Binding(driver,site,"COD_COLLECTION_CONFIRM"));
+        issue(releaseOnly?approved.subList(0,2):approved,until);
+        deliveryEnd=until;
     }
+
+    Instant deliveryEnd() { return deliveryEnd; }
 
     // Every committed site grant rotates the target's auth version and revokes its sessions.
     // A new login must reflect the complete grant set for the same receiving actor.
     void requireRotated(UUID actor,UUID oldSession,long oldVersion,IdentitySessionCommands.AccessGrant current) {
         var now=Instant.now();
         long changes=issued.stream().filter(g->g.accountId().equals(actor)).count();
-        if(!completed || remittance || revoked || issued.size()!=5 || changes==0
+        if(!completed || remittance || revoked || issued.size()!=(releaseOnly?2:5) || changes==0
                 || !actor.equals(current.accountId()) || current.sessionId()==null || oldSession==null
                 || oldSession.equals(current.sessionId()) || current.authVersion()!=Math.addExact(oldVersion,changes)
                 || !now.isBefore(current.expiresAt())
@@ -104,12 +117,12 @@ final class NativeCodFinalLease implements AutoCloseable {
     boolean closedAndVerified(){ return revoked; }
 
     synchronized void requireDeliveryHandoff() {
-        if(!revoked || remittance || handedOff)throw denied();
+        if(!revoked || remittance || releaseOnly || handedOff)throw denied();
         handedOff=true;
     }
 
     void openCashier(NativeCodRemittance.Proof proof) {
-        if(consumed || !remittance || proof==null)throw denied();
+        if(consumed || !remittance || proof==null || proof.end().isAfter(Instant.now().plusSeconds(900)))throw denied();
         consumed=true;
         issue(proof.consume(),proof.end());
     }
@@ -142,7 +155,7 @@ final class NativeCodFinalLease implements AutoCloseable {
                 failure.addSuppressed(e);
             }
         }
-        if(completed && failure==null && issued.size()==(remittance?6:5))revoked=true;
+        if(completed && failure==null && issued.size()==(remittance?6:releaseOnly?2:5))revoked=true;
         issued.clear();
         if(failure!=null)throw failure;
     }

@@ -326,6 +326,45 @@ class NativeCodStationTests {
     }
     @Test void serializesOnlyWebBindingsInLabelOrderUsingActualVersions() throws Exception {
         var result=NativeCodStation.match(page(7,left,right),site,code,trip,receipt,labels);
+        var coverage=org.mockito.Mockito.mock(com.elogistic.backend.finance.internal.infrastructure.FreshCodReviewCoverage.class);
+        var courier=id();
+        var obligation=id();
+        var orders=new HashMap<UUID,UUID>();
+        orders.put(shipment,obligation);
+        var original=new NativeCodCohortProof.Original(shipment,obligation,1000,Instant.EPOCH,Instant.EPOCH.plusSeconds(60));
+        var entries=new ArrayList<CurrentLegCommandPostgresCases.ReadyForAssignment>();
+        var key=id();
+        entries.add(new CurrentLegCommandPostgresCases.ReadyForAssignment(trip,key,
+                NativeCodStation.originalCreate(receipt,labels,courier)));
+        var inventory=new ArrayList<>(List.of(left,right));
+        for(int n=0;n<2;n++) {
+            UUID other=id();
+            orders.put(other,id());
+            var pair=new ArrayList<Item>();
+            for(int k=0;k<2;k++) {
+                UUID parcel=id();
+                pair.add(new Item(new Binding(parcel,other),7));
+                inventory.add(new Held(parcel,other,7,movement,receiving,3,"b".repeat(64),List.of()));
+            }
+            entries.add(new CurrentLegCommandPostgresCases.ReadyForAssignment(id(),id(),
+                    new DeliveryAssignments.Create(courier,pair)));
+        }
+        var batch=new NativeCodStation.Batch(coverage,entries);
+        org.mockito.Mockito.when(coverage.originalBatch()).thenReturn(orders);
+        var expected=batch.held(original,trip,courier,false);
+        var full=page(7,inventory.toArray(Held[]::new));
+        batch.requireReceipt(trip,key);
+        assertEquals(result,NativeCodStation.match(full,site,code,trip,receipt,labels,expected));
+        assertThrows(IllegalStateException.class,()->NativeCodStation.match(full,site,code,trip,receipt,labels));
+        assertThrows(IllegalStateException.class,()->NativeCodStation.match(page(7,left,right),site,code,trip,receipt,labels,expected));
+        assertThrows(IllegalStateException.class,()->batch.requireReceipt(trip,id()));
+        assertThrows(IllegalStateException.class,()->batch.held(original,trip,id(),false));
+        assertThrows(IllegalStateException.class,()->batch.held(original,id(),courier,false));
+        inventory.set(5,new Held(id(),inventory.getLast().shipmentId(),7,movement,receiving,3,"b".repeat(64),List.of()));
+        assertThrows(IllegalStateException.class,()->NativeCodStation.match(page(7,inventory.toArray(Held[]::new)),
+                site,code,trip,receipt,labels,expected));
+        orders.remove(shipment);
+        assertThrows(IllegalStateException.class,()->batch.held(original,trip,courier,false));
         var mapper=JsonMapper.builder().build();
         var json=mapper.readTree(mapper.writeValueAsBytes(result));
         assertEquals(Set.of("siteId","siteCode","stationVersion","shipmentId","labels"),json.propertyNames());

@@ -1,16 +1,20 @@
 package com.elogistic.backend.orders.api;
 import java.time.Instant;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.*;
 /** Owner-approved PERSONAL Local/Test tickets. Not Claims or a Shipment command. */
 public interface SupportTickets {
     interface Access extends ShippingDrafts.Access { boolean eligibleAccount(UUID accountId); }
     record Create(String kind,UUID shipmentId,String category,String subject,String message){@Override public String toString(){return "CreateSupportTicket[redacted]";}}
-    record Summary(UUID id,String code,String kind,UUID shipmentId,String category,String subject,String state,long version,Instant createdAt,Instant updatedAt,String priority,Instant responseDueAt,String teamLabel){@Override public String toString(){return "SupportTicket[redacted]";}}
+    /** Server assessment at read time. Absent for tickets without a published policy. */
+    record Sla(String policyVersion,Instant resolutionCycleStartedAt,Instant resolutionDueAt,
+               Instant firstRespondedAt,Instant resolvedAt,String responseStatus,String resolutionStatus){}
+    record Summary(UUID id,String code,String kind,UUID shipmentId,String category,String subject,String state,long version,Instant createdAt,Instant updatedAt,String priority,Instant responseDueAt,@JsonInclude(JsonInclude.Include.NON_NULL) SupportTickets.Sla sla,String teamLabel){@Override public String toString(){return "SupportTicket[redacted]";}}
     record Message(UUID id,String authorKind,String message,Instant createdAt,String eventType){@Override public String toString(){return "SupportMessage[redacted]";}}
-    record Detail(UUID id,String code,String kind,UUID shipmentId,String category,String subject,String state,long version,Instant createdAt,Instant updatedAt,String priority,Instant responseDueAt,String teamLabel,List<Message> publicMessages,Set<String> allowedActions){
+    record Detail(UUID id,String code,String kind,UUID shipmentId,String category,String subject,String state,long version,Instant createdAt,Instant updatedAt,String priority,Instant responseDueAt,@JsonInclude(JsonInclude.Include.NON_NULL) SupportTickets.Sla sla,String teamLabel,List<Message> publicMessages,Set<String> allowedActions){
         public Detail{publicMessages=List.copyOf(publicMessages);allowedActions=Set.copyOf(allowedActions);}
-        public Detail(Summary s,List<Message> messages,Set<String> actions){this(s.id(),s.code(),s.kind(),s.shipmentId(),s.category(),s.subject(),s.state(),s.version(),s.createdAt(),s.updatedAt(),s.priority(),s.responseDueAt(),s.teamLabel(),messages,actions);}
-        public Summary ticket(){return new Summary(id,code,kind,shipmentId,category,subject,state,version,createdAt,updatedAt,priority,responseDueAt,teamLabel);}
+        public Detail(Summary s,List<Message> messages,Set<String> actions){this(s.id(),s.code(),s.kind(),s.shipmentId(),s.category(),s.subject(),s.state(),s.version(),s.createdAt(),s.updatedAt(),s.priority(),s.responseDueAt(),s.sla(),s.teamLabel(),messages,actions);}
+        public Summary ticket(){return new Summary(id,code,kind,shipmentId,category,subject,state,version,createdAt,updatedAt,priority,responseDueAt,sla,teamLabel);}
         @Override public String toString(){return "SupportDetail[redacted]";}
     }
     record Page(List<Summary> items,int page,int size,boolean hasNext){public Page{items=List.copyOf(items);}}

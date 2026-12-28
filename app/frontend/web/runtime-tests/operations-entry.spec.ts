@@ -15,6 +15,9 @@ test('verified Operations Staff accepts both real Customer parcels at its assign
   const organization = process.env.S003_OPERATIONS_BUSINESS_ORGANIZATION;
   const cancellationTest = process.env.S003_PRE_INTAKE_TEST === 'true';
   const returnSource = process.env.S003_RETURN_SOURCE === 'true';
+  const batch = process.env.S003_COD_BATCH === 'BL501';
+  if (batch && (!organization || process.env.S003_COD_INTAKE !== '1' || process.env.V1B_CAPTURE_OWNED_PG18 === '1'))
+    throw new Error('COD_BATCH_REQUIRES_BUSINESS_TEST');
   if (returnSource && (!organization || cancellationTest || process.env.S003_COD_INTAKE === '1')) throw new Error('RETURN_SOURCE_SCOPE');
   if (cancellationTest && process.env.S003_COD_INTAKE === '1') throw new Error('MIXED_TEST_SCOPE');
   if (organization && !/^[a-f0-9-]{36}$/.test(organization)) throw new Error('OWNED_BUSINESS_CONTEXT_REQUIRED');
@@ -85,7 +88,8 @@ test('verified Operations Staff accepts both real Customer parcels at its assign
     const sender = await customer.newPage();
     await sender.goto('/login'); await sender.getByLabel('Email đã xác minh').fill('customer@example.invalid'); await sender.getByLabel('Mật khẩu', { exact: true }).fill('synthetic-session-password'); await sender.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
     await expect(sender).toHaveURL(/\/personal/);
-    async function openBookingForm(creator: Page, source: 'PRIMARY' | 'SHADOW') {
+    type BookingSource = 'PRIMARY' | 'SHADOW' | 'THIRD';
+    async function openBookingForm(creator: Page, source: BookingSource) {
       const started = performance.now();
       const events: { endpoint: string; event: 'REQUEST' | 'RESPONSE' | 'FAILED'; elapsedMs: number; status?: number }[] = [];
       const record = (request: Request, event: 'REQUEST' | 'RESPONSE' | 'FAILED', status?: number) => {
@@ -127,7 +131,7 @@ test('verified Operations Staff accepts both real Customer parcels at its assign
         }
       }
     }
-    async function reviewPreparation(creator: Page, source: 'PRIMARY' | 'SHADOW') {
+    async function reviewPreparation(creator: Page, source: BookingSource) {
       const started = performance.now();
       const events: { method: 'POST' | 'GET'; event: string; elapsedMs: number; status?: number }[] = [];
       const elapsedMs = () => Math.round(performance.now() - started);
@@ -173,7 +177,7 @@ test('verified Operations Staff accepts both real Customer parcels at its assign
         }
       }
     }
-    async function createBooking(creator: Page, source: 'PRIMARY' | 'SHADOW') {
+    async function createBooking(creator: Page, source: BookingSource) {
     if (returnSource && source === 'PRIMARY') {
       await creator.goto('/merchant/' + organization + '/facilities');
       await creator.getByRole('button', { name: 'Thêm địa điểm', exact: true }).click();
@@ -214,7 +218,7 @@ test('verified Operations Staff accepts both real Customer parcels at its assign
     for (let i = 0; i < 2; i++) await creator.locator('#parcel-description-' + i).fill('Synthetic ordinary parcel ' + (i + 1));
     await reviewPreparation(creator, source);
     await creator.locator('#pilot-origin').selectOption('SIM-A1'); await creator.locator('#pilot-destination').selectOption('SIM-A2');
-    const cod = process.env.S003_COD_INTAKE === '1' && source === 'PRIMARY';
+    const cod = process.env.S003_COD_INTAKE === '1' && (source === 'PRIMARY' || batch);
     if (cod) {
       expect(organization).toBeTruthy();
       await creator.getByRole('checkbox', { name: 'Thu hộ người gửi (COD)', exact: true }).check();
@@ -248,6 +252,9 @@ test('verified Operations Staff accepts both real Customer parcels at its assign
     saveTrace('BOOKED');await capturedDatabase('before');
     const shadow = await customer.newPage();let other: { id: string; codes: string[] };try { other = await createBooking(shadow, 'SHADOW'); } finally { await shadow.close(); }trace.otherShipmentId = other.id;trace.otherParcelIds = other.codes.map(code => { const id = code.slice(5);return [id.slice(0, 8), id.slice(8, 12), id.slice(12, 16), id.slice(16, 20), id.slice(20)].join('-'); });
     let scanPosts = 0, acceptancePosts = 0;page.on('request', r => { if (r.method() === 'POST') { const path = new URL(r.url()).pathname;if (path.endsWith('/scans')) scanPosts++;if (path.endsWith('/acceptance')) acceptancePosts++; } });
+    async function receive(codes: string[], other: { codes: string[] }) {
+    scanPosts = 0;
+    acceptancePosts = 0;
     await page.locator('#intake-barcode').fill('AP-SIM-' + trace.shipmentId.replaceAll('-', ''));await page.getByRole('button', { name: 'Tra cứu vận đơn', exact: true }).click();await expect(page.locator('.so-intake')).toContainText('0/2 kiện đã scan');expect(scanPosts).toBe(0);
     for (let i = 0; i < codes.length; i++) {
       const scanned = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith('/scans'));
@@ -283,6 +290,9 @@ test('verified Operations Staff accepts both real Customer parcels at its assign
     const historyReload = page.waitForResponse(isHistory);
     await page.reload();await observe(await readBack);await checkHistory(await historyReload);await expect(page.locator('.so-intake')).toContainText('Đã tiếp nhận tại Station');await expect(page.getByRole('region', { name: 'Sự kiện tiếp nhận đã lưu', exact: true })).toContainText(trace.eventIds[0]);
     await expect(page.getByRole('region', { name: 'Receipt tiếp nhận', exact: true })).toContainText(trace.acceptanceId);await expect(page.getByRole('region', { name: 'Receipt tiếp nhận', exact: true })).toContainText('Tiếp nhận bởi bạn');await expect(page.getByRole('region', { name: 'Receipt tiếp nhận', exact: true })).toContainText('Đã nhận đủ 2 kiện');
+    return { shipmentId: trace.shipmentId, acceptanceId: trace.acceptanceId };
+    }
+    const firstReceipt = await receive(codes, other);
     await page.getByRole('button', { name: 'Tải / In nhãn', exact: true }).click(); await expect(page.getByRole('link', { name: 'Lưu PDF', exact: true })).toBeVisible();
     await page.screenshot({ path: process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/operations-real-desktop.png', fullPage: true, animations: 'disabled' });
     await page.setViewportSize({ width: 390, height: 844 }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -346,6 +356,33 @@ test('verified Operations Staff accepts both real Customer parcels at its assign
       await expect(pending.getByRole('button', { name: /hủy vận đơn|Tải \/ In nhãn/i })).toHaveCount(0);
       expect(reloadCommands).toBe(0);
       await pending.screenshot({ path: process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/cancelled-after-reload.png', fullPage: true });
+      if (!organization) {
+        // Receipt history still includes the cancelled Booking. It is not a handover queue.
+        await pending.goto('/personal/overview');
+        for (const [key, count] of [['BOOKED_SHIPMENTS', 2], ['ACCEPTED_SHIPMENTS', 1], ['AWAITING_HANDOVER', 1]]) {
+          await expect(pending.locator(`[data-metric="${key}"] .an-kpi-value`)).toHaveText(new RegExp('^' + count + '\\s*vận đơn$'));
+        }
+        await expect(pending.getByText('Nhóm chưa tiếp nhận gồm cả đơn đã hủy trước khi gửi hàng.', { exact: true })).toBeVisible();
+        await pending.locator('.an-status-legend').getByRole('link', { name: /Chưa tiếp nhận/ }).click();
+        const row = pending.locator('.an-source tbody tr');
+        await expect(row).toHaveCount(1);
+        await expect(row.locator('td:first-child a')).toHaveAttribute('href', '/personal/shipments/' + other.id);
+        await pending.goto('/personal/billing');
+        await expect(pending.locator('.sf-page header')).toContainText('chưa phản ánh các lần hủy hoặc thanh toán sau đó');
+        await expect(pending.locator('.sf-list tbody tr')).toHaveCount(2);
+        for (const shipment of [other.id, trace.shipmentId]) {
+          const charge = pending.locator('.sf-list tbody tr').filter({ has: pending.locator(`a[href="/personal/shipments/${shipment}?tab=fees"]`) });
+          await expect(charge).toHaveCount(1);
+          await expect(charge.locator('td:nth-child(5) small')).toHaveText('UNPAID · Khi đặt đơn');
+          const detail = charge.getByRole('button', { name: 'Chi tiết cước', exact: true });
+          await detail.click();
+          const total = pending.locator('.sf-snapshot .se-facts > div').filter({ hasText: 'Tổng cước xác nhận' }).locator('dd');
+          await expect(total).toHaveText(await charge.locator('td:nth-child(4)').innerText());
+          await detail.click();
+          await expect(total).toHaveCount(0);
+        }
+        expect(reloadCommands).toBe(0);
+      }
       await pending.close();
       // Keep the original Ops session and both labels. The first order's receipt must disappear.
       const previousScans = scanPosts, previousAcceptances = acceptancePosts;
@@ -391,6 +428,27 @@ test('verified Operations Staff accepts both real Customer parcels at its assign
     const panel = await openStationTracking(sender, trace.shipmentId, organization);
     await expect(panel).toContainText(organization ? 'Carrier đã tiếp nhận tại SIM-DROP-A1' : 'Carrier tiếp nhận tại Station');
     saveTrace('CUSTOMER_READBACK_PASS');
+    if (batch) {
+      // Same Merchant and Station sessions. Each receipt is tied to the original two scans.
+      const third = await createBooking(sender, 'THIRD');
+      expect(new Set([booked.id, other.id, third.id]).size).toBe(3);
+      expect(new Set([...codes, ...other.codes, ...third.codes]).size).toBe(6);
+      const receipts = [firstReceipt];
+      trace.otherShipmentId = booked.id;
+      trace.otherParcelIds = trace.parcelIds;
+      trace.labelSha256 = '';
+      for (const order of [other, third]) {
+        trace.shipmentId = order.id;
+        trace.parcelIds = order.codes.map(code => code.slice(5).replace(
+          /^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5'));
+        trace.scanIds = [];
+        trace.acceptanceId = '';
+        trace.eventIds = [];
+        receipts.push(await receive(order.codes, booked));
+      }
+      expect(new Set(receipts.map(r => r.acceptanceId)).size).toBe(3);
+      writeFileSync(directory + '/cod-batch-intake-private.json', JSON.stringify(receipts), { flag: 'wx', mode: 0o600 });
+    }
     await page.getByRole('button', { name: 'Đăng xuất', exact: true }).click(); await expect(page.getByRole('heading', { name: 'Đăng nhập Operations', exact: true })).toBeVisible();
     expect((await page.request.get('/api/v1/ops-auth/me', { headers: { Authorization: 'Bearer ' + access, Origin: origin } })).status()).toBe(401); access = '';
   } finally { await customer.close(); }

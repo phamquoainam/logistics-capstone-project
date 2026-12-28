@@ -83,6 +83,9 @@ public interface ReturnHandoverReads {
     }
     interface RequesterAccess {
         void requireCurrent(Object resource, OriginalRequester requester);
+        default void requirePersonal(Object resource, Personal owner) {
+            throw new IllegalStateException("RETURN_REQUESTER_UNAVAILABLE");
+        }
     }
 
     /** Current approved disposition and complete owning source coverage, not physical custody.

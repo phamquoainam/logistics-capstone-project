@@ -17,6 +17,27 @@ final class MerchantStatementScopePostgresCases {
     private static final String READ = "cod.statement.read";
     private record Subject(UUID org, UUID membership, UUID account) {}
 
+    static AutoCloseable openBatchStatement(Database db, List<com.elogistic.backend.finance.internal.infrastructure.FreshCodReviewCoverage.CommittedRemittance> counted,
+                                            UUID settlement, java.time.Instant until) throws SQLException {
+        if (!NativeCodFinalAcceptance.financeRequested() || counted.size()!=3
+                || !db.name().matches("argopost_admin_uat_[a-f0-9]{12}")) throw new SecurityException();
+        var owner=existingMember(db,counted.getFirst().shipment());
+        for(var item:counted)assertEquals(owner,existingMember(db,item.shipment()));
+        try(var c=db.runtimeConnection();var p=c.prepareStatement("""
+                SELECT count(*)=1 FROM finance.cod_settlement s
+                JOIN finance.cod_settlement_event e USING(settlement_id)
+                WHERE s.organization_id=? AND s.settlement_id=? AND s.environment='TEST'
+                  AND e.kind='SUCCEEDED' AND e.result_receipt_id IS NOT NULL
+                  AND NOT EXISTS(SELECT FROM merchant.member_grant WHERE permission='cod.statement.read')
+                """)){
+            p.setObject(1,owner.org());p.setObject(2,settlement);
+            try(var r=p.executeQuery()){assertTrue(r.next() && r.getBoolean(1));}
+        }
+        if(!java.time.Instant.now().isBefore(until.minusSeconds(30)))throw new SecurityException();
+        change(db,owner,true,false);
+        return ()->change(db,owner,false,false);
+    }
+
     private static String inventory(Database db) throws SQLException {
         try (var c=db.runtimeConnection(); var s=c.createStatement(); var r=s.executeQuery("""
                 SELECT jsonb_build_array(oid,relowner,relacl,

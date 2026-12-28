@@ -1,5 +1,7 @@
+import { bookedService } from './pilot-locations';
 import type { ManagementPage, PilotHandling } from './client';
 
+export const intakeStatusLabel = { WAITING_FOR_HANDOVER: 'Chưa tiếp nhận', AT_STATION: 'Đã tiếp nhận tại Station' };
 export const optionalManagementColumns = { contacts: 'Người gửi / người nhận', route: 'Tuyến / dịch vụ', parcels: 'Kiện hàng', fees: 'Cước / nghĩa vụ' };
 export type ManagementColumn = keyof typeof optionalManagementColumns;
 export const detailTabs = ['overview', 'parcels', 'tracking', 'handover', 'fees', 'documents', 'support', 'history'] as const;
@@ -27,10 +29,10 @@ export function managementCsv(data: ManagementPage, items: ManagementPage['items
   for (const item of items) {
     const s = item.record.shipment, row = [s.code, shipmentDate(s.createdAt), s.input.reference ?? ''];
     if (columns.includes('contacts')) row.push(s.input.sender.name, s.input.recipient.name, s.input.recipient.phone);
-    if (columns.includes('route')) row.push(s.quote.route.originCode, s.quote.route.destinationCode, 'ROAD_STANDARD');
+    if (columns.includes('route')) row.push(s.quote.route.originCode, s.quote.route.destinationCode, bookedService(s.quote.tariffVersion) ?? s.quote.tariffVersion);
     if (columns.includes('parcels')) row.push(String(s.parcels.length));
     if (columns.includes('fees')) row.push(String(s.totalVnd), item.record.obligation.state, 'SENDER');
-    row.push(item.status === 'AT_STATION' ? 'Đã tiếp nhận tại Station' : 'Chờ bàn giao'); rows.push(row);
+    row.push(intakeStatusLabel[item.status]); rows.push(row);
   }
   return '\uFEFF' + rows.map(row => row.map(csvCell).join(',')).join('\r\n') + '\r\n';
 }

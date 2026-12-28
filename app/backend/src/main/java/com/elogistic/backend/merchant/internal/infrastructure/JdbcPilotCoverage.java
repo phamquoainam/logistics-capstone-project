@@ -17,6 +17,14 @@ public final class JdbcPilotCoverage implements PilotCoverage {
             ||TransactionSynchronizationManager.isCurrentTransactionReadOnly()
             ||!TransactionSynchronizationManager.hasResource(source))throw new IllegalStateException("PUBLICATION_COVERAGE_UNAVAILABLE");
     }
+    @Override public boolean published(CustomerAdmission.Context context,String service,String from,String to) {
+        current(context);
+        if (!"TEST".equals(environment)) return false;
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+            SELECT c->>'available'='true' AND c->>'serviceCode'=? AND c->>'datasetVersion'='ARGO-SIM-COVERAGE-1'
+            FROM merchant.public_network_coverage(?,?,?,?) c
+            """,Boolean.class,service,environment,from,to,service));
+    }
     @Override public Catalog publicationCatalog(){
         publicationJoined();
         return catalogRead(()->{});
@@ -48,7 +56,7 @@ public final class JdbcPilotCoverage implements PilotCoverage {
         if(!Boolean.TRUE.equals(allowed))throw new PersonalAddressFailure(PersonalAddressFailure.Code.RESOURCE_NOT_FOUND);currentOps(c);
     }
     private Catalog catalogRead(Runnable current){var datasets=jdbc.query("SELECT version,namespace,provenance,effective_from FROM merchant.pilot_coverage_dataset WHERE version='ARGO-SIM-COVERAGE-1' AND effective_from<=? AND (effective_to IS NULL OR effective_to>?)",(r,n)->new Catalog(r.getString(1),r.getString(2),r.getString(3),r.getTimestamp(4).toInstant(),java.util.List.of(),java.util.List.of()),java.sql.Timestamp.from(clock.instant()),java.sql.Timestamp.from(clock.instant()));if(datasets.size()!=1)throw new IllegalStateException("PILOT_COVERAGE_NOT_EFFECTIVE");var d=datasets.getFirst();
-        var areas=jdbc.query("SELECT code,region,label,drop_off_code FROM merchant.pilot_area WHERE dataset_version=? ORDER BY code",(r,n)->new Area(r.getString(1),r.getString(2),r.getString(3),r.getString(4)),d.datasetVersion());var routes=jdbc.query("SELECT r.dataset_version,r.origin_code,r.destination_code,r.classification,a.drop_off_code FROM merchant.pilot_route r JOIN merchant.pilot_area a ON (a.dataset_version,a.code)=(r.dataset_version,r.origin_code) WHERE r.dataset_version=? AND r.service_code='ROAD_STANDARD' ORDER BY r.origin_code,r.destination_code",(r,n)->new Route(r.getString(1),r.getString(2),r.getString(3),r.getString(4),r.getString(5)),d.datasetVersion());current.run();return new Catalog(d.datasetVersion(),d.namespace(),d.provenance(),d.effectiveFrom(),areas,routes);
+        var areas=jdbc.query("SELECT code,region,label,drop_off_code FROM merchant.pilot_area WHERE dataset_version=? ORDER BY code",(r,n)->new Area(r.getString(1),r.getString(2),r.getString(3),r.getString(4)),d.datasetVersion());var routes=jdbc.query("SELECT r.dataset_version,r.origin_code,r.destination_code,r.classification,a.drop_off_code FROM merchant.pilot_route r JOIN merchant.pilot_area a ON (a.dataset_version,a.code)=(r.dataset_version,r.origin_code) WHERE r.dataset_version=? AND r.service_code='ROAD_STANDARD' AND (r.classification<>'LOCAL' OR r.origin_code='SIM-A1') ORDER BY r.origin_code,r.destination_code",(r,n)->new Route(r.getString(1),r.getString(2),r.getString(3),r.getString(4),r.getString(5)),d.datasetVersion());current.run();return new Catalog(d.datasetVersion(),d.namespace(),d.provenance(),d.effectiveFrom(),areas,routes);
     }
     @Override public Route eligible(CustomerAdmission.Context c,String origin,String destination){if(origin==null||destination==null)throw new PersonalAddressFailure(PersonalAddressFailure.Code.VALIDATION_FAILED);return catalog(c).routes().stream().filter(r->r.originCode().equals(origin)&&r.destinationCode().equals(destination)).findFirst().orElseThrow(()->new PersonalAddressFailure(PersonalAddressFailure.Code.RESOURCE_NOT_FOUND));}
 }

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { customerClient, CustomerApiError } from './client';
-import type { Station, StationView, CarrierStationView, Subject } from './client';
+import { roadServices, routeName } from './pilot-locations';
+import type { Station, StationView, CarrierStationView, Subject, StationMeasurement } from './client';
 import type { IntakeHistory, IntakeReceiptDetail } from './station-history';
 import { PublicBrand } from './PublicWebsite';
 import { PrivateLabel } from './ShipmentHandling';
@@ -14,7 +15,7 @@ export type StationOperationsClient = Pick<typeof customerClient, 'scanStationPa
   lookupStationParcel(code: string, barcode: string): Promise<StationRead>;
   readStationShipment(code: string, id: string): Promise<StationRead>;
   readStationHistory?(code: string, id: string): Promise<IntakeHistory>;
-  acceptStationShipment(code: string, id: string, scans: string[], version: number, key: string): Promise<StationRead>;
+  acceptStationShipment(code: string, id: string, scans: string[], version: number, key: string, measurements?: StationMeasurement[]): Promise<StationRead>;
 };
 type Pending = { operation: 'SCAN' | 'ACCEPT'; key: string; station: string; shipmentId: string };
 type IntakeReceipt = Awaited<ReturnType<StationOperationsClient['stationReceipt']>>;
@@ -28,6 +29,7 @@ async function readHistory(client: StationOperationsClient, code: string, view: 
 }
 function failure(e: unknown) {
   if (e instanceof CustomerApiError) {
+    if (e.code === 'INSPECTION_MISMATCH') return 'Số đo làm thay đổi nấc cước hoặc vượt giới hạn. Dừng tiếp nhận và đối chiếu lại với người gửi.';
     if (e.status === 401) return 'Phiên Operations đã hết hiệu lực. Đăng nhập lại để kiểm tra dữ liệu đã lưu.';
     if (e.status === 403) return 'Quyền Station không còn hiệu lực. Không thể tiếp tục tác nghiệp.';
     if (e.status === 404) return 'Không tìm thấy kiện thuộc điểm tiếp nhận được phân công.';
@@ -38,6 +40,7 @@ function failure(e: unknown) {
 export default function StationOperations({ subject, client = customerClient, embedded = false }: { subject: Pick<Subject, 'displayName'>; client?: StationOperationsClient; embedded?: boolean }) {
   const [stations, setStations] = useState<Pick<Station, 'code'>[]>(), [station, setStation] = useState(''), [barcode, setBarcode] = useState(''), [view, setView] = useState<StationRead>(), [error, setError] = useState(''), [working, setWorking] = useState(false), [unknown, setUnknown] = useState(false), [matched, setMatched] = useState(false), [success, setSuccess] = useState(''), [revision, setRevision] = useState(0);
   const [, setSearchParams] = useSearchParams();
+  const measurementsForm = useRef<HTMLFormElement>(null);
   const [needsRefresh, setNeedsRefresh] = useState(false);
   const [receipt, setReceipt] = useState<IntakeReceipt>();
   const [checkingReceipt, setCheckingReceipt] = useState<string>();
@@ -108,10 +111,21 @@ export default function StationOperations({ subject, client = customerClient, em
     }
   }
   async function accept() {
-    if (!view || !matched || needsRefresh || running.current || unknown) return;running.current = true;setWorking(true);setError('');setSuccess('');pending.current = { operation: 'ACCEPT', key: crypto.randomUUID(), station, shipmentId: cargoId(view) };
+    if (!view || !matched || needsRefresh || running.current || unknown) return;
+    let measurements: StationMeasurement[] | undefined;
+    if ('serviceCode' in view && view.serviceCode) {
+      const form = measurementsForm.current;
+      if (!form || !form.reportValidity()) return;
+      const values = new FormData(form);
+      measurements = view.scans.map(({ id }) => ({
+        scanId: id, weightGrams: Number(values.get(id + '-g')), lengthMm: Number(values.get(id + '-l')),
+        widthMm: Number(values.get(id + '-w')), heightMm: Number(values.get(id + '-h')),
+      }));
+    }
+    running.current = true;setWorking(true);setError('');setSuccess('');pending.current = { operation: 'ACCEPT', key: crypto.randomUUID(), station, shipmentId: cargoId(view) };
     let committed = false;
     try {
-      const next = await client.acceptStationShipment(station, cargoId(view), view.scans.map(s => s.id), view.cargo.handling.version, pending.current.key);setView(next);setMatched(false);committed = true;
+      const next = await client.acceptStationShipment(station, cargoId(view), view.scans.map(s => s.id), view.cargo.handling.version, pending.current.key, measurements);setView(next);setMatched(false);committed = true;
       const actualReceipt = await client.stationReceipt(station, pending.current.key);
       const saved = await checkAcceptance(station, next, actualReceipt);
       setDetail(saved);setReceipt(actualReceipt);pending.current = undefined;
@@ -141,7 +155,26 @@ export default function StationOperations({ subject, client = customerClient, em
     {error && <div className="cp-notice cp-error" role="alert">{error}{stations && stations.length > 0 && !view && <button className="pw-secondary" disabled={busy || unknown} onClick={() => setRevision(v => v + 1)}>Đọc lại dữ liệu đã lưu</button>}</div>}{success && <p className="cp-notice" role="status">{success}</p>}{!stations ? <div className="pw-panel"><p>{error ? 'Không có quyền tác nghiệp được xác nhận.' : 'Đang kiểm tra phân công Station…'}</p><button className="pw-secondary" onClick={() => setRevision(v => v + 1)}>Kiểm tra lại phân công</button></div> : stations.length === 0 ? <section className="pw-panel"><p role="status">Chưa có Station được phân công còn hiệu lực. Không thể scan hoặc tiếp nhận kiện.</p><button className="pw-secondary" onClick={() => setRevision(v => v + 1)}>Kiểm tra lại phân công</button></section> : <><section className="pw-panel so-scan"><form onSubmit={e => { e.preventDefault();void scan(); }}><fieldset disabled={busy || unknown || !station || (needsRefresh && !!view)}><label htmlFor="intake-station">Station được phân công</label><select id="intake-station" value={station} onChange={e => { setStation(e.target.value);setNeedsRefresh(false);setView(undefined);setMatched(false);setReceipt(undefined);setDetail(undefined);remember(e.target.value);setBarcode('');setError('');setSuccess(''); }}>{stations.map(s => <option key={s.code} value={s.code}>{s.code} · Drop-off mô phỏng</option>)}</select><label htmlFor="intake-barcode">Scan hoặc nhập mã kiện</label><input ref={field} id="intake-barcode" aria-describedby="intake-code-help" autoComplete="off" spellCheck={false} inputMode="text" pattern="(?:AP-P-|AP-SIM-)[a-f0-9]{32}" required maxLength={39} placeholder="AP-P-… hoặc AP-SIM-…" value={barcode} onChange={e => setBarcode(e.target.value)} /><button className="pw-primary">{busy ? 'Đang kiểm tra…' : barcode.trim().startsWith('AP-SIM-') ? 'Tra cứu vận đơn' : 'Scan & đối chiếu kiện'}</button></fieldset></form><p id="intake-code-help">Nhập mã vận đơn AP-SIM để tra cứu hoặc scan từng mã kiện AP-P. Chỉ dữ liệu thuộc Station được phân công được hiển thị. Barcode không chứa thông tin cá nhân.</p></section>
     {checkingReceipt && <p role="status" className="cp-notice">Đã nhận mã biên nhận <code className="sl-code">{checkingReceipt}</code>. Đang đối chiếu lịch sử tiếp nhận và từng kiện. Không gửi lại yêu cầu.</p>}
     {unknown && <section className="pw-panel"><h2>Kết quả chưa xác định</h2><p>Không scan hoặc xác nhận lại khi chưa biết kết quả. Kiểm tra receipt của đúng yêu cầu vừa gửi.</p><button className="pw-secondary" disabled={busy} onClick={() => { void resolve(); }}>Kiểm tra kết quả đã lưu</button></section>}
-    {view && shipment && <section className="pw-panel so-intake"><div className="so-heading"><div><h2 className="sl-code">{shipment.code}</h2><p>{shipment.route.originCode} → {shipment.route.destinationCode} · {station}</p></div><span className="pw-tag">{view.cargo.handling.state === 'AT_STATION' ? 'Đã tiếp nhận tại Station' : 'Chưa tiếp nhận'}</span></div><div className="sl-actions"><button className="pw-secondary" disabled={busy || unknown} onClick={() => { setWorking(true);setSuccess('');setRevision(v => v + 1); }}>Đọc lại dữ liệu đã lưu</button><button className="pw-secondary" disabled={busy || unknown} onClick={chooseAnother}>Tra cứu vận đơn khác</button></div><div className="so-contacts"><div><h3>Người gửi · Thông tin đã chốt</h3><p>{shipment.input.sender.name} · {shipment.input.sender.phone}</p></div><div><h3>Người nhận · Thông tin đã chốt</h3><p>{shipment.input.recipient.name} · {shipment.input.recipient.phone}</p></div></div><h3>Kiện hàng trong lần tiếp nhận</h3><p><strong>{view.scans.length}/{view.cargo.handling.parcels.length} kiện đã scan trong ngữ cảnh của bạn</strong> · UNPAID · Không thu tiền</p><div className="so-parcels">{view.cargo.handling.parcels.map(p => { const facts = shipment.parcels.find(item => item.id === p.parcelId)!.facts;return <article key={p.parcelId}><div><h3>Kiện {p.parcelNumber} · {facts.description}</h3><code className="sl-code">{p.barcode}</code><p>{facts.weightGrams} g · {facts.lengthMm} × {facts.widthMm} × {facts.heightMm} mm · {facts.quantity} đơn vị</p>{detail?.parcels.some(item => item.parcelId === p.parcelId && item.stationCode === station) && <p>Đang giữ tại Station · {station}</p>}</div><span className="pw-tag">{p.state === 'AT_STATION' ? 'Đã nhận' : view.scans.some(s => s.parcelId === p.parcelId) ? 'Đã scan' : 'Chưa scan'}</span></article>; })}</div><p>Không chỉnh sửa cân nặng, kích thước hoặc giá chốt ở màn hình này. Khi sai lệch, dừng tiếp nhận và giải quyết theo quy trình có thẩm quyền.</p>
+    {view && shipment && <section className="pw-panel so-intake"><div className="so-heading"><div><h2 className="sl-code">{shipment.code}</h2><p>{routeName(shipment.route.originCode, shipment.route.destinationCode)} · {station}</p></div><span className="pw-tag">{view.cargo.handling.state === 'AT_STATION' ? 'Đã tiếp nhận tại Station' : 'Chưa tiếp nhận'}</span></div><div className="sl-actions"><button className="pw-secondary" disabled={busy || unknown} onClick={() => { setWorking(true);setSuccess('');setRevision(v => v + 1); }}>Đọc lại dữ liệu đã lưu</button><button className="pw-secondary" disabled={busy || unknown} onClick={chooseAnother}>Tra cứu vận đơn khác</button></div><div className="so-contacts"><div><h3>Người gửi · Thông tin đã chốt</h3><p>{shipment.input.sender.name} · {shipment.input.sender.phone}</p></div><div><h3>Người nhận · Thông tin đã chốt</h3><p>{shipment.input.recipient.name} · {shipment.input.recipient.phone}</p></div></div><h3>Kiện hàng trong lần tiếp nhận</h3><p><strong>{view.scans.length}/{view.cargo.handling.parcels.length} kiện đã scan trong ngữ cảnh của bạn</strong> · UNPAID · Không thu tiền</p><div className="so-parcels">{view.cargo.handling.parcels.map(p => { const facts = shipment.parcels.find(item => item.id === p.parcelId)!.facts;return <article key={p.parcelId}><div><h3>Kiện {p.parcelNumber} · {facts.description}</h3><code className="sl-code">{p.barcode}</code><p>{facts.weightGrams} g · {facts.lengthMm} × {facts.widthMm} × {facts.heightMm} mm · {facts.quantity} đơn vị</p>{detail?.parcels.some(item => item.parcelId === p.parcelId && item.stationCode === station) && <p>Đang giữ tại Station · {station}</p>}</div><span className="pw-tag">{p.state === 'AT_STATION' ? 'Đã nhận' : view.scans.some(s => s.parcelId === p.parcelId) ? 'Đã scan' : 'Chưa scan'}</span></article>; })}</div><p>Không chỉnh sửa cân nặng, kích thước hoặc giá chốt ở màn hình này. Khi sai lệch, dừng tiếp nhận và giải quyết theo quy trình có thẩm quyền.</p>
+      {'firstAttemptDue' in view && view.firstAttemptDue && view.serviceCode &&
+        <p>{roadServices[view.serviceCode]} · Mục tiêu phát lần đầu trước {new Date(view.firstAttemptDue)
+          .toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', timeStyle: 'short', dateStyle: 'short' })} (giờ Việt Nam)</p>}
+      {'serviceCode' in view && view.serviceCode && all && view.cargo.handling.state === 'WAITING_FOR_HANDOVER' &&
+        <form ref={measurementsForm} key={shipment.id} onSubmit={e => e.preventDefault()} onChange={() => setMatched(false)}>
+          <h3>Đo tại quầy · {roadServices[view.serviceCode]}</h3>
+          <p>Nhập số cân và kích thước thực tế. Chỉ tiếp nhận khi mọi kiện giữ nguyên nấc cước.</p>
+          {shipment.parcels.map(p => {
+            const scan = view.scans.find(s => s.parcelId === p.id)!;
+            return <fieldset key={scan.id} disabled={busy || unknown || needsRefresh}>
+              <legend>Kiện {p.parcelNumber} · {scan.barcode}</legend>
+              <div className="pb-route">
+                {([['g', 'Khối lượng (g)'], ['l', 'Dài (mm)'], ['w', 'Rộng (mm)'], ['h', 'Cao (mm)']] as const).map(([field, label]) =>
+                  <label key={field}>{label}<input type="number" name={scan.id + '-' + field}
+                    min={1} max={field === 'g' ? 20000 : 1000} required step={1} inputMode="numeric" autoComplete="off" /></label>)}
+              </div>
+            </fieldset>;
+          })}
+        </form>}
       {receipt && receipt.shipmentId === shipment.id && view.cargo.handling.state === 'AT_STATION' && <section className="so-receipt" aria-label="Receipt tiếp nhận"><h3>Receipt tiếp nhận</h3><p>Đã xác nhận kết quả đã lưu · COMMITTED</p>{detail && detail.receipt.targetId === receipt.targetId && <><p>Tiếp nhận bởi bạn · {subject.displayName} · {station}</p><p><time dateTime={detail.occurredAt}>{new Date(detail.occurredAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</time></p><p>Đã nhận đủ {detail.parcels.length} kiện tại Station này.</p></>}<dl><dt>Mã tiếp nhận</dt><dd><code className="sl-code">{receipt.targetId}</code></dd></dl></section>}
       {view.cargo.handling.events.length > 0 && <section aria-label="Sự kiện tiếp nhận đã lưu"><h3>Sự kiện tiếp nhận đã lưu</h3>{view.cargo.handling.events.map(event => <p key={event.id}><code className="sl-code">{event.id}</code> · {event.stationCode} · <time dateTime={event.occurredAt}>{new Date(event.occurredAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</time></p>)}</section>}
       {view.cargo.handling.state !== 'AT_STATION' && <fieldset disabled={busy || unknown || needsRefresh}><label className="so-check"><input type="checkbox" checked={matched} disabled={!all} onChange={e => setMatched(e.target.checked)} /><span>Tôi đã đối chiếu đủ kiện, định danh, hàng hóa, bao bì và cân đo khớp thông tin đã chốt; không có sai lệch.</span></label><button className="pw-primary" disabled={!all || !matched} onClick={() => { void accept(); }}>Xác nhận tiếp nhận đủ kiện</button>{!all && <p>Chưa đủ scan; không thể tiếp nhận một phần Shipment.</p>}</fieldset>}

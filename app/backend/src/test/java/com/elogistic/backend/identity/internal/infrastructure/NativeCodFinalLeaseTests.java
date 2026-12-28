@@ -9,6 +9,51 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class NativeCodFinalLeaseTests {
+    @Test void batchDelegationRequiresIndependentWebApprovalAndExactBindings(){
+        var proposal="a".repeat(64);
+        var actions="b".repeat(64);
+        var source="c".repeat(40);
+        var record="""
+                {"mode":"OWNER_DELEGATED_WEB_UI","scope":"BL501_THREE","approved":true,
+                 "proposalSha256":"%s","actionsSha256":"%s","source":"%s"}
+                """.formatted(proposal,actions,source);
+        NativeCodFinalAcceptance.requireBatchDelegation(null,"OWNER_DELEGATED",record,proposal,actions,source);
+        for(var wrong:List.of("{}",record.replace("true","false"),record.replace("true","\"true\""),
+                record.replace("BL501_THREE","E_FINAL_SINGLE"),record.replace("OWNER_DELEGATED_WEB_UI","PRESENT_FIN03_WEB"),
+                record.replace(source,"d".repeat(40)),record.replace(proposal,actions),record.replace(actions,proposal)))
+            assertThrows(IllegalStateException.class,()->NativeCodFinalAcceptance.requireBatchDelegation(
+                    null,"OWNER_DELEGATED",wrong,proposal,actions,source));
+        assertThrows(IllegalStateException.class,()->NativeCodFinalAcceptance.requireBatchDelegation(
+                null,null,record,proposal,actions,source));
+        assertThrows(IllegalStateException.class,()->NativeCodFinalAcceptance.requireBatchDelegation(
+                "PRESENT_E_FIN02_FIN03","OWNER_DELEGATED",record,proposal,actions,source));
+        assertThrows(IllegalStateException.class,()->NativeCodFinalAcceptance.requireOperators(
+                null,"OWNER_DELEGATED","OWNER_DELEGATED_WEB_UI"));
+    }
+
+    @Test void batchCounterRequiresOriginalThreeAssignmentsRealDeviceAndRealDeadline(){
+        var start=Instant.ofEpochMilli(java.lang.management.ManagementFactory.getRuntimeMXBean().getStartTime());
+        var end=start.plusSeconds(900);
+        assertEquals(end,NativeCodFinalAcceptance.batchDeadline(start));
+        assertEquals(end,NativeCodFinalAcceptance.batchDeadline(end.minusNanos(1)));
+        assertThrows(IllegalStateException.class,()->NativeCodFinalAcceptance.batchDeadline(end));
+        assertThrows(IllegalStateException.class,()->NativeCodFinalAcceptance.batchDeadline(start.minusNanos(1)));
+        var onePassEnd=start.plusSeconds(1500);
+        assertEquals(onePassEnd,NativeCodFinalAcceptance.batchDeadline(end,true));
+        assertThrows(IllegalStateException.class,()->NativeCodFinalAcceptance.batchDeadline(onePassEnd,true));
+        var handoff=onePassEnd.minusMillis(1);
+        var financeEnd=NativeCodFinalAcceptance.financeEnd(handoff,start);
+        assertEquals(handoff.plusSeconds(900),financeEnd);
+        assertTrue(financeEnd.isBefore(start.plusSeconds(2700)));
+        assertThrows(IllegalStateException.class,()->NativeCodFinalAcceptance.financeEnd(onePassEnd,start));
+        assertThrows(IllegalStateException.class,()->NativeCodFinalAcceptance.financeEnd(start.minusNanos(1),start));
+        NativeCodFinalAcceptance.requireCounterBatch(true,"BL501_THREE",false);
+        assertThrows(IllegalStateException.class,()->NativeCodFinalAcceptance.requireCounterBatch(false,"BL501_THREE",false));
+        assertThrows(IllegalStateException.class,()->NativeCodFinalAcceptance.requireCounterBatch(true,null,false));
+        assertThrows(IllegalStateException.class,()->NativeCodFinalAcceptance.requireCounterBatch(true,"E_FINAL_SINGLE",false));
+        assertThrows(IllegalStateException.class,()->NativeCodFinalAcceptance.requireCounterBatch(true,"BL501_THREE",true));
+    }
+
     @Test void counterDisplayBindsTheOriginalStationAndOrganizationWithoutChangingOtherAssets()throws Exception{
         var site=UUID.randomUUID();var org=UUID.randomUUID();var name="Final \"TEST\"";
         var input="{\"site\":`UNBOUND_FINAL_STATION`,\"name\":`UNBOUND_STATION_NAME`,"
@@ -54,6 +99,13 @@ class NativeCodFinalLeaseTests {
     @Test void reviewStoreUsesTheSameDataSourceAcrossExplicitHostLifetimes(){
         var source=org.mockito.Mockito.mock(javax.sql.DataSource.class);
         var coverage=new com.elogistic.backend.finance.internal.infrastructure.FreshCodReviewCoverage(source,UUID.randomUUID());
+        assertFalse(coverage.batchConfigured());
+        assertTrue(new com.elogistic.backend.finance.internal.infrastructure.FreshCodReviewCoverage(
+                source,UUID.randomUUID(),3).batchConfigured());
+        var single=new NetworkRegistryPostgresCases(null,ReleasedCompletionCohortConsumer.DEFAULT,null,
+                ignored->fail("cannot transfer a single-order continuation"));
+        assertThrows(IllegalStateException.class,()->single.businessCodBatchThroughIntake(
+                (fixture,db,org,station,hub,issuer,orders)->fail("wrong host")));
         Object original;
         try(var booking=new org.springframework.context.support.GenericApplicationContext()){
             booking.getBeanFactory().registerSingleton("dataSource",source);
@@ -173,6 +225,30 @@ class NativeCodFinalLeaseTests {
         lease.open(ops,driver,site,until);
         assertThrows(IllegalStateException.class,lease::requireDeliveryHandoff);
         lease.close();
+        var source=org.mockito.Mockito.mock(javax.sql.DataSource.class);
+        var coverage=new com.elogistic.backend.finance.internal.infrastructure.FreshCodReviewCoverage(
+                source,UUID.randomUUID(),3);
+        assertThrows(IllegalStateException.class,()->NativeCodRemittance.afterBatchCollection(
+                source,lease,ops,driver,UUID.randomUUID(),site,coverage,Map.of(),until));
+        var from=until.minusSeconds(600);
+        var first=new NativeCodCohortProof.Original(UUID.randomUUID(),UUID.randomUUID(),100000L,from,until);
+        var second=new NativeCodCohortProof.Original(UUID.randomUUID(),UUID.randomUUID(),120000L,from,until);
+        var receipt=new NativeCodCohortProof.Receipt(UUID.randomUUID(),from.plusSeconds(310));
+        var another=new NativeCodCohortProof.Receipt(UUID.randomUUID(),from.plusSeconds(311));
+        var third=new NativeCodCohortProof.Original(UUID.randomUUID(),UUID.randomUUID(),150000L,from,until);
+        var last=new NativeCodCohortProof.Receipt(UUID.randomUUID(),from.plusSeconds(312));
+        for(var invalid:List.of(
+                Map.of(first,receipt,second,another,third,receipt),
+                Map.of(first,receipt,second,another,new NativeCodCohortProof.Original(
+                        first.shipment(),third.obligation(),150000L,from,until),last),
+                Map.of(first,receipt,second,another,new NativeCodCohortProof.Original(
+                        third.shipment(),second.obligation(),150000L,from,until),last))) {
+            assertThrows(IllegalStateException.class,()->NativeCodRemittance.afterBatchCollection(
+                    source,lease,ops,driver,UUID.randomUUID(),site,coverage,invalid,until));
+            assertThrows(IllegalStateException.class,()->NativeCodRemittance.batchAtCounter(
+                    new org.springframework.jdbc.core.JdbcTemplate(source),ops,driver,UUID.randomUUID(),site,invalid,until));
+        }
+        org.mockito.Mockito.verifyNoInteractions(source);
         lease.requireDeliveryHandoff();
         assertThrows(IllegalStateException.class,lease::requireDeliveryHandoff);
         for(int i=1;i<=5;i++){
@@ -216,6 +292,19 @@ class NativeCodFinalLeaseTests {
         return new IdentitySessionCommands.AccessGrant(id,who,version,Instant.now(),end);
     }
 
+    @Test void longerBatchNeverExtendsTheFiveDeliveryGrants(){
+        var p=new Probe();
+        var start=Instant.now();
+        try(var denied=new NativeCodFinalLease(p)){
+            assertThrows(IllegalStateException.class,()->denied.open(ops,driver,site,start.plusSeconds(1500)));
+        }
+        assertTrue(p.granted.isEmpty());
+        var lease=new NativeCodFinalLease(p);
+        try(lease){lease.open(ops,driver,site,until);}
+        assertEquals(until,lease.deliveryEnd());
+        assertEquals(5,p.closed.size());
+    }
+
     @Test void onlyFiveAtOriginalFinalAndExpiryEvenOnObserverFailure(){
         var p=new Probe();
         var lease=new NativeCodFinalLease(p);
@@ -235,6 +324,24 @@ class NativeCodFinalLeaseTests {
         assertThrows(IllegalStateException.class,()->lease.open(ops,driver,site,until));
     }
     @Test void partialProvisionClosesEveryConfirmedGrant(){
+        var pair=new Probe();
+        var release=new NativeCodFinalLease(pair);
+        try(release){
+            release.openReleaseOnly(ops,driver,site,until);
+            assertEquals(List.of("DELIVERY_RELEASE","DELIVERY_LOAD_CONFIRM"),pair.granted.stream().map(Grant::permission).toList());
+            assertEquals(List.of(ops,driver),pair.granted.stream().map(Grant::accountId).toList());
+            assertTrue(pair.granted.stream().allMatch(g->site.equals(g.siteId()) && until.equals(g.effectiveTo())));
+            assertThrows(IllegalStateException.class,()->release.open(ops,driver,site,until));
+            release.requireRotated(driver,UUID.randomUUID(),9,access(UUID.randomUUID(),driver,10,until));
+        }
+        assertTrue(release.closedAndVerified());
+        assertEquals(pair.granted.reversed(),pair.closed);
+        assertThrows(IllegalStateException.class,release::requireDeliveryHandoff);
+        var partial=new Probe();partial.failOn=2;
+        assertThrows(IllegalStateException.class,()->{
+            try(var early=new NativeCodFinalLease(partial)){early.openReleaseOnly(ops,driver,site,until);}
+        });
+        assertEquals(partial.granted,partial.closed);
         for(int i=1;i<=5;i++){
             var p=new Probe();p.failOn=i;
             assertThrows(IllegalStateException.class,()->{
@@ -270,10 +377,14 @@ class NativeCodFinalLeaseTests {
     }
     @org.junit.jupiter.api.Test void finalEntryRejectsUnqualifiedOrSharedTargets(){
         NativeCodFinalAcceptance.preflight("E_FINAL_SINGLE","55421",55422,true);
-        for(String av:List.of("","0","65536","55422","19443","5743","19082","mock")){
+        for(int reserved : new int[]{5743,19443,19082,24443,26443,27443,55422}) {
+            assertThrows(IllegalStateException.class,()->NativeCodFinalAcceptance.preflight("E_FINAL_SINGLE",""+reserved,55422,true));
+            assertThrows(IllegalStateException.class,()->NativeCodFinalAcceptance.preflight("E_FINAL_SINGLE","55422",reserved,true));
+        }
+        for(String av:List.of("","0","65536","mock")){
             assertThrows(IllegalStateException.class,()->NativeCodFinalAcceptance.preflight("E_FINAL_SINGLE",av,55422,true));
         }
-        for(int port:new int[]{0,65536,5743,19443,19082}){
+        for(int port:new int[]{0,65536}){
             assertThrows(IllegalStateException.class,()->NativeCodFinalAcceptance.preflight("E_FINAL_SINGLE","55421",port,true));
         }
         assertThrows(IllegalStateException.class,()->NativeCodFinalAcceptance.preflight("","55421",55422,true));

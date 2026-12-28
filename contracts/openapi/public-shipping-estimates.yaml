@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "ArgoPost Owner-approved public Local/Test shipping estimates",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "description": "Owner Nam M0 amendment2026-12-01. Redacted public simulation only; no Merchant contract lookup, Quote identity/receipt, anonymous Shipment or Booking capability. Stateless computation in a read-only PG transaction. Existing authenticated owner-bound Quote and Station Walk-in paths unchanged. D1/D3 limits apply to this pilot, not permanent product limits."
   },
   "servers": [
@@ -221,6 +221,10 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "serviceCode": {
+            "description": "Omit for ROAD_STANDARD. Other codes are estimate-only and must be listed in the current catalog comparisonServices.",
+            "enum": ["ROAD_STANDARD", "ROAD_ECO", "ROAD_EXPRESS"]
+          },
           "originCode": {
             "type": "string",
             "pattern": "^[A-Z0-9-]{1,32}$"
@@ -257,7 +261,7 @@
             "const": "PUBLIC_ESTIMATE"
           },
           "serviceCode": {
-            "const": "ROAD_STANDARD"
+            "enum": ["ROAD_STANDARD", "ROAD_ECO", "ROAD_EXPRESS"]
           },
           "tariffVersion": {
             "type": "string",
@@ -319,6 +323,14 @@
           },
           "serviceCode": {
             "const": "ROAD_STANDARD"
+          },
+          "comparisonServices": {
+            "description": "Optional LOCAL/TEST comparisons. The catalog tariff remains the standard tariff.",
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 2,
+            "uniqueItems": true,
+            "items": { "enum": ["ROAD_ECO", "ROAD_EXPRESS"] }
           },
           "coverage": {
             "$ref": "./personal-pilot-booking.yaml#/components/schemas/Coverage"

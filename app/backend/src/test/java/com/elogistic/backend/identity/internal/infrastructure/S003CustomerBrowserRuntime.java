@@ -73,7 +73,7 @@ final class S003CustomerBrowserRuntime {
             };
         }
         @Bean WebMvcConfigurer customerAssets(){return new WebMvcConfigurer(){
-            public void addViewControllers(ViewControllerRegistry routes){for(String path:List.of("/ops","/ops/login","/ops/activate","/ops/station","/finance","/finance/support","/staff/login","/staff/activate","/staff/cases","/","/services","/tracking","/quote","/coverage","/stations","/news","/faq","/about","/support","/privacy","/terms","/shipping-policy","/organization-invitations/{id}","/login","/register","/verify-email","/recover","/recover/confirm","/personal","/personal/overview","/personal/overview/shipments","/personal/overview/status","/personal/overview/services","/personal/overview/routes","/personal/overview/fees","/personal/overview/parcels","/personal/profile","/personal/addresses","/personal/create","/personal/shipments","/personal/shipments/{id}","/personal/drafts/{id}","/personal/notifications","/personal/lookup","/personal/labels","/personal/action-required","/personal/reports","/personal/billing","/personal/security","/personal/settings","/personal/support","/operations/station","/operations/support","/personal/applications","/personal/applications/{id}","/merchant","/merchant/{org}/overview","/merchant/{org}/notifications","/merchant/{org}/lookup","/merchant/{org}/labels","/merchant/{org}/support","/merchant/{org}/team","/merchant/{org}/contacts","/merchant/{org}/facilities","/merchant/{org}/facilities/{id}","/merchant/{org}/create","/merchant/{org}/preparations","/merchant/{org}/imports","/merchant/{org}/shipments","/merchant/{org}/shipments/{id}"))routes.addViewController(path).setViewName("forward:/index.html");}
+            public void addViewControllers(ViewControllerRegistry routes){for(String path:List.of("/ops","/ops/login","/ops/activate","/ops/station","/ops/counter","/finance","/finance/support","/staff/login","/staff/activate","/staff/cases","/","/services","/tracking","/quote","/coverage","/stations","/news","/faq","/about","/support","/privacy","/terms","/shipping-policy","/organization-invitations/{id}","/login","/register","/verify-email","/recover","/recover/confirm","/personal","/personal/overview","/personal/overview/shipments","/personal/overview/status","/personal/overview/services","/personal/overview/routes","/personal/overview/fees","/personal/overview/parcels","/personal/profile","/personal/addresses","/personal/create","/personal/shipments","/personal/shipments/{id}","/personal/drafts/{id}","/personal/notifications","/personal/lookup","/personal/labels","/personal/action-required","/personal/reports","/personal/billing","/personal/security","/personal/settings","/personal/support","/operations/station","/operations/support","/personal/applications","/personal/applications/{id}","/merchant","/merchant/{org}/overview","/merchant/{org}/notifications","/merchant/{org}/lookup","/merchant/{org}/labels","/merchant/{org}/support","/merchant/{org}/team","/merchant/{org}/contacts","/merchant/{org}/facilities","/merchant/{org}/facilities/{id}","/merchant/{org}/create","/merchant/{org}/preparations","/merchant/{org}/imports","/merchant/{org}/shipments","/merchant/{org}/shipments/{id}"))routes.addViewController(path).setViewName("forward:/index.html");}
             public void addInterceptors(InterceptorRegistry interceptors){interceptors.addInterceptor(new HandlerInterceptor(){
                 public boolean preHandle(jakarta.servlet.http.HttpServletRequest request,jakarta.servlet.http.HttpServletResponse response,Object handler){response.setHeader("Cache-Control","no-store");response.setHeader("Referrer-Policy","no-referrer");response.setHeader("X-Content-Type-Options","nosniff");return true;}
             });}
@@ -568,6 +568,86 @@ final class S003CustomerBrowserRuntime {
         String origin(){return "http://127.0.0.1:"+server.getAddress().getPort();}
         public void close()throws Exception{server.stop(0);executor.shutdownNow();assertTrue(executor.awaitTermination(5,TimeUnit.SECONDS),"OWNED_INBOX_CONTROL_CLEANUP_REQUIRED");}
     }
+    @TestConfiguration(proxyBeanMethods=false)
+    @Import({Host.class,StationCounterHttp.class})
+    static class CounterHost {
+        @Bean StationCounterHttp.Desk stationDesk(CounterBookingPostgresCases fixture,
+                com.elogistic.backend.identity.api.staff.OperationalStaffAdmission staff) {
+            return fixture.browserDesk(staff);
+        }
+    }
+
+    static void runStationCounter(DataSource source, CounterBookingPostgresCases fixture,
+            UUID station, UUID transaction, String staffPassword) throws Exception {
+        Path web = Path.of("../frontend/web").toAbsolutePath().normalize();
+        assertTrue(Files.isRegularFile(web.resolve("dist-customer/index.html")));
+        Path directory = Files.createTempDirectory(Path.of(System.getenv("TASK_C_PRIVATE_DIRECTORY")), "counter-browser-");
+        try (var smtp = new CustomerSmtpTestInbox(1,false,false,250,null,120000)) {
+            String password = randomKey();
+            var cert = certificate(directory,password);
+            String pin = Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest(cert.getPublicKey().getEncoded()));
+            int port = freeLoopbackPort();
+            String origin = "https://127.0.0.1:" + port;
+            var settings = properties(web,directory,password,origin,port,smtp.port());
+            settings.put("identity.operations.enabled",true);
+            settings.put("identity.operations.environment","TEST");
+            settings.put("identity.staff.enabled",true);
+            settings.put("identity.staff.environment","TEST");
+            settings.put("support.tickets.organization-enabled",false);
+            settings.put("shipping.pilot.station-counter-enabled",true);
+            var environment = new StandardServletEnvironment();
+            environment.getPropertySources().remove("systemEnvironment");
+            environment.getPropertySources().addFirst(new MapPropertySource("owned-counter",settings));
+            environment.setActiveProfiles("test","identity","postgres","customer");
+            try (var context = new SpringApplicationBuilder(CounterHost.class).environment(environment)
+                    .logStartupInfo(false).initializers(app -> {
+                        app.getBeanFactory().registerSingleton("dataSource",source);
+                        app.getBeanFactory().registerSingleton("counterFixture",fixture);
+                    }).run()) {
+                context.getBean(StationCounterHttp.class);
+                var command = browserCommand(web,directory,origin,pin,"playwright-counter-runtime.config.ts");
+                command.environment().put("J3_PASSWORD",staffPassword);
+                command.environment().put("J3_STATION",station.toString());
+                command.environment().put("J3_TRANSACTION",transaction.toString());
+                var process = command.start();
+                try {
+                    var pdf = directory.resolve("labels.pdf");
+                    var codes = directory.resolve("codes.json");
+                    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(110);
+                    while (!process.waitFor(150,TimeUnit.MILLISECONDS)) {
+                        assertTrue(System.nanoTime()<deadline,"COUNTER_BROWSER_TIMEOUT");
+                        if (Files.exists(codes) || !Files.isRegularFile(pdf,LinkOption.NOFOLLOW_LINKS)) continue;
+                        assertTrue(Files.size(pdf) <= 4_194_304);
+                        try (var document = org.apache.pdfbox.Loader.loadPDF(pdf.toFile())) {
+                            assertEquals(2,document.getNumberOfPages());
+                            var decoded = List.of(CounterBookingPostgresCases.readBarcode(document,0),
+                                    CounterBookingPostgresCases.readBarcode(document,1));
+                            Path tmp = Files.writeString(directory.resolve("codes.tmp"),
+                                    JSON.writeValueAsString(decoded),StandardOpenOption.CREATE_NEW);
+                            Files.move(tmp,codes,StandardCopyOption.ATOMIC_MOVE);
+                        }
+                    }
+                    assertEquals(0,process.exitValue(),"COUNTER_BROWSER_FAILED");
+                    var result = JSON.readTree(Files.readAllBytes(directory.resolve("safe-browser-results.json")));
+                    assertEquals("passed",result.get("status").asString());
+                    assertEquals(1,result.get("passed").asInt());
+                    assertTrue(Files.isRegularFile(codes));
+                } finally { finishOwned(process); }
+            }
+        } finally {
+            for (String file : List.of("server.p12","labels.pdf","labels.pdf.part","codes.json","codes.tmp"))
+                Files.deleteIfExists(directory.resolve(file));
+        }
+    }
+
+    private static ProcessBuilder browserCommand(Path web,Path directory,String origin,String pin,String config)throws Exception{
+        if(System.getenv("NODE_OPTIONS")!=null && !System.getenv("NODE_OPTIONS").isBlank())throw new IllegalStateException("UNTRUSTED_NODE_OPTIONS");
+        Process check=new ProcessBuilder("node","--version").redirectErrorStream(true).start();try{String version=new String(check.getInputStream().readNBytes(128),StandardCharsets.UTF_8).strip();assertTrue(check.waitFor(10,TimeUnit.SECONDS));assertEquals("v24.13.0",version,"PINNED_BROWSER_NODE_REQUIRED");}finally{finishOwned(check);}
+        var command=new ProcessBuilder("node",web.resolve("node_modules/@playwright/test/cli.js").toString(),"test","--config",web.resolve(config).toString()).directory(web.toFile()).redirectErrorStream(true).redirectOutput(directory.resolve("browser-private.log").toFile());
+        var env=command.environment();env.keySet().removeIf(k->k.startsWith("PG_") || k.startsWith("IDENTITY_") || k.startsWith("CUSTOMER_") || Set.of("GITHUB_TOKEN","ACTIONS_RUNTIME_TOKEN","ACTIONS_ID_TOKEN_REQUEST_TOKEN").contains(k));
+        env.put("S003_BROWSER_ORIGIN",origin);env.put("S003_BROWSER_CERT",directory.resolve("server-cert.pem").toString());env.put("S003_BROWSER_SPKI",pin);env.put("S003_BROWSER_PRIVATE_DIRECTORY",directory.toString());env.put("NODE_EXTRA_CA_CERTS",directory.resolve("server-cert.pem").toString());env.put("C04_SAFE_REPORT",directory.resolve("safe-browser-results.json").toString());
+        return command;
+    }
     private static void node(Path web,Path directory,String origin,InboxControl inbox,String pin)throws Exception{node(web,directory,origin,inbox,pin,"playwright-customer-runtime.config.ts");}
     private static void node(Path web,Path directory,String origin,InboxControl inbox,String pin,String config)throws Exception{
         node(web,directory,origin,inbox,pin,config,null);
@@ -582,14 +662,25 @@ final class S003CustomerBrowserRuntime {
         node(web,directory,origin,inbox,pin,config,organization,shipment,parcels,codIntake,false);
     }
     private static void node(Path web,Path directory,String origin,InboxControl inbox,String pin,String config,UUID organization,UUID shipment,Set<UUID> parcels,boolean codIntake,boolean cancellation)throws Exception{
+        node(web,directory,origin,inbox,pin,config,organization,shipment,parcels,codIntake,cancellation,false,null,null);
+    }
+    private static void node(Path web,Path directory,String origin,InboxControl inbox,String pin,String config,UUID organization,UUID shipment,Set<UUID> parcels,boolean codIntake,boolean cancellation,boolean batch,java.time.Instant batchUntil,PickupDispatch dispatch)throws Exception{
+        if(batch && (!codIntake || organization==null || !"playwright-operations-runtime.config.ts".equals(config)
+                || shipment!=null || Boolean.getBoolean("test.e.business-clock") || !parcels.isEmpty()))
+            throw new IllegalArgumentException("COD_BATCH_TEST_ONLY");
         if(cancellation && (codIntake || !"playwright-operations-runtime.config.ts".equals(config) || shipment!=null))throw new IllegalArgumentException("D_TEST_SCOPE");
-        if(System.getenv("NODE_OPTIONS")!=null && !System.getenv("NODE_OPTIONS").isBlank())throw new IllegalStateException("UNTRUSTED_NODE_OPTIONS");
-        Process check=new ProcessBuilder("node","--version").redirectErrorStream(true).start();try{String version=new String(check.getInputStream().readNBytes(128),StandardCharsets.UTF_8).strip();assertTrue(check.waitFor(10,TimeUnit.SECONDS));assertEquals("v24.13.0",version,"PINNED_BROWSER_NODE_REQUIRED");}finally{finishOwned(check);}
-        var command=new ProcessBuilder("node",web.resolve("node_modules/@playwright/test/cli.js").toString(),"test","--config",web.resolve(config).toString()).directory(web.toFile()).redirectErrorStream(true).redirectOutput(directory.resolve("browser-private.log").toFile());
-        var env=command.environment();env.keySet().removeIf(k->k.startsWith("PG_") || k.startsWith("IDENTITY_") || k.startsWith("CUSTOMER_") || Set.of("GITHUB_TOKEN","ACTIONS_RUNTIME_TOKEN","ACTIONS_ID_TOKEN_REQUEST_TOKEN").contains(k));
-        env.put("S003_BROWSER_ORIGIN",origin);env.put("S003_BROWSER_INBOX",inbox.origin());env.put("S003_BROWSER_INBOX_NONCE",inbox.nonce);env.put("S003_BROWSER_CERT",directory.resolve("server-cert.pem").toString());env.put("S003_BROWSER_SPKI",pin);env.put("S003_BROWSER_PRIVATE_DIRECTORY",directory.toString());env.put("NODE_EXTRA_CA_CERTS",directory.resolve("server-cert.pem").toString());env.put("C04_SAFE_REPORT",directory.resolve("safe-browser-results.json").toString());
+        var command=browserCommand(web,directory,origin,pin,config);
+        var env=command.environment();
+        env.put("S003_BROWSER_INBOX",inbox.origin());env.put("S003_BROWSER_INBOX_NONCE",inbox.nonce);
         env.remove("S003_OPERATIONS_BUSINESS_ORGANIZATION");
         env.remove("S003_COD_INTAKE");
+        env.remove("S003_COD_BATCH");
+        env.remove("S003_PICKUP_DISPATCH_PASSWORD");
+        if(dispatch!=null){
+            assertEquals("playwright-pickup-booking-runtime.config.ts",config);
+            env.put("S003_PICKUP_DISPATCH_PASSWORD",dispatch.password());
+        }
+        if(batch)env.put("S003_COD_BATCH","BL501");
         env.remove("S003_PRE_INTAKE_TEST");
         env.remove("S003_RETURN_SOURCE");
         if(Boolean.getBoolean("test.return-source")) {
@@ -604,7 +695,14 @@ final class S003CustomerBrowserRuntime {
             if(!Set.of("playwright-delivery-runtime.config.ts","playwright-released-runtime.config.ts").contains(config)||parcels.size()!=2)throw new IllegalArgumentException("OWNED_DELIVERY_BROWSER_BINDING_REQUIRED");
             env.put("S003_DELIVERY_SHIPMENT",shipment.toString());env.put("S003_DELIVERY_PARCELS",parcels.stream().map(UUID::toString).sorted().collect(java.util.stream.Collectors.joining(",")));
         }
-        Process process=command.start();try{assertTrue(process.waitFor(180,TimeUnit.SECONDS),"OWNED_BROWSER_TIMEOUT");assertEquals(0,process.exitValue(),"CUSTOMER_BROWSER_RUNTIME_FAILED");}finally{finishOwned(process);}
+        if(batchUntil!=null)assertTrue(java.time.Instant.now().isBefore(batchUntil),"BL501_BROWSER_EXPIRED");
+        Process process=command.start();
+        try{
+            long timeout=TimeUnit.SECONDS.toMillis(180);
+            if(batchUntil!=null)timeout=Math.min(timeout,java.time.Duration.between(java.time.Instant.now(),batchUntil).toMillis());
+            assertTrue(timeout>0 && process.waitFor(timeout,TimeUnit.MILLISECONDS),"OWNED_BROWSER_TIMEOUT");
+            assertEquals(0,process.exitValue(),"CUSTOMER_BROWSER_RUNTIME_FAILED");
+        }finally{finishOwned(process);}
     }
     /** Explicit allowlisted checkpoints, independent of source-line shifts; never publish private errors or values. */
     private static String stationFailurePhase(Path directory)throws IOException{
@@ -740,9 +838,28 @@ final class S003CustomerBrowserRuntime {
         com.elogistic.backend.workflow.internal.PickupBookingWorkflow.class})
     static class PickupBookingHost {}
 
-    /** Real Customer UI/HTTPS booking on the caller's existing owned Network fixture.
-     * No staff grant, assignment, collection or custody is created by this slice. */
+    @TestConfiguration(proxyBeanMethods=false)
+    @Import({PickupBookingHost.class, com.elogistic.backend.dispatch.internal.PickupAssignmentConfiguration.class,
+            com.elogistic.backend.workflow.internal.PickupAssignmentWorkflow.class,
+            com.elogistic.backend.workflow.internal.PickupPoolWorkflow.class,
+            com.elogistic.backend.workflow.internal.web.PickupAssignmentHttp.class,
+            com.elogistic.backend.workflow.internal.web.PickupPoolHttp.class})
+    static class PickupDispatchHost implements WebMvcConfigurer {
+        public void addViewControllers(ViewControllerRegistry routes){
+            routes.addViewController("/ops/pickup-requests").setViewName("forward:/index.html");
+        }
+    }
+    record PickupDispatch(UUID station,com.elogistic.backend.dispatch.api.PickupCourierSchedule.Roster roster,
+            com.elogistic.backend.dispatch.api.PickupPoolReads.Recovery consent,String password) {
+        @Override public String toString(){return "PickupDispatch[redacted]";}
+    }
+
     static void runPickupBooking(DataSource source, UUID slot) throws Exception {
+        runPickupBooking(source,slot,null,null);
+    }
+
+    /** Customer UI on an owned fixture. A missed assignment needs consent, never a second booking. */
+    static UUID runPickupBooking(DataSource source, UUID slot, UUID missedShipment, PickupDispatch dispatch) throws Exception {
         Path root=Path.of("").toAbsolutePath().normalize().getParent().getParent();
         Path web=root.resolve("app/frontend/web");
         Path directory=Files.createTempDirectory(Path.of(Objects.requireNonNull(
@@ -769,6 +886,26 @@ final class S003CustomerBrowserRuntime {
                 settings.put("shipping.pilot.pickup-enabled",true);
                 settings.put("shipping.pilot.pickup-policy-version","PICKUP-TEST-1");
                 settings.put("shipping.pilot.pickup-tariff-version",tariffs.getFirst());
+                if(missedShipment!=null || dispatch!=null) {
+                    settings.put("shipping.pilot.service-booking-enabled",true);
+                    settings.put("shipping.pilot.road-options-enabled",true);
+                    settings.put("shipping.pilot.pickup-recovery-enabled",true);
+                }
+                if(dispatch!=null){
+                    assertEquals("true",System.getenv("ARGOPOST_PICKUP_RECOVERY_TEST"));
+                    settings.put("shipping.pilot.pickup-assignment-enabled",true);
+                    settings.put("shipping.pilot.pickup-courier-roster-enabled",true);
+                    settings.put("shipping.pilot.pickup-courier-roster-json",JSON.writeValueAsString(dispatch.roster()));
+                    var assets=Path.of(System.getProperty("test.pickup.recovery.web",web.resolve("dist-customer").toString())).toRealPath();
+                    assertTrue(Files.isRegularFile(assets.resolve("index.html"),LinkOption.NOFOLLOW_LINKS));
+                    settings.put("spring.web.resources.static-locations",assets.toUri().toString());
+                    Files.write(directory.resolve("pickup-dispatch-input.json"),JSON.writeValueAsBytes(Map.of(
+                            "station",dispatch.station(),"consent",dispatch.consent(),
+                            "courier",dispatch.roster().shifts().getFirst().courier())),StandardOpenOption.CREATE_NEW);
+                }else if(missedShipment!=null){
+                    Files.write(directory.resolve("pickup-consent-input.json"),
+                            JSON.writeValueAsBytes(Map.of("shipmentId",missedShipment,"slotId",slot)),StandardOpenOption.CREATE_NEW);
+                }
                 settings.put("shipping.pilot.pickup-surcharge-vnd",0);
                 settings.put("shipping.pilot.pickup-effective-from",now.minusSeconds(60).toString());
                 settings.put("shipping.pilot.pickup-effective-to",now.plusSeconds(3600).toString());
@@ -778,16 +915,28 @@ final class S003CustomerBrowserRuntime {
                 settings.put("shipping.pilot.delivery-restrictions-enabled",true);
                 settings.put("shipping.pilot.delivery-restrictions-policy-reference","M3-OPS09A-LOCAL-20261204");
                 settings.put("shipping.pilot.delivery-restrictions-policy-version","1");
-                try(var context=host(source,settings,PickupBookingHost.class)) {
+                try(var context=host(source,settings,dispatch==null?PickupBookingHost.class:PickupDispatchHost.class)) {
                     assertNotNull(context.getBean(com.elogistic.backend.workflow.internal.PickupBookingWorkflow.class));
-                    node(web,directory,origin,control,pin,"playwright-pickup-booking-runtime.config.ts");
+                    node(web,directory,origin,control,pin,"playwright-pickup-booking-runtime.config.ts",null,null,Set.of(),false,false,false,null,dispatch);
                     var result=JSON.readTree(Files.readAllBytes(directory.resolve("safe-browser-results.json")));
                     assertEquals("passed",result.path("status").asString());assertEquals(1,result.path("passed").asInt());
+                    if(dispatch!=null)return UUID.fromString(Files.readString(directory.resolve("pickup-confirm-key.txt")));
+                    if(missedShipment!=null) return null;
                     var trace=JSON.readTree(Files.readAllBytes(directory.resolve("pickup-booking-trace.json")));
                     UUID shipment=UUID.fromString(trace.path("shipmentId").asString());
                     assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM orders.pilot_shipment WHERE id=?",Integer.class,shipment));
                     assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM orders.pilot_parcel WHERE shipment_id=?",Integer.class,shipment));
                     assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM orders.pickup_request_revision WHERE shipment_id=? AND slot_id=? AND revision=1",Integer.class,shipment,slot));
+                    assertEquals(slot,UUID.fromString(trace.path("slotId").asString()));
+                    UUID nextSlot=UUID.fromString(trace.path("nextSlotId").asString());
+                    assertNotEquals(slot,nextSlot);
+                    assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM orders.pickup_request_revision WHERE shipment_id=?",Integer.class,shipment));
+                    assertEquals(1,jdbc.queryForObject("""
+                            SELECT count(*) FROM orders.pickup_request_revision first_request
+                            JOIN orders.pickup_request_revision changed USING (request_id,shipment_id,quote_id)
+                            WHERE first_request.shipment_id=? AND first_request.operation='BOOK' AND first_request.revision=1
+                              AND changed.operation='RESCHEDULE' AND changed.revision=2 AND changed.slot_id=? AND changed.slot_version=1
+                            """,Integer.class,shipment,nextSlot));
                     assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM dispatch.pickup_assignment WHERE shipment_id=? AND kind='BOOK'",Integer.class,shipment));
                     assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM dispatch.pickup_assignment WHERE shipment_id=? AND kind='ASSIGN'",Integer.class,shipment));
                     assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM finance.pilot_shipping_obligation WHERE shipment_id=? AND state='UNPAID'",Integer.class,shipment));
@@ -808,7 +957,12 @@ final class S003CustomerBrowserRuntime {
                     }
                 }
             }
-        } finally { settings.clear();Files.deleteIfExists(directory.resolve("server.p12")); }
+        } finally {
+            settings.clear();
+            Files.deleteIfExists(directory.resolve("server.p12"));
+            Files.deleteIfExists(directory.resolve("pickup-confirm-key.txt"));
+        }
+        return null;
     }
 
     static void runOperations(DataSource source,DataSource operator,UUID site)throws Exception{
@@ -824,18 +978,23 @@ final class S003CustomerBrowserRuntime {
     @Import({Host.class,com.elogistic.backend.workflow.internal.BusinessCodBrowserConfiguration.class})
     static class CodIntakeHost {}
     static void runOperations(DataSource source,DataSource operator,UUID site,boolean freshRestrictions,UUID organization,boolean codIntake)throws Exception{
-        runOperations(source,operator,site,freshRestrictions,organization,codIntake,null);
-    }
-    static void runOperations(DataSource source,DataSource operator,UUID site,boolean freshRestrictions,UUID organization,boolean codIntake,
-            com.elogistic.backend.finance.internal.infrastructure.JdbcBusinessCodBookings.FreshCoverage coverage)throws Exception{
-        runOperations(source,operator,site,freshRestrictions,organization,codIntake,coverage,null);
+        runOperations(source,operator,site,freshRestrictions,organization,codIntake,null,null,null);
     }
     static void runOperations(DataSource source,DataSource operator,UUID site,boolean freshRestrictions,UUID organization,boolean codIntake,
             com.elogistic.backend.finance.internal.infrastructure.JdbcBusinessCodBookings.FreshCoverage coverage,
-            ReturnCompletionPostgresCases returns)throws Exception{
+            ReturnCompletionPostgresCases returns,java.time.Instant batchUntil)throws Exception{
         if(returns!=null && (organization==null || codIntake || coverage!=null || !freshRestrictions))throw new IllegalArgumentException("RETURN_SOURCE_SCOPE");
         if(codIntake)assertNotNull(organization);
         if(coverage!=null && !codIntake)throw new IllegalArgumentException("COD_COVERAGE_BOOKING_REQUIRED");
+        boolean batch=coverage instanceof com.elogistic.backend.finance.internal.infrastructure.FreshCodReviewCoverage original
+                && original.batchConfigured();
+        if(batchUntil!=null) {
+            assertTrue(batch);
+            assertEquals(NativeCodFinalAcceptance.batchDeadline(java.time.Instant.now()),batchUntil);
+        }
+        if(batch && (Boolean.getBoolean("test.e.business-clock") || !"".equals(System.getProperty("test.pod.final-mode",""))
+                || "1".equals(System.getenv("V1B_CAPTURE_OWNED_PG18"))))
+            throw new IllegalStateException("COD_BATCH_SEPARATE_FROM_SINGLE");
         if(organization!=null&&!freshRestrictions)throw new IllegalArgumentException("FRESH_BUSINESS_RESTRICTION_REQUIRED");
         Path root=Path.of("").toAbsolutePath().normalize().getParent().getParent(),web=root.resolve("app/frontend/web");
         Path directory=Files.createTempDirectory(Path.of(Objects.requireNonNull(System.getenv("TASK_C_PRIVATE_DIRECTORY"))),"operations-browser-");
@@ -856,17 +1015,49 @@ final class S003CustomerBrowserRuntime {
                     try{var jdbc=new org.springframework.jdbc.core.JdbcTemplate(source);long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(100);
                         while(!Boolean.TRUE.equals(jdbc.queryForObject("SELECT identity.operations_staff_eligible(?)",Boolean.class,actor))){if(System.nanoTime()>deadline)throw new IllegalStateException("OPS_BROWSER_VERIFICATION_TIMEOUT");Thread.sleep(150);}
                         for(String permission:List.of("SITE_READ","STATION_INTAKE"))try(var c=operator.getConnection();var q=c.prepareStatement("SELECT * FROM dispatch.configure_local_operational_assignment(?,?,?,?,?,?,?,?,?)")){
-                            var now=java.time.Instant.now();q.setObject(1,UUID.randomUUID());q.setObject(2,actor);q.setObject(3,site);q.setString(4,permission);q.setString(5,"GRANT");q.setTimestamp(6,java.sql.Timestamp.from(now));q.setTimestamp(7,java.sql.Timestamp.from(now.plusSeconds(3600)));q.setLong(8,0);q.setString(9,"NWS synthetic browser site assignment");try(var rows=q.executeQuery()){if(!rows.next())throw new IllegalStateException("OPS_BROWSER_ASSIGNMENT_REQUIRED");}}
+                            var now=java.time.Instant.now();
+                            var until=batchUntil==null?now.plusSeconds(3600):batchUntil;
+                            assertTrue(now.isBefore(until),"OPS_BROWSER_ASSIGNMENT_EXPIRED");
+                            q.setObject(1,UUID.randomUUID());q.setObject(2,actor);q.setObject(3,site);q.setString(4,permission);q.setString(5,"GRANT");q.setTimestamp(6,java.sql.Timestamp.from(now));q.setTimestamp(7,java.sql.Timestamp.from(until));q.setLong(8,0);q.setString(9,"NWS synthetic browser site assignment");try(var rows=q.executeQuery()){if(!rows.next())throw new IllegalStateException("OPS_BROWSER_ASSIGNMENT_REQUIRED");}}
                     }catch(Exception failed){throw new IllegalStateException("OPS_BROWSER_ASSIGNMENT_FAILED",failed);}
                 });
                 phase="BOOT";try(var context=host(source,settings,codIntake?CodIntakeHost.class:Host.class,coverage,returns)){
                     if(codIntake)assertNotNull(context.getBean(com.elogistic.backend.workflow.internal.BusinessCodBooking.class));
                     if(coverage!=null)assertSame(coverage,context.getBean(com.elogistic.backend.finance.internal.infrastructure.JdbcBusinessCodBookings.FreshCoverage.class));
                     if(freshRestrictions)assertNotNull(context.getBean(com.elogistic.backend.workflow.internal.FreshDeliveryBaselineWorkflow.class));
-                    phase="BROWSER";node(web,directory,origin,control,pin,"playwright-operations-runtime.config.ts",organization,null,Set.of(),codIntake);granted.get(5,TimeUnit.SECONDS);
+                    phase="BROWSER";node(web,directory,origin,control,pin,"playwright-operations-runtime.config.ts",organization,null,Set.of(),codIntake,false,batch,batchUntil,null);granted.get(5,TimeUnit.SECONDS);
                     var result=JSON.readTree(Files.readAllBytes(directory.resolve("safe-browser-results.json")));assertEquals("passed",result.get("status").asString());assertEquals(1,result.get("passed").asInt());assertEquals(0,result.get("failed").asInt());
-                    var jdbc=new org.springframework.jdbc.core.JdbcTemplate(source);assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM dispatch.pilot_intake_acceptance WHERE actor_id=?",Integer.class,actor));assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM dispatch.pilot_custody",Integer.class));assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM finance.pilot_shipping_obligation WHERE state='UNPAID'",Integer.class));
-                    if(freshRestrictions)for(String table:List.of("dispatch.delivery_assignment_revision","orders.terminal_delivery_revision"))assertEquals(4,jdbc.queryForObject("SELECT count(*) FROM "+table+" WHERE observation='NONE' AND revision=1",Integer.class));
+                    var jdbc=new org.springframework.jdbc.core.JdbcTemplate(source);
+                    if(batchUntil!=null)assertEquals(2,jdbc.queryForObject("""
+                            SELECT count(DISTINCT permission) FROM dispatch.operational_site_assignment
+                            WHERE account_id=? AND site_id=? AND permission IN ('SITE_READ','STATION_INTAKE')
+                              AND state='ACTIVE' AND effective_to=? AND effective_to>clock_timestamp()
+                            """,Integer.class,actor,site,java.sql.Timestamp.from(batchUntil)));
+                    assertEquals(batch?3:1,jdbc.queryForObject("SELECT count(*) FROM dispatch.pilot_intake_acceptance WHERE actor_id=?",Integer.class,actor));
+                    assertEquals(batch?6:2,jdbc.queryForObject("SELECT count(*) FROM dispatch.pilot_custody",Integer.class));
+                    assertEquals(batch?3:2,jdbc.queryForObject("SELECT count(*) FROM finance.pilot_shipping_obligation WHERE state='UNPAID'",Integer.class));
+                    if(freshRestrictions)for(String table:List.of("dispatch.delivery_assignment_revision","orders.terminal_delivery_revision"))assertEquals(batch?6:4,jdbc.queryForObject("SELECT count(*) FROM "+table+" WHERE observation='NONE' AND revision=1",Integer.class));
+                    if(batch){
+                        var ids=JSON.readTree(Files.readAllBytes(directory.resolve("cod-batch-intake-private.json")));
+                        assertEquals(3,ids.size());
+                        var distinct=new java.util.HashSet<UUID>();
+                        for(var entry:ids) {
+                            var shipment=UUID.fromString(entry.required("shipmentId").asString());
+                            assertTrue(distinct.add(shipment));
+                            assertEquals(2,jdbc.queryForObject("""
+                                SELECT count(DISTINCT p.id) FROM dispatch.pilot_intake_acceptance a
+                                JOIN orders.pilot_shipment s ON s.id=a.shipment_id
+                                JOIN orders.pilot_parcel p ON p.shipment_id=s.id
+                                JOIN dispatch.pilot_custody h ON h.parcel_id=p.id AND h.acceptance_id=a.id
+                                    AND h.station_code='SIM-DROP-A1' AND h.actor_id=a.actor_id
+                                JOIN finance.cod_obligation o ON o.shipment_id=s.id AND o.organization_id=s.organization_id
+                                WHERE a.id=? AND a.actor_id=? AND a.shipment_id=? AND s.organization_id=?
+                                  AND a.environment='TEST' AND a.parcel_count=2 AND a.inspection='MATCHED'
+                                  AND o.environment='TEST' AND o.amount_vnd=345678
+                                """,Integer.class,UUID.fromString(entry.required("acceptanceId").asString()),actor,shipment,organization));
+                        }
+                        return;
+                    }
                     var trace=JSON.readTree(Files.readAllBytes(directory.resolve("personal-operations-trace.json")));UUID other=UUID.fromString(trace.get("otherShipmentId").asString());assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM dispatch.pilot_intake_scan WHERE shipment_id=?",Integer.class,other));assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM dispatch.pilot_intake_acceptance WHERE shipment_id=?",Integer.class,other));assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM orders.pilot_tracking_event WHERE shipment_id=?",Integer.class,other));assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM orders.pilot_parcel WHERE shipment_id=?",Integer.class,other));
                 }
             }
@@ -958,6 +1149,7 @@ final class S003CustomerBrowserRuntime {
             phase="CERTIFICATE";String password=randomKey();var cert=certificate(directory,password);String pin=Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest(cert.getPublicKey().getEncoded()));int port=freeLoopbackPort();String origin="https://127.0.0.1:"+port;
             try(var smtp=new CustomerSmtpTestInbox(3,false,false,250,null,120000);var control=new InboxControl(smtp,origin)){
                 settings=properties(web,directory,password,origin,port,smtp.port());settings.put("identity.staff.enabled",true);settings.put("identity.staff.environment","TEST");phase="BOOT";
+                settings.put("support.tickets.sla-enabled",true);
                 try(var context=host(source,settings)){
                     phase="BROWSER";node(web,directory,origin,control,pin);phase="LABEL_DOWNLOAD_PDF";verifyDownloadedLabels(source,directory);verifyDownloadedHandover(source,directory);phase="RECEIPT";Path result=directory.resolve("safe-browser-results.json");assertTrue(Files.size(result)<=65536);var json=JSON.readTree(Files.readAllBytes(result));assertEquals("passed",json.get("status").asString());assertEquals(CASES.size(),json.get("passed").asInt());assertEquals(0,json.get("failed").asInt());assertEquals(CASES.size(),json.get("cases").size());
                     int i=0;for(var item:json.get("cases")){assertEquals(CASES.get(i++),item.get("name").asString());assertEquals("passed",item.get("status").asString());assertEquals(0,item.get("errors").asInt());cases.add(Map.of("name",item.get("name").asString(),"status","passed"));}

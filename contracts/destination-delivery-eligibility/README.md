@@ -13,6 +13,14 @@ target-specific actor/grant/lease limits are retained, not multiplied.
 
 ## Current implementation and source boundary
 
+In isolated TEST, BL-405 / V112 validates the initial Pickup movement (1→2) and
+every subsequent outbound/receiving pair. The physical count excludes Pickup
+itself. A verified incoming Pickup stays visible in held totals and the V90
+initial receipt stays immutable. OPS-08 retains the actual incoming receipt.
+OPS-09.a withholds its use as last-mile authority, reports
+`RESTRICTION_OUTSIDE_POLICY_SCOPE` and keeps the row out of Assignment and
+Release. Existing Drop-off, Handback, authorization and API boundaries remain.
+
 `DestinationRestrictionChecks` composes the actual typed
 [Orders source contract](../orders-delivery-eligibility/README.md) inside its live
 callback. It verifies exact Parcel+Shipment, the current policy reference/version

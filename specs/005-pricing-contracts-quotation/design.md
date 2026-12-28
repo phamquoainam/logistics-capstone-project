@@ -247,3 +247,35 @@ invalid or corrupt metadata fails closed instead of using a default/current tari
 No grant, API exposure, bean, migration or runtime activation is added. The
 [existing Station integration contract](../../contracts/station-inventory/README.md#additive-booked-routing-facts-for-ops-0506)
 defines genuine caller composition and the separate required M2 acceptance.
+
+### SERVICE-COMPOSE-2 — TEST road services on the Bến Nam → Đông Cảng route
+
+The sender catalog advertises `roadOptionsEnabled: true` only when the TEST
+deployment enables road booking, Pickup and `shipping.pilot.road-options-enabled`
+and publishes a matching offer. The new switch defaults to off. The existing
+Pickup slot GET accepts an optional `serviceCode` of `ROAD_ECO` or `ROAD_EXPRESS`.
+New Pickup offers, quotes, Booking and rescheduling require server time
+strictly before the slot start. Recheck at commit under the existing slot
+lock. The original receipt remains recoverable. A booked assignment may
+still be served during its own window. This cutoff neither changes a
+committed request nor adds lead time or reduces shared capacity.
+
+Omission preserves STANDARD. Select a new slot after a service change. The quote
+POST binds the same service and slot version. Across all three services, one
+physical Station window admits at most ten requests, including concurrent bookings.
+
+On persistent TEST, one Courier shift at Bến Nam covers up to ten requests
+across STANDARD, ECO and EXPRESS. The roster names the primary slot and
+each additional slot ID and revision in `sharedSlots`. Omission retains
+the original single-slot restriction. Station ID/version, start, end and
+time zone must match. Matching times alone grant no eligibility. Assignment
+retains the booked slot, verifies that service's current publication and
+counts overlapping work under the existing Courier lock. Collection still
+requires server time inside the booked window.
+
+Business Drop-off may combine a published service with the existing authorized
+COD amount. Pickup and COD are mutually exclusive. Local Bến Nam → Chợ Mới
+remains non-COD Drop-off only. Booking, tariff, current contract and Station
+checks apply at their existing transaction boundaries. Existing orders retain
+their original evidence. V109 remains disposable-only. Persistent TEST requires
+a separately scoped forward migration, a verified backup and a restore rehearsal.

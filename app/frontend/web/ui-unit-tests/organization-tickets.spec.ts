@@ -1,3 +1,4 @@
+import { ticketDeadlinesFixture } from './support/support-ticket-fixture';
 import { test, expect } from '@playwright/test';
 import { businessToolsFixture, toolsAccount, toolsId } from './support/business-tools-fixture';
 import { organizationA } from './support/business-fixture';
@@ -10,12 +11,16 @@ test('Ticket lost create recovers original receipt without blind duplicate and r
     const req = route.request(), u = new URL(req.url()), path = u.pathname; const reply = (v: unknown, status = 200, etag?: string) => route.fulfill({ status, contentType: 'application/json', headers: { 'Cache-Control': 'no-store', ...(etag ? { ETag: etag } : {}) }, body: JSON.stringify(v) });
     if (path.includes('/support-receipts/')) { expect(path).toContain('/CREATE/' + key); return reply({ operationId: toolsId(152), targetId: target, outcome: 'COMMITTED', version: 1 }); }
     if (path.endsWith('/support-tickets') && req.method() === 'POST') { expect(req.headers()['x-csrf-token']).toBeTruthy(); writes++; key = req.headers()['idempotency-key']; created = true; return route.abort('connectionfailed'); }
-    if (path.endsWith('/support-tickets/' + target)) return reply(detail(), 200, '"v1"');
+    if (path.endsWith('/support-tickets/' + target)) return reply({ ...detail(), ...ticketDeadlinesFixture(time, 'BREACHED') }, 200, '"v1"');
     return reply({ items: created ? [ticket()] : [], page: 0, size: 20, hasNext: false });
   });
   await page.goto(root + '/support?view=tickets'); await page.getByRole('button', { name: 'Tạo Ticket', exact: true }).click(); await page.getByLabel('Tiêu đề', { exact: true }).fill('Synthetic support question'); await page.getByLabel('Nội dung', { exact: true }).fill('Synthetic question'); await page.getByRole('button', { name: 'Gửi yêu cầu', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('Kết quả chưa xác định'); await expect(page.getByRole('button', { name: 'Gửi yêu cầu', exact: true })).toBeDisabled(); await page.getByRole('button', { name: 'Kiểm tra biên nhận', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Chi tiết Ticket', exact: true })).toBeVisible(); expect(writes).toBe(1); await expect(page.locator('.os-conversation')).toContainText('Synthetic question'); await page.reload(); await expect(page.locator('.os-conversation')).toContainText('Synthetic question');
+  await expect(page.getByRole('heading', { name: 'Chi tiết Ticket', exact: true })).toBeVisible(); expect(writes).toBe(1); await expect(page.locator('.os-conversation')).toContainText('Synthetic question');
+  await expect(page.getByText('Trễ hạn', { exact: false })).toBeVisible();
+  await page.reload();
+  await expect(page.locator('time[datetime="2026-11-20T00:00:00.000Z"]')).toContainText('07:00');
+  await expect(page.locator('.os-conversation')).toContainText('Synthetic question');
 });
 test('Ticket filters use body-only search and unauthorized responses remove stale data', async ({ page, context }) => {
   await businessToolsFixture(context); let denied = false; const calls: string[] = [];

@@ -208,6 +208,17 @@ default 8025). Mailpit shares the backend network namespace. Check who owns
 the port before retrying. Keep an existing installation's origin and volumes intact.
 For a new installation, select free, distinct ports before first boot.
 
+Mailpit and ClamAV share the backend's loopback network. Stop and start the
+project as a unit. A standalone backend restart can strand both services in
+the previous network namespace even while their own probes still pass.
+If the verifier reports `sharedLoopback=false` after such a restart, check
+the selected project and keep the same Compose files and environment.
+For an unchanged backend container, run `docker compose restart mail scanner`
+once the backend is ready. If the backend container was replaced, recreate
+both companions with `docker compose up -d --no-deps --force-recreate mail scanner`.
+Wait for healthy services and repeat verification before processing uploads
+or requesting email codes. Keep the named volumes.
+
 If the backend is unhealthy, inspect its latest probe on the selected project.
 
 ```sh
@@ -313,3 +324,72 @@ start before claiming three-machine parity. Spec012 stays PROPOSED/BLOCKED.
 Temporary baseline integration writer is Nam; operational domain source handback
 requires explicit path/version and independent consumer ACK. No team ACK is
 implied by this document or by a single-host clean-clone test.
+
+## Final stabilization · existing TEST restore
+
+A fresh root deployment provisions the baseline. It does not recreate the
+historical demonstration users, grants, shipment receipts or private evidence.
+Keep the existing stack and its Compose project intact. Use a different project,
+new volumes and an unused loopback port for recovery. Never point two PostgreSQL
+processes at the same data directory.
+
+For a historical V110 TEST backup, use the exact release checkout for both
+build contexts. The existing profile already builds from the repository root.
+An external worktree-specific build overlay is unnecessary. Prepare a private
+environment file outside Git with the variables required by
+[compose.existing.yaml](../../infra/local/compose.existing.yaml). Supply
+the restored PG, mail and scanner volume names, restored private runtime and
+Web TLS directories, nginx configuration, bootstrap file and approved build
+flags. Bind the new origin in both Web and staff/customer settings. Preserve
+the original deployment binding. Verify TLS, permissions, expiry and signatures.
+Keep POD and evidence stores separate. A PG-only restore cannot certify file
+availability or prove new delivery.
+
+1. Verify the physical backup with PostgreSQL 18 `pg_verifybackup`. Restore it
+   into an empty isolated volume. Match the server identity, database OID,
+   current version, object permissions and business-table fingerprints before
+   allowing test actions. A logical import alone cannot preserve those bindings.
+2. Use a fresh checkout that preserves Git line endings. On Windows, clone with
+   `git clone --config core.autocrlf=false --single-branch --branch <release-ref> <source> <new-directory>`
+   and verify the exact release SHA before exporting. Changing this setting
+   after checkout leaves existing files unchanged. Some historical migrations
+   contain CRLF, so converting every file to LF also breaks archive hashes.
+   Reconstruct the historical SQL archive in a new directory from the repository
+   root with `python scripts/runtime/export_restore_sql.py <new-directory>`.
+   This offline step does not execute SQL or start a service. It reproduces
+   the 105 historical files including the three pinned TEST variants. Validate
+   filenames and SHA-256 hashes against the preserved archive, then validate
+   against the backup's Flyway history. V110 follows V108 on this path.
+   V109 belongs exclusively to the disposable road-service fixture. Never
+   substitute V109, edit history, or repair a checksum to match.
+3. Render the existing configuration with the command below. Before starting
+   any services check the project, all volume names, loopback bindings, network
+   isolation, active image revisions and the foreground checkout. Explicitly
+   set the same unique COMPOSE_PROJECT_NAME in the private environment file
+   to avoid reusing image tags. Keep one-shot fresh installation jobs off.
+
+   ```sh
+   docker compose -p ap-test-restore --env-file <private-env> -f compose.yaml -f infra/local/compose.existing.yaml config --services
+   docker compose -p ap-test-restore --env-file <private-env> -f compose.yaml -f infra/local/compose.existing.yaml config --volumes
+   ```
+
+   Expect only backend, mail, postgres, scanner and web. The three external
+   volumes above do not contain the private evidence. Changing the project name
+   also changes the two project-scoped volumes. For `ap-test-restore` these are
+   `ap-test-restore_private_evidence` (Merchant and Claims) and
+   `ap-test-restore_private_courier_pod` (Courier POD). Inspect the resolved
+   volume names locally with `config --format json` under `volumes.*.name`.
+   Do not publish the full configuration.
+
+   Before starting the Backend, restore both private volumes from the same
+   checkpoint as PostgreSQL. Verify file counts, digests and ownership against
+   the backup. Never attach the live volumes. If either backup is missing or
+   mismatched, stop here. Compose can otherwise create empty volumes while the
+   database still reports accepted evidence.
+
+4. Only on a verified isolated copy use that same command prefix with
+   `up --build --wait -d`. Recheck all five services, certificate chain, original
+   receipts, negative permissions and the stored evidence. Stop and start
+   this project only, then compare again. To roll back, stop the isolated
+   project and return to the untouched original stack and revision. Keep
+   the failed clone and its evidence. Never downgrade the database in place.

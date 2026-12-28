@@ -29,7 +29,7 @@ class PickupQuoteSnapshotTests {
             new PickupSelection.Choice(java.util.UUID.randomUUID(), 1);
     private final PickupSelection.Offer offer =
             new PickupSelection.Offer(slot,"ROAD_STANDARD",java.time.ZoneOffset.UTC,
-                    start,start.plusSeconds(120),java.util.UUID.randomUUID(),2,java.util.UUID.randomUUID(),3);
+                    start.plusSeconds(30),start.plusSeconds(120),java.util.UUID.randomUUID(),2,java.util.UUID.randomUUID(),3);
     private final Route route = new Route("V1","A","B","INTRA",null);
     private final PickupSelection.Access access = new PickupSelection.Access() {
         @Override public PickupSelection.Offer requirePickup(Route requested, PickupSelection.Choice choice) {
@@ -43,6 +43,9 @@ class PickupQuoteSnapshotTests {
         var policy = new PickupPricing("TEST",List.of(rate));
         var issuedSelection = policy.issue(access,route,slot,issued,start);
         assertEquals(0L,issuedSelection.surchargeVnd());
+        assertThrows(PilotQuoteFailure.class, () -> policy.issue(access,route,slot,issued,offer.start()));
+        assertThrows(PilotQuoteFailure.class, () -> policy.valid(access,route,issuedSelection,issued,offer.start(),
+                start,start.plusSeconds(900),parcels,lines,53000,issued.taxTreatment()));
         assertTrue(policy.valid(access,route,issuedSelection,issued,start.plusSeconds(1),
                 start,start.plusSeconds(900),parcels,lines,53000,issued.taxTreatment()));
         var different = new PickupPricing("LOCAL",List.of(rate));

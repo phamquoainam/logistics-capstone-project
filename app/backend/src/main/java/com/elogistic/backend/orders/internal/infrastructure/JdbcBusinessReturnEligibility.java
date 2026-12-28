@@ -37,7 +37,35 @@ public final class JdbcBusinessReturnEligibility implements com.elogistic.backen
     private final DataSource source;
     private final JdbcTemplate jdbc;
     private final RequesterAccess requesters;
-    private final BooleanSupplier exclusiveV38;
+    private final BooleanSupplier coverageCurrent;
+    private final PersonalReview personal;
+    /** Digest-pinned independent TEST review. Only the two reviewed parcels may proceed. */
+    public record PersonalReview(String database,long firstTransaction,UUID owner,UUID shipment,UUID booking,
+                                 Set<UUID> parcels,UUID reviewer,String evidenceSha256) {
+        public PersonalReview {
+            parcels=Set.copyOf(parcels);
+            if(database==null || !database.matches("^argopost_admin_uat_[a-f0-9]{12}$")
+                    || firstTransaction<3 || firstTransaction>=4294967296L || parcels.size()!=2
+                    || Set.of(owner,shipment,booking,reviewer).contains(new UUID(0,0))
+                    || parcels.contains(new UUID(0,0)) || evidenceSha256==null
+                    || !evidenceSha256.matches("[a-f0-9]{64}")) throw blocked();
+        }
+        @Override public String toString(){return "PersonalReturnReview[redacted]";}
+    }
+    public JdbcBusinessReturnEligibility(DataSource source,RequesterAccess requesters,PersonalReview review,
+                                         BooleanSupplier reviewed) {
+        this.source=Objects.requireNonNull(source);
+        this.requesters=Objects.requireNonNull(requesters);
+        this.personal=Objects.requireNonNull(review);
+        this.booking=review.booking();
+        this.organization=null;
+        this.facility=null;
+        this.boundary=new Boundary(review.database(),review.firstTransaction());
+        this.coverageCurrent=Objects.requireNonNull(reviewed);
+        jdbc=new JdbcTemplate(source);
+        jdbc.setQueryTimeout(5);
+        if(!reviewed.getAsBoolean() || TransactionSynchronizationManager.isActualTransactionActive())throw blocked();
+    }
     private final Boundary boundary;
     private final UUID organization,facility,booking;
 
@@ -56,14 +84,15 @@ public final class JdbcBusinessReturnEligibility implements com.elogistic.backen
                 checkpoint.booking(),exclusiveV38,checkpoint);
     }
     public Checkpoint checkpoint() {
-        if(!exclusiveV38.getAsBoolean())throw blocked();
+        if(personal!=null || !coverageCurrent.getAsBoolean())throw blocked();
         return new Checkpoint(boundary.database(),boundary.firstTransaction(),organization,facility,booking);
     }
     private JdbcBusinessReturnEligibility(DataSource source, RequesterAccess requesters,
             UUID organization, UUID facility, UUID booking, BooleanSupplier exclusiveV38,Checkpoint checkpoint) {
         this.source=Objects.requireNonNull(source);
         this.requesters=Objects.requireNonNull(requesters);
-        this.exclusiveV38=Objects.requireNonNull(exclusiveV38);
+        this.coverageCurrent=Objects.requireNonNull(exclusiveV38);
+        this.personal=null;
         this.organization=Objects.requireNonNull(organization);
         this.facility=Objects.requireNonNull(facility);
         this.booking=Objects.requireNonNull(booking);
@@ -117,6 +146,7 @@ public final class JdbcBusinessReturnEligibility implements com.elogistic.backen
                     JOIN orders.shipment_action_revision a ON a.revision_id=i.revision_id
                      WHERE a.action_id=? AND a.revision=1 AND i.shipment_id=?
                     """,UUID.class,action.id(),shipment);
+            if (personal!=null && !personal.parcels().equals(ids)) throw blocked();
             if (actual.size()!=ids.size() || !ids.containsAll(actual)) throw blocked();
             guard(holder,shipment,requester);
         } catch (RuntimeException | Error failure) {
@@ -165,7 +195,7 @@ public final class JdbcBusinessReturnEligibility implements com.elogistic.backen
             throw blocked();
         try {
             if (resource!=TransactionSynchronizationManager.getResource(source)
-                    || !exclusiveV38.getAsBoolean() || holder.isRollbackOnly()
+                    || !coverageCurrent.getAsBoolean() || holder.isRollbackOnly()
                     || !TransactionSynchronizationManager.isActualTransactionActive()
                     || !TransactionSynchronizationManager.isSynchronizationActive()
                     || TransactionSynchronizationManager.isCurrentTransactionReadOnly()
@@ -200,7 +230,7 @@ public final class JdbcBusinessReturnEligibility implements com.elogistic.backen
         var thread=Thread.currentThread();
         var connection=holder.getConnection();
         Runnable bound=()->{
-            if (thread!=Thread.currentThread() || !exclusiveV38.getAsBoolean()
+            if (thread!=Thread.currentThread() || !coverageCurrent.getAsBoolean()
                     || !TransactionSynchronizationManager.isActualTransactionActive()
                     || !TransactionSynchronizationManager.isSynchronizationActive()
                     || TransactionSynchronizationManager.getResource(source)!=holder
@@ -211,6 +241,38 @@ public final class JdbcBusinessReturnEligibility implements com.elogistic.backen
             } catch (java.sql.SQLException failure) { throw blocked(); }
         };
         bound.run();
+        if (personal!=null) {
+            if(!personal.owner().equals(requester) || !personal.shipment().equals(shipment))throw blocked();
+            requesters.requirePersonal(holder,new com.elogistic.backend.orders.api.ReturnHandoverReads.Personal(requester));
+            Runnable verify=()->{
+                bound.run();
+                var actual=jdbc.queryForList("""
+                        SELECT i.id FROM orders.pilot_booking_receipt b
+                        JOIN orders.pilot_shipment s ON s.id=b.shipment_id AND s.owner_id=b.owner_id
+                          AND s.draft_id=b.draft_id AND s.draft_version=b.draft_version AND s.quote_id=b.quote_id
+                        JOIN orders.pilot_parcel i ON i.shipment_id=s.id
+                        JOIN pricing.pilot_quote q ON q.id=s.quote_id AND q.consumed_by=s.id AND q.owner_type='PERSONAL'
+                        WHERE current_database()=? AND pg_snapshot_xmax(pg_current_snapshot())::text::bigint<4294967296
+                          AND b.operation_key=? AND s.id=? AND s.owner_id=? AND s.owner_type='PERSONAL'
+                          AND s.booking_state='CONFIRMED' AND q.drop_off_code IS NOT NULL
+                          AND to_jsonb(q)->>'cod_selection' IS NULL AND to_jsonb(q)->>'pickup_selection' IS NULL
+                          AND b.xmin::text::bigint>=? AND s.xmin::text::bigint>=?
+                          AND b.xmin IS DISTINCT FROM pg_current_xact_id_if_assigned()::xid
+                          AND s.xmin IS DISTINCT FROM pg_current_xact_id_if_assigned()::xid
+                        """,UUID.class,boundary.database(),booking,shipment,requester,
+                        boundary.firstTransaction(),boundary.firstTransaction());
+                if(actual.size()!=2 || !personal.parcels().equals(Set.copyOf(actual)))throw blocked();
+                bound.run();
+            };
+            verify.run();
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void beforeCommit(boolean readOnly) {
+                    if(readOnly)throw blocked();
+                    verify.run();
+                }
+            });
+            return;
+        }
         var subject=new Subject(shipment,Objects.requireNonNull(requester),organization,facility,booking);
         requireBooking(subject);
         requesters.requireCurrent(holder,new OriginalRequester(requester,organization,facility));

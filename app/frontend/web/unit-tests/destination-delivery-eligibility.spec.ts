@@ -2,6 +2,14 @@ import { test, expect } from '@playwright/test';
 import { parseEligibilityPage, parseEligibilityDetail } from '../src/customer/destination-delivery-eligibility';
 import { eligibilityFixture, site, parcel, second, shipment } from './fixtures/destination-delivery-eligibility';
 
+test('received Pickup remains visible but cannot become an eligible Drop-off', () => {
+  const page = eligibilityFixture();
+  const row = { ...page.items[0], custodyVersion: 4, status: 'UNKNOWN', reasons: ['RESTRICTION_OUTSIDE_POLICY_SCOPE'] };
+  expect(parseEligibilityPage({ ...page, items: [row] }, site, 'TEST-DEST', 25).items).toEqual([row]);
+  const invalid = { ...row, status: 'ELIGIBLE', reasons: [] };
+  expect(() => parseEligibilityPage({ ...page, items: [invalid] }, site, 'TEST-DEST', 25)).toThrow('RESPONSE_INVALID');
+});
+
 test('eligibility binds closed decisions to exact Site and Parcel without exposing source authority', () => {
   const v = eligibilityFixture(); expect(parseEligibilityPage(v, site, 'TEST-DEST', 25)).toEqual(v);
   expect(parseEligibilityDetail({ schemaVersion: v.schemaVersion, site: v.site, item: v.items[0] }, site, 'TEST-DEST', parcel).item).toEqual(v.items[0]);

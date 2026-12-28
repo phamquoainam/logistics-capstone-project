@@ -42,9 +42,15 @@ public final class PublicShippingHttp {
     @GetMapping("/api/v1/public/shipping/catalog")
     public ResponseEntity<Map<String,Object>> catalog(HttpServletRequest request) {
         boundary(request, false);
-        return result(() -> Map.of("kind", "PUBLIC_SIMULATION_CATALOG", "simulation", true,
-            "serviceCode", "ROAD_STANDARD", "coverage", coverage.publicCatalog(),
-            "tariff", estimates.rules(), "bookingAllowed", false));
+        return result(() -> {
+            var tariff = estimates.rules();
+            var catalog = new LinkedHashMap<String,Object>(Map.of("kind", "PUBLIC_SIMULATION_CATALOG", "simulation", true,
+                "serviceCode", "ROAD_STANDARD", "coverage", coverage.publicCatalog(),
+                "tariff", tariff, "bookingAllowed", false));
+            var comparisons = estimates.comparisonServices(tariff);
+            if (!comparisons.isEmpty()) catalog.put("comparisonServices", comparisons);
+            return catalog;
+        });
     }
     @PostMapping("/api/v1/public/shipping/estimates")
     public ResponseEntity<PublicPilotEstimates.Estimate> estimate(HttpServletRequest request) throws IOException {
@@ -58,7 +64,13 @@ public final class PublicShippingHttp {
             if (bytes.length > 4096) throw new Failure(400, "VALIDATION_FAILED");
             JsonNode body;
             try { body = JSON.readTree(bytes); } catch (RuntimeException invalid) { throw new Failure(400, "VALIDATION_FAILED"); }
-            if (body == null || !body.isObject() || !body.propertyNames().equals(Set.of("originCode", "destinationCode", "ordinaryGoodsConfirmed", "parcels"))
+            if (body == null || !body.isObject()) throw new Failure(400, "VALIDATION_FAILED");
+            var fields = new HashSet<>(body.propertyNames());
+            var code = body.get("serviceCode");
+            if (fields.remove("serviceCode") && (!code.isString() || !Set.of("ROAD_STANDARD", "ROAD_ECO", "ROAD_EXPRESS").contains(code.asString())))
+                throw new Failure(400, "VALIDATION_FAILED");
+            String selected = code == null ? "ROAD_STANDARD" : code.asString();
+            if (!fields.equals(Set.of("originCode", "destinationCode", "ordinaryGoodsConfirmed", "parcels"))
                 || !body.get("originCode").isString() || !body.get("destinationCode").isString()
                 || !body.get("ordinaryGoodsConfirmed").isBoolean() || !body.get("parcels").isArray()
                 || body.get("parcels").size() < 1 || body.get("parcels").size() > maximumParcels) throw new Failure(400, "VALIDATION_FAILED");
@@ -74,7 +86,7 @@ public final class PublicShippingHttp {
             return result(() -> {
                 var route = coverage.publicCatalog().routes().stream().filter(r -> r.originCode().equals(from) && r.destinationCode().equals(to))
                     .findFirst().orElseThrow(() -> new Failure(409, "UNSUPPORTED_ROUTE"));
-                return estimates.estimate(route.classification(), List.copyOf(parcels));
+                return estimates.estimate(selected, route.classification(), List.copyOf(parcels));
             });
         } finally { Arrays.fill(bytes, (byte) 0); }
     }

@@ -12,9 +12,10 @@ public interface StationInventory {
         UUID accountId();
         void requireCurrent(Object physicalTransactionResource);
     }
-    /** Site/code are current holder; acceptance/scan/time/provenance remain initial intake history. */
+    /** Site/code are current holder. The initial counter IDs are both absent for Pickup,
+     * whose original custody timestamp is the Courier collection time. */
     record Held(UUID parcelId, UUID shipmentId, UUID siteId, String stationCode,
-                UUID acceptanceId, UUID scanId, Instant occurredAt, String provenance) {}
+                UUID acceptanceId, UUID scanId, Instant occurredAt, String provenance, String pickupOrigin) {}
     record Page(List<Held> items, long total, UUID nextAfter) {
         public Page { items=List.copyOf(items); }
     }

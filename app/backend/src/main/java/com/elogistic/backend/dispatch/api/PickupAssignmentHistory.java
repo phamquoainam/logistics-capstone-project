@@ -48,4 +48,13 @@ public interface PickupAssignmentHistory {
      * Missing baseline or incomplete history is unavailable. Retain private guards through commit.
      */
     Observation read(Access access, Snapshot locked);
+
+    enum Recovery { AVAILABLE, PENDING }
+    default Recovery recovery(Access access, Snapshot current) { return null; }
+
+    /** A proposal from the original sender only. Rescheduling remains a separate Station action. */
+    default java.time.Instant consent(Access access, Snapshot current, Snapshot next,
+                                      java.util.UUID sender, java.util.UUID key) {
+        throw new IllegalStateException("PICKUP_STALE");
+    }
 }

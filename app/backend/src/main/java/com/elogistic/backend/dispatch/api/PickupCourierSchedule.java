@@ -6,10 +6,22 @@ import java.util.*;
 
 /** Operator-authored Pickup capacity. No default calendar or derived grant. */
 public interface PickupCourierSchedule {
-    record Shift(UUID courier, Ref station, Slot slot, int capacity) {
+    record Shift(UUID courier, Ref station, Slot slot, int capacity, List<Ref> sharedSlots) {
         public Shift {
             if (courier == null || courier.equals(new UUID(0, 0)) || station == null || slot == null || capacity < 1)
                 throw new IllegalArgumentException("PICKUP_SHIFT_INVALID");
+            sharedSlots = List.copyOf(sharedSlots);
+            var ids = new HashSet<UUID>();
+            ids.add(slot.ref().id());
+            for (var ref : sharedSlots)
+                if (!ids.add(ref.id())) throw new IllegalArgumentException("PICKUP_SHIFT_DUPLICATE_SLOT");
+        }
+
+        /** Equal times alone never authorize a service. Each published slot revision is explicit. */
+        public boolean covers(Ref site, Slot requested) {
+            return station.equals(site) && (slot.equals(requested)
+                    || sharedSlots.contains(requested.ref()) && slot.start().equals(requested.start())
+                    && slot.end().equals(requested.end()) && slot.zone().equals(requested.zone()));
         }
     }
 

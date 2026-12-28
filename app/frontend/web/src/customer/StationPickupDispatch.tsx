@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { CustomerApiError } from './client';
 import { operationsClient } from './operations-client';
 import { assignmentUuid } from './delivery-assignments';
-import type { CourierPage, OpenPickup, PickupPage, PickupStation, PoolCursor } from './pickup-dispatch';
+import type { CourierPage, OpenPickup, PickupPage, PickupStation, PoolCursor, Recovery } from './pickup-dispatch';
 import { dismissPickupCommand, leavePickupDispatch, restorePickupReceipt, sendPickup, usePickupCommand } from './pickup-command';
 import './station-inventory.css';
 import './station-pickup-dispatch.css';
@@ -20,7 +20,7 @@ function failure(error: unknown) {
   return 'Chưa tải được danh sách. Hãy thử lại để xem dữ liệu mới nhất.';
 }
 
-function WindowTime({ row }: { row: OpenPickup }) {
+function WindowTime({ row }: { row: Pick<OpenPickup, 'start' | 'end' | 'zone'> }) {
   const date = new Intl.DateTimeFormat('vi-VN', { timeZone: row.zone, day: '2-digit', month: '2-digit', year: 'numeric' });
   const time = new Intl.DateTimeFormat('vi-VN', { timeZone: row.zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   const start = new Date(row.start), end = new Date(row.end);
@@ -160,6 +160,56 @@ function Pool({ filters, reload, move }: {
   </>;
 }
 
+function RecoveryQueue({ station, refresh }: { station: PickupStation; refresh: () => void }) {
+  const [rows, setRows] = useState<Recovery[]>();
+  const [notice, setNotice] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<{ item: Recovery; key: string }>();
+  async function load() {
+    setBusy(true);
+    setNotice('');
+    setRows(undefined);
+    try { setRows(await operationsClient.pickupDispatch.recoveries(station)); }
+    catch (reason) { setNotice(failure(reason)); }
+    finally { setBusy(false); }
+  }
+  async function confirm(item: Recovery) {
+    if (busy || pending && pending.item !== item) return;
+    const key = pending?.key ?? crypto.randomUUID();
+    setPending({ item, key });
+    setBusy(true);
+    try {
+      await operationsClient.pickupDispatch.confirmRecovery(station, item, key);
+      setNotice('Đã đổi lịch. Hãy phân công lại yêu cầu ở khung giờ mới.');
+      setRows(undefined);
+      setPending(undefined);
+      refresh();
+    } catch (reason) {
+      if (reason instanceof CustomerApiError && [400, 401, 403, 409, 412].includes(reason.status)) {
+        setNotice('Không thể đổi lịch. Kiểm tra quyền và tải lại đề xuất còn hiệu lực.');
+        setPending(undefined);
+        setRows(undefined);
+      } else setNotice('Chưa rõ kết quả. Gửi lại đúng yêu cầu để tra biên nhận.');
+    } finally { setBusy(false); }
+  }
+  return <section aria-label="Đổi lịch sau lần lấy hàng không thành công">
+    <button className="ap-secondary" disabled={busy || !!pending} onClick={() => void load()}>Xem đề xuất đổi lịch tại trạm</button>
+    {busy && <p role="status">Đang kiểm tra lịch…</p>}
+    {notice && <p role="status">{notice}</p>}
+    {rows && (rows.length ? <>
+      <p>Người gửi đã đồng ý giờ mới. Xác nhận sẽ kết thúc phân công cũ và đưa yêu cầu về danh sách chờ phân công.</p>
+      <div className="si-table"><table aria-label="Đề xuất đổi lịch lấy hàng">
+        <thead><tr><th scope="col">Mã yêu cầu</th><th scope="col">Giờ đề xuất</th><th scope="col">Thao tác</th></tr></thead>
+        <tbody>{rows.map(row => <tr key={row.consentId}>
+          <td data-label="Mã yêu cầu"><code>{row.requestId}</code></td>
+          <td data-label="Giờ đề xuất"><WindowTime row={row} /></td>
+          <td><button className="ap-primary" disabled={busy || !!pending && pending.item !== row} onClick={() => void confirm(row)}>
+            {pending?.item === row ? 'Gửi lại đúng yêu cầu' : 'Xác nhận đổi lịch'}</button></td>
+        </tr>)}</tbody></table></div>
+    </> : <p role="status">Không có đề xuất còn hiệu lực.</p>)}
+  </section>;
+}
+
 function Directory({ retry }: { retry: () => void }) {
   const progress = usePickupCommand();
   const [editing, setEditing] = useState('');
@@ -234,6 +284,8 @@ function Directory({ retry }: { retry: () => void }) {
       </label>}
       <button className="ap-primary" disabled={invalidId} onClick={reset}>Làm mới</button>
     </div>
+    {import.meta.env.VITE_PICKUP_RECOVERY === '1' &&
+      <RecoveryQueue key={filters.station.id} station={filters.station} refresh={reset} />}
     {invalidId ? <p id="pd-id-hint" role="status">Nhập đủ mã yêu cầu gồm 36 ký tự, kể cả dấu gạch ngang.</p>
       : <Pool key={revision} filters={filters} move={cursors => update({ ...filters, cursors })} reload={reset} />}
   </>;

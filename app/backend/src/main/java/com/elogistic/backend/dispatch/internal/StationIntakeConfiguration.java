@@ -27,9 +27,12 @@ public class StationIntakeConfiguration {
             &&!env.acceptsProfiles(Profiles.of("production","prod"));
         boolean business=enabled&&env.getProperty("shipping.pilot.business-intake-enabled",Boolean.class,false);
         var cancellation=cancellations.getIfAvailable();
-        if(cancellation!=null)return new JdbcStationIntake(source,clock,enabled,mode,operations.getIfAvailable(),handling,business,
+        boolean roadCalendar=enabled && "TEST".equals(mode)
+            && env.getProperty("shipping.pilot.service-booking-enabled",Boolean.class,false);
+        java.util.function.BiConsumer<java.util.UUID,java.util.List<java.util.UUID>> check=cancellation==null ? null :
             (shipment,parcels)->cancellation.requireNotCancelled(
-                org.springframework.transaction.support.TransactionSynchronizationManager.getResource(source),shipment,parcels));
-        return new JdbcStationIntake(source,clock,enabled,mode,operations.getIfAvailable(),handling,business);
+                org.springframework.transaction.support.TransactionSynchronizationManager.getResource(source),shipment,parcels);
+        return new JdbcStationIntake(source,clock,enabled,mode,operations.getIfAvailable(),handling,business,
+            java.util.Optional.ofNullable(check),roadCalendar);
     }
 }

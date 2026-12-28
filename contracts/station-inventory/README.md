@@ -56,11 +56,17 @@ receipt, custody, sorting, tracking or financial facts.
 | GET `/api/v1/ops/sites/{siteId}/inventory/{parcelId}` | No body/query | One inventory item |
 
 An item is exactly `{parcelId,shipmentId,barcode,holder,lastCustody}`.
-`holder` is `{siteId,stationCode}`; `lastCustody` is
-`{acceptanceId,scanId,occurredAt,provenance}` from the stored custody evidence.
+`holder` is `{siteId,stationCode}`. The legacy field `lastCustody` carries initial
+custody evidence. Drop-off retains `{acceptanceId,scanId,occurredAt,provenance}`.
+For isolated TEST Pickup (BL-405), the closed alternative is
+`{source:"PICKUP",occurredAt,provenance}`. The time is the initial Courier
+collection, never a claim that the current site received the parcel at that time.
+Dispatch must prove current Site custody. Orders must match the initial Station and
+parcel to the V90 event bound to the physical receiving receipt. No private Pickup
+IDs or invented counter references are returned. Sorting uses the Station from
+that event as the physical route origin and preserves the booked null Drop-off.
 No Customer/Staff identity, contact, address, price, owner/Organization identity,
-preparation/sort/manifest field or command key is disclosed. The UI calls this
-the latest custody evidence, not the last global Tracking event.
+preparation/sort/manifest field or command key is disclosed.
 
 Fixed ascending parcel UUID order, filtering before pagination and exact filtered
 `total` in the same read transaction. `after` is only an ordering boundary, never

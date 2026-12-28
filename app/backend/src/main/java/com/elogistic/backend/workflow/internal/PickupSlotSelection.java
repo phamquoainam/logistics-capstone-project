@@ -47,6 +47,12 @@ final class PickupSlotSelection {
      */
     static Optional<Decision> select(BookedService route, PublishedService published, Slot requested,
                                      Offer current, Instant serverNow) {
+        if (requested == null || serverNow == null || !serverNow.isBefore(requested.start())) return Optional.empty();
+        return serviceWindow(route, published, requested, current, serverNow);
+    }
+
+    static Optional<Decision> serviceWindow(BookedService route, PublishedService published, Slot requested,
+                                            Offer current, Instant serverNow) {
         if (route == null || published == null || requested == null || current == null || serverNow == null
                 || !route.equals(published.booked()) || !requested.equals(current.slot())
                 || !sameCode(route.datasetVersion(), current.datasetVersion())
@@ -142,7 +148,9 @@ final class PickupSlotSelection {
             throw unavailable();
         var offer = new Offer(booked.datasetVersion(), booked.originAreaCode(), booked.serviceCode(), wanted,
                 slot.effectiveFrom(), slot.effectiveTo(), sites.size(), sites);
-        var selected = select(booked, checked.publication(), wanted, offer, checked.observedAt())
+        if (!(access instanceof com.elogistic.backend.merchant.api.OperationsCoverageReads.BookedPickupAccess)
+                && !checked.observedAt().isBefore(wanted.start())) throw unavailable();
+        var selected = serviceWindow(booked, checked.publication(), wanted, offer, checked.observedAt())
                 .orElseThrow(PickupSlotSelection::unavailable);
         if (!selected.station().id().equals(slot.stationId())
                 || selected.station().version() != slot.stationVersion()) throw unavailable();

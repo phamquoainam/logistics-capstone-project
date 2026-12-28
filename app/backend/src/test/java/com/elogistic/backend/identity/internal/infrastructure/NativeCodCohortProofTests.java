@@ -1,6 +1,7 @@
 package com.elogistic.backend.identity.internal.infrastructure;
 
 import com.elogistic.backend.orders.api.StationParcelReads.Label;
+import com.elogistic.backend.workflow.internal.StationInventoryQueries;
 import java.time.Instant;
 import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -40,6 +41,18 @@ class NativeCodCohortProofTests {
     }
     @Test void exactLabelsAndItems() {
         NativeCodCohortProof.requirePair(labels,List.of(two,one));
+        UUID station=UUID.randomUUID();
+        var held=labels.stream().map(label->new StationInventoryQueries.Item(label.parcelId(),
+                label.shipmentId(),label.barcode(),new StationInventoryQueries.Holder(station,"A"),null)).toList();
+        var page=new StationInventoryQueries.Page(station,held,2,null);
+        CurrentLegCommandPostgresCases.BatchLeg.check(page,station,labels.reversed());
+        assertThrows(AssertionError.class,()->CurrentLegCommandPostgresCases.BatchLeg.check(page,UUID.randomUUID(),labels));
+        assertThrows(AssertionError.class,()->CurrentLegCommandPostgresCases.BatchLeg.check(page,station,
+                List.of(first,new Label(two,UUID.randomUUID(),"B"))));
+        assertThrows(AssertionError.class,()->CurrentLegCommandPostgresCases.BatchLeg.check(
+                new StationInventoryQueries.Page(station,held,3,one),station,labels));
+        var expired=new CurrentLegCommandPostgresCases.BatchLeg(true,Instant.EPOCH,List.of(),labels);
+        assertThrows(IllegalStateException.class,expired::requireLive);
         for (var other:List.of(first,new Label(two,shipment,"A"),new Label(two,UUID.randomUUID(),"B")))
             assertThrows(IllegalStateException.class,()->NativeCodCohortProof.shipment(List.of(first,other)));
         for (var items:List.of(List.of(one),List.of(one,one),List.of(one,UUID.randomUUID()),List.of(two,one,one)))
@@ -62,6 +75,31 @@ class NativeCodCohortProofTests {
         var after=new HashMap<>(before);
         before.forEach((k,v)->{if (v.equals("EMPTY")) after.put(k,"a".repeat(32));});
         NativeCodCohortProof.compare(before,after);
+        NativeCodCohortProof.Batch.requireDelta(before,after,0);
+        var second=new HashMap<>(after);
+        var third=new HashMap<>(after);
+        before.forEach((k,v)->{
+            if(v.equals("EMPTY")) {
+                second.put(k,"b".repeat(32));
+                third.put(k,"c".repeat(32));
+            }
+        });
+        NativeCodCohortProof.Batch.requireDelta(after,second,1);
+        NativeCodCohortProof.Batch.requireDelta(second,third,2);
+        assertThrows(IllegalStateException.class,()->NativeCodCohortProof.compare(after,second));
+        assertThrows(IllegalStateException.class,()->NativeCodCohortProof.Batch.requireDelta(after,second,0));
+        assertThrows(IllegalStateException.class,()->NativeCodCohortProof.Batch.requireDelta(before,after,1));
+        assertThrows(IllegalStateException.class,()->NativeCodCohortProof.Batch.requireDelta(second,third,3));
+        for(var key:before.keySet()) {
+            var wrong=new HashMap<>(second);
+            wrong.put(key,before.get(key).equals("EMPTY")?after.get(key):"changed");
+            assertThrows(IllegalStateException.class,()->NativeCodCohortProof.Batch.requireDelta(after,wrong,1));
+        }
+        var three=Map.of(shipment,UUID.randomUUID(),one,UUID.randomUUID(),two,UUID.randomUUID());
+        NativeCodCohortProof.Batch.requireOriginals(three);
+        for(var wrong:List.of(Map.of(one,shipment,two,shipment),Map.of(one,shipment,two,shipment,UUID.randomUUID(),UUID.randomUUID()),
+                Map.of(one,shipment,two,UUID.randomUUID(),UUID.randomUUID(),new UUID(0,0))))
+            assertThrows(IllegalStateException.class,()->NativeCodCohortProof.Batch.requireOriginals(wrong));
         for (var key:before.keySet()) {
             var changed=new HashMap<>(after);changed.put(key,before.get(key).equals("EMPTY")?"EMPTY":"another");
             assertThrows(IllegalStateException.class,()->NativeCodCohortProof.compare(before,changed));

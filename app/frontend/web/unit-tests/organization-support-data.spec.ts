@@ -1,3 +1,4 @@
+import { ticketDeadlinesFixture } from '../ui-unit-tests/support/support-ticket-fixture';
 import { test, expect } from '@playwright/test';
 import { organizationTicketDetail, organizationTicketPage, organizationSupportReport, organizationSupportPreferences, organizationSupportNotice } from '../src/customer/organization-support-data';
 import { teamRoleTemplates, teamInvitation } from '../src/customer/organization-team-data';
@@ -5,6 +6,11 @@ const org = '10000000-0000-4000-8000-000000000901', id = '10000000-0000-4000-800
 const row = { id, code: 'AP-OST-' + id.replaceAll('-', ''), organizationId: org, facilityId: null, creatorAccountId: actor, kind: 'GENERAL', shipmentId: null, category: 'ACCOUNT_HELP', subject: 'Synthetic support', state: 'NEW', version: 1, createdAt: time, updatedAt: time, requestedPriority: 'HIGH', priority: 'NORMAL', responseDueAt: null, teamLabel: null, internalAssigneeAccountId: null };
 const detail = { ...row, publicMessages: [{ id: actor, authorKind: 'MERCHANT', message: 'Synthetic question', createdAt: time, eventType: 'CREATE' }], internalAssignment: { ticketId: id, organizationId: org, assigneeAccountId: null, version: 0, updatedAt: null }, allowedActions: ['REPLY', 'ASSIGN'] };
 test('Organization Support validates current organization typed ownership and private projection', () => {
+  const timed = { ...detail, ...ticketDeadlinesFixture(time, 'BREACHED') };
+  const { sla } = timed;
+  expect(organizationTicketDetail(timed, org, id).sla).toEqual(sla);
+  expect(() => organizationTicketDetail({ ...timed, responseDueAt: null }, org, id)).toThrow();
+  expect(() => organizationTicketDetail({ ...timed, sla: { ...sla, actorId: actor } }, org, id)).toThrow();
   expect(organizationTicketDetail(detail, org, id).allowedActions).toContain('REPLY');
   for (const changed of [{ organizationId: id }, { code: 'AP-ST-PERSONAL' }, { ownerAccountId: actor }, { responseDueAt: time }, { priority: 'HIGH' }, { state: 'DELIVERED' }, { publicMessages: [] }, { allowedActions: ['PAID'] }, { internalAssignment: { ...detail.internalAssignment, organizationId: id } }]) expect(() => organizationTicketDetail({ ...detail, ...changed }, org, id)).toThrow();
   expect(() => organizationTicketPage({ items: [row, row], page: 0, size: 20, hasNext: false }, org, 0)).toThrow();

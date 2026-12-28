@@ -486,11 +486,20 @@ test.describe('explicit TEST reattempt panel', () => {
   });
   test('lost response only looks up the same original key and body', async ({ page }) => {
     const state = await open(page);state.loseReattempt = true;
+    const parcel = assignmentFixture().assignment.items[1].binding;
+    const selection = page.getByLabel('Kiện cần xét giao lại');
+    await selection.selectOption(parcel.parcelId);
     await page.getByLabel('Tôi xác nhận xét giao lại cho đúng Courier đang giữ kiện.').check();
     await page.getByRole('button', { name: 'Duyệt giao lại', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Tra cứu biên nhận giao lại' })).toBeVisible();
     expect(state.writes).toHaveLength(1);
     await expect(page.getByRole('button', { name: 'Tải lại', exact: true })).toBeDisabled();
+    await leaveAssignments(page);
+    await returnToAssignments(page);
+    await page.getByRole('button', { name: 'Xem '+id.slice(-8), exact: true }).click();
+    await expect(selection).toHaveValue(parcel.parcelId);
+    await expect(selection).toBeDisabled();
+    expect(state.writes[0].body).toEqual(parcel);
     await page.getByRole('button', { name: 'Tra cứu biên nhận giao lại' }).click();
     await expect(page.getByText('Đã duyệt giao lại · phiên bản 1.')).toBeVisible();
     expect(state.writes).toHaveLength(2);

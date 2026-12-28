@@ -10,10 +10,15 @@ import static org.springframework.test.util.ReflectionTestUtils.getField;
 public class BusinessCodBrowserConfiguration {
     /** Isolated binding check only. No listener or issued operator. */
     public static void verifyStation(javax.sql.DataSource source, java.util.Map<String,Object> stage) {
-        verifyStation(source,stage,false);
-        verifyStation(source,stage,true);
+        verifyStation(source,stage,false,null);
+        verifyStation(source,stage,true,null);
     }
-    private static void verifyStation(javax.sql.DataSource source, java.util.Map<String,Object> stage, boolean complete) {
+    public static void withRelease(javax.sql.DataSource source,java.util.Map<String,Object> stage,
+            java.util.function.Consumer<StationDeliveryReleaseCommands> work) {
+        verifyStation(source,stage,true,java.util.Objects.requireNonNull(work));
+    }
+    private static void verifyStation(javax.sql.DataSource source, java.util.Map<String,Object> stage, boolean complete,
+            java.util.function.Consumer<StationDeliveryReleaseCommands> work) {
         var flags = new java.util.HashMap<>(stage);
         if (complete) {
             // Same prerequisites as the reviewed Station readers. No Network writer, server or grants.
@@ -41,7 +46,8 @@ public class BusinessCodBrowserConfiguration {
             env.getPropertySources().addFirst(new org.springframework.core.env.MapPropertySource("station",flags));
             ctx.setEnvironment(env);
             ctx.registerBean("identityHttpClock",Clock.class,Clock::systemUTC);
-            ctx.registerBean(javax.sql.DataSource.class,()->source);
+            // The fixture owns this pool through Web readback and grant revocation.
+            ctx.getBeanFactory().registerSingleton("dataSource",source);
             ctx.register(com.elogistic.backend.dispatch.internal.DestinationDeliveryConfiguration.class,
                     com.elogistic.backend.dispatch.internal.DeliveryAssignmentConfiguration.class,
                     com.elogistic.backend.dispatch.internal.StationDeliveryReleaseConfiguration.class,
@@ -66,6 +72,7 @@ public class BusinessCodBrowserConfiguration {
                     getField(ctx.getBean(DeliveryAssignmentCommands.class),"groups"));
             assertTrue(ctx.getBeansOfType(CourierCodOperations.class).isEmpty());
             assertTrue(ctx.getBeansOfType(CourierCodReceiptLookup.class).isEmpty());
+            if(work!=null)work.accept(ctx.getBean(StationDeliveryReleaseCommands.class));
         }
     }
     // Each isolated JUnit case owns a fresh policy; a long suite is not one business cohort.
@@ -75,8 +82,11 @@ public class BusinessCodBrowserConfiguration {
     private static BusinessCodQuotePolicy.Policy active;
     static { startIndependentTestCase(); }
     public static synchronized void startIndependentTestCase() {
+        startIndependentTestCase(null);
+    }
+    public static synchronized void startIndependentTestCase(Instant batchUntil) {
         START=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS).minusSeconds(60);
-        END=START.plusSeconds(960);
+        END=batchUntil==null?START.plusSeconds(960):batchUntil;
         active=new BusinessCodQuotePolicy.Policy(BusinessCodQuotePolicy.Edition.BUSINESS_COD_CASH_V1,START,END);
     }
     public static synchronized java.util.function.Function<com.elogistic.backend.pricing.api.BusinessQuotes.CodSelection,Optional<DeliveryRestrictionReads.Policy>> policies(){

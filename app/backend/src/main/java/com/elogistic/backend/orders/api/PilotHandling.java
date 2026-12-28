@@ -65,6 +65,9 @@ public interface PilotHandling {
         @Override public String toString(){return "CarrierCargo[redacted]";}
     }
     default CarrierCargo carrierLookup(CarrierAccess actor,String barcode){throw new IllegalStateException("CARRIER_HANDLING_UNAVAILABLE");}
+    default com.elogistic.backend.pricing.api.RoadService carrierService(CarrierAccess actor,UUID shipment){
+        throw new IllegalStateException("CARRIER_SERVICE_UNAVAILABLE");
+    }
     default CarrierCargo carrierAtStation(CarrierAccess actor,UUID shipment){throw new IllegalStateException("CARRIER_HANDLING_UNAVAILABLE");}
     default void carrierAccept(CarrierAccess actor,UUID shipment,long expectedVersion,UUID acceptanceId,Instant occurredAt){throw new IllegalStateException("CARRIER_HANDLING_UNAVAILABLE");}
     default byte[] carrierLabel(CarrierAccess actor,UUID shipment){throw new IllegalStateException("CARRIER_HANDLING_UNAVAILABLE");}

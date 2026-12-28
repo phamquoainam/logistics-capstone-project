@@ -60,7 +60,10 @@ test('Finance statement links keep return context and unsupported COD never beco
   await fixture(context); await page.goto(base + '/finance?from=2026-11-01&until=2026-11-15&sourceChannel=WEB');
   const link = page.locator('.mr-table-scroll tbody a').first(); await expect(link).toBeVisible(); const href = await link.getAttribute('href'), returnTo = new URL(href!, 'https://local.invalid').searchParams.get('returnTo'); expect(returnTo).toBe(base + '/finance?from=2026-11-01&until=2026-11-15&sourceChannel=WEB');
   await page.getByRole('button', { name: 'Giá & chênh lệch', exact: true }).click(); await page.getByText('Chi tiết tính cước', { exact: true }).first().click(); await expect(page.locator('.mr-table-scroll').first()).toContainText('Kiện 2: 500 g thực / 500 g tính cước');
-  await page.getByRole('button', { name: 'COD & Đối soát', exact: true }).click(); await expect(page.locator('.mr-dependencies')).toContainText('Chưa mở chính sách COD'); await expect(page.getByRole('button', { name: /Thanh toán|Chuyển trả|Ghi PAID/ })).toHaveCount(0);
+  await page.getByRole('button', { name: 'COD & Đối soát', exact: true }).click();
+  await expect(page.locator('.mr-dependencies')).toContainText('Báo cáo này chỉ tổng hợp cước vận chuyển tại thời điểm đặt đơn.');
+  await expect(page.getByRole('link', { name: 'Xem bản kê COD' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Thanh toán|Chuyển trả|Ghi PAID/ })).toHaveCount(0);
 });
 
 test('report downloads protect literal CSV/XLSX and history reopens current authorized filters', async ({ page, context }) => {

@@ -37,7 +37,7 @@ export function AnalyticsTimeChart({ data, drill, chartLink: ChartLink, fees = f
             {fees ? <span className="ac-column" style={{ height: chartPercent(p.value, axis.maximum) + '%' }} /> : <span className="ac-marker" style={{ bottom: chartPercent(p.value, axis.maximum) + '%' }} />}
           </ChartLink>)}
         </div>
-        {selected && <div className={'ac-tooltip' + ((active ?? 0) < series.length / 2 ? ' ac-tooltip-right' : '')} role="presentation"><span>{date(selected.date)}</span><strong>{exact(selected.value)} {unit}</strong>{fees && <small>Chưa thanh toán: {exact(selected.unpaidVnd)} ₫</small>}<small>Chọn để xem vận đơn đóng góp</small></div>}
+        {selected && <div className={'ac-tooltip' + ((active ?? 0) < series.length / 2 ? ' ac-tooltip-right' : '')} role="presentation"><span>{date(selected.date)}</span><strong>{exact(selected.value)} {unit}</strong>{fees && <small>Chưa trả khi đặt đơn: {exact(selected.unpaidVnd)} ₫</small>}<small>Chọn để xem vận đơn đóng góp</small></div>}
       </div>
     </div>
     <div className="ac-x-axis" aria-hidden="true">{ticks.map(index => <span key={index} style={{ left: (index + .5) * 100 / series.length + '%' }}>{date(series[index].date).slice(0, 5)}</span>)}</div>

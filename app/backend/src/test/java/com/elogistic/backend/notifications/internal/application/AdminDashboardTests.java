@@ -28,6 +28,14 @@ class AdminDashboardTests {
         assertFalse(metrics.stream().anyMatch(m->m.key().contains("REVENUE")));
         var list=service.shipments(a,query(),d.snapshotId(),NOW,rows,money,"WAITING_HANDOVER",0,20);
         assertEquals(List.of(rows.get(0)),list.items());
+        var cancelled=List.of(row(1,3,"CANCELLED"),rows.get(1));
+        var next=service.dashboard(a,query(),NOW,cancelled,money,Set.of("MERCHANT","NETWORK"));
+        var shipping=next.sections().stream().filter(s->s.key().equals("SHIPMENTS")).findFirst().orElseThrow();
+        assertEquals("BOOKING_COHORT_WITH_CANCELLATIONS",shipping.reasonCode());
+        assertEquals(List.of("2","0","1","5"),shipping.metrics().stream().map(m->m.value()).toList());
+        assertTrue(service.shipments(a,query(),next.snapshotId(),NOW,cancelled,money,"WAITING_HANDOVER",0,20).items().isEmpty());
+        assertEquals(cancelled,service.shipments(a,query(),next.snapshotId(),NOW,cancelled,money,"BOOKINGS",0,20).items());
+        assertThrows(AdminFailure.class,()->service.shipments(a,query(),d.snapshotId(),NOW,cancelled,money,"WAITING_HANDOVER",0,20));
     }
     @Test void validationTimezoneAndBoundedFilters(){
         assertEquals(Instant.parse("2026-10-31T17:00:00Z"),query().from().atStartOfDay(ZoneId.of("Asia/Ho_Chi_Minh")).toInstant());

@@ -1,6 +1,9 @@
 package com.elogistic.backend.identity.internal.infrastructure;
 
 import com.elogistic.backend.identity.api.WorkforceCommands;
+import com.elogistic.backend.finance.internal.infrastructure.EFinanceBusinessClockPostgresCases;
+import com.elogistic.backend.finance.internal.infrastructure.FreshCodReviewCoverage;
+import com.elogistic.backend.finance.internal.infrastructure.BatchStatementChecks;
 import com.elogistic.backend.identity.api.WorkforceQueries;
 import com.elogistic.backend.testsupport.PostgresTestcontainersSupport;
 import java.nio.charset.StandardCharsets;
@@ -35,15 +38,20 @@ final class NativeCounterDesk {
         var admin=scope.administration();
         var queries=new JdbcWorkforceQueries(source,admin);
         return admin.execute(scope.request(),null,c->queries.list(c,
-                new WorkforceQueries.Query(WorkforceCommands.Purpose.FINANCE,null,null,2)));
+                new WorkforceQueries.Query(WorkforceCommands.Purpose.FINANCE,null,null,8)));
     }
 
     private UUID invite(CourierNativeHttpsHost.Credentials clerk) throws Exception {
         noPriorCashier(roster());
+        return invite(clerk,"cashier",0);
+    }
+
+    private UUID invite(CourierNativeHttpsHost.Credentials clerk,String role,int existing) throws Exception {
+        if(existing>0 && (!NativeCodFinalAcceptance.financeRequested() || existing>6))throw NativeCodRemittance.denied();
         var clock=Clock.systemUTC();
         var commands=new JdbcWorkforceCommands(source,scope.administration(),fixture.protection(),()->true);
-        var input=new WorkforceCommands.Invitation("Synthetic E cashier",clerk.login(),
-                WorkforceCommands.Purpose.FINANCE,"Single isolated final Station cashier");
+        var input=new WorkforceCommands.Invitation("Synthetic E "+role,clerk.login(),
+                WorkforceCommands.Purpose.FINANCE,existing==0?"Single isolated final Station cashier":"Isolated batch "+role);
         scope.finalDevice().requireCurrent();
         var invited=commands.invite(scope.request(),UUID.randomUUID(),input);
         if(invited.replayed())throw NativeCodRemittance.denied();
@@ -68,8 +76,9 @@ final class NativeCounterDesk {
             } finally { Arrays.fill(token,(byte)0); }
         }
         var page=roster();
-        if(page.nextCursor()!=null || page.items().size()!=1 || !"ACTIVE".equals(page.items().getFirst().accountStatus())
-                || !invited.targetId().equals(page.items().getFirst().accountId()))throw NativeCodRemittance.denied();
+        if(page.nextCursor()!=null || page.items().size()!=existing+1 || page.items().stream().noneMatch(
+                row->"ACTIVE".equals(row.accountStatus()) && invited.targetId().equals(row.accountId())))
+            throw NativeCodRemittance.denied();
         return invited.targetId();
     }
 
@@ -120,38 +129,13 @@ final class NativeCounterDesk {
                 PostgresTestcontainersSupport.password());
         var cashier=invite(clerk);
         var proof=NativeCodRemittance.afterCollection(source,delivery,ops,driver,cashier,site,cod,receipt,scope.until());
-        var directory=new IsolatedCashierShiftPeople(source);
-        var from=Instant.now();
-        directory.bindSubmitter(driver,driver);
-        directory.append(ops,new IsolatedCashierShiftPeople.Membership(UUID.randomUUID(),1,ops,site,
-                IsolatedCashierShiftPeople.Role.R19,from,end,false));
-        directory.append(cashier,new IsolatedCashierShiftPeople.Membership(UUID.randomUUID(),1,cashier,site,
-                IsolatedCashierShiftPeople.Role.R23,from,end,false));
-        var lease=NativeCodFinalLease.forCashier(fixture,source,scope);
-        try {
-            try(lease) {
-                prepared.requireCurrent();
-                lease.openCashier(proof);
-                var organization=Boolean.getBoolean("test.e.business-clock")?jdbc.queryForObject("""
-                    SELECT o.organization_id FROM finance.cod_obligation o
-                    JOIN finance.cod_collection c ON c.obligation_id=o.id AND c.environment=o.environment
-                    WHERE o.id=? AND o.shipment_id=? AND c.id=? AND o.environment='TEST'
-                    """,UUID.class,cod.obligation(),cod.shipment(),receipt.collectionId()):null;
-                NativeCounterWeb.observe(fixture,source,directory,prepared,site,manager,clerk,mobile,end,organization,
-                        ()->NativeCodRemittance.settledAtCounter(jdbc,ops,driver,cashier,site,receipt.collectionId(),
-                                cod.amountVnd(),end));
-            }
-        } finally {
-            trace.put("sixRevocationsVerified",lease.closedAndVerified());
-            trace.putAll(observed(jdbc,site));
-            recordEvidence(output,"readback",trace);
-        }
-        if(!lease.closedAndVerified() || !NativeCodRemittance.clean(jdbc,ops,driver,site,end))
-            throw NativeCodRemittance.denied();
-        verifyDelta(baseline,CourierCompletionWriterPostgresCases.unrelated(fixture),true);
-        prepared.requireCurrent();
-        if(!NativeCodRemittance.settledAtCounter(jdbc,ops,driver,cashier,site,receipt.collectionId(),cod.amountVnd(),end))
-            throw NativeCodRemittance.denied();
+        var organization=Boolean.getBoolean("test.e.business-clock")?jdbc.queryForObject("""
+                SELECT o.organization_id FROM finance.cod_obligation o
+                JOIN finance.cod_collection c ON c.obligation_id=o.id AND c.environment=o.environment
+                WHERE o.id=? AND o.shipment_id=? AND c.id=? AND o.environment='TEST'
+                """,UUID.class,cod.obligation(),cod.shipment(),receipt.collectionId()):null;
+        observe(proof,cashier,clerk,organization,baseline,output,trace,()->NativeCodRemittance.settledAtCounter(
+                jdbc,ops,driver,cashier,site,receipt.collectionId(),cod.amountVnd(),end));
         var references=references(jdbc,receipt.collectionId());
         references.forEach((key,value)->{
             if(value instanceof UUID id)trace.put(key+"Digest",digest(id));
@@ -167,6 +151,165 @@ final class NativeCounterDesk {
             scope.financeReady().accept(scope);
             prepared.requireCurrent();
         }
+    }
+
+    boolean deliveryCurrent() {
+        return !delivery.closedAndVerified() && Instant.now().isBefore(delivery.deliveryEnd());
+    }
+
+    /** One independent cashier for all three collections. The original deadline stays in force. */
+    void completeBatch(com.elogistic.backend.finance.internal.infrastructure.FreshCodReviewCoverage coverage,
+            Map<NativeCodCohortProof.Original,NativeCodCohortProof.Receipt> received,
+            Map<String,String> baseline) throws Exception {
+        if(consumed || coverage==null || received==null || received.size()!=3
+                || Boolean.getBoolean("test.e.business-clock") || scope.financeReady()!=null)
+            throw NativeCodRemittance.denied();
+        consumed=true;
+        var receipts=Map.copyOf(received);
+        var prepared=scope.finalDevice();
+        prepared.requireCurrent();
+        delivery.close();
+        if(!delivery.closedAndVerified())throw NativeCodRemittance.denied();
+        NativeCodRemittance.schema(fixture.database(),fixture.realm());
+        var clerk=new CourierNativeHttpsHost.Credentials("isolated-cashier@example.invalid",
+                PostgresTestcontainersSupport.password());
+        var cashier=invite(clerk);
+        verifyDelta(baseline,CourierCompletionWriterPostgresCases.unrelated(fixture),false);
+        var proof=NativeCodRemittance.afterBatchCollection(source,delivery,ops,driver,cashier,site,coverage,
+                receipts,scope.until());
+        var jdbc=new JdbcTemplate(source);
+        var output=Path.of(System.getenv("TASK_C_PRIVATE_DIRECTORY")).toRealPath();
+        var trace=new LinkedHashMap<String,Object>();
+        trace.put("source",prepared.metadata.get("sourceSha"));
+        trace.put("deadline",proof.end().toString());
+        trace.put("fin02Revoked",5);
+        trace.put("matchedPod",6);
+        trace.put("helper",prepared.metadata.get("helperSha256"));
+        trace.put("collectionDigests",receipts.values().stream().map(r->digest(r.collectionId())).sorted().toList());
+        recordEvidence(output,"batch-collection",trace);
+        observe(proof,cashier,clerk,null,baseline,output,trace,()->NativeCodRemittance.batchAtCounter(
+                jdbc,ops,driver,cashier,site,receipts,proof.end()));
+        var tx=new org.springframework.transaction.support.TransactionTemplate(
+                new org.springframework.jdbc.support.JdbcTransactionManager(source));
+        var items=tx.execute(t->coverage.countedBatch());
+        trace.put("requestDigest",digest(items.getFirst().request()));
+        trace.put("countReceiptDigest",digest(items.getFirst().countReceipt()));
+        trace.put("matchedVnd",items.stream().mapToLong(i->i.collectedVnd()).reduce(0L,Math::addExact));
+        prepared.requireCurrent();
+        if(!Instant.now().isBefore(proof.end()))throw NativeCodRemittance.denied();
+        recordEvidence(output,"batch-matched",trace);
+        if(NativeCodFinalAcceptance.financeRequested()){
+            if(!delivery.closedAndVerified() || !Boolean.TRUE.equals(trace.get("sixRevocationsVerified")))
+                throw NativeCodRemittance.denied();
+            settle(coverage,items,output,trace);
+        }
+    }
+
+    private void settle(FreshCodReviewCoverage coverage,List<FreshCodReviewCoverage.CommittedRemittance> items,
+                        Path output,Map<String,Object> trace) throws Exception {
+        var from=Instant.now();
+        var start=Instant.ofEpochMilli(java.lang.management.ManagementFactory.getRuntimeMXBean().getStartTime());
+        var until=NativeCodFinalAcceptance.financeEnd(from,start);
+        var db=fixture.database();
+        var jdbc=new JdbcTemplate(source);
+        var anchor=items.getFirst();
+        var org=anchor.organization();
+        var schema=EFinanceBusinessClockPostgresCases.threeOrderSchema(db,fixture.realm());
+        if(!"98.7".equals(schema.info().current().getVersion().toString()) || schema.migrate().migrationsExecuted!=2)
+            throw NativeCodRemittance.denied();
+        schema.validate();
+        var basis=EFinanceBusinessClockPostgresCases.begin(db,source,coverage,anchor.shipment(),anchor.obligation(),until);
+        var day=basis.day();
+        var files=coverage.reviewRegister(items,day);
+        var actors=new LinkedHashMap<String,UUID>();
+        var logins=new HashMap<String,CourierNativeHttpsHost.Credentials>();
+        for(var role:List.of("reviewer","closer","freight","preparer","approver","payer")){
+            if(!Instant.now().isBefore(until))throw NativeCodRemittance.denied();
+            var login=new CourierNativeHttpsHost.Credentials("isolated-"+role+"@example.invalid",
+                    PostgresTestcontainersSupport.password());
+            actors.put(role,invite(login,role,actors.size()+1));
+            logins.put(role,login);
+        }
+        var prepared=scope.finalDevice();
+        var origin=prepared.origin.toString();
+        var tls=prepared.tls();
+        trace.put("financeUntil",until.toString());
+        trace.put("businessDate",day.toString());
+        try(var inbox=new CustomerSmtpTestInbox(1,false,false,250,null,120000);
+            var duties=new BatchFinanceDuties(source,org,items,actors.get("reviewer"),actors.get("closer"),
+                    actors.get("freight"),actors.get("preparer"),actors.get("approver"),actors.get("payer"),from,until)){
+            var properties=FinanceHttpsRuntime.settings(fixture,prepared.directory,prepared.password,
+                    prepared.origin.getPort(),origin,inbox);
+            FinanceHttpsRuntime.settlementSettings(properties);
+            NativeCounterWeb.serve(properties,prepared.directory.resolve("counter-web"));
+            try(var host=FinanceHttpsRuntime.settlementHost(source,new IsolatedCashierShiftPeople(source),
+                    properties,c->duties.install(c,coverage,files));
+                var tools=new BatchFinanceHttp(org,until,origin,tls)){
+                if(host.getBean("dataSource")!=source)throw NativeCodRemittance.denied();
+                for(var e:actors.entrySet())tools.login(e.getKey(),e.getValue(),logins.get(e.getKey()));
+                var balances=BatchReconciliationHttp.execute(tools,duties,jdbc,items,files,day,()->{
+                    try{EFinanceBusinessClockPostgresCases.advance(db,source,coverage,basis,anchor);}
+                    catch(Exception ex){throw new IllegalStateException("BL501_CUTOFF_REFUSED",ex);}
+                });
+                trace.put("matchedLines",balances.size());
+                trace.put("heldLines",1);
+                trace.put("prematureCloseRejected",true);
+                recordEvidence(output,"reconciled",trace);
+                var settlement=BatchSettlementHttp.execute(tools,duties,jdbc,items,files,day,balances);
+                var history=tools.post("closer","settlements/history",Map.of("businessDate",day.toString()),null,200);
+                trace.put("settlementDigest",digest(settlement));
+                for(var field:List.of("grossVnd","deductionsVnd","netVnd"))
+                    trace.put(field,Long.parseLong(history.required(field).stringValue()));
+                recordEvidence(output,"paid",trace);
+                var owner=jdbc.queryForObject("SELECT creator_account_id FROM finance.pilot_shipping_obligation WHERE id=? AND organization_id=?",
+                        UUID.class,anchor.freight(),org);
+                try(var customer=new BatchMerchantHttp(org,origin,tls,until)){
+                    customer.login(owner);
+                    try(var grant=MerchantStatementScopePostgresCases.openBatchStatement(db,items,settlement,until)){
+                        BatchStatementChecks.execute(org,day,history,customer);
+                    }
+                    customer.verifyRevoked(day,settlement);
+                }
+            }
+        }
+        if(!Instant.now().isBefore(until) || jdbc.queryForObject(
+                "SELECT count(*) FROM merchant.member_grant WHERE permission='cod.statement.read'",Integer.class)!=0)
+            throw NativeCodRemittance.denied();
+        trace.put("merchantScopeRevoked",true);
+        trace.put("financeClosed",Instant.now().toString());
+        recordEvidence(output,"statement",trace);
+    }
+
+    private void observe(NativeCodRemittance.Proof proof,UUID cashier,CourierNativeHttpsHost.Credentials clerk,
+            UUID organization,Map<String,String> baseline,Path output,Map<String,Object> trace,
+            java.util.function.BooleanSupplier matched)throws Exception {
+        var jdbc=new JdbcTemplate(source);
+        var prepared=scope.finalDevice();
+        var end=proof.end();
+        var directory=new IsolatedCashierShiftPeople(source);
+        var from=Instant.now();
+        directory.bindSubmitter(driver,driver);
+        directory.append(ops,new IsolatedCashierShiftPeople.Membership(UUID.randomUUID(),1,ops,site,
+                IsolatedCashierShiftPeople.Role.R19,from,end,false));
+        directory.append(cashier,new IsolatedCashierShiftPeople.Membership(UUID.randomUUID(),1,cashier,site,
+                IsolatedCashierShiftPeople.Role.R23,from,end,false));
+        var lease=NativeCodFinalLease.forCashier(fixture,source,scope);
+        try {
+            try(lease) {
+                prepared.requireCurrent();
+                lease.openCashier(proof);
+                NativeCounterWeb.observe(fixture,source,directory,prepared,site,manager,clerk,mobile,end,organization,matched);
+            }
+        } finally {
+            trace.put("sixRevocationsVerified",lease.closedAndVerified());
+            trace.putAll(observed(jdbc,site));
+            recordEvidence(output,"readback",trace);
+        }
+        if(!lease.closedAndVerified() || !NativeCodRemittance.clean(jdbc,ops,driver,site,delivery.deliveryEnd(),end))
+            throw NativeCodRemittance.denied();
+        verifyDelta(baseline,CourierCompletionWriterPostgresCases.unrelated(fixture),true);
+        prepared.requireCurrent();
+        if(!matched.getAsBoolean())throw NativeCodRemittance.denied();
     }
     static Map<String,Object> references(JdbcTemplate jdbc,UUID collection){
         return jdbc.queryForMap("""

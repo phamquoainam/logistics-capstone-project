@@ -65,11 +65,29 @@ const pickupStatus = { version: 1, changeAllowed: true, cancelled: false, record
   startsAt: '2026-11-03T02:00:00Z', endsAt: '2026-11-03T03:00:00Z', zoneId: 'Asia/Ho_Chi_Minh' };
 const privateHeaders = { 'Cache-Control': 'no-store', ETag: '"v1"' };
 
+test('sender proposes a replacement without changing the request or reporting it as rescheduled', async () => {
+  const status = { ...pickupStatus, changeAllowed: false, recovery: 'AVAILABLE' };
+  const receipt = { operation: 'CONSENT', version: 1, recordedAt: pickupStatus.recordedAt };
+  const slot = { ...pickupStatus, slotId: key, slotVersion: 2 };
+  let value: unknown = status;
+  const f = fixture(() => Response.json(value, { headers: privateHeaders }));
+  await f.client.initialize();
+  expect(await f.client.readPickupStatus(pickupShipment)).toEqual(status);
+  value = receipt;
+  const edit = { expected: 1, key, slot, consent: true };
+  expect((await f.client.changePickup(pickupShipment, edit)).version).toBe(1);
+  expect(f.calls.at(-1)?.path).toMatch(/\/pickup\/consent$/);
+  value = { ...receipt, operation: 'RESCHEDULE', version: 2 };
+  await expect(f.client.changePickup(pickupShipment, edit)).rejects.toMatchObject({ code: 'OUTCOME_UNKNOWN' });
+});
+
 test('pickup status requires a private, consistent current revision and no extra disclosure', async () => {
   for (const [value, headers] of [
     [pickupStatus, { ...privateHeaders, ETag: '"v2"' }],
     [pickupStatus, { ...privateHeaders, 'Cache-Control': 'public' }],
     [{ ...pickupStatus, cancelled: true }, privateHeaders],
+    [{ ...pickupStatus, recovery: 'AVAILABLE' }, privateHeaders],
+    [{ ...pickupStatus, recovery: 'EXPIRED', changeAllowed: false }, privateHeaders],
     [{ ...pickupStatus, stationId: key }, privateHeaders],
     [{ ...pickupStatus, endsAt: pickupStatus.startsAt }, privateHeaders],
     [{ ...pickupStatus, zoneId: 'no/such/timezone' }, privateHeaders],

@@ -28,7 +28,7 @@ abstract class PickupSender implements PickupBookingWorkflow.Sender,
     private final BookedService service;
 
     private PickupSender(DataSource source, Ref draft, String state, ShippingDrafts.Input input,
-                         Route route, Choice choice) {
+                         Route route, Choice choice, String serviceCode) {
         if (!"DRAFT".equals(state) || input == null || input.sender() == null || input.sender().address() == null
                 || input.parcels() == null || input.parcels().isEmpty() || route == null
                 || route.dropOffCode() != null
@@ -40,7 +40,7 @@ abstract class PickupSender implements PickupBookingWorkflow.Sender,
         this.draft = draft;
         this.route = route;
         this.choice = choice;
-        service = new BookedService(route.datasetVersion(), "ROAD_STANDARD", route.originCode(), route.destinationCode());
+        service = new BookedService(route.datasetVersion(), serviceCode, route.originCode(), route.destinationCode());
     }
 
     abstract void currentActor();
@@ -83,8 +83,8 @@ abstract class PickupSender implements PickupBookingWorkflow.Sender,
         private final UUID account;
         private final UUID request;
 
-        Personal(DataSource source, ShippingDrafts.Access actor, ShippingDrafts.Draft draft, Route route, Choice choice) {
-            super(source, new Ref(draft.id(), draft.version()), draft.state(), draft.input(), route, choice);
+        Personal(DataSource source, ShippingDrafts.Access actor, ShippingDrafts.Draft draft, Route route, Choice choice, String serviceCode) {
+            super(source, new Ref(draft.id(), draft.version()), draft.state(), draft.input(), route, choice, serviceCode);
             this.actor = actor;
             account = draft.accountId();
             request = actor.requestId();
@@ -110,8 +110,8 @@ abstract class PickupSender implements PickupBookingWorkflow.Sender,
         private final boolean booking;
 
         Business(DataSource source, BusinessPreparations.Access actor, BusinessPreparations.Draft draft,
-                 Route route, Choice choice, boolean booking) {
-            super(source, new Ref(draft.id(), draft.version()), draft.state(), draft.input(), route, choice);
+                 Route route, Choice choice, boolean booking, String serviceCode) {
+            super(source, new Ref(draft.id(), draft.version()), draft.state(), draft.input(), route, choice, serviceCode);
             this.actor = actor;
             account = actor.actorAccountId();
             request = actor.requestId();

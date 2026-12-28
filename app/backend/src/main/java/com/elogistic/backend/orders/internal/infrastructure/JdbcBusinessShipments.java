@@ -17,8 +17,15 @@ public final class JdbcBusinessShipments implements BusinessShipments {
     private static final JsonMapper JSON=JsonMapper.builder().build();
     private final DataSource source;private final JdbcTemplate jdbc;private final BusinessPreparations drafts;private final BusinessPreparationProtection protection;private final Clock clock;private final boolean enabled;
     private final JdbcDeliveryRestrictionReads restrictions;
+    private final com.elogistic.backend.pricing.api.HistoricalTariffServices tariffs;
     public JdbcBusinessShipments(DataSource source,BusinessPreparations drafts,BusinessPreparationProtection protection,Clock clock,boolean enabled){this(source,drafts,protection,clock,enabled,null);}
-    public JdbcBusinessShipments(DataSource source,BusinessPreparations drafts,BusinessPreparationProtection protection,Clock clock,boolean enabled,JdbcDeliveryRestrictionReads restrictions){this.source=source;this.jdbc=new JdbcTemplate(source);this.drafts=drafts;this.protection=protection;this.clock=clock;this.enabled=enabled;this.restrictions=restrictions;}
+    public JdbcBusinessShipments(DataSource source,BusinessPreparations drafts,BusinessPreparationProtection protection,Clock clock,boolean enabled,JdbcDeliveryRestrictionReads restrictions){
+        this(source,drafts,protection,clock,enabled,restrictions,null);
+    }
+    public JdbcBusinessShipments(DataSource source,BusinessPreparations drafts,BusinessPreparationProtection protection,Clock clock,
+                                 boolean enabled,JdbcDeliveryRestrictionReads restrictions,com.elogistic.backend.pricing.api.HistoricalTariffServices tariffs){
+        this.tariffs=tariffs;
+        this.source=source;this.jdbc=new JdbcTemplate(source);this.drafts=drafts;this.protection=protection;this.clock=clock;this.enabled=enabled;this.restrictions=restrictions;}
     private static BusinessPreparations.Failure fail(String code){return new BusinessPreparations.Failure(code);}
     private UUID org(BusinessPreparations.Access a){a.requireCurrent();if(!enabled)throw fail("BUSINESS_DISABLED");if(!TransactionSynchronizationManager.isActualTransactionActive()||!TransactionSynchronizationManager.hasResource(source))throw new IllegalStateException("BUSINESS_SHIPPING_ADMISSION_REQUIRED");return a.scope().context().organizationId();}
     private void permit(BusinessPreparations.Access a,String p,UUID site){org(a);if(!a.scope().permits("shipment.draft.read",site)||!a.scope().permits(p,site))throw fail("RESOURCE_NOT_FOUND");}
@@ -63,5 +70,5 @@ public final class JdbcBusinessShipments implements BusinessShipments {
         String sql="SELECT * FROM orders.pilot_shipment WHERE owner_type='BUSINESS' AND organization_id=?";List<Object> args=new ArrayList<>();args.add(org(a));boolean all=a.scope().permits("shipment.draft.read",null);var sites=a.scope().facilities("shipment.draft.read");if(!all){if(sites.isEmpty())throw fail("RESOURCE_NOT_FOUND");sql+=" AND facility_id IN ("+String.join(",",Collections.nCopies(sites.size(),"?"))+")";args.addAll(sites);}
         if(search!=null&&!search.isBlank()){sql+=" AND lower(concat_ws(' ',code,draft_snapshot->>'reference',draft_snapshot#>>'{recipient,name}',draft_snapshot#>>'{recipient,phone}',CASE WHEN draft_snapshot#>>'{recipient,phone}' LIKE '+84%' THEN '0'||substring(draft_snapshot#>>'{recipient,phone}' FROM 4) END,(SELECT v.snapshot->>'sourceOrderReference' FROM orders.organization_preparation_version v WHERE v.id=organization_preparation_id AND v.organization_id=orders.pilot_shipment.organization_id AND v.version=organization_preparation_version))) LIKE ? ESCAPE '!'";args.add("%"+search.toLowerCase(Locale.ROOT).replace("!","!!").replace("%","!%").replace("_","!_")+"%");}sql+=" ORDER BY created_at DESC,id LIMIT 21 OFFSET ?";args.add(Math.multiplyExact((long)page,20));var rows=jdbc.query(sql,this::row,args.toArray());a.requireCurrent();return new Page(rows.stream().limit(20).toList(),page,20,rows.size()>20);
     }
-    @Override public byte[] labels(BusinessPreparations.Access a,UUID id){var s=get(a,id);permit(a,"shipment.label.read",s.facilityId());byte[] result=new PilotLabelRenderer().render(s.code(),s.input(),s.quote().route(),s.parcels(),s.quote().pickupSelection(),s.quote().codSelection()!=null);a.requireCurrent();return result;}
+    @Override public byte[] labels(BusinessPreparations.Access a,UUID id){var s=get(a,id);permit(a,"shipment.label.read",s.facilityId());byte[] result=PilotLabelRenderer.booked(tariffs,a::requireCurrent,s.quote().tariffVersion()).render(s.code(),s.input(),s.quote().route(),s.parcels(),s.quote().pickupSelection(),s.quote().codSelection()!=null);a.requireCurrent();return result;}
 }

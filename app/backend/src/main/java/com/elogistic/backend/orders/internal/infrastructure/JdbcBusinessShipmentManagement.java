@@ -56,6 +56,10 @@ public final class JdbcBusinessShipmentManagement implements BusinessShipmentMan
         if(f.facility()!=null){where.append(" AND s.facility_id=?");args.add(f.facility());}
         if(f.creator()!=null){where.append(" AND s.creator_account_id=?");args.add(f.creator());}
         if(f.assignee()!=null){if(f.assignee().equals("NONE"))where.append(" AND a.assignee_account_id IS NULL");else{where.append(" AND a.assignee_account_id=?");args.add(UUID.fromString(f.assignee()));}}
+        if(f.parameters().containsKey("service") && !f.parameters().get("service").isEmpty()){
+            where.append(" AND s.quote_snapshot->>'tariffVersion'=?");
+            args.add(com.elogistic.backend.pricing.api.RoadService.valueOf(f.parameters().get("service")).pilotVersion());
+        }
         if(f.origin()!=null){where.append(" AND s.quote_snapshot#>>'{route,originCode}'=? AND s.quote_snapshot#>>'{route,destinationCode}'=?");args.add(f.origin());args.add(f.destination());}
         if(f.sourceChannel()!=null){where.append(" AND v.snapshot->>'sourceChannel'=?");args.add(f.sourceChannel());}
         if(f.batch()!=null){where.append(" AND EXISTS(SELECT 1 FROM orders.organization_import_row i WHERE i.organization_id=s.organization_id AND i.preparation_id=s.organization_preparation_id AND i.state='CREATED' AND i.job_id=?)");args.add(f.batch());}
@@ -94,7 +98,7 @@ public final class JdbcBusinessShipmentManagement implements BusinessShipmentMan
         var columns=new ArrayList<>(List.of("shipmentCode","bookingTimeVietnam","reference","sourceChannel","sourceOrderReference","service","origin","destination","parcelCount","totalVnd","paymentState","creatorAccountId","facilityId","importJobIds","assigneeAccountId"));
         if(f.includePii())columns.addAll(List.of("recipientName","recipientPhone","recipientAddress"));List<List<String>> rows=new ArrayList<>();
         for(var captured:c.rows()){
-            var s=shipments.get(a,captured.id());var row=new ArrayList<>(List.of(s.code(),VIETNAM.format(s.createdAt()),text(s.input().reference()),text(captured.source().sourceChannel()),text(captured.source().sourceOrderReference()),"ROAD_STANDARD",s.quote().route().originCode(),s.quote().route().destinationCode(),String.valueOf(s.parcels().size()),String.valueOf(s.totalVnd()),"UNPAID",s.creatorAccountId().toString(),text(s.facilityId()),String.join(";",captured.source().importJobIds().stream().map(UUID::toString).toList()),text(captured.assignment().assigneeAccountId())));
+            var s=shipments.get(a,captured.id());var row=new ArrayList<>(List.of(s.code(),VIETNAM.format(s.createdAt()),text(s.input().reference()),text(captured.source().sourceChannel()),text(captured.source().sourceOrderReference()),com.elogistic.backend.pricing.api.RoadService.reported(s.quote().tariffVersion()).name(),s.quote().route().originCode(),s.quote().route().destinationCode(),String.valueOf(s.parcels().size()),String.valueOf(s.totalVnd()),"UNPAID",s.creatorAccountId().toString(),text(s.facilityId()),String.join(";",captured.source().importJobIds().stream().map(UUID::toString).toList()),text(captured.assignment().assigneeAccountId())));
             if(f.includePii()){var contact=s.input().recipient();var address=contact.address();row.addAll(List.of(contact.name(),contact.phone(),String.join(", ",address.addressLine(),address.locality(),address.administrativeArea(),address.country())));}rows.add(List.copyOf(row));
         }
         UUID id=UUID.randomUUID();byte[] digest;try{digest=MessageDigest.getInstance("SHA-256").digest(JSON.writeValueAsBytes(new TreeMap<>(parameters)));}catch(java.security.GeneralSecurityException unavailable){throw new IllegalStateException("EXPORT_FILTER_DIGEST_REQUIRED");}

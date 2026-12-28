@@ -84,7 +84,9 @@ public final class AdminDashboardService implements AdminDashboardReads {
         if(a.permissions().contains(AdminReadContext.NETWORK))sections.add(new Section("NETWORK","SOURCE_NOT_IMPLEMENTED","OFFICIAL_NETWORK_SOURCE_REQUIRED",List.of(),List.of()));
         if(a.permissions().contains(AdminReadContext.SHIPMENT)){
             var metrics=List.of("BOOKINGS","WAITING_HANDOVER","ACCEPTED","PARCELS").stream().map(k->metric(a,q,k,count(rows,k),k.equals("PARCELS")?"PARCEL":"SHIPMENT")).toList();var series=new ArrayList<Point>();for(var m:metrics)series.addAll(trend(q,rows,List.of(),m.key()));
-            sections.add(new Section("SHIPMENTS","AVAILABLE","BOOKING_COHORT_CURRENT_SUPPORTED_STATES",metrics,series));
+            String cohort=rows.stream().anyMatch(row->"CANCELLED".equals(row.status()))
+                    ?"BOOKING_COHORT_WITH_CANCELLATIONS":"BOOKING_COHORT_CURRENT_SUPPORTED_STATES";
+            sections.add(new Section("SHIPMENTS","AVAILABLE",cohort,metrics,series));
             sections.add(new Section("SLA","POLICY_NOT_CONFIGURED","SLA_AND_ADVANCED_LIFECYCLE_REQUIRED",List.of(),List.of()));
             sections.add(new Section("PRIORITIES","SOURCE_NOT_IMPLEMENTED","APPROVAL_QUEUE_REQUIRED",List.of(),List.of()));
         }

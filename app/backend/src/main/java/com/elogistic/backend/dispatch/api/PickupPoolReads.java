@@ -42,6 +42,17 @@ public interface PickupPoolReads {
 
     Page list(PickupDispatcher dispatcher, Query query);
 
+    record Recovery(UUID consentId, UUID requestId, long requestVersion, java.time.Instant start,
+                    java.time.Instant end, String zone) {}
+
+    default List<Recovery> recoveries(PickupDispatcher dispatcher, Ref station) {
+        throw new IllegalStateException("PICKUP_RECOVERY_UNAVAILABLE");
+    }
+
+    default Recovery confirm(PickupDispatcher dispatcher, Ref station, UUID consent, UUID key) {
+        throw new IllegalStateException("PICKUP_RECOVERY_UNAVAILABLE");
+    }
+
     record Candidates(Ref station, Ref request, UUID after, int limit, Ref previous) {
         public Candidates(Ref station, Ref request, UUID after, int limit) {
             this(station, request, after, limit, null);

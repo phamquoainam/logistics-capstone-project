@@ -22,7 +22,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
- * Isolated E composition for a single matched shipment with approved outstanding freight.
+ * Isolated E composition for matched shipments with approved outstanding freight.
  * The caller holds the organization lock. Only the Finance owner can attest complete history.
  * The normal settlement journal still checks membership, allocation and current controls.
  */
@@ -138,23 +138,33 @@ public final class ReviewedFreightCharges implements JdbcSettlementApproval.Char
     /** Explicit E reader. Only committed independently verified documents supply
      * amounts and controls; Booking UNPAID and absent rows never establish either. */
     public static void installCommittedBalances(org.springframework.context.ConfigurableApplicationContext host,
-            UUID shipment,Participants planned){
+            java.util.Map<UUID,Participants> roster,PayoutReview review){
         var beans=host.getBeanFactory();
-        if(host.isActive() || !SettlementTestConfiguration.enabled(host.getEnvironment())
+        if(review==null || host.isActive() || !SettlementTestConfiguration.enabled(host.getEnvironment())
                 || !(beans.getSingleton("dataSource") instanceof DataSource source)
+                || beans.getBeanNamesForType(PayoutReview.class,true,false).length!=0
                 || beans.getBeanNamesForType(Balances.class,true,false).length!=0)
             throw unavailable();
-        beans.registerSingleton("committedEReviewBalances",committedBalances(source,shipment,planned));
+        var planned=java.util.Map.copyOf(roster);
+        if(planned.isEmpty() || planned.values().stream().map(Participants::organization).distinct().count()!=1)
+            throw unavailable();
+        beans.registerSingleton("committedEReviewBalances",committedBalances(source,planned));
+        beans.registerSingleton("originalPayoutReview",review);
     }
 
     static Balances committedBalances(DataSource source,UUID shipment,Participants planned) {
-        Objects.requireNonNull(source);Objects.requireNonNull(shipment);Objects.requireNonNull(planned);
+        return committedBalances(source,java.util.Map.of(shipment,planned));
+    }
+
+    private static Balances committedBalances(DataSource source,java.util.Map<UUID,Participants> roster) {
+        Objects.requireNonNull(source);
         var jdbc=new JdbcTemplate(source);jdbc.setQueryTimeout(5);
         return (resource,document,review)->{
             if(!(resource instanceof ConnectionHolder holder))throw unavailable();
             var connection=holder.getConnection();var thread=Thread.currentThread();
             JdbcSettlementPeriod.requireBound(source,holder,connection,thread);
-            if(!planned.organization().equals(document.organization()) || !shipment.equals(document.shipment()))
+            var planned=roster.get(document.shipment());
+            if(planned==null || !planned.organization().equals(document.organization()))
                 throw new SecurityException();
             if(review==null || review.revision()!=1)throw unavailable();
             JdbcSettlementPeriod.lockOrganization(jdbc,document.organization(),false);
@@ -202,7 +212,7 @@ public final class ReviewedFreightCharges implements JdbcSettlementApproval.Char
                AND cash.environment='TEST' AND remit.environment='TEST' AND tally.environment='TEST'
                AND l.outcome='MATCHED' AND p.revision=1 AND p.policy_version='DEC-19'
                AND p.xmin IS DISTINCT FROM CAST(pg_current_xact_id_if_assigned() AS xid)
-               AND (SELECT count(*) FROM finance.cod_reconciliation_line x WHERE x.period_id=p.id AND x.outcome='MATCHED')=1
+               AND l.expected_vnd=o.amount_vnd AND l.collected_vnd=l.expected_vnd AND l.accepted_vnd=l.expected_vnd
              LIMIT 2
             """,(r,n)->{
                 var actual=new Participants(document.organization(),r.getObject("control_reviewer",UUID.class),
@@ -228,13 +238,27 @@ public final class ReviewedFreightCharges implements JdbcSettlementApproval.Char
     @Override public Deductions current(Object resource, Period period, UUID reservedBy,
             java.util.Optional<com.elogistic.backend.finance.api.CodSettlementAccess.Assignment> payer) {
         if (!(resource instanceof ConnectionHolder holder) || TransactionSynchronizationManager.getResource(source)!=holder
-                || period==null || period.matched().size()!=1) throw unavailable();
+                || period==null || period.matched().isEmpty()) throw unavailable();
+        // A new shipment hold after close excludes both its COD and its freight.
+        // The journal independently checks the same controls and reservations at commit.
+        var controls=JdbcSettlementPeriod.controls(jdbc,period.organization(),period.id(),period.matched().size());
+        var lines = new java.util.ArrayList<Deduction>();
+        for (var item : period.matched()) {
+            var current=controls.get(java.util.Optional.of(item.obligation()));
+            if(current==null)throw unavailable();
+            if(current.state()==com.elogistic.backend.finance.internal.domain.SettlementCalculation.Control.BLOCKED) continue;
+            lines.add(currentLine(holder,period,item.shipment(),item.obligation(),reservedBy,payer));
+        }
+        return new Deductions(period.organization(),period.id(),List.copyOf(lines));
+    }
+
+    private Deduction currentLine(ConnectionHolder holder, Period period, UUID shipment, UUID obligation,
+            UUID reservedBy, java.util.Optional<com.elogistic.backend.finance.api.CodSettlementAccess.Assignment> payer) {
         var connection=holder.getConnection();
         var thread=Thread.currentThread();
         Runnable bound=() -> JdbcSettlementPeriod.requireBound(source,holder,connection,thread);
         bound.run();
         var org=period.organization();
-        var shipment=period.matched().iterator().next().shipment();
         var approval=jdbc.query("""
                 SELECT a.receipt_id,a.obligation_id,a.source_receipt_ref,a.revision,a.reason_code,a.actor_id,
                        a.charge_vnd,a.paid_vnd,a.deducted_vnd,a.amount_vnd,d.settlement_id,
@@ -268,7 +292,6 @@ public final class ReviewedFreightCharges implements JdbcSettlementApproval.Char
                 || !Objects.equals(approval.chargeVnd(),balance.chargeVnd()) || !Objects.equals(approval.paidVnd(),balance.paidVnd())
                 || !Objects.equals(approval.deductedVnd(),balance.deductedVnd()) || !Objects.equals(approval.amountVnd(),balance.requestedVnd()))
             throw unavailable();
-        var obligation=period.matched().iterator().next().obligation();
         JdbcFreightDeductionApproval.requireChecks(jdbc,balance,obligation,approval.actor());
         payer.ifPresent(issued -> balance.checks().roster().requirePayer(issued,org));
         independent.requireCurrent(holder,org,balance.checks(),payer);
@@ -284,7 +307,7 @@ public final class ReviewedFreightCharges implements JdbcSettlementApproval.Char
                 bound.run();
             }
         });
-        return new Deductions(org,period.id(),List.of(line));
+        return line;
     }
 
     private record Approved(Review review, UUID charge, UUID receipt, Long amountVnd, Long chargeVnd,

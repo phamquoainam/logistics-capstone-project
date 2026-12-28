@@ -557,9 +557,8 @@ MAVEN_MAX_FILE_BYTES = 64 * 1024 * 1024
 MAVEN_MAX_READ_BYTES = 256 * 1024
 MAVEN_MAX_LINE_BYTES = 2048
 MAVEN_MAX_MARKERS = 4096
-# The reviewed inventory includes three Return source/review/planning suites: 313 classes. Keep a finite catalog capacity;
-# raw marker, pending-list, suite-name and output-byte bounds are unchanged.
-MAVEN_MAX_SUITES = 313
+# Includes CounterIntakeReviewTests. Keep the diagnostic output limits unchanged.
+MAVEN_MAX_SUITES = 320
 MAVEN_MAX_PENDING = 16
 MAVEN_MAX_OUTPUT_BYTES = 8192
 _MAVEN_SUITE = r'[A-Za-z_$][A-Za-z0-9_$]*(?:\.[A-Za-z_$][A-Za-z0-9_$]*)+'

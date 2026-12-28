@@ -64,11 +64,13 @@ public final class BusinessShippingHttp {
     private static void query(HttpServletRequest r,Set<String> fields){if(!fields.containsAll(r.getParameterMap().keySet())||r.getParameterMap().values().stream().anyMatch(v->v.length!=1))throw problem(400,"VALIDATION_FAILED");}
     private PilotQuotes.Route route(Scope a,String origin,String destination){var r=coverage.catalog(a.identity()).routes().stream().filter(v->v.originCode().equals(origin)&&v.destinationCode().equals(destination)).findFirst().orElseThrow(()->new PilotQuoteFailure(PilotQuoteFailure.Code.UNSUPPORTED_ROUTE));return new PilotQuotes.Route(r.datasetVersion(),r.originCode(),r.destinationCode(),r.classification(),r.dropOffCode());}
     @GetMapping(BASE+"/shipping-catalog") public Map<String,Object> catalog(@PathVariable String organizationId,HttpServletRequest r){query(r,Set.of());return execute(organizationId,a->{var c=quotes.contract(a);PilotQuotes.Rules tariff=null;try{tariff=quotes.rules(a);}catch(PilotQuoteFailure unavailable){if(unavailable.code()!=PilotQuoteFailure.Code.PILOT_DISABLED)throw unavailable;}boolean priced=tariff!=null;var s=a.preparation().scope();Map<String,Object> result=new LinkedHashMap<>();result.put("simulation",true);result.put("serviceCode","ROAD_STANDARD");result.put("quoteEnabled",priced&&(s.permits("shipment.quote",null)||!s.facilities("shipment.quote").isEmpty()));result.put("bookingEnabled",priced&&(s.permits("shipment.book",null)||!s.facilities("shipment.book").isEmpty()));result.put("coverage",coverage.catalog(a.identity()));result.put("tariff",tariff);result.put("contract",c.orElse(null));result.put("paymentMethod","CASH_ON_HANDOVER");result.put("payer","SENDER");result.put("paymentCollectionEnabled",false);
+        if (Boolean.TRUE.equals(result.get("quoteEnabled"))) PickupShipping.offers(result,quotes.dropOffOffers(a),coverage,a.identity());
         if (priced && cod != null) {
             try { result.put("codMaximumVnd", cod.maximumVnd()); }
             catch (IllegalStateException inactive) { /* ordinary Drop-off remains available */ }
         }
         if (pickup != null && Boolean.TRUE.equals(result.get("quoteEnabled"))) result.put("pickupEnabled",true);
+        if (pickup != null && pickup.roadOptions() && result.containsKey("dropOffOffers")) result.put("roadOptionsEnabled",true);
         return result;});}
     private Map<String,Object> quoteView(Scope a, BusinessQuotes.Quote q) {
         boolean usable;
@@ -78,19 +80,20 @@ public final class BusinessShippingHttp {
                 var d = drafts.get(a.preparation(),q.preparationId());
                 usable = d.state().equals("DRAFT") && d.version() == q.preparationVersion()
                         && Objects.equals(d.facilityId(),q.facilityId())
-                        && route(a,q.route().originCode(),q.route().destinationCode()).equals(q.route())
-                        && quotes.rules(a).version().equals(q.tariffVersion());
+                        && route(a,q.route().originCode(),q.route().destinationCode()).equals(q.route());
             }
         } else {
             usable = pickup != null && q.creatorAccountId().equals(a.actorAccountId()) && q.consumedBy() == null;
             if (usable) {
                 var d = drafts.get(a.preparation(),q.preparationId());
                 var selected = PickupShipping.route(route(a,q.route().originCode(),q.route().destinationCode()));
+                var service = PickupShipping.quotedService(q.pickupSelection());
+                var rules = service == null ? quotes.rules(a) : quotes.dropOffOffers(a).get(service);
                 usable = d.state().equals("DRAFT") && d.version() == q.preparationVersion()
                         && Objects.equals(d.facilityId(),q.facilityId()) && selected.equals(q.route())
+                        && rules != null && rules.version().equals(q.tariffVersion())
                         && PickupShipping.execute(() -> quotes.usable(pickup.pricing(
-                                a.preparation(),d,selected,q.pickupSelection().choice()),q))
-                        && quotes.rules(a).version().equals(q.tariffVersion());
+                                a.preparation(),d,selected,q.pickupSelection().choice(),service),q));
             }
         }
         if (q.codSelection() != null) return Map.of("quote", q, "usable", usable, "serverTime", clock.instant(),
@@ -110,8 +113,10 @@ public final class BusinessShippingHttp {
                 throw new BusinessPreparations.Failure("PRECONDITION_STALE");
             a.requirePermission("shipment.quote", d.facilityId());
             var selected = PickupShipping.route(route(a, query.origin(), query.destination()));
+            PickupShipping.requireRoadOptions(pickup,query.service(),selected);
+            var rules = query.service() == null ? quotes.rules(a) : quotes.dropOffOffers(a).get(query.service());
             return PickupShipping.execute(() -> PickupShipping.require(pickup)
-                    .schedule(a.preparation(), d, selected, quotes.rules(a), query.page()));
+                    .schedule(a.preparation(), d, selected, rules, query.page()));
         });
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(result);
     }
@@ -137,10 +142,12 @@ public final class BusinessShippingHttp {
             var selected=choice==null ? catalog : PickupShipping.route(catalog);
             var facts=d.input().parcels().stream().map(p -> new PilotQuotes.Parcel(
                     p.weightGrams(),p.lengthMm(),p.widthMm(),p.heightMm())).toList();
+            var service = PickupShipping.service(body);
+            if (choice != null || amount != null) PickupShipping.requireRoadOptions(pickup,service,selected);
             var input=new BusinessQuotes.Request(d.id(),d.version(),d.facilityId(),selected,facts,
-                    body.get("ordinaryGoodsConfirmed").asBoolean(),amount,choice);
+                    body.get("ordinaryGoodsConfirmed").asBoolean(),amount,choice,service);
             var priced=choice==null ? quotes.create(a,input,key) : PickupShipping.execute(() ->
-                    quotes.create(PickupShipping.require(pickup).pricing(a.preparation(),d,selected,choice),input,key));
+                    quotes.create(PickupShipping.require(pickup).pricing(a.preparation(),d,selected,choice,service),input,key));
             return quoteView(a,priced);
         });
         var q=(BusinessQuotes.Quote)result.get("quote");
@@ -217,6 +224,15 @@ public final class BusinessShippingHttp {
                 pickupManagement(a,target).change(command))));
     }
 
+    @PostMapping(BASE+"/shipments/{id}/pickup/consent")
+    public ResponseEntity<PickupManagement.ConsentReceipt> consentPickup(@PathVariable String organizationId, @PathVariable String id, HttpServletRequest request) throws IOException {
+        PickupShipping.noQuery(request);
+        var target = uuid(id);
+        var command = PickupShipping.command(key(request),version(request),body(request,Set.of("slotId","slotVersion")));
+        return PickupShipping.response(execute(organizationId, a -> PickupShipping.execute(() ->
+                pickupManagement(a,target).consent(command))));
+    }
+
     @PostMapping(BASE+"/shipments/{id}/pickup/reschedule")
     public ResponseEntity<Receipt> reschedulePickup(@PathVariable String organizationId, @PathVariable String id, HttpServletRequest request) throws IOException {
         PickupShipping.noQuery(request);
@@ -238,7 +254,8 @@ public final class BusinessShippingHttp {
 
     static JsonNode quoteBody(HttpServletRequest request) throws IOException {
         var input = body(request, Set.of("originCode", "destinationCode", "ordinaryGoodsConfirmed"),
-                Set.of("originCode", "destinationCode", "ordinaryGoodsConfirmed", "codAmountVnd", "pickup"));
+                Set.of("originCode", "destinationCode", "ordinaryGoodsConfirmed", "codAmountVnd", "pickup","serviceCode"));
+        if (input.has("serviceCode")) PickupShipping.service(input);
         if (input.has("pickup") && input.has("codAmountVnd")) throw problem(400, "VALIDATION_FAILED");
         var amount = input.get("codAmountVnd");
         if (amount != null && (!amount.isIntegralNumber() || !amount.canConvertToLong() || amount.longValue() <= 0))

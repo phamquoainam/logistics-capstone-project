@@ -41,8 +41,10 @@ export function sameQuoteSnapshot(accepted: PilotQuote | BusinessQuote, current:
 /** Explain an already-issued server fee only when the immutable tariff agrees. Never issues a price. */
 export function quotedFeeBreakdown(quote: Pick<PilotQuote, 'tariffVersion' | 'route'>, line: PilotQuote['feeLines'][number], tariff: PilotCatalog['tariff']) {
   if (quote.tariffVersion !== tariff.version || line.chargeableGrams % tariff.stepGrams !== 0) return undefined;
-  const base = quote.route.classification === 'INTRA' ? tariff.intraFirstVnd : tariff.interFirstVnd;
-  const step = quote.route.classification === 'INTRA' ? tariff.intraStepVnd : tariff.interStepVnd;
+  const local = quote.route.classification === 'LOCAL';
+  const base = local ? tariff.local?.firstVnd : quote.route.classification === 'INTRA' ? tariff.intraFirstVnd : tariff.interFirstVnd;
+  const step = local ? tariff.local?.stepVnd : quote.route.classification === 'INTRA' ? tariff.intraStepVnd : tariff.interStepVnd;
+  if (!base || !step) return undefined;
   const steps = line.chargeableGrams / tariff.stepGrams - 1, additional = steps * step;
   return steps >= 0 && base + additional === line.feeVnd ? { base, additional, steps } : undefined;
 }

@@ -18,10 +18,10 @@ record AnalyticsQuery(LocalDate from,LocalDate until,boolean compare,String buck
             long days=ChronoUnit.DAYS.between(from,until);
             if(days<1||days>366||until.isAfter(today.plusDays(1))||from.isAfter(today))throw invalid();
             String compare=option(p,"compare","previous",Set.of("previous","none")),bucket=option(p,"bucket","day",Set.of("day","week","month"));
-            String status=option(p,"status","",Set.of("","WAITING_FOR_HANDOVER","AT_STATION")),service=option(p,"service","",Set.of("","ROAD_STANDARD"));
+            String status=option(p,"status","",Set.of("","WAITING_FOR_HANDOVER","AT_STATION")),service=option(p,"service","",Set.of("","ROAD_STANDARD","ROAD_ECO","ROAD_EXPRESS"));
             String origin=p.getOrDefault("origin",""),destination=p.getOrDefault("destination","");
             if(!origin.isEmpty()||!destination.isEmpty()){
-                if(!Set.of("SIM-A1/SIM-A2","SIM-A2/SIM-A1","SIM-A1/SIM-B1","SIM-B1/SIM-A1").contains(origin+"/"+destination))throw invalid();
+                if(!Set.of("SIM-A1/SIM-A2","SIM-A2/SIM-A1","SIM-A1/SIM-B1","SIM-B1/SIM-A1","SIM-A1/SIM-A3").contains(origin+"/"+destination))throw invalid();
             }
             LocalDate day=p.containsKey("day")?date(p.get("day")):null;
             if(day!=null&&(day.isBefore(from)||!day.isBefore(until)))throw invalid();
