@@ -306,6 +306,14 @@ public class ReconciliationJournalTests {
         assertEquals(0,db.queryForObject("select count(*) from finance.cod_reconciliation_period",Integer.class));
         var cmd=reviewed(checks);
         assertNotEquals(stale.digest(),cmd.digest());
+        testClock.set(day.cutoff().minusMillis(1));
+        try {
+            assertThrows(Conflict.class,()->tx.execute(s->writer.close(closing,cmd)));
+            assertEquals(0,db.queryForObject("select count(*) from finance.cod_reconciliation_period",Integer.class));
+            assertEquals(0,db.queryForObject("select count(*) from finance.cod_reconciliation_line",Integer.class));
+        } finally {
+            testClock.remove();
+        }
         assertThrows(Unavailable.class,()->tx.executeWithoutResult(s->{
             writer.close(closing,cmd);
             review(due,2,reviewer,true,false,false);
@@ -313,6 +321,7 @@ public class ReconciliationJournalTests {
         assertEquals(0,db.queryForObject("select count(*) from finance.cod_reconciliation_period",Integer.class));
         assertEquals(0,db.queryForObject("select count(*) from finance.cod_reconciliation_line",Integer.class));
         var receipt=tx.execute(s->writer.close(closing,cmd));
+        assertEquals(day.cutoff(),receipt.closedAt());
         assertEquals(3,receipt.lines());
         assertEquals(200,receipt.matchedVnd());
         assertEquals(receipt,tx.execute(s->writer.close(closing,cmd)));

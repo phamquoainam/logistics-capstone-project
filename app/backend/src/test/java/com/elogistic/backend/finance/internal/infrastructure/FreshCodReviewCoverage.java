@@ -399,11 +399,11 @@ public final class FreshCodReviewCoverage implements JdbcBusinessCodBookings.Fre
                     day,SettlementTestConfiguration.ZONE).cutoff();
             if(!anchor.until().isAfter(cutoff))throw new Unavailable();
             // Keep the pre-cutoff preview available. The owning close command checks midnight.
-            if(!Boolean.TRUE.equals(jdbc.queryForObject("""
-                    SELECT to_regclass('finance.e_test_business_clock') IS NULL
-                       AND clock_timestamp()<?
-                    """,Boolean.class,
+            if(!Boolean.TRUE.equals(jdbc.queryForObject("SELECT clock_timestamp()<?",Boolean.class,
                     java.sql.Timestamp.from(anchor.until()))))throw new Unavailable();
+            if(Boolean.TRUE.equals(jdbc.queryForObject(
+                    "SELECT to_regclass('finance.e_test_business_clock') IS NOT NULL",Boolean.class)))
+                EFinanceBusinessClockPostgresCases.requireBatchPreview(jdbc,organization,day);
             for(var item:counted) {
                 var people=roster.get(item.shipment());
                 if(people==null || !day.equals(item.closedAt().atZone(SettlementTestConfiguration.ZONE).toLocalDate())

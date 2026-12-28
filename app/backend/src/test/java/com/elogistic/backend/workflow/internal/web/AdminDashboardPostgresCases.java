@@ -1415,6 +1415,8 @@ assertEquals(applicant,jdbc.queryForObject("SELECT account_id FROM merchant.memb
                     SELECT count(*) FROM orders.pilot_parcel p
                     JOIN orders.pilot_shipment s ON s.id=p.shipment_id WHERE s.organization_id=?
                     """,Integer.class,org));
+            com.elogistic.backend.finance.internal.infrastructure.EFinanceBusinessClockPostgresCases
+                    .verify(db,REALM,source,shipments.getFirst(),coverage);
             return shipments.getFirst();
         }
         if(proof!=null || originalCoverage) {

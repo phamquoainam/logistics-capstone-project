@@ -5247,6 +5247,12 @@ class IdentityGrantApplicationTests {
             com.elogistic.backend.finance.internal.infrastructure.EFinanceBusinessClockPostgresCases.verifyAdvanceContract(
                 clockFixture.database());
         }
+        try(var three=new AdminOnboardingPostgresFixture(POSTGRES,SCOPE,false)){
+            three.database().flyway("87",SCOPE).migrate();
+            three.staffOperator();
+            com.elogistic.backend.finance.internal.infrastructure.EFinanceBusinessClockPostgresCases
+                .verifyThreeAdvanceContract(three.database());
+        }
         try(var cases=adminDashboardCases()) {
             cases.verifyCodFreshCoverage();
         }
