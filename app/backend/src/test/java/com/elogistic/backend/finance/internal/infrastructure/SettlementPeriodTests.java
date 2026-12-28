@@ -456,7 +456,11 @@ public class SettlementPeriodTests {
     }
 
     @Test void reviewedSettlementPaysTwoDistinctFreightsOnceAndExcludesHeldShipment() {
-        verifySettlementHost(true,true);
+        verifySettlementHost(true,true,false);
+    }
+
+    @Test void paysOnlyClearShipmentsFromOneThreeItemRemittance() {
+        verifySettlementHost(true,true,true);
     }
 
     @Test void reviewedFreightRequiresExactCurrentCoverageEvenAfterApproval() {
@@ -584,15 +588,15 @@ public class SettlementPeriodTests {
     }
 
     private void verifySettlementHost(boolean reviewedFreight) {
-        verifySettlementHost(reviewedFreight,false);
+        verifySettlementHost(reviewedFreight,false,false);
     }
 
-    private void verifySettlementHost(boolean reviewedFreight,boolean multiple) {
+    private void verifySettlementHost(boolean reviewedFreight,boolean multiple,boolean sharedReceipt) {
         settlementTables();
         simulatedReceiptTable();
         var env = testPolicy();
         long expectedFreight=multiple ? 79000 : reviewedFreight ? 53000 : 15;
-        long expectedNet=multiple ? 141000 : reviewedFreight ? 97000 : 135;
+        long expectedNet=sharedReceipt ? 612_356 : multiple ? 141000 : reviewedFreight ? 97000 : 135;
         var secondCharge=randomUUID();
         var secondReview=new JdbcFreightDeductionApproval.Review(randomUUID(),1);
         var another=db.queryForObject("select shipment_id from finance.cod_obligation where id=?",UUID.class,second);
@@ -606,6 +610,7 @@ public class SettlementPeriodTests {
             if (reviewedFreight) {
                 if (multiple) reviewedLines(another,secondReview);
                 else singleMatchedShipment();
+                if (sharedReceipt) sharedCountReceipt();
                 active.set(balance(freightTables(),0,0,53000,Control.CLEAR));
                 if (multiple) db.update("""
                     insert into finance.pilot_shipping_obligation
@@ -663,7 +668,7 @@ public class SettlementPeriodTests {
                     tx.executeWithoutResult(s -> {
                         control(second,2,true);
                         var partial=periods.preview(proof,org,date);
-                        assertEquals(97000,partial.netVnd());
+                        assertEquals(sharedReceipt ? 292_678 : 97000,partial.netVnd());
                         assertEquals(List.of(first),partial.items().stream().map(item->item.obligation()).toList());
                         s.setRollbackOnly();
                     });
@@ -746,8 +751,10 @@ public class SettlementPeriodTests {
             assertEquals(expectedNet, statement.netVnd());
             assertEquals(multiple ? 2 : 1, db.queryForObject("select count(*) from finance.cod_settlement_deduction", Integer.class));
             if (multiple) {
-                assertEquals(220000,statement.grossVnd());
+                assertEquals(sharedReceipt ? 691_356 : 220000,statement.grossVnd());
                 assertEquals(79000,statement.deductionsVnd());
+                assertEquals(2,statement.shipments().size());
+                if (sharedReceipt) statement.shipments().forEach(item -> assertEquals(345_678,item.amountVnd()));
                 assertEquals(Set.of(another,freight.shipment()),statement.shipments().stream()
                         .map(item->item.shipment()).collect(java.util.stream.Collectors.toSet()));
                 var foreign=randomUUID();
@@ -755,6 +762,24 @@ public class SettlementPeriodTests {
             }
             assertEquals(1, db.queryForObject("select count(*) from finance.cod_simulated_payout_receipt", Integer.class));
         }
+    }
+
+    // H2 closed-period fixture. One request and one count cover three distinct collections, including the held one.
+    private void sharedCountReceipt() {
+        db.update("update finance.cod_reconciliation_period set matched_vnd=691356 where id=?",period);
+        assertEquals(3,db.update("update finance.cod_obligation set amount_vnd=345678 where organization_id=?",org));
+        assertEquals(3,db.update("""
+            update finance.cod_reconciliation_line
+               set expected_vnd=345678, collected_vnd=345678, accepted_vnd=345678,
+                   (request_id,count_receipt_id)=(select request_id,count_receipt_id
+                       from finance.cod_reconciliation_line where obligation_id=?)
+             where period_id=?
+            """,first,period));
+        assertTrue(db.queryForObject("""
+            select count(distinct collection_id)=3 and count(distinct request_id)=1
+               and count(distinct count_receipt_id)=1 and sum(accepted_vnd)=1037034
+              from finance.cod_reconciliation_line where period_id=?
+            """,Boolean.class,period));
     }
 
     // H2 query fixture only. Two eligible shipments and one excluded from the closed period.

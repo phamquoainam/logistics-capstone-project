@@ -2341,6 +2341,7 @@ REQUIRED[BASE + 'finance.internal.infrastructure.ReconciliationJournalTests'] = 
     'stopsOnIncompleteOrSubstitutedReceiptsAndUnverifiedSources',
 ]
 REQUIRED[BASE + 'finance.internal.infrastructure.SettlementPeriodTests'] = [
+    'paysOnlyClearShipmentsFromOneThreeItemRemittance',
     'reviewedSettlementPaysTwoDistinctFreightsOnceAndExcludesHeldShipment',
     'approvalRejectsUnverifiedReplacedOrStaleInputsEvenAtSameNet',
     'approvalRequiresExactRevisionActorAndOrganizationEvenForZeroNet',
