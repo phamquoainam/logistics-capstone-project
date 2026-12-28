@@ -464,6 +464,8 @@ final class NetworkRegistryPostgresCases {
         boolean codAssignment=mode==ReceivingCase.COD_ASSIGNMENT;
         boolean batchAssignment=mode==ReceivingCase.COD_BATCH_ASSIGNMENT;
         Instant batchUntil=batchAssignment?NativeCodFinalAcceptance.batchDeadline(Instant.now()):null;
+        if(batchAssignment && Boolean.getBoolean("test.bl501.one-pass"))
+            com.elogistic.backend.workflow.internal.BusinessCodBrowserConfiguration.startIndependentTestCase(batchUntil);
         boolean codCoverage=mode==ReceivingCase.COD_INTAKE_REVIEW||codAssignment||batchAssignment;
         if(finalDevice!=null && !codAssignment)throw new IllegalStateException("E_ONLY");
         boolean reroute=mode==ReceivingCase.REROUTE_CONTEXT||mode==ReceivingCase.REROUTE_APPROVAL;

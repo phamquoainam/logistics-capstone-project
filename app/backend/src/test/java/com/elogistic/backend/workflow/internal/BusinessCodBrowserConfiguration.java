@@ -82,8 +82,11 @@ public class BusinessCodBrowserConfiguration {
     private static BusinessCodQuotePolicy.Policy active;
     static { startIndependentTestCase(); }
     public static synchronized void startIndependentTestCase() {
+        startIndependentTestCase(null);
+    }
+    public static synchronized void startIndependentTestCase(Instant batchUntil) {
         START=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS).minusSeconds(60);
-        END=START.plusSeconds(960);
+        END=batchUntil==null?START.plusSeconds(960):batchUntil;
         active=new BusinessCodQuotePolicy.Policy(BusinessCodQuotePolicy.Edition.BUSINESS_COD_CASH_V1,START,END);
     }
     public static synchronized java.util.function.Function<com.elogistic.backend.pricing.api.BusinessQuotes.CodSelection,Optional<DeliveryRestrictionReads.Policy>> policies(){

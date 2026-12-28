@@ -38,6 +38,9 @@ class NativeCodFinalLeaseTests {
         assertEquals(end,NativeCodFinalAcceptance.batchDeadline(end.minusNanos(1)));
         assertThrows(IllegalStateException.class,()->NativeCodFinalAcceptance.batchDeadline(end));
         assertThrows(IllegalStateException.class,()->NativeCodFinalAcceptance.batchDeadline(start.minusNanos(1)));
+        var onePassEnd=start.plusSeconds(1500);
+        assertEquals(onePassEnd,NativeCodFinalAcceptance.batchDeadline(end,true));
+        assertThrows(IllegalStateException.class,()->NativeCodFinalAcceptance.batchDeadline(onePassEnd,true));
         NativeCodFinalAcceptance.requireCounterBatch(true,"BL501_THREE",false);
         assertThrows(IllegalStateException.class,()->NativeCodFinalAcceptance.requireCounterBatch(false,"BL501_THREE",false));
         assertThrows(IllegalStateException.class,()->NativeCodFinalAcceptance.requireCounterBatch(true,null,false));
@@ -281,6 +284,19 @@ class NativeCodFinalLeaseTests {
     }
     private IdentitySessionCommands.AccessGrant access(UUID id,UUID who,long version,Instant end) {
         return new IdentitySessionCommands.AccessGrant(id,who,version,Instant.now(),end);
+    }
+
+    @Test void longerBatchNeverExtendsTheFiveDeliveryGrants(){
+        var p=new Probe();
+        var start=Instant.now();
+        try(var denied=new NativeCodFinalLease(p)){
+            assertThrows(IllegalStateException.class,()->denied.open(ops,driver,site,start.plusSeconds(1500)));
+        }
+        assertTrue(p.granted.isEmpty());
+        var lease=new NativeCodFinalLease(p);
+        try(lease){lease.open(ops,driver,site,until);}
+        assertEquals(until,lease.deliveryEnd());
+        assertEquals(5,p.closed.size());
     }
 
     @Test void onlyFiveAtOriginalFinalAndExpiryEvenOnObserverFailure(){

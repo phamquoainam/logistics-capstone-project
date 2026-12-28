@@ -586,7 +586,8 @@ final class LinehaulReceivingCommandPostgresCases {
             try(lease;
                 var priorOps=CurrentLegCommandPostgresCases.deliveryLogin(source,IdentitySessionStorage.OPS,dispatcher,clock);
                 var priorDriver=CurrentLegCommandPostgresCases.deliveryLogin(source,IdentitySessionStorage.COURIER,mobile,clock)){
-                if(checkCourier)lease.open(staff,driver,destination,end);
+                var limit=Instant.now().plusSeconds(900);
+                if(checkCourier)lease.open(staff,driver,destination,limit.isBefore(end)?limit:end);
                 else lease.openReleaseOnly(staff,driver,destination,end);
                 try(var login=CurrentLegCommandPostgresCases.deliveryLogin(source,IdentitySessionStorage.OPS,dispatcher,clock);
                     var driverLogin=CurrentLegCommandPostgresCases.deliveryLogin(source,IdentitySessionStorage.COURIER,mobile,clock)){

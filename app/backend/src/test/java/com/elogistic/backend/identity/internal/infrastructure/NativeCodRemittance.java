@@ -94,8 +94,10 @@ final class NativeCodRemittance {
                 || TransactionSynchronizationManager.isActualTransactionActive())throw denied();
         var receipts=batchReceipts(received);
         var end=authorityEnd.truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        var deliveryEnd=delivery.deliveryEnd();
         var jdbc=new JdbcTemplate(source);
-        if(!Instant.now().isBefore(end) || !clean(jdbc,ops,driver,site,end))throw denied();
+        if(deliveryEnd==null || deliveryEnd.isAfter(end) || !Instant.now().isBefore(end)
+                || !clean(jdbc,ops,driver,site,deliveryEnd,end))throw denied();
         var tx=new org.springframework.transaction.support.TransactionTemplate(
                 new org.springframework.jdbc.support.JdbcTransactionManager(source));
         tx.executeWithoutResult(status->{
@@ -106,7 +108,7 @@ final class NativeCodRemittance {
                 if(!cod.obligation().equals(booked.get(cod.shipment()))
                         || !cod.equals(NativeCodCohortProof.readCollected(source,cod.shipment()))
                         || !end.equals(NativeCodCohortProof.deadline(end,cod))
-                        || receipt.collectedAt().isBefore(cod.from()) || !receipt.collectedAt().isBefore(end)
+                        || receipt.collectedAt().isBefore(cod.from()) || !receipt.collectedAt().isBefore(deliveryEnd)
                         || !receiptMatches(jdbc,receipt,driver,site,cod,end,3))throw denied();
             }
             if(!Boolean.TRUE.equals(jdbc.queryForObject("""
@@ -116,7 +118,7 @@ final class NativeCodRemittance {
                        AND (SELECT count(*) FROM orders.cod_delivery_attempt)=3
                     """,Boolean.class)))throw denied();
         });
-        if(!Instant.now().isBefore(end) || !clean(jdbc,ops,driver,site,end))throw denied();
+        if(!Instant.now().isBefore(end) || !clean(jdbc,ops,driver,site,deliveryEnd,end))throw denied();
         delivery.requireDeliveryHandoff();
         return new Proof(end,plan);
     }
@@ -153,6 +155,9 @@ final class NativeCodRemittance {
                 driver,site,cod.obligation(),cod.shipment(),cod.amountVnd()));
     }
     static boolean clean(JdbcTemplate jdbc,UUID ops,UUID driver,UUID site,Instant end) {
+        return clean(jdbc,ops,driver,site,end,end);
+    }
+    static boolean clean(JdbcTemplate jdbc,UUID ops,UUID driver,UUID site,Instant deliveryEnd,Instant end) {
         return Boolean.TRUE.equals(jdbc.queryForObject("""
             SELECT count(*) FILTER (WHERE state='REVOKED' AND effective_to=? AND
                 ((account_id=? AND permission='DELIVERY_RELEASE') OR
@@ -165,7 +170,7 @@ final class NativeCodRemittance {
                   'COD_CASHIER_CLOSE','DELIVERY_RELEASE','DELIVERY_LOAD_CONFIRM','DELIVERY_CONFIRM',
                   'COD_COLLECTION_READ','COD_COLLECTION_CONFIRM'))=0
             FROM dispatch.operational_site_assignment WHERE site_id=?
-            """,Boolean.class,Timestamp.from(end),ops,driver,ops,driver,Timestamp.from(end),site));
+            """,Boolean.class,Timestamp.from(deliveryEnd),ops,driver,ops,driver,Timestamp.from(end),site));
     }
     // No retry after lost response. Report success only after matching all three operator records.
     static boolean settledAtCounter(JdbcTemplate jdbc,UUID ops,UUID driver,UUID clerk,UUID site,

@@ -29,6 +29,7 @@ final class NativeCodFinalLease implements AutoCloseable {
     private boolean revoked;
     private boolean completed;
     private boolean handedOff;
+    private Instant deliveryEnd;
     NativeCodFinalLease(Authority authority){this.authority=authority;}
 
     static NativeCodFinalLease forFixture(AdminOnboardingPostgresFixture fixture,DataSource source,
@@ -95,7 +96,10 @@ final class NativeCodFinalLease implements AutoCloseable {
                 new Binding(driver,site,"DELIVERY_LOAD_CONFIRM"),new Binding(driver,site,"DELIVERY_CONFIRM"),
                 new Binding(driver,site,"COD_COLLECTION_READ"),new Binding(driver,site,"COD_COLLECTION_CONFIRM"));
         issue(releaseOnly?approved.subList(0,2):approved,until);
+        deliveryEnd=until;
     }
+
+    Instant deliveryEnd() { return deliveryEnd; }
 
     // Every committed site grant rotates the target's auth version and revokes its sessions.
     // A new login must reflect the complete grant set for the same receiving actor.
@@ -118,7 +122,7 @@ final class NativeCodFinalLease implements AutoCloseable {
     }
 
     void openCashier(NativeCodRemittance.Proof proof) {
-        if(consumed || !remittance || proof==null)throw denied();
+        if(consumed || !remittance || proof==null || proof.end().isAfter(Instant.now().plusSeconds(900)))throw denied();
         consumed=true;
         issue(proof.consume(),proof.end());
     }

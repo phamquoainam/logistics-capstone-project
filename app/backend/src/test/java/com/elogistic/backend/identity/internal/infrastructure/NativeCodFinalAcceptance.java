@@ -13,10 +13,20 @@ import static org.junit.jupiter.api.Assertions.*;
 final class NativeCodFinalAcceptance {
     private static final Set<Integer> EXCLUDED=Set.of(5743,19443,19082,24443,26443,27443);
 
-    // The fixture JVM owns the 900 seconds, including Testcontainers startup.
+    // Count setup time too. Only the delegated three-receipt run has a longer total budget.
     static Instant batchDeadline(Instant now) {
+        boolean onePass=Boolean.getBoolean("test.bl501.one-pass");
+        if(onePass){
+            if(!Boolean.getBoolean("test.bl501.counter"))throw new IllegalStateException("BL501_COUNTER_REQUIRED");
+            requireCounterBatch(Boolean.getBoolean("test.bl501.assignments"),System.getProperty("test.bl501.device"),
+                    Boolean.getBoolean("test.e.business-clock"));
+        }
+        return batchDeadline(now,onePass);
+    }
+
+    static Instant batchDeadline(Instant now,boolean onePass) {
         var start=Instant.ofEpochMilli(java.lang.management.ManagementFactory.getRuntimeMXBean().getStartTime());
-        var end=start.plusSeconds(900);
+        var end=start.plusSeconds(onePass?1500:900);
         if(now.isBefore(start) || !now.isBefore(end))throw new IllegalStateException("BL501_OUTSIDE_ORIGINAL_WINDOW");
         return end;
     }

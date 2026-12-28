@@ -211,7 +211,7 @@ final class CourierCompletionCustomerNativeHttpsRuntime {
                     assertEquals(baseline,CourierCompletionWriterPostgresCases.unrelated(fixture));
                     if(System.getProperty("test.bl501.device")!=null) {
                         assertNull(controlled);
-                        issued.activate(full::isAlive,until);
+                        issued.activate(()->full.isAlive() && batch.deliveryCurrent(),until);
                         for(var entry:checks.entrySet()) {
                             issued.requireCurrent();
                             var ref=entry.getKey();

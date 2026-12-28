@@ -144,6 +144,10 @@ final class NativeCounterDesk {
         }
     }
 
+    boolean deliveryCurrent() {
+        return !delivery.closedAndVerified() && Instant.now().isBefore(delivery.deliveryEnd());
+    }
+
     /** One independent cashier for all three collections. The original deadline stays in force. */
     void completeBatch(com.elogistic.backend.finance.internal.infrastructure.FreshCodReviewCoverage coverage,
             Map<NativeCodCohortProof.Original,NativeCodCohortProof.Receipt> received,
@@ -212,7 +216,7 @@ final class NativeCounterDesk {
             trace.putAll(observed(jdbc,site));
             recordEvidence(output,"readback",trace);
         }
-        if(!lease.closedAndVerified() || !NativeCodRemittance.clean(jdbc,ops,driver,site,end))
+        if(!lease.closedAndVerified() || !NativeCodRemittance.clean(jdbc,ops,driver,site,delivery.deliveryEnd(),end))
             throw NativeCodRemittance.denied();
         verifyDelta(baseline,CourierCompletionWriterPostgresCases.unrelated(fixture),true);
         prepared.requireCurrent();

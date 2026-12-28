@@ -261,6 +261,8 @@ final class NativeCodCohortProof {
 
         private final NativeCounterDesk desk;
 
+        boolean deliveryCurrent() { return desk==null || desk.deliveryCurrent(); }
+
         Batch(DataSource source,FreshCodReviewCoverage coverage,NativeCounterDesk desk) {
             this.desk=desk;
             this.source=source;
