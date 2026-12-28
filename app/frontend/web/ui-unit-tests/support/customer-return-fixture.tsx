@@ -11,16 +11,22 @@ import { ShipmentReturn } from '../../src/customer/ShipmentReturn';
 import { customerClient, CustomerApiError, type ReturnCommand } from '../../src/customer/client';
 import type { ReturnHandoverCommand, ReturnHandoverReceipt } from '../../src/customer/return-handover';
 import { toolsItem, toolsContext } from './business-tools-fixture';
+import { managementFixture } from './management-fixture';
 import '../../src/customer/workspace.css';
 import '../../src/customer/shipment-entry.css';
 import '../../src/customer/shipment-return.css';
 
 // Isolated presentation fixture only: no installed API, authority or business evidence.
 const scenario = new URLSearchParams(location.search).get('case');
+const personal = scenario?.startsWith('physical-personal') ? managementFixture(undefined, 1).items[0].record.shipment : undefined;
 const shipment = toolsItem().record.shipment;
 shipment.facilityId = '10000000-0000-4000-8000-000000000123';
 shipment.parcels = [shipment.parcels[0], { ...shipment.parcels[0], id: '10000000-0000-4000-8000-000000000124', parcelNumber: 2 }];
 const snapshot = { status: 'authenticated' as const, subject: { accountId: shipment.creatorAccountId, displayName: 'Synthetic', verifiedEmail: 'test@example.invalid', securityVersion: 1 }, error: null };
+if (personal) {
+  personal.parcels.push({ ...personal.parcels[0], id: shipment.parcels[1].id, parcelNumber: 2 });
+  snapshot.subject.accountId = scenario === 'physical-personal-foreign' ? crypto.randomUUID() : personal.accountId;
+}
 customerClient.getSnapshot = () => snapshot;
 customerClient.subscribe = () => () => {};
 customerClient.returnsEnabled = scenario !== 'disabled';
@@ -29,7 +35,9 @@ let writes = 0;
 customerClient.returnLookup = () => pending && structuredClone(pending);
 customerClient.returnAction = async (operation, input) => {
   if (scenario === 'unavailable') throw new CustomerApiError('RETURN_SOURCE_UNAVAILABLE', 503);
-  if (operation === 'history') return scenario?.startsWith('physical') ? { shipmentId: shipment.id, parcelIds: shipment.parcels.map(p => p.id), requestId: '10000000-0000-4000-8000-000000000125', requestVersion: 1, receiptId: '10000000-0000-4000-8000-000000000126', recordedAt: '2026-12-24T17:00:00Z' } : undefined;
+  const source = personal ?? shipment;
+  if (personal && (input.business || input.accountId !== personal.accountId || input.shipmentId !== personal.id)) throw Error('WRONG_PERSONAL_SCOPE');
+  if (operation === 'history') return scenario?.startsWith('physical') ? { shipmentId: source.id, parcelIds: source.parcels.map(p => p.id), requestId: '10000000-0000-4000-8000-000000000125', requestVersion: 1, receiptId: '10000000-0000-4000-8000-000000000126', recordedAt: '2026-12-24T17:00:00Z' } : undefined;
   if (operation === 'preview') return 'CAN_REQUEST';
   if (operation === 'request') {
     if (++writes !== 1) throw Error('DUPLICATE_UI_WRITE');
@@ -173,4 +181,4 @@ const planningClient = {
     const result = planApply(command); planPending = undefined; return result;
   },
 };
-createRoot(document.getElementById('probe')!).render(<div className="pw-shell"><section className="sd-page">{scenario === 'bundle-switch' ? <output aria-label="Return installation switch">{stationReturnsEnabled ? 'enabled' : 'disabled'}</output> : scenario?.startsWith('planning-') ? <BrowserRouter><StationReturnPlanning client={planningClient} /></BrowserRouter> : scenario?.startsWith('approval-') ? <StationReturnApproval client={approvalClient} /> : scenario?.startsWith('station-') ? <StationReturnHandover /> : <ShipmentReturn shipment={shipment} context={context} />}</section></div>);
+createRoot(document.getElementById('probe')!).render(<div className="pw-shell"><section className="sd-page">{scenario === 'bundle-switch' ? <output aria-label="Return installation switch">{stationReturnsEnabled ? 'enabled' : 'disabled'}</output> : scenario?.startsWith('planning-') ? <BrowserRouter><StationReturnPlanning client={planningClient} /></BrowserRouter> : scenario?.startsWith('approval-') ? <StationReturnApproval client={approvalClient} /> : scenario?.startsWith('station-') ? <StationReturnHandover /> : personal ? <ShipmentReturn shipment={personal} /> : <ShipmentReturn shipment={shipment} context={context} />}</section></div>);
