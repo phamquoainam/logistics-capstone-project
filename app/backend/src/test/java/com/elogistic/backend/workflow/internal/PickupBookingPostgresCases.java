@@ -324,11 +324,7 @@ public final class PickupBookingPostgresCases {
         pilot.awaitDatabaseTime(slots.getFirst().start());
         var failure=new CourierPickupCommandsHttp(courier,
                 ()->new StaffRequestContext.Request(randomUUID(),"scoped-source-driver"),commands);
-        var input=new MockHttpServletRequest();
-        input.addHeader("Idempotency-Key",randomUUID().toString());
-        input.addHeader("If-Match","\"1\"");
-        input.setContent(pilot.mapper.writeValueAsBytes(Map.of("reason","GOODS_NOT_READY")));
-        assertEquals("FAIL",failure.failure(assignment.id().toString(),input).getBody().get("kind"));
+        pilot.goodsNotReady(failure,assignment);
         var staff = new StaffRequestContext.Request(randomUUID(),"scoped-issued-ops");
         assertTrue(operator.recoveries(staff,station).isEmpty());
         assertEquals(PickupAssignmentHistory.Recovery.AVAILABLE,http.pickupStatus(id,pilot.version(1)).getBody().recovery());
@@ -375,7 +371,19 @@ public final class PickupBookingPostgresCases {
         pilot.awaitDatabaseTime(slots.get(1).start());
         assertNull(http.pickupStatus(id,pilot.version(2)).getBody().recovery());
         assertThrows(RuntimeException.class,()->http.consentPickup(id,pilot.command(randomUUID(),revised,proposed)));
-        pilot.awaitDatabaseTime(slots.get(1).end());
+        var outcome=System.getProperty("test.pickup.recovery.outcome","MISSED");
+        if ("GOODS_NOT_READY".equals(outcome)) {
+            pilot.goodsNotReady(failure,second);
+            assertEquals(1,jdbc.queryForObject("""
+                    SELECT count(*) FROM dispatch.pickup_attempt
+                    WHERE assignment_id=? AND shipment_id=? AND courier_id=? AND kind='FAIL'
+                      AND reason='GOODS_NOT_READY' AND NOT received AND recorded_at>=? AND recorded_at<?
+                    """,Integer.class,second.id(),shipment,driver,java.sql.Timestamp.from(slots.get(1).start()),
+                    java.sql.Timestamp.from(slots.get(1).end())));
+        } else {
+            assertEquals("MISSED",outcome);
+            pilot.awaitDatabaseTime(slots.get(1).end());
+        }
         assertEquals(PickupAssignmentHistory.Recovery.AVAILABLE,http.pickupStatus(id,pilot.version(2)).getBody().recovery());
         assertTrue(operator.recoveries(staff,station).isEmpty());
         assertThrows(PickupAssignmentCommands.Rejected.class,()->operator.confirm(staff,station,consent.consentId(),randomUUID()));
@@ -385,16 +393,16 @@ public final class PickupBookingPostgresCases {
         assertEquals(2,pending.version());
         assertEquals(slots.get(1).start(),pending.startsAt());
         assertEquals(PickupAssignmentHistory.Recovery.PENDING,pending.recovery());
-        var missed=operator.recoveries(staff,station).getFirst();
-        assertEquals(revised.id(),missed.requestId());
-        assertEquals(revised.version(),missed.requestVersion());
-        assertNotEquals(consent.consentId(),missed.consentId());
-        var closeKey=dispatcher.confirm(schedule,missed);
+        var proposal=operator.recoveries(staff,station).getFirst();
+        assertEquals(revised.id(),proposal.requestId());
+        assertEquals(revised.version(),proposal.requestVersion());
+        assertNotEquals(consent.consentId(),proposal.consentId());
+        var closeKey=dispatcher.confirm(schedule,proposal);
         var latest=http.pickupStatus(id,pilot.version(3)).getBody();
         assertEquals(3,latest.version());
         assertEquals(slots.getLast().start(),latest.startsAt());
         assertFalse(latest.changeAllowed());
-        assertEquals(missed,operator.confirm(staff,station,missed.consentId(),closeKey));
+        assertEquals(proposal,operator.confirm(staff,station,proposal.consentId(),closeKey));
         var third=jdbc.queryForObject("""
                 SELECT assignment_id FROM dispatch.pickup_assignment
                 WHERE kind='ASSIGN' AND request_id=? AND request_revision=3 AND shipment_id=?
@@ -402,11 +410,22 @@ public final class PickupBookingPostgresCases {
                 """,UUID.class,request.id(),shipment,stationId,driver);
         assertNotNull(third);
         assertNotEquals(second.id(),third);
-        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM dispatch.pickup_attempt WHERE assignment_id=?",Integer.class,second.id()));
+        assertEquals("MISSED".equals(outcome)?0:1,jdbc.queryForObject(
+                "SELECT count(*) FROM dispatch.pickup_attempt WHERE assignment_id=?",Integer.class,second.id()));
         assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM dispatch.pilot_custody WHERE shipment_id=?",Integer.class,shipment));
         assertEquals(List.of("ASSIGN","ASSIGN","ASSIGN","BOOK","CLOSE","CLOSE","CONSENT","CONSENT"),jdbc.queryForList(
                 "SELECT kind FROM dispatch.pickup_assignment WHERE request_id=? ORDER BY kind",String.class,request.id()));
-        System.out.println("PICKUP_MISSED_CONSENT_CLOSE_REASSIGN=PASS");
+        System.out.println("PICKUP_"+outcome+"_CONSENT_CLOSE_REASSIGN=PASS");
+    }
+
+    private void goodsNotReady(CourierPickupCommandsHttp failure, Ref assignment) {
+        var input=new MockHttpServletRequest();
+        input.addHeader("Idempotency-Key",randomUUID().toString());
+        input.addHeader("If-Match","\""+assignment.version()+"\"");
+        input.setContent(mapper.writeValueAsBytes(Map.of("reason","GOODS_NOT_READY")));
+        var result=failure.failure(assignment.id().toString(),input).getBody();
+        assertEquals("FAIL",result.get("kind"));
+        assertEquals("GOODS_NOT_READY",result.get("reason"));
     }
 
     private void awaitDatabaseTime(Instant boundary) throws InterruptedException {

@@ -67,7 +67,7 @@ if (existsSync(dispatchInput)) test('Dispatcher confirms and assigns the resched
     expect((await ended).status()).toBe(204);
   }
 });
-else test(recovery ? 'Personal Pickup proposes a replacement for a missed collection without changing the active slot'
+else test(recovery ? 'Personal Pickup proposes a replacement after an unsuccessful collection without changing the active slot'
   : 'Personal Pickup books exactly two parcels with original schedule and reloads the same receipt', async ({ page }) => {
   let bookingPosts = 0, reschedulePosts = 0;
   page.on('request', request => {
