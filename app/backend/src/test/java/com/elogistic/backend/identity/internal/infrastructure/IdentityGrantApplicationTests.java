@@ -700,7 +700,19 @@ class IdentityGrantApplicationTests {
     @Test void adminDashboardRealHttpsBrowserAndPostgres() throws Exception {try(var cases=adminDashboardCases()){cases.realHttpsBrowserUsesSourceAndPostgresWithoutFixtureInterception();}}
     @Test void adminDashboardConcurrentAuthoritySnapshot() throws Exception {try(var cases=adminDashboardCases()){cases.concurrentAuthorityChangeCannotUseAPreLockSnapshot();}}
     @Test void adminDashboardPartialRevocationAndAudience() throws Exception {try(var cases=adminDashboardCases()){cases.partialRevocationInvalidatesSnapshotsAndOtherAudiencesAreRejected();}}
-    @Test void adminDashboardBusinessAndPersonalCohort() throws Exception {try(var cases=adminDashboardCases()){cases.businessAndPersonalBookingsShareFactsWithoutMerchantMembershipSubstitution();}}
+    @Test void adminDashboardBusinessAndPersonalCohort() throws Exception {
+        try(var cases=adminDashboardCases()){
+            var source=cases.codSource();
+            long boundary=new org.springframework.jdbc.core.JdbcTemplate(source).queryForObject(
+                    "select pg_snapshot_xmax(pg_current_snapshot())::text::bigint",Long.class);
+            cases.businessAndPersonalBookingsShareFactsWithoutMerchantMembershipSubstitution();
+            var merchants=new com.elogistic.backend.merchant.internal.infrastructure.JdbcBusinessWorkspaces(source,true,"TEST");
+            var owners=new com.elogistic.backend.merchant.internal.infrastructure.JdbcShipmentNoticeRecipients(source,merchants,true,"TEST");
+            var access=new com.elogistic.backend.workflow.internal.BusinessReturnRequester(
+                    source,new JdbcCustomerRecipientEligibility(source),merchants,owners);
+            com.elogistic.backend.orders.internal.infrastructure.ReturnClaimPostgresCases.verifyPersonal(source,access,boundary);
+        }
+    }
     @Test void adminGovernanceCommandAdmissionAndRollback()throws Exception{try(var cases=adminDashboardCases()){cases.governanceCommandAdmissionOwnsTransactionAndRollsBack();}}
     @Test void adminGovernanceCommandPurposeAndLifetime()throws Exception{try(var cases=adminDashboardCases()){cases.governanceCommandAdmissionRejectsWrongPurposeAndEscapedContexts();}}
     @Test void adminGovernanceCommandRevocationAndExpiry()throws Exception{try(var cases=adminDashboardCases()){cases.governanceCommandAdmissionRejectsRevocationAndExpiryAtCommit();}}
