@@ -44,7 +44,7 @@ export function counterBody(step: Step, checkId: (id: string) => string) {
 }
 
 export function counterResult(step: Step, input: unknown, id: (v: unknown) => v is string): CounterResult {
-  if (!input || typeof input !== 'object' || Array.isArray(input)) return invalid();
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw new CustomerApiError('OUTCOME_UNKNOWN');
   const data = input as Record<string, unknown>;
   const size = Object.keys(data).length;
   const action = step.action;

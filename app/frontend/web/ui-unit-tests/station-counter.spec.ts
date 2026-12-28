@@ -28,7 +28,9 @@ for (const [width,denied] of [[390,''],[1280,''],[390,'receipt'],[1280,'labels']
       case 'revision': lost.push(req.headers()['idempotency-key']); return route.abort();
       case 'quote': return route.fulfill({json:{quote,amountVnd:42000,parcels:2,expiresAt:new Date(Date.now()+300000).toISOString()}});
       case 'booking': return route.fulfill({json:{shipment,amountVnd:42000}});
-      case 'payment': payments.push(req.headers()['idempotency-key']); return route.abort();
+      case 'payment':
+        payments.push(req.headers()['idempotency-key']);
+        return width === 390 ? route.fulfill({ json: [] }) : route.abort();
       case 'receipt':
         recovered=req.headers()['idempotency-key']; operation=req.headers()['x-counter-operation'];
         if (operation === 'revision' || operation === 'scans') {
@@ -50,9 +52,22 @@ for (const [width,denied] of [[390,''],[1280,''],[390,'receipt'],[1280,'labels']
     return;
   }
   const click = (name:string) => page.getByRole('button',{name,exact:true}).click();
+  const checked = page.getByLabel(/Tôi đã kiểm tra/);
+  const consent = page.getByLabel(/Người gửi đã đồng ý/);
+  await page.getByLabel('Mã phiếu tại quầy').fill(randomUUID());
+  await checked.check();
+  await consent.check();
+  await page.getByLabel('Trạm nhận').selectOption('');
+  await expect(checked).not.toBeChecked();
+  await expect(consent).not.toBeChecked();
+  await page.getByLabel('Trạm nhận').selectOption(site);
+  await checked.check();
+  await consent.check();
   await page.getByLabel('Mã phiếu tại quầy').fill(transaction);
-  await page.getByLabel(/Tôi đã kiểm tra/).check();
-  await page.getByLabel(/Người gửi đã đồng ý/).check();
+  await expect(checked).not.toBeChecked();
+  await expect(consent).not.toBeChecked();
+  await checked.check();
+  await consent.check();
   await click('Xác nhận thông tin');
   await click('Tra chứng từ gốc');
   await click('Lấy báo giá');

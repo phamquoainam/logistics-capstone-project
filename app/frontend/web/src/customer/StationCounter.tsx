@@ -64,6 +64,12 @@ function CounterSlip({ onDenied }: { onDenied: () => void }) {
     return () => window.removeEventListener('beforeunload',warn);
   },[locked]);
 
+  function resetChecks() {
+    setChecked(false);
+    setConsent(false);
+    setError('');
+  }
+
   async function run(command: CounterCommand) {
     if (running.current || (pending && pending !== command)) return;
     running.current = true;
@@ -117,9 +123,9 @@ function CounterSlip({ onDenied }: { onDenied: () => void }) {
       {!!sites?.length && !verified && <form onSubmit={e => { e.preventDefault(); void run({ action:'revision',key:crypto.randomUUID(),checkedInPerson:checked,consent }); }}>
         <h2>Xác minh người gửi</h2>
         <fieldset disabled={locked}>
-          <label>Trạm nhận<select required value={site} onChange={e => setSite(e.target.value)}><option value="">Chọn trạm</option>
+          <label>Trạm nhận<select required value={site} onChange={e => { resetChecks(); setSite(e.target.value); }}><option value="">Chọn trạm</option>
             {sites.map(s => <option key={s.id} value={s.id}>{s.code}</option>)}</select></label>
-          <label>Mã phiếu tại quầy<input required value={transaction} autoComplete="off" placeholder="Quét hoặc nhập mã phiếu" onChange={e => setTransaction(e.target.value.trim())} /></label>
+          <label>Mã phiếu tại quầy<input required value={transaction} autoComplete="off" placeholder="Quét hoặc nhập mã phiếu" onChange={e => { resetChecks(); setTransaction(e.target.value.trim()); }} /></label>
           <p>Đối chiếu phiếu đã chuẩn bị với người gửi trước khi lấy báo giá.</p>
           <label className="so-check"><input type="checkbox" required checked={checked} onChange={e => setChecked(e.target.checked)} />Tôi đã kiểm tra trực tiếp thông tin liên hệ.</label>
           <label className="so-check"><input type="checkbox" required checked={consent} onChange={e => setConsent(e.target.checked)} />Người gửi đã đồng ý sử dụng thông tin để giao hàng.</label>
