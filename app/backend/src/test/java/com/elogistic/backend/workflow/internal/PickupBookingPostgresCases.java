@@ -395,9 +395,13 @@ public final class PickupBookingPostgresCases {
         assertEquals(slots.getLast().start(),latest.startsAt());
         assertFalse(latest.changeAllowed());
         assertEquals(missed,operator.confirm(staff,station,missed.consentId(),closeKey));
-        var third=ops.execute("scoped-issued-ops",randomUUID(),c->commands.assign(
-                PickupDispatchContext.dispatcher(ops,c),station,new Ref(request.id(),3),driver,randomUUID())).assignment();
-        assertNotEquals(second,third);
+        var third=jdbc.queryForObject("""
+                SELECT assignment_id FROM dispatch.pickup_assignment
+                WHERE kind='ASSIGN' AND request_id=? AND request_revision=3 AND shipment_id=?
+                  AND station_id=? AND courier_id=?
+                """,UUID.class,request.id(),shipment,stationId,driver);
+        assertNotNull(third);
+        assertNotEquals(second.id(),third);
         assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM dispatch.pickup_attempt WHERE assignment_id=?",Integer.class,second.id()));
         assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM dispatch.pilot_custody WHERE shipment_id=?",Integer.class,shipment));
         assertEquals(List.of("ASSIGN","ASSIGN","ASSIGN","BOOK","CLOSE","CLOSE","CONSENT","CONSENT"),jdbc.queryForList(

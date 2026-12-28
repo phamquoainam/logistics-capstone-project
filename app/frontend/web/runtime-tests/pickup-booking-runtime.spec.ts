@@ -6,8 +6,8 @@ if (!directory) throw new Error('OWNED_PICKUP_DIRECTORY_REQUIRED');
 const input = directory + '/pickup-consent-input.json';
 const recovery = existsSync(input);
 const dispatchInput = directory + '/pickup-dispatch-input.json';
-if (existsSync(dispatchInput)) test('Dispatcher confirms the same missed pickup once and reloads the station queue', async ({ page }) => {
-  const { station, consent } = JSON.parse(readFileSync(dispatchInput, 'utf8'));
+if (existsSync(dispatchInput)) test('Dispatcher confirms and assigns the rescheduled pickup once', async ({ page }) => {
+  const { station, consent, courier } = JSON.parse(readFileSync(dispatchInput, 'utf8'));
   const password = process.env.S003_PICKUP_DISPATCH_PASSWORD;
   if (!password || recovery) throw new Error('OWNED_DISPATCHER_REQUIRED');
   await page.goto('/ops/login');
@@ -18,7 +18,10 @@ if (existsSync(dispatchInput)) test('Dispatcher confirms the same missed pickup 
   await expect(logout).toBeVisible();
   const endpoint = '/api/v1/ops/sites/' + station + '/pickup-recoveries';
   let writes = 0;
-  page.on('request', r => { if (r.method() === 'POST' && new URL(r.url()).pathname.includes('/pickup-recoveries/')) writes++; });
+  const assignments = '/api/v1/ops/sites/' + station + '/pickup-requests/' + consent.requestId + '/assignments';
+  page.on('request', r => {
+    if (r.method() === 'POST' && /\/pickup-(recoveries|requests)\//.test(new URL(r.url()).pathname)) writes++;
+  });
   try {
     await page.goto('/ops/pickup-requests');
     const panel = page.getByRole('region', { name: 'Đổi lịch sau lần lấy hàng không thành công' });
@@ -39,6 +42,24 @@ if (existsSync(dispatchInput)) test('Dispatcher confirms the same missed pickup 
     await load.click();
     await expect(panel).toContainText('Không có đề xuất còn hiệu lực');
     expect(writes).toBe(1);
+    await page.getByRole('button', { name: 'Phân công yêu cầu ' + consent.requestId, exact: true }).click();
+    const choice = page.getByRole('radio');
+    await expect(choice).toHaveAccessibleName(new RegExp(courier));
+    await choice.check();
+    const assigned = page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === assignments);
+    await page.getByRole('button', { name: 'Xác nhận phân công', exact: true }).click();
+    const response = await assigned;
+    expect(response.status()).toBe(200);
+    expect(response.headers()['cache-control']).toContain('no-store');
+    const assignment = await response.json();
+    expect(assignment).toMatchObject({ requestId: consent.requestId, requestVersion: 3, stationId: station,
+      courierId: courier, parcelCount: 2, assignmentVersion: 1 });
+    await expect(page.getByRole('heading', { name: 'Đã phân công lấy hàng' })).toBeVisible();
+    await expect(page.getByText(assignment.assignmentId, { exact: true })).toBeVisible();
+    await page.reload();
+    await expect(page.getByLabel('Trạm lấy hàng')).toHaveValue(station);
+    await expect(page.getByText('Không có yêu cầu chờ phân công theo bộ lọc này.')).toBeVisible();
+    expect(writes).toBe(2);
     writeFileSync(directory + '/pickup-confirm-key.txt', receipt.request().headers()['idempotency-key'], { flag: 'wx', mode: 0o600 });
   } finally {
     const ended = page.waitForResponse(r => new URL(r.url()).pathname.endsWith('/ops-auth/logout'));

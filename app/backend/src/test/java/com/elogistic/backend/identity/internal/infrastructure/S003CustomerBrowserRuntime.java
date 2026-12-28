@@ -764,6 +764,7 @@ final class S003CustomerBrowserRuntime {
     @Import({PickupBookingHost.class, com.elogistic.backend.dispatch.internal.PickupAssignmentConfiguration.class,
             com.elogistic.backend.workflow.internal.PickupAssignmentWorkflow.class,
             com.elogistic.backend.workflow.internal.PickupPoolWorkflow.class,
+            com.elogistic.backend.workflow.internal.web.PickupAssignmentHttp.class,
             com.elogistic.backend.workflow.internal.web.PickupPoolHttp.class})
     static class PickupDispatchHost implements WebMvcConfigurer {
         public void addViewControllers(ViewControllerRegistry routes){
@@ -821,7 +822,8 @@ final class S003CustomerBrowserRuntime {
                     assertTrue(Files.isRegularFile(assets.resolve("index.html"),LinkOption.NOFOLLOW_LINKS));
                     settings.put("spring.web.resources.static-locations",assets.toUri().toString());
                     Files.write(directory.resolve("pickup-dispatch-input.json"),JSON.writeValueAsBytes(Map.of(
-                            "station",dispatch.station(),"consent",dispatch.consent())),StandardOpenOption.CREATE_NEW);
+                            "station",dispatch.station(),"consent",dispatch.consent(),
+                            "courier",dispatch.roster().shifts().getFirst().courier())),StandardOpenOption.CREATE_NEW);
                 }else if(missedShipment!=null){
                     Files.write(directory.resolve("pickup-consent-input.json"),
                             JSON.writeValueAsBytes(Map.of("shipmentId",missedShipment,"slotId",slot)),StandardOpenOption.CREATE_NEW);
