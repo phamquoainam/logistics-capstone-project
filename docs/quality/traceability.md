@@ -22,6 +22,10 @@ persistent Compose verification remain separate.
 <a id="academic-v1"></a>
 ## Đối chiếu học thuật và sản phẩm v1.0 · 17/12/2026
 
+Ngày 28/12/2026, Nam điều chỉnh cách đánh giá nội bộ cho
+[Functional Release Candidate](acceptance.md). Bảng dưới giữ nguyên phạm vi
+gốc để đối chiếu với đề cương và truy vết kết quả trước đây.
+
 [Requirements Catalog](../domain/requirements-catalog.md) và [AC-01 đến AC-08](acceptance.md)
 giữ các yêu cầu đồ án. [Task Directory](../tasks/README.md#release-v1) quy định
 năng lực bắt buộc của sản phẩm và phần nâng cao hoãn. Bảng này mô tả chứng cứ cần
