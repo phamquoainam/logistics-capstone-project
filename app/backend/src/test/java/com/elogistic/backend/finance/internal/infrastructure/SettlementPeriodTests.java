@@ -538,18 +538,32 @@ public class SettlementPeriodTests {
     private void verifyCommittedReviewReader(){
         var roles=new ReviewedFreightCharges.Participants(org,reviewer,reviewer,courier,courier,cashier,
                 closer,assignment.actorId(),executor,payoutDuty,1);
+        var roster=java.util.Map.of(freight.shipment(),roles);
+        ReviewedFreightCharges.PayoutReview review=this::checkParticipants;
         JdbcFreightDeductionApproval.Balances reader;
         try(var host=new org.springframework.context.support.GenericApplicationContext()){
             host.setEnvironment(testPolicy());host.getBeanFactory().registerSingleton("dataSource",source);
-            ReviewedFreightCharges.installCommittedBalances(host,freight.shipment(),roles);
-            assertThrows(IllegalStateException.class,()->ReviewedFreightCharges.installCommittedBalances(host,freight.shipment(),roles));
+            assertThrows(IllegalStateException.class,()->ReviewedFreightCharges.installCommittedBalances(host,roster,null));
+            ReviewedFreightCharges.installCommittedBalances(host,roster,review);
+            assertThrows(IllegalStateException.class,()->ReviewedFreightCharges.installCommittedBalances(host,roster,review));
             host.refresh();
             reader=host.getBean("committedEReviewBalances",JdbcFreightDeductionApproval.Balances.class);
-            assertThrows(IllegalStateException.class,()->ReviewedFreightCharges.installCommittedBalances(host,freight.shipment(),roles));
+            assertSame(review,host.getBean(ReviewedFreightCharges.PayoutReview.class));
+            assertThrows(IllegalStateException.class,()->ReviewedFreightCharges.installCommittedBalances(host,roster,review));
+        }
+        try(var host=new org.springframework.context.support.GenericApplicationContext()){
+            host.setEnvironment(testPolicy());
+            host.getBeanFactory().registerSingleton("dataSource",source);
+            var batch=java.util.Map.of(freight.shipment(),roles,UUID.randomUUID(),roles,UUID.randomUUID(),roles);
+            ReviewedFreightCharges.installCommittedBalances(host,batch,review);
+            host.registerBean(ReviewedFreightCharges.class);
+            host.refresh();
+            assertSame(review,host.getBean(ReviewedFreightCharges.PayoutReview.class));
+            assertNotNull(host.getBean(ReviewedFreightCharges.class));
         }
         try(var disabled=new org.springframework.context.support.GenericApplicationContext()){
             disabled.getBeanFactory().registerSingleton("dataSource",source);
-            assertThrows(IllegalStateException.class,()->ReviewedFreightCharges.installCommittedBalances(disabled,freight.shipment(),roles));
+            assertThrows(IllegalStateException.class,()->ReviewedFreightCharges.installCommittedBalances(disabled,roster,review));
         }
         java.util.function.Supplier<Balance> read=()->tx.execute(s->reader.locked(
                 TransactionSynchronizationManager.getResource(source),freight,evidence));

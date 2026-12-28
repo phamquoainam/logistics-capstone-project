@@ -427,7 +427,7 @@ public final class FreshCodReviewCoverage implements JdbcBusinessCodBookings.Fre
             }
         });
         installFiles(host,verified,identity);
-        ReviewedFreightCharges.installCommittedBalances(host,roster);
+        ReviewedFreightCharges.installCommittedBalances(host,roster,identity);
     }
 
     public void installReviewedWorkflow(org.springframework.context.ConfigurableApplicationContext host,

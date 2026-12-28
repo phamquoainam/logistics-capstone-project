@@ -196,9 +196,8 @@ final class FinanceHttpsRuntime {
             try(var host=settlementHost(source,people,properties,context->{
                 var beans=context.getBeanFactory();coverage.install(context);
                 com.elogistic.backend.finance.internal.infrastructure.SettlementTestConfiguration.installCreditSimulation(context);
-                com.elogistic.backend.finance.internal.infrastructure.ReviewedFreightCharges.installCommittedBalances(context,shipment,planned);
-                beans.registerSingleton("originalPayoutReview",
-                    (com.elogistic.backend.finance.internal.infrastructure.ReviewedFreightCharges.PayoutReview)(holder,roles,payer)->
+                com.elogistic.backend.finance.internal.infrastructure.ReviewedFreightCharges.installCommittedBalances(
+                    context,Map.of(shipment,planned),(holder,roles,payer)->
                         issuer.requirePayoutReview(holder,new IsolatedReconciliationIssuer.PayoutRoster(
                             roles.organization(),roles.controlReviewer(),roles.balanceReviewer(),roles.collector(),roles.submitter(),
                             roles.cashier(),roles.closer(),roles.deductionApprover(),roles.payer(),roles.assignmentId(),roles.version()),payer));

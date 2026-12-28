@@ -138,21 +138,18 @@ public final class ReviewedFreightCharges implements JdbcSettlementApproval.Char
     /** Explicit E reader. Only committed independently verified documents supply
      * amounts and controls; Booking UNPAID and absent rows never establish either. */
     public static void installCommittedBalances(org.springframework.context.ConfigurableApplicationContext host,
-            UUID shipment,Participants planned){
-        installCommittedBalances(host,java.util.Map.of(shipment,planned));
-    }
-
-    public static void installCommittedBalances(org.springframework.context.ConfigurableApplicationContext host,
-            java.util.Map<UUID,Participants> roster){
+            java.util.Map<UUID,Participants> roster,PayoutReview review){
         var beans=host.getBeanFactory();
-        if(host.isActive() || !SettlementTestConfiguration.enabled(host.getEnvironment())
+        if(review==null || host.isActive() || !SettlementTestConfiguration.enabled(host.getEnvironment())
                 || !(beans.getSingleton("dataSource") instanceof DataSource source)
+                || beans.getBeanNamesForType(PayoutReview.class,true,false).length!=0
                 || beans.getBeanNamesForType(Balances.class,true,false).length!=0)
             throw unavailable();
         var planned=java.util.Map.copyOf(roster);
         if(planned.isEmpty() || planned.values().stream().map(Participants::organization).distinct().count()!=1)
             throw unavailable();
         beans.registerSingleton("committedEReviewBalances",committedBalances(source,planned));
+        beans.registerSingleton("originalPayoutReview",review);
     }
 
     static Balances committedBalances(DataSource source,UUID shipment,Participants planned) {
