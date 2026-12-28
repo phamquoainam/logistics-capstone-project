@@ -96,6 +96,9 @@ final class NetworkHttpsRuntime {
                         assertEquals(replay,JSON.readTree(result.body()).get("replayed").asBoolean());
                     }
                     assertTrue(JSON.readTree(reader.call("GET",readPath,null,readAccess,false,Map.of()).body()).get("closed").asBoolean());
+                    if (Boolean.getBoolean("test.pickup.calendar.web")) {
+                        browser(web,dir,origin,cert,jdbc,password,writerId,readerId,calendarSite.toString(),fixture.database(),true);
+                    }
                     return;
                 }
                 String rootAccess=login(root,jdbc,fixture.rootAccount(),password),otherAccess=login(other,jdbc,otherId,password);
@@ -187,7 +190,7 @@ final class NetworkHttpsRuntime {
                 finally{db.ownerExecute("GRANT SELECT ON pricing.pilot_tariff_version TO \""+db.runtime()+"\"");}
                 assertEquals(200,guest.call("GET",publicPath,null,null,false,Map.of()).statusCode());
                 assertEquals(204,writer.call("POST","/api/v1/auth/logout",null,null,true,Map.of("X-CSRF-Token",writer.csrf())).statusCode());assertEquals(401,writer.call("POST","/api/v1/admin/carrier-sites",input,access,true,headers).statusCode());
-                browser(web,dir,origin,cert,jdbc,password,writerId,readerId,id,fixture.database());
+                browser(web,dir,origin,cert,jdbc,password,writerId,readerId,id,fixture.database(),false);
 
             }
         }
@@ -201,13 +204,24 @@ final class NetworkHttpsRuntime {
             Thread.sleep(50);
         }
     }
-    private static void browser(Path web,Path dir,String origin,java.security.cert.X509Certificate cert,JdbcTemplate jdbc,String password,UUID writer,UUID reader,String site,PostgresTestcontainersSupport.Database database)throws Exception{
+    private static void browser(Path web,Path dir,String origin,java.security.cert.X509Certificate cert,JdbcTemplate jdbc,String password,UUID writer,UUID reader,String site,PostgresTestcontainersSupport.Database database,boolean calendar)throws Exception{
         String pin=Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest(cert.getPublicKey().getEncoded()));
         Files.writeString(dir.resolve("fixture-login.json"),JSON.writeValueAsString(Map.of("username",jdbc.queryForObject("SELECT username FROM identity.user_account WHERE id=?",String.class,writer),"password",password,"readerUsername",jdbc.queryForObject("SELECT username FROM identity.user_account WHERE id=?",String.class,reader),"readerPassword",password,"siteId",site)),java.nio.charset.StandardCharsets.UTF_8,StandardOpenOption.CREATE_NEW);
         var command=new ProcessBuilder("node",web.resolve("node_modules/@playwright/test/cli.js").toString(),"test","--config",web.resolve("playwright-network-runtime.config.ts").toString()).directory(web.toFile()).redirectErrorStream(true).redirectOutput(dir.resolve("browser-private.log").toFile());
         var child=command.environment();child.put("S003_BROWSER_ORIGIN",origin);child.put("S003_BROWSER_CERT",dir.resolve("server-cert.pem").toString());child.put("S003_BROWSER_SPKI",pin);child.put("S003_BROWSER_PRIVATE_DIRECTORY",dir.toString());child.put("NODE_EXTRA_CA_CERTS",dir.resolve("server-cert.pem").toString());child.put("C04_SAFE_REPORT",dir.resolve("safe-browser-results.json").toString());
+        if(calendar) {
+            child.put("PICKUP_SLOT_TEST_DATE",LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh")).plusDays(9).toString());
+            command.command().addAll(List.of("--grep","Station pickup capacity"));
+        }
         var process=command.start();try{assertTrue(process.waitFor(180,java.util.concurrent.TimeUnit.SECONDS),"NETWORK_BROWSER_TIMEOUT");assertEquals(0,process.exitValue(),"NETWORK_BROWSER_RUNTIME_FAILED");}finally{if(process.isAlive()){process.toHandle().descendants().forEach(ProcessHandle::destroyForcibly);process.destroyForcibly();assertTrue(process.waitFor(10,java.util.concurrent.TimeUnit.SECONDS),"NETWORK_BROWSER_CLEANUP_FAILED");}}
-        var report=JSON.readTree(Files.readString(dir.resolve("safe-browser-results.json")));assertEquals("passed",report.get("status").asString());assertEquals(3,report.get("passed").asInt());assertEquals(0,report.get("failed").asInt());
+        var report=JSON.readTree(Files.readString(dir.resolve("safe-browser-results.json")));assertEquals("passed",report.get("status").asString());assertEquals(calendar?1:3,report.get("passed").asInt());assertEquals(0,report.get("failed").asInt());
+        if(calendar) {
+            assertEquals(List.of(4,5),jdbc.queryForList("""
+                    SELECT capacity FROM merchant.pickup_slot_revision WHERE station_id=? AND environment='TEST'
+                    AND (starts_at AT TIME ZONE zone_id)::date=? ORDER BY revision
+                    """,Integer.class,UUID.fromString(site),LocalDate.parse(child.get("PICKUP_SLOT_TEST_DATE"))));
+            return;
+        }
         assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM dispatch.carrier_site_version v JOIN dispatch.carrier_site s ON s.id=v.site_id WHERE s.code='BROWSER-STATION-A'",Integer.class));
         assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM dispatch.carrier_site_link l JOIN dispatch.carrier_site s ON s.id=l.from_site_id WHERE s.code='BROWSER-STATION-A'",Integer.class));
         UUID browserSite=jdbc.queryForObject("SELECT id FROM dispatch.carrier_site WHERE code='BROWSER-STATION-A'",UUID.class);
