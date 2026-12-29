@@ -212,7 +212,10 @@ export function SupportDesk({ account, organization }: { account: string; organi
   const fields = <form key={listKey} className="sd-filters" onSubmit={event => {
     event.preventDefault();
     const values = new FormData(event.currentTarget);
-    const value = String(values.get('code') ?? '').trim();
+    const input = String(values.get('code') ?? '').trim();
+    // The queue displays a short # prefix. Keep full shipment IDs distinct from ticket fragments.
+    const value = /^#[0-9a-f]{4,32}$/i.test(input) ? input.slice(1)
+      : uuid.test(input.toLowerCase()) ? input.toLowerCase() : input;
     if (value && !uuid.test(value) && !codeFormat.test(value)) {
       setError('Nhập mã hồ sơ, tối thiểu 4 ký tự của mã hoặc mã định danh vận đơn đầy đủ.'); return;
     }

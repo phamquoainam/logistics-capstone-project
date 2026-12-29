@@ -31,6 +31,12 @@ test('Support scopes the inbox before paging and keeps filters when a handler re
   await page.getByRole('button', { name: 'Của tôi', exact: true }).click();
   const row = page.getByRole('button', { name: ticket.subject, exact: true });
   await expect(row).toBeVisible();
+  const displayed = await page.locator('.sd-code').innerText();
+  await page.getByRole('searchbox').fill(displayed);
+  await page.getByRole('button', { name: 'Lọc', exact: true }).click();
+  await expect(page.getByRole('searchbox')).toHaveValue(displayed.slice(1));
+  await expect(row).toBeVisible();
+  expect(new URLSearchParams(reads.at(-1)).get('code')).toBe(displayed.slice(1));
   await page.getByLabel('Trạng thái', { exact: true }).selectOption('IN_PROGRESS');
   await page.getByRole('button', { name: 'Lọc', exact: true }).click();
   await row.click();
