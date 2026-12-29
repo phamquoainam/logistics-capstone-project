@@ -64,6 +64,16 @@ export function CourierRemittanceSelectionPanel({ courierId, sites, service }: P
     else set(current => ({ kind: 'stations', epoch: current.kind === 'stations' ? current.epoch + 1 : 0 }));
   }, [retire, set]);
   const focused = useCourierFocus(reset);
+  const [loaded, setLoaded] = useState<{ page: State; result: 'ready' | 'failed' }>();
+  const storage = loaded?.page === state ? loaded.result : 'checking';
+  useEffect(() => {
+    if (state.kind !== 'stations' || !service.durableReceipts || !service.canSubmitRemittance) return;
+    let live = true;
+    Promise.all(sites.filter(site => site.type === 'STATION').map(site => service.restoreRemittances(courierId, site.id)))
+      .then(() => { if (live) setLoaded({ page: state, result: 'ready' }); },
+        () => { if (live) setLoaded({ page: state, result: 'failed' }); });
+    return () => { live = false; };
+  }, [courierId, service, sites, state]);
 
   useEffect(() => {
     const unsubscribe = service.onRemittanceContextChange(reset);
@@ -125,7 +135,12 @@ export function CourierRemittanceSelectionPanel({ courierId, sites, service }: P
   const review = state.kind === 'review' && valid ? reviewCourierRemittance(state.quote, state.quote, entries) : null;
   return <View style={styles.section}>
     <Text accessibilityRole="header" style={styles.heading}>Chọn khoản thu hộ</Text>
-    {state.kind === 'stations' && <>
+    {state.kind === 'stations' && service.durableReceipts && service.canSubmitRemittance && storage !== 'ready' ?
+      storage === 'failed' ? <>
+        <Text accessibilityRole="alert" style={styles.text}>Chưa đọc được lệnh đã lưu. Không nộp lại khi chưa kiểm tra.</Text>
+        <Choice label="Kiểm tra lại" press={reset} /></>
+        : <Text accessibilityLiveRegion="polite" style={styles.text}>Đang kiểm tra lệnh đã lưu…</Text>
+      : state.kind === 'stations' && <>
       <Text style={styles.text}>Chọn trạm nộp quỹ để kiểm tra ca đang mở.</Text>
       {service.canSubmitRemittance && <Text style={styles.text}>
         Nếu không tra được biên nhận sau khi gửi, hãy nhờ thu ngân tại trạm đối chiếu sổ ca. Không nộp lại khi chưa rõ kết quả.

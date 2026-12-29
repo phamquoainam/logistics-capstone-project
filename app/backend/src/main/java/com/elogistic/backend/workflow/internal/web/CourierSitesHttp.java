@@ -18,10 +18,14 @@ public final class CourierSitesHttp{
         var request=requests.current();return admission.execute(request.encodedAccess(),request.requestId(),context->{
             try{if(!http.getMethod().equals("GET")||http.getQueryString()!=null||http.getInputStream().read()!=-1)throw new IllegalArgumentException("VALIDATION_FAILED");}
             catch(java.io.IOException unavailable){throw new IllegalStateException("SERVICE_UNAVAILABLE");}
-            return Map.of("items",sites.current(new CourierSites.Access(){
+            var current=sites.current(new CourierSites.Access(){
                 public UUID accountId(){admission.requireCurrent(context);return context.actor().accountId();}
                 public void requireCurrent(Object resource){admission.requireCurrent(context,resource);}
-            }));
+            });
+            if ("application/vnd.argopost.courier-sites.v2+json".equals(http.getHeader("Accept")))
+                return Map.of("items",current);
+            return Map.of("items",current.stream().map(site -> Map.of("id",site.id(),"code",site.code(),
+                "name",site.name(),"type",site.type(),"version",site.version())).toList());
         });
     }
     @ExceptionHandler(Exception.class) public ResponseEntity<Map<String,String>> denied(Exception failure){

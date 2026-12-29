@@ -1,4 +1,5 @@
 import { mockDb, mockKeys } from '../test-support/encryptedSqlite';
+import { deliveryReceiptJournal } from '../src/platform/secure-storage/deliveryReceiptJournal';
 import { courierCodJournal } from '../src/platform/secure-storage/courierCodJournal';
 import React from 'react';
 import type { CourierCompletionDetail } from '../src/features/delivery/courierDeliveryCompletion';
@@ -723,7 +724,7 @@ describe('released shipment collection mode', () => {
   const mode = { ...selected, mode: 'COD' };
   const confirm = 'Xác nhận giao hàng và thu hộ';
 
-  function setup(failureRouting = false, refresh = false, handbackRouting = false) {
+  function setup(failureRouting = false, refresh = false, handbackRouting = false, durable = false) {
     const { fetchImpl, response, amount, lookup, snapshot, get, collect } = mobileCod();
     const origin = lookup.origin;
     const api = createCourierNativeApiClient({ baseUrl: origin, collectionRouting: true, failureRouting, handbackRouting, fetchImpl: fetchImpl as typeof fetch });
@@ -733,7 +734,7 @@ describe('released shipment collection mode', () => {
         try { return await request('native'); }
         catch (error) { if (!refresh) throw error; return request('refreshed'); }
       },
-    }, courierCodJournal);
+    }, courierCodJournal, durable ? deliveryReceiptJournal : undefined);
     const status = (body: unknown = mode, code = 200, cache = 'no-store') =>
       ({ ...response(code, cache, body), url: origin + modePath } as Response);
     const reads = jest.fn(async (_load: unknown, item: typeof binding): Promise<CourierCompletionDetail | undefined> => details.find(p => p.parcelId === item.parcelId));
@@ -858,6 +859,27 @@ describe('released shipment collection mode', () => {
   const requestedHandback = { stationId: siteId, stationVersion: 1, requestId: id(126), requestVersion: 1,
     parcels: [{ parcelId: binding.parcelId, assignmentId: assignment.id, assignmentVersion: assignment.version }] };
   const handbackRequestPath = failurePath.replace('/failures', '/handback-request');
+  it('restarts with the original failure and handback bindings, never repeating either command', async () => {
+    const f = setup(true, false, true, true);
+    f.fetchImpl.mockResolvedValueOnce(f.status({ ...mode, mode: 'NON_COD' }))
+      .mockResolvedValueOnce({ ...f.response(200, 'no-store', reported), url: f.origin + failurePath } as Response)
+      .mockRejectedValueOnce(new Error('lost'));
+    await f.assignments.submitFailure(load, selected, report, () => true);
+    await expect(f.assignments.requestHandback(load, selected, { key: id(127), confirmed: true }, () => true)).rejects.toThrow();
+    expect(JSON.stringify(mockDb.prepare('SELECT * FROM originals').all())).not.toContain(selected.parcelId);
+    f.assignments.dispose();
+    const next = setup(true, false, true, true);
+    await next.assignments.restoreFailure(load, selected);
+    expect(next.assignments.failureStatus(load, selected)).toBe('unknown');
+    expect(next.assignments.handbackRequestStatus(load, selected)).toBe('unknown');
+    await expect(next.assignments.submitFailure(load, selected, report, () => true)).rejects.toThrow();
+    expect(next.fetchImpl).not.toHaveBeenCalled();
+    next.fetchImpl.mockResolvedValueOnce({ ...next.response(200, 'no-store', reported), url: next.origin + failurePath + '/receipt' } as Response)
+      .mockResolvedValueOnce({ ...next.response(200, 'no-store', requestedHandback), url: next.origin + handbackRequestPath + '/receipt' } as Response);
+    await expect(next.assignments.submitFailure(load, selected, 'receipt', () => true)).resolves.toEqual(reported);
+    await expect(next.assignments.requestHandback(load, selected, 'receipt', () => true)).resolves.toEqual(requestedHandback);
+    expect(next.fetchImpl.mock.calls).toEqual(f.fetchImpl.mock.calls.slice(1).map(([url, init]) => [url + '/receipt', init]));
+  });
   async function failedForHandback(refresh = false) {
     const f = setup(true, refresh, true);
     f.fetchImpl.mockResolvedValueOnce(f.status({ ...mode, mode: 'NON_COD' }))

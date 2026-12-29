@@ -70,6 +70,10 @@ export function CourierCollectionFlow({ assignments, releases, service, load, bi
       if (!foreground.current || !focused.current) throw new NotInForeground();
       const { id, version, courierId, siteId, items } = load.assignment;
       const selected = { assignmentId: id, assignmentVersion: version, ...binding };
+      if (assignments.routesFailures && assignments.durableReceipts) {
+        await assignments.restoreFailure(load, selected);
+        if (!live()) return;
+      }
       // A transmitted non-COD observation can only be reconciled by its original
       // receipt. Do not make this lookup depend on another collection preflight.
       if (assignments.routesFailures && assignments.failureStatus(load, selected) === 'unknown') {
