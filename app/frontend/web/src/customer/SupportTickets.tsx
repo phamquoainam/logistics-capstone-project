@@ -1,5 +1,6 @@
 import { TicketDeadlines } from './TicketDeadlines';
-import { staffClient } from './staff-client';
+import { SupportDesk } from './SupportDesk';
+import { errorText, useProtectCommand } from './support-command';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { CustomerApiError, customerClient } from './client';
@@ -9,20 +10,6 @@ import type { SupportCreate, SupportDetail, SupportOperation, SupportPage, Ticke
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const date = (value: string) => new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date(value));
-function errorText(error: unknown) {
-  const code = error instanceof CustomerApiError ? error.code : '';
-  const messages: Record<string, string> = { SUPPORT_DISABLED: 'Chức năng Ticket chưa được mở trong môi trường này.', RESOURCE_NOT_FOUND: 'Không tìm thấy yêu cầu trong phạm vi truy cập của bạn.', SUPPORT_AUTHORITY_REQUIRED: 'Bạn chưa có quyền xử lý hỗ trợ hiện hành.', SUPPORT_ASSIGNMENT_REQUIRED: 'Yêu cầu chưa được phân công cho bạn.', PRECONDITION_STALE: 'Yêu cầu đã thay đổi. Hãy tải phiên bản mới trước khi gửi tiếp.', SUPPORT_STATE_CONFLICT: 'Thao tác không còn phù hợp với trạng thái hiện tại.', IDEMPOTENCY_CONFLICT: 'Mã thao tác đã gắn với nội dung khác. Chưa gửi yêu cầu mới.', RATE_LIMITED: 'Bạn đã đạt giới hạn gửi trong 15 phút. Vui lòng thử lại sau.', VALIDATION_FAILED: 'Thông tin chưa hợp lệ. Kiểm tra nội dung và vận đơn đã chọn.', RESPONSE_INVALID: 'Không xác thực được dữ liệu hỗ trợ. Chưa thể hiển thị kết quả.', OUTCOME_UNKNOWN: 'Chưa xác định kết quả gửi. Hãy kiểm tra kết quả trước khi gửi nội dung mới.' };
-  return messages[code] ?? 'Chưa tải hoặc xử lý được yêu cầu hỗ trợ. Vui lòng thử lại.';
-}
-function useProtectCommand(locked: boolean) {
-  useEffect(() => {
-    if (!locked) return;
-    const unload = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
-    const link = (event: MouseEvent) => { const anchor = (event.target as Element).closest('a[href],[data-support-navigation]'); if (anchor && !window.confirm('Kết quả gửi đang chờ kiểm tra. Rời trang có thể làm mất mã kiểm tra của thao tác. Bạn vẫn muốn rời trang?')) { event.preventDefault(); event.stopPropagation(); } };
-    window.addEventListener('beforeunload', unload); document.addEventListener('click', link, true);
-    return () => { window.removeEventListener('beforeunload', unload); document.removeEventListener('click', link, true); };
-  }, [locked]);
-}
 type Pending = { operation: SupportOperation; key: string; id?: string; version?: number; input?: SupportCreate; message: string };
 function useCustomerCommand(saved: (value: SupportDetail) => void) {
   const pending = useRef<Pending | undefined>(undefined), running = useRef(false), mounted = useRef(true);
@@ -113,43 +100,5 @@ export function SupportWorkbench() {
   return null;
 }
 export function PersonalSupportWorkbench({ subject }: { subject: { accountId: string } }) {
-  const [params, setParams] = useSearchParams(), target = params.get('case'), [queue, setQueue] = useState<SupportPage>(), [data, setData] = useState<SupportDetail>(), [error, setError] = useState(''), [message, setMessage] = useState(''), [revision, setRevision] = useState(0), [busy, setBusy] = useState(false);
-  const queuePage = /^\d{1,5}$/.test(params.get('page') ?? '') ? Number(params.get('page')) : 0;
-  const [committedVersion, setCommittedVersion] = useState<number | null>(null);
-  const pending = useRef<{ key: string; id: string; version: number; action: string; message: string } | undefined>(undefined); const [unknown, setUnknown] = useState(false), running = useRef(false);
-  useProtectCommand(busy || unknown);
-  useEffect(() => { let active = true; if (target) { if (!uuid.test(target)) { setTimeout(() => { if (active) setError('Mã yêu cầu không hợp lệ.'); }, 0); return () => { active = false; }; } staffClient.readSupportCase(target).then(v => { if (active) { setData(v); setError(''); } }).catch(e => { if (active) { setData(undefined); setError(errorText(e)); } }); } else staffClient.readSupportQueue(queuePage).then(v => { if (active) { setQueue(v); setError(''); } }).catch(e => { if (active) { setQueue(undefined); setError(errorText(e)); } }); return () => { active = false; }; }, [target, revision, queuePage]);
-  async function command(id: string, version: number, action: string, resend = false) {
-    if (running.current || pending.current && !resend) return; if (!resend) setCommittedVersion(null); const saved = pending.current ?? { key: crypto.randomUUID(), id, version, action, message }; pending.current = saved; running.current = true; setBusy(true); setError('');
-    try { if (saved.action === 'ASSIGN') { await staffClient.assignSupportCase(saved.id, subject.accountId, saved.version, saved.key); setParams({ scope: 'personal', case: saved.id }); setRevision(v => v + 1); } else { const v = await staffClient.transitionSupportCase(saved.id, saved.action, saved.message, saved.version, saved.key); setData(v); } pending.current = undefined; setUnknown(false); setMessage(''); }
-    catch (e) {
-      // A denied retry cannot establish whether the earlier unknown write committed.
-      if (resend || e instanceof CustomerApiError && (e.code === 'OUTCOME_UNKNOWN' || e.status === 503 && e.code !== 'SUPPORT_DISABLED')) {
-        setUnknown(true);
-        if (e instanceof CustomerApiError && [401, 403, 404].includes(e.status ?? 0)) setData(undefined);
-      } else { pending.current = undefined; setUnknown(false); }
-      setError(errorText(e));
-    }
-    finally { running.current = false; setBusy(false); }
-  }
-  async function verifyOutcome() {
-    const saved = pending.current;
-    if (running.current || !saved) return;
-    running.current = true; setBusy(true); setError('');
-    try {
-      const receipt = await staffClient.readSupportReceipt(saved.action === 'ASSIGN' ? 'ASSIGN' : 'TRANSITION', saved.key);
-      if (receipt.targetId !== saved.id || receipt.version !== saved.version + 1) throw new CustomerApiError('RESPONSE_INVALID');
-      pending.current = undefined; setUnknown(false); setMessage(''); setData(undefined);
-      setCommittedVersion(receipt.version); setParams({ scope: 'personal', case: saved.id }); setRevision(value => value + 1);
-    } catch (e) {
-      setUnknown(true);
-      if (e instanceof CustomerApiError && ([401, 403, 404].includes(e.status ?? 0) || e.code === 'RESPONSE_INVALID')) setData(undefined);
-      setError(e instanceof CustomerApiError && e.status === 404 ? 'Chưa tìm thấy biên nhận. Kết quả vẫn chưa xác định; không tạo mã thao tác mới.' : errorText(e));
-    } finally { running.current = false; setBusy(false); }
-  }
-  const labels: Record<string, string> = { START: 'Bắt đầu xử lý', REQUEST_INFORMATION: 'Yêu cầu bổ sung', RESOLVE: 'Gửi kết quả giải quyết', REOPEN: 'Chấp nhận xem xét lại' };
-  return <section className="sa-page"><div className="pw-page-heading"><div><h1 tabIndex={-1}>Xử lý hỗ trợ</h1><p>Chỉ dành cho Staff được cấp quyền và phân công hiện hành.</p></div></div><section className="pw-panel">{error && <p role="alert">{error}</p>}{unknown && <p role="status">Đang giữ nội dung đã gửi. Dữ liệu bên dưới là phiên bản trước khi gửi, chưa xác nhận kết quả hiện tại.</p>}{committedVersion !== null && <p role="status">Thao tác ban đầu đã được ghi nhận ở phiên bản {committedVersion}. Hồ sơ hiện tại được tải riêng theo quyền truy cập hiện hành.</p>}{unknown && <button className="pw-primary" disabled={busy} onClick={() => { void verifyOutcome(); }}>Kiểm tra kết quả gửi</button>}{unknown && <button className="pw-secondary" disabled={busy} onClick={() => { const p = pending.current; if (p) void command(p.id, p.version, p.action, true); }}>Gửi lại đúng thao tác</button>}
-    {!target ? <><h2>Hàng đợi yêu cầu mới</h2>{queue && queue.page === queuePage && !error ? <ul className="su-ticket-list">{queue.items.map(ticket => <li key={ticket.id}><div><strong>{ticket.subject}</strong><span className="su-code">{ticket.code}</span><TicketDeadlines ticket={ticket} compact /></div><button className="pw-secondary" disabled={busy || unknown} onClick={() => { void command(ticket.id, ticket.version, 'ASSIGN'); }}>Nhận xử lý</button></li>)}</ul> : !error && <p role="status">Đang tải hàng đợi…</p>}<div className="sa-links"><button className="pw-secondary" disabled={busy || unknown || !queuePage} onClick={() => setParams({ scope: 'personal', page: String(queuePage - 1) })}>Trang trước</button><span>Trang {queuePage + 1}</span><button className="pw-secondary" disabled={busy || unknown || !!error || queue?.page !== queuePage || !queue?.hasNext} onClick={() => setParams({ scope: 'personal', page: String(queuePage + 1) })}>Trang sau</button></div></> : data && data.ticket.id === target && (!error || unknown) ? <><h2>{data.ticket.subject}</h2><Conversation data={data} /><label htmlFor="staff-support-message">Nội dung công khai cho khách hàng</label><textarea id="staff-support-message" rows={4} maxLength={4000} disabled={busy || unknown} value={message} onChange={event => setMessage(event.target.value)} /><div className="sa-links">{data.allowedActions.map(action => <button key={action} className="pw-secondary" disabled={busy || unknown || !message.trim()} onClick={() => { void command(data.ticket.id, data.ticket.version, action); }}>{labels[action]}</button>)}</div><p>Không ghi nhận thanh toán, giao hàng, hủy đơn hoặc bồi thường tại đây.</p></> : !error && <p role="status">Đang tải yêu cầu được phân công…</p>}
-    {!unknown && <div className="sa-links"><button className="pw-secondary" disabled={busy} onClick={() => setRevision(v => v + 1)}>Tải lại dữ liệu hỗ trợ</button>{target && <button className="pw-secondary" disabled={busy} onClick={() => { setData(undefined); setParams({ scope: 'personal' }); }}>Về hàng đợi</button>}</div>}
-  </section></section>;
+  return <SupportDesk key={subject.accountId} account={subject.accountId} organization={null} />;
 }
