@@ -123,6 +123,20 @@ test('Dispatcher creates the exact selected set using actual candidate IDs and k
   await page.getByRole('button', { name: 'Xem '+id.slice(-8), exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Toàn bộ 2 kiện · phiên bản 1', exact: true })).toBeVisible();
 });
+test('Dispatcher can reload a temporarily unavailable pool without writing an assignment', async ({ page }) => {
+  const state = await fixture(page);
+  state.poolUnavailable = true;
+  const prepare = page.getByRole('button', { name: 'Phân công mới', exact: true });
+  await prepare.click();
+  await expect(page.getByRole('alert')).toContainText('Chưa thể đọc nguồn');
+  await expect(page.getByRole('button', { name: 'Xác nhận phân công' })).toHaveCount(0);
+  state.poolUnavailable = false;
+  await prepare.click();
+  await expect(page.getByRole('table', { name: 'Kiện tại Station', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Xác nhận phân công' })).toBeDisabled();
+  expect(state.poolRequests).toBe(2);
+  expect(state.writes).toHaveLength(0);
+});
 test('Dispatcher checks individual barcodes when the full pool is unavailable', async ({ page }) => {
   const state = await fixture(page);
   state.poolUnavailable = true;

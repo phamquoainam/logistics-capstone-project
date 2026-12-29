@@ -40,12 +40,25 @@ test('Dispatcher creates one exact two-parcel assignment at the Final Station', 
   await expect(station.locator('option', { hasText: input.siteCode })).toHaveCount(1);
   if (await station.inputValue() !== input.siteCode) await station.selectOption(input.siteCode);
   const pool = '/api/v1/ops/sites/' + input.siteId + '/delivery-eligibility?limit=25';
-  const [snapshot] = await Promise.all([
-    page.waitForResponse(r => r.request().method() === 'GET' && exactHttps(origin, r.url(), pool)),
-    page.getByRole('button', { name: 'Phân công mới', exact: true }).click(),
-  ]);
-  if (snapshot.status() !== 200 || await snapshot.headerValue('cache-control') !== 'no-store')
-    throw Error('E_ELIGIBILITY_NOT_CURRENT');
+  async function readPool(attempt: 1 | 2) {
+    const [response] = await Promise.all([
+      page.waitForResponse(r => r.request().method() === 'GET' && exactHttps(origin, r.url(), pool)),
+      page.getByRole('button', { name: 'Phân công mới', exact: true }).click(),
+    ]);
+    const status = response.status();
+    const noStore = await response.headerValue('cache-control') === 'no-store';
+    if (!noStore) throw Error('E_ELIGIBILITY_CACHE_POLICY_' + status);
+    if (status === 200) return response;
+    const unavailable = status === 503 && (await response.json().catch(() => null))?.code === 'ELIGIBILITY_UNAVAILABLE';
+    if (attempt !== 1 || !unavailable) throw Error('E_ELIGIBILITY_HTTP_' + status + '_READ_' + attempt);
+    await expect(page.getByRole('alert')).toContainText('Chưa thể đọc nguồn');
+    expect(writes).toHaveLength(0);
+    await expect(station).toHaveValue(input.siteCode);
+    writeFileSync(resolve(privateDirectory, 'eligibility-read-recovery.json'),
+      JSON.stringify({ status, noStore, action: 'RELOAD_POOL_ONCE' }), { flag: 'wx' });
+  }
+  const snapshot = await readPool(1) ?? await readPool(2);
+  if (!snapshot) throw Error('E_ELIGIBILITY_NOT_CURRENT');
   const { items: expectedItems, loadLabels } = checkedPair(input, await snapshot.json());
 
   const parcels = page.getByRole('table', { name: 'Kiện tại Station', exact: true });
