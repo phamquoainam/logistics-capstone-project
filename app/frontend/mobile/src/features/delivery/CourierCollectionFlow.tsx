@@ -140,6 +140,10 @@ export function CourierCollectionFlow({ assignments, releases, service, load, bi
         setStage({ kind: 'blocked', message: 'Còn thao tác giao hàng đang chờ đối chiếu. Hãy kiểm tra biên nhận trước khi thu hộ.' });
         return;
       }
+      if (!assignments.canConfirmCollection(siteId)) {
+        setStage({ kind: 'blocked', message: 'Chưa có quyền xác nhận thu hộ tại trạm này. Không thu tiền.' });
+        return;
+      }
       setStage({ kind: 'review', source: {
         state: 'CURRENT', selected, body, headers, release, details, actor: courierId, station: siteId,
         commandKey: randomUUID().toLowerCase(),

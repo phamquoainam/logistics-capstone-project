@@ -6,7 +6,7 @@ import type { Holder } from './courierRemittanceSubmission';
 import { reviewCourierRemittance } from './courierRemittanceReview';
 import { courierTheme } from '../../components/courierTheme';
 import { CourierApiError, type CourierSite } from '../../platform/api/courierNativeApi';
-import type { CourierDeliveryAssignmentService } from './courierDeliveryAssignmentService';
+import { canReadRemittance, canSelectCollections, type CourierDeliveryAssignmentService } from './courierDeliveryAssignmentService';
 import { cashTime as time, type RemittanceShift } from './courierRemittanceSelection';
 
 type Props = { courierId: string; sites: CourierSite[]; service: CourierDeliveryAssignmentService };
@@ -54,6 +54,7 @@ function useRemittanceView() {
 
 export function CourierRemittanceSelectionPanel({ courierId, sites, service }: Props) {
   const { state, set, retire, isCurrent, revise } = useRemittanceView();
+  const hasSelection = sites.some(canSelectCollections);
   const turn = useRef<symbol | null>(null);
   const busy = useRef(false);
   const reset = useCallback(() => {
@@ -69,7 +70,7 @@ export function CourierRemittanceSelectionPanel({ courierId, sites, service }: P
   useEffect(() => {
     if (state.kind !== 'stations' || !service.durableReceipts || !service.canSubmitRemittance) return;
     let live = true;
-    Promise.all(sites.filter(site => site.type === 'STATION').map(site => service.restoreRemittances(courierId, site.id)))
+    Promise.all(sites.filter(canReadRemittance).map(site => service.restoreRemittances(courierId, site.id)))
       .then(() => { if (live) setLoaded({ page: state, result: 'ready' }); },
         () => { if (live) setLoaded({ page: state, result: 'failed' }); });
     return () => { live = false; };
@@ -134,19 +135,25 @@ export function CourierRemittanceSelectionPanel({ courierId, sites, service }: P
     && Number.isSafeInteger(entries.reduce((sum, row) => sum + row.declaredVnd, 0));
   const review = state.kind === 'review' && valid ? reviewCourierRemittance(state.quote, state.quote, entries) : null;
   return <View style={styles.section}>
-    <Text accessibilityRole="header" style={styles.heading}>Chọn khoản thu hộ</Text>
+    <Text accessibilityRole="header" style={styles.heading}>{hasSelection ? 'Chọn khoản thu hộ' : 'Biên nhận nộp quỹ'}</Text>
     {state.kind === 'stations' && service.durableReceipts && service.canSubmitRemittance && storage !== 'ready' ?
       storage === 'failed' ? <>
         <Text accessibilityRole="alert" style={styles.text}>Chưa đọc được lệnh đã lưu. Không nộp lại khi chưa kiểm tra.</Text>
         <Choice label="Kiểm tra lại" press={reset} /></>
         : <Text accessibilityLiveRegion="polite" style={styles.text}>Đang kiểm tra lệnh đã lưu…</Text>
       : state.kind === 'stations' && <>
-      <Text style={styles.text}>Chọn trạm nộp quỹ để kiểm tra ca đang mở.</Text>
+      {hasSelection && <Text style={styles.text}>Chọn trạm nộp quỹ để kiểm tra ca đang mở.</Text>}
       {service.canSubmitRemittance && <Text style={styles.text}>
         Nếu không tra được biên nhận sau khi gửi, hãy nhờ thu ngân tại trạm đối chiếu sổ ca. Không nộp lại khi chưa rõ kết quả.
       </Text>}
-      {sites.filter(site => site.type === 'STATION').map(station => <View key={state.epoch + ':' + station.id} style={styles.group}>
-        <Choice label={station.name + ' · ' + station.code} press={() => void load(station, null)} />
+      {sites.filter(canReadRemittance).map(station => <View key={state.epoch + ':' + station.id} style={styles.group}>
+        {canSelectCollections(station)
+          ? <Choice label={station.name + ' · ' + station.code} press={() => void load(station, null)} />
+          : <>
+            <Text style={styles.label}>{station.name} · {station.code}</Text>
+            <Text style={styles.text}>{service.remittanceKeys(courierId, station.id).length
+              ? 'Bạn chỉ có quyền xem biên nhận.' : 'Không có biên nhận đã lưu trên thiết bị này.'}</Text>
+          </>}
         {service.canSubmitRemittance && service.remittanceKeys(courierId, station.id).map((key, index) =>
           <Choice key={key} label={'Tra biên nhận lần nộp ' + (index + 1) + ' · ' + station.code}
             press={() => void run(async active => ({ kind: 'receipt', station, key,
@@ -236,11 +243,11 @@ export function CourierRemittanceSelectionPanel({ courierId, sites, service }: P
             <Text style={styles.text}>Còn thiếu {money(count.outstandingVnd)} · Dư {money(count.excessVnd)}</Text>
           </> : <>
             <Text style={styles.label}>Chưa có biên nhận kiểm đếm</Text>
-            {!saved && (Object.keys(holders) as Holder[]).map(holder =>
+            {canSelectCollections(state.station) && !saved && (Object.keys(holders) as Holder[]).map(holder =>
               <Choice key={holder} label={holders[holder]} collectionId={context} checked={choice?.holder === holder}
                 press={() => revise({ ...state, choice: { collectionId, holder } })} />)}
           </>}
-          {(saved || (!count && choice)) && <Choice key={choice?.holder} collectionId={context}
+          {canSelectCollections(state.station) && (saved || (!count && choice)) && <Choice key={choice?.holder} collectionId={context}
             label={saved ? 'Tra biên nhận khai báo' : 'Xác nhận người giữ tiền'}
             press={() => void run(async active => {
               const result = await service.remittanceHolder(state.key, state.receipt, collectionId,
