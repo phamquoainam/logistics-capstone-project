@@ -436,6 +436,7 @@ describe('CUR-05 actions on the selected assignment', () => {
     await fireEvent.press(screen.getByText('Đọc mã và lưu chờ gửi'));
     await fireEvent.press(await screen.findByText('Hàng đợi quét nhãn'));
     await screen.findByText('Lượt quét 12/12');
+    expect(screen.getByText('11 đã xác nhận · 12 lượt đã lưu')).toBeOnTheScreen();
     expect(screen.queryByText('Lượt quét 1/12')).toBeNull();
     expect(screen.queryByText(/Máy chủ đã ghi nhận quét/)).toBeNull();
     expect(screen.getByText('1 chờ đồng bộ · 0 cần đối soát')).toBeOnTheScreen();
@@ -1394,6 +1395,29 @@ describe('CUR-05 command receipts', () => {
     await service.detail(selected);
     await expect(save()).resolves.toMatchObject({ outcome: { state: 'PENDING_SYNC' } });
     expect(auth.listeners.size).toBe(0);
+  });
+
+  it('reads local scans after restart but hides and blocks the revoked station even with another station enabled', async () => {
+    const { auth, open, save, sync, data, fetchImpl } = await offline();
+    await save();
+    const original = [...data.values()];
+    const snapshot = auth.getSnapshot();
+    const station = { ...snapshot.sites[0], permissions: ['PICKUP_TASK_READ', 'PICKUP_CONFIRM'] };
+    const other = { ...station, id: id(76) };
+    auth.replace({ ...snapshot, sites: [station, other] });
+    const restarted = open();
+    const screen = await render(<CourierPickupPanel service={restarted} sites={[station, other]} openQueue />);
+    await screen.findByText('1 chờ đồng bộ · 0 cần đối soát');
+    for (const permissions of [['PICKUP_TASK_READ'], ['PICKUP_CONFIRM']]) {
+      await act(async () => auth.replace({ ...snapshot, sites: [{ ...station, permissions }, other] }));
+      expect(screen.queryByText('Lượt quét 1/1')).toBeNull();
+      await expect(restarted.queued()).resolves.toEqual([]);
+      await expect(sync(restarted)).rejects.toMatchObject({ status: 403 });
+    }
+    await act(async () => auth.replace({ ...snapshot, sites: [station, other] }));
+    await expect(restarted.queued()).resolves.toMatchObject([{ outcome: { state: 'PENDING_SYNC' } }]);
+    expect([...data.values()]).toEqual(original);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
   it.each(['revoke', 'dismiss'])('discards a queue read after %s without erasing a saved scan', async action => {

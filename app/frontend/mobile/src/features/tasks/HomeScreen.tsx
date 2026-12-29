@@ -22,7 +22,7 @@ import type { CourierAuthSessionManager } from '../auth/courierAuthSession';
 import { formatCourierAuthError } from '../auth/courierErrorMessages';
 
 interface HomeScreenProps {
-  initial?: 'HOME' | 'PICKUP' | 'TASKS' | 'FUND' | 'RETURN';
+  initial?: 'QUEUE' | 'HOME' | 'PICKUP' | 'TASKS' | 'FUND' | 'RETURN';
   sessionManager: CourierAuthSessionManager;
   subject: CourierSubject | null;
   sites: CourierSite[];
@@ -46,7 +46,7 @@ export function HomeScreen({ initial, sessionManager, subject, sites, deliveryAs
     ? JSON.stringify([subject.accountId, subject.securityVersion, sites.map(site => [site.id, site.version, site.permissions]).sort()])
     : null;
   const [taskScope, setTaskScope] = useState<string | null>(() =>
-    initial === 'FUND' ? 'fund:' + scope : initial === 'RETURN' ? 'handback:' + scope : initial === 'PICKUP' ? scope : null);
+    initial === 'FUND' ? 'fund:' + scope : initial === 'RETURN' ? 'handback:' + scope : initial === 'PICKUP' || initial === 'QUEUE' ? scope : null);
   const returning = scope !== null && handbacks && (taskScope === 'handback:' + scope || (!delivery && !canTake && !taskScope));
   const choosing = scope !== null && selection && taskScope === 'fund:' + scope;
   const viewingTeam = legacy && scope !== null && pickup?.showTeam && taskScope === 'team:' + scope;
@@ -138,7 +138,7 @@ export function HomeScreen({ initial, sessionManager, subject, sites, deliveryAs
         ) : viewingTeam && pickup ? (
           !refreshing && !errorMessage && <PickupTeamPanel key={scope} service={pickup} sites={sites} />
         ) : taking && pickup ? (
-          !refreshing && !errorMessage && <CourierPickupPanel key={scope} service={pickup} sites={pickupSites} />
+          !refreshing && !errorMessage && <CourierPickupPanel key={scope} openQueue={initial === 'QUEUE'} service={pickup} sites={pickupSites} />
         ) : (
           delivery && !refreshing && !errorMessage && <CourierDeliveryAssignmentsPanel service={deliveryAssignments} releaseService={deliveryRelease} completionService={deliveryCompletion} accountId={subject?.accountId ?? null}
             securityVersion={subject?.securityVersion ?? null} sites={sites} refreshSequence={refreshSequence} revealPod={revealPod} />

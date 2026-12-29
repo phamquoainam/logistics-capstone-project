@@ -7,12 +7,12 @@ import type { CourierAuthSessionManager } from './courierAuthSession';
 import { formatCourierAuthError } from './courierErrorMessages';
 
 interface ProfileScreenProps {
-  trips?: () => void; handover?: () => void; take?: () => void; fund?: () => void;
+  scans?: () => void; trips?: () => void; handover?: () => void; take?: () => void; fund?: () => void;
   sessionManager: CourierAuthSessionManager;
   subject: CourierSubject | null;
 }
 
-export function ProfileScreen({ sessionManager, subject, trips, handover, take, fund }: ProfileScreenProps) {
+export function ProfileScreen({ sessionManager, subject, scans, trips, handover, take, fund }: ProfileScreenProps) {
   const [pending, setPending] = useState<'refresh' | 'logout' | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -43,6 +43,7 @@ export function ProfileScreen({ sessionManager, subject, trips, handover, take, 
 
   const links: [CourierIconName, string, (() => void) | undefined][] = [
     ['box', 'Lịch lấy hàng', take], ['money', 'Nộp quỹ và biên nhận', fund],
+    ['refresh', 'Đồng bộ và lịch sử quét', scans],
     ['list', 'Bàn giao đường dài', handover], ['truck', 'Chuyến liên trạm', trips],
   ];
   return (

@@ -19,7 +19,7 @@ import { siteAllows } from '../../platform/api/courierNativeApi';
 import { ShiftOverview } from '../tasks/ShiftOverview';
 import { courierTheme } from '../../components/courierTheme';
 
-type CourierTab = 'TASKS' | 'FUND' | 'PICKUP' | 'RETURN' | 'HOME' | 'SCAN' | 'HANDOVER' | 'TRANSPORT' | 'PROFILE';
+type CourierTab = 'QUEUE' | 'TASKS' | 'FUND' | 'PICKUP' | 'RETURN' | 'HOME' | 'SCAN' | 'HANDOVER' | 'TRANSPORT' | 'PROFILE';
 
 interface CourierShellProps {
   sessionManager: CourierAuthSessionManager;
@@ -55,6 +55,8 @@ export function CourierShell({
   const returnLoad = deliveryAssignments?.routesHandbacks && station('DELIVERY_HANDBACK_CONFIRM');
   const linehaul = allows('LINEHAUL_TRIP_READ');
   const report = !!incidents && allows('LINEHAUL_INCIDENT_REPORT');
+  const scans = take && pickup?.showQueue && sites.some(site => site.type === 'STATION'
+    && siteAllows(site, 'PICKUP_TASK_READ') && siteAllows(site, 'PICKUP_CONFIRM'));
   const pickupLink = take ? () => setActiveTab('PICKUP') : undefined;
   const deliveryLink = deliver ? () => setActiveTab(legacy ? 'HOME' : 'TASKS') : undefined;
   const fundLink = fund ? () => setActiveTab('FUND') : undefined;
@@ -71,12 +73,12 @@ export function CourierShell({
   else if (linehaul) tabs.push({ id: 'HANDOVER', label: 'Bàn giao', icon: 'box' });
   tabs.push({ id: 'PROFILE', label: 'Cá nhân', icon: 'user' });
   const available: Record<CourierTab, boolean> = {
-    HOME: true, PROFILE: true, TASKS: !!(take || deliver || returnLoad),
+    HOME: true, PROFILE: true, QUEUE: !!scans, TASKS: !!(take || deliver || returnLoad),
     PICKUP: !!take, RETURN: !!returnLoad, FUND: !!fund, HANDOVER: linehaul,
     SCAN: !!(take || deliver || linehaul), TRANSPORT: linehaul || report,
   };
   const activeTab = available[requestedTab] ? requestedTab : 'HOME';
-  const currentTab = activeTab === 'PICKUP' || activeTab === 'RETURN' ? 'TASKS' : activeTab;
+  const currentTab = activeTab === 'QUEUE' || activeTab === 'PICKUP' || activeTab === 'RETURN' ? 'TASKS' : activeTab;
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.container}>
       <View style={styles.header}>
@@ -92,7 +94,7 @@ export function CourierShell({
             pickup={take ? pickup : undefined} assignments={deliver ? deliveryAssignments : undefined}
             take={pickupLink} deliver={deliveryLink} fund={fundLink} handback={returnLink}
             trips={tripsLink} handover={handoverLink} />
-        ) : activeTab === 'HOME' || activeTab === 'PICKUP' || activeTab === 'TASKS' || activeTab === 'FUND' || activeTab === 'RETURN' ? (
+        ) : activeTab === 'HOME' || activeTab === 'QUEUE' || activeTab === 'PICKUP' || activeTab === 'TASKS' || activeTab === 'FUND' || activeTab === 'RETURN' ? (
           <HomeScreen key={activeTab} initial={activeTab}
             sessionManager={sessionManager}
             subject={snapshot.subject}
@@ -140,7 +142,7 @@ export function CourierShell({
             </View>
           )
         ) : (
-          <ProfileScreen trips={tripsLink} handover={handoverLink} take={pickupLink} fund={fundLink}
+          <ProfileScreen scans={scans ? () => setActiveTab('QUEUE') : undefined} trips={tripsLink} handover={handoverLink} take={pickupLink} fund={fundLink}
             sessionManager={sessionManager}
             subject={snapshot.subject}
           />
