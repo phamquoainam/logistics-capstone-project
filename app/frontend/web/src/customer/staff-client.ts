@@ -484,6 +484,26 @@ export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING'
     claimIntakes: (org: string, ticket: string, page = 0) => ports.lock(() => { requireId(org); requireId(ticket); if (!Number.isSafeInteger(page) || page < 0 || page > 100000) throw new CustomerApiError('VALIDATION_FAILED'); return authorized('support-operations/organization-cases/' + ticket + '/claim-intakes?page=' + page, v => claimPage(v, org, ticket, page)); }),
     claimIntake: (org: string, id: string) => ports.lock(() => authorized('support-operations/organization-claim-intakes/' + requireId(id), v => claimDetail(v, requireId(org), id))),
     commandClaim: (org: string, id: string, action: string, message: string, version: number, key: string) => ports.lock(() => { if (!['BEGIN_REVIEW', 'REQUEST_INFORMATION', 'CLOSE_WITHOUT_DECISION'].includes(action)) throw new CustomerApiError('VALIDATION_FAILED'); return authorized('support-operations/organization-claim-intakes/' + requireId(id) + '/commands', v => claimDetail(v, requireId(org), id), 'POST', { action, message }, key, version); }),
+    supportInbox: (organization: string | null, page: number, filters: {
+      box: 'MINE' | 'UNASSIGNED'; state?: string; category?: string; code?: string; shipmentId?: string; deadline?: string;
+    }) => ports.lock(() => {
+      if (purpose !== 'SUPPORT') throw new CustomerApiError('AUTHORITY_REQUIRED');
+      if (!Number.isSafeInteger(page) || page < 0 || page > 100000 || !['MINE', 'UNASSIGNED'].includes(filters.box)
+        || (filters.code && !/^(?:AP-(?:OS)?T-)?[0-9a-f]{4,32}$/i.test(filters.code))) throw new CustomerApiError('VALIDATION_FAILED');
+      const query = new URLSearchParams({ page: String(page), size: '20', box: filters.box });
+      if (organization !== null) query.set('organizationId', requireId(organization));
+      for (const key of ['category', 'state', 'deadline', 'code'] as const) if (filters[key]) query.set(key, filters[key]);
+      if (filters.shipmentId) query.set('shipmentId', requireId(filters.shipmentId));
+      return authorized('support-operations/' + (organization ? 'organization-queue?' : 'queue?') + query, value => {
+        if (!value || typeof value !== 'object' || !('total' in value) || typeof value.total !== 'number' || !Number.isSafeInteger(value.total) || value.total < 0) throw invalid();
+        const { total, ...data } = value;
+        const result = organization ? organizationTicketPage(data, organization, page) : supportPage(data, page);
+        if (result.items.length !== Math.max(0, Math.min(20, total - page * 20)) || result.hasNext !== (total > (page + 1) * 20)
+          || result.items.some(t => (filters.box === 'UNASSIGNED' && t.state !== 'NEW') || (filters.shipmentId && t.shipmentId !== filters.shipmentId)
+            || (filters.category && t.category !== filters.category) || ('internalAssigneeAccountId' in t && t.internalAssigneeAccountId !== null))) throw invalid();
+        return { ...result, total };
+      });
+    }),
     organizationSupportQueue: (org: string, page = 0) => ports.lock(() => { requireId(org); if (!Number.isSafeInteger(page) || page < 0 || page > 100000) throw new CustomerApiError('VALIDATION_FAILED'); return authorized('support-operations/organization-queue?organizationId=' + org + '&page=' + page + '&size=20', v => organizationTicketPage(v, org, page)); }),
     organizationSupportCase: (org: string, target: string) => ports.lock(() => authorized('support-operations/organization-cases/' + requireId(target), v => organizationTicketDetail(v, requireId(org), target, true))),
     assignOrganizationSupportCase: (org: string, target: string, assignee: string, version: number, key: string) => ports.lock(() => authorized('support-operations/organization-cases/' + requireId(target) + '/assignments', v => { const t = organizationTicket(v, requireId(org)); if (t.id !== target) throw invalid(); return t; }, 'POST', { assigneeAccountId: requireId(assignee) }, key, version)),
@@ -498,7 +518,7 @@ export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING'
     readSupportQueue: (page = 0) => ports.lock(() => { if (!Number.isSafeInteger(page) || page < 0 || page > 100000) throw new CustomerApiError('VALIDATION_FAILED'); return authorized('support-operations/queue?page=' + page + '&size=20', v => supportPage(v, page)); }),
     readSupportCase: (target: string) => ports.lock(() => authorized('support-operations/cases/' + requireId(target), v => { const d = supportDetail(v, true); if (d.ticket.id !== target) throw invalid(); return d; })),
     assignSupportCase: (target: string, assignee: string, version: number, key: string) => ports.lock(() => authorized('support-operations/cases/' + requireId(target) + '/assignments', v => { const s = supportSummary(v); if (s.id !== target) throw invalid(); return s; }, 'POST', { assigneeAccountId: requireId(assignee) }, key, version)),
-    transitionSupportCase: (target: string, action: string, message: string, version: number, key: string) => ports.lock(() => { if (!['START', 'REQUEST_INFORMATION', 'RESOLVE', 'REOPEN'].includes(action)) throw new CustomerApiError('VALIDATION_FAILED'); return authorized('support-operations/cases/' + requireId(target) + '/transitions', v => { const d = supportDetail(v, true); if (d.ticket.id !== target) throw invalid(); return d; }, 'POST', { action, message }, key, version); }),
+    transitionSupportCase: (target: string, action: string, message: string, version: number, key: string) => ports.lock(() => { if (!['START', 'REPLY', 'REQUEST_INFORMATION', 'RESOLVE', 'REOPEN'].includes(action)) throw new CustomerApiError('VALIDATION_FAILED'); return authorized('support-operations/cases/' + requireId(target) + '/transitions', v => { const d = supportDetail(v, true); if (d.ticket.id !== target) throw invalid(); return d; }, 'POST', { action, message }, key, version); }),
   };
 }
 export const staffClient = createStaffClient();

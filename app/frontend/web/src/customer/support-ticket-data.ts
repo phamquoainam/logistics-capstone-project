@@ -65,7 +65,7 @@ export function supportDetail(value: unknown, staff = false): SupportDetail {
     if (!obj(m) || !shape(m, ['id', 'authorKind', 'message', 'createdAt', 'eventType']) || typeof m.id !== 'string' || !uuid.test(m.id) || ids.has(m.id) || !text(m.message, 4000, true) || !['CUSTOMER', 'SUPPORT'].includes(String(m.authorKind)) || !events.includes(String(m.eventType)) || !time(m.createdAt) || Date.parse(m.createdAt) < last || Date.parse(m.createdAt) > Date.parse(ticket.updatedAt)) invalid();
     ids.add(m.id); last = Date.parse(m.createdAt);
   }
-  const permitted = staff ? ticket.state === 'NEW' ? ['START'] : ticket.state === 'IN_PROGRESS' ? ['REQUEST_INFORMATION', 'RESOLVE'] : ticket.state === 'RESOLVED' ? ['REOPEN'] : [] : ['NEW', 'IN_PROGRESS', 'NEEDS_INFORMATION'].includes(ticket.state) ? ['REPLY'] : ticket.state === 'RESOLVED' ? ['REQUEST_REVIEW', 'ACKNOWLEDGE'] : [];
+  const permitted = staff ? ticket.state === 'NEW' ? ['START'] : ticket.state === 'IN_PROGRESS' ? ['REPLY', 'REQUEST_INFORMATION', 'RESOLVE'] : ticket.state === 'RESOLVED' ? ['REOPEN'] : [] : ['NEW', 'IN_PROGRESS', 'NEEDS_INFORMATION'].includes(ticket.state) ? ['REPLY'] : ticket.state === 'RESOLVED' ? ['REQUEST_REVIEW', 'ACKNOWLEDGE'] : [];
   if (!value.allowedActions.every(a => typeof a === 'string' && permitted.includes(a))) invalid();
   return { ticket, publicMessages: publicMessages as SupportMessage[], allowedActions: allowedActions as string[] };
 }
