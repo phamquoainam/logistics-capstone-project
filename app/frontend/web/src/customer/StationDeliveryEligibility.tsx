@@ -118,8 +118,8 @@ export default function StationDeliveryEligibility() {
         <option value="" disabled>Chọn điểm giữ</option>
         {sites.map(item => <option key={item.code} value={item.code}>{item.code}</option>)}
       </select>
-      <label htmlFor="eligibility-barcode">Mã kiện</label><input id="eligibility-barcode"
-        aria-describedby={edited ? 'eligibility-search-hint' : undefined} disabled={!site} value={barcode} pattern="AP-P-[0-9a-f]{32}" title="Nhập AP-P- và đúng 32 ký tự từ 0–9 hoặc a–f." spellCheck={false} autoCapitalize="none" autoComplete="off" placeholder="Để trống để xem tất cả" onChange={event => setBarcode(event.target.value)} />
+      <label htmlFor="eligibility-barcode">Mã kiện</label><input id="eligibility-barcode" className="ops-scan-input" enterKeyHint="search"
+        aria-describedby={edited ? 'eligibility-search-hint' : undefined} disabled={!site} value={barcode} pattern="AP-P-[0-9a-f]{32}" title="Nhập AP-P- và đúng 32 ký tự từ 0–9 hoặc a–f." spellCheck={false} autoCapitalize="none" autoComplete="off" placeholder="Tất cả kiện" onChange={event => setBarcode(event.target.value)} />
       <button className="cp-primary" disabled={!site} type="submit">Kiểm tra điều kiện phát</button>
       {edited && <p id="eligibility-search-hint" aria-live="polite">
         {barcode.trim() ? 'Mã vừa nhập chưa được kiểm tra.' : 'Bạn đã xóa mã nhưng chưa kiểm tra lại.'}{' '}

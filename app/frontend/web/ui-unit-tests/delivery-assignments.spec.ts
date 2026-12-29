@@ -178,6 +178,11 @@ test('assignment reassignment and whole-set revoke use canonical numeric version
   expect(state.writes[0].path.endsWith('/reassign')).toBe(true); expect(state.writes[0].headers['if-match']).toBe('"1"');
   await page.getByRole('button', { name: 'Xem '+id.slice(-8), exact: true }).click(); await page.getByLabel('Tôi đã kiểm tra Courier và toàn bộ danh sách kiện.', { exact: true }).check();
   await page.getByRole('button', { name: 'Thu hồi toàn bộ phân công', exact: true }).click();
+  const review = page.getByRole('dialog', { name: 'Thu hồi phân công?' });
+  await review.getByRole('button', { name: 'Quay lại' }).click();
+  await expect(review).toBeHidden();
+  await page.getByRole('button', { name: 'Thu hồi toàn bộ phân công', exact: true }).click();
+  await review.getByRole('button', { name: 'Thu hồi phân công', exact: true }).click();
   await expect(page.getByText('Đã lưu phân công phiên bản 3. Người giữ kiện không thay đổi.', { exact: true })).toBeVisible();
   expect(state.writes[1].path.endsWith('/revoke')).toBe(true); expect(state.writes[1].headers['if-match']).toBe('"2"'); expect(state.writes[1].body).toEqual({});
 });
@@ -235,6 +240,7 @@ for (const action of ['Lưu Courier mới', 'Thu hồi toàn bộ phân công'])
     await page.getByLabel('Tôi đã kiểm tra Courier và toàn bộ danh sách kiện.', { exact: true }).check();
     state.partialResponse = true;
     await page.getByRole('button', { name: action, exact: true }).click();
+    if (action === 'Thu hồi toàn bộ phân công') await page.getByRole('dialog').getByRole('button', { name: 'Thu hồi phân công', exact: true }).click();
     const retry = page.getByRole('button', { name: 'Thử lại đúng yêu cầu', exact: true });
     await expect(retry).toBeVisible();
     await expect(page.getByText(/Đã lưu phân công/)).toHaveCount(0);
@@ -322,6 +328,7 @@ for (const action of ['Xác nhận phân công', 'Lưu Courier mới', 'Thu hồ
     }
     state.partialResponse = true;
     await page.getByRole('button', { name: action, exact: true }).click();
+    if (action === 'Thu hồi toàn bộ phân công') await page.getByRole('dialog').getByRole('button', { name: 'Thu hồi phân công', exact: true }).click();
     const retry = page.getByRole('button', { name: 'Thử lại đúng yêu cầu', exact: true });
     await expect(retry).toBeVisible();
     await leaveAssignments(page);

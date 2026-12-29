@@ -55,6 +55,7 @@ export default function StationReturnPlanning({ client = operationsClient }: { c
   return <section className="so-main so-return" aria-busy={busy}>
     <h1>Chuẩn bị chuyến hoàn</h1>
     <p>Phân loại đúng tập kiện đã nhận lại, tạo và niêm phong Manifest rồi phân công tài xế. Nhân viên lập chuyến phải khác người duyệt hoàn.</p>
+    <div className="ops-task-grid so-return-grid">
     <form className="pw-panel" onSubmit={e => { e.preventDefault(); void execute('current'); }}>
       <fieldset disabled={busy || unknown || !!view}>
         <label>Trạm đang giữ hàng<select required value={site} onChange={e => { setSite(e.target.value); clear(); }}>
@@ -65,15 +66,16 @@ export default function StationReturnPlanning({ client = operationsClient }: { c
       {!unknown && <button className="pw-secondary" type="submit" disabled={busy || !site}>Tải trạng thái chuyến hoàn</button>}
       {!sites.length && !busy && <button className="pw-secondary" type="button" onClick={() => { setBusy(true); retrySites(); }}>Tải lại trạm</button>}
     </form>
+    <div className="so-return-result">
     {busy && <p role="status">Đang kiểm tra phân công, kiện hàng và tuyến hoàn…</p>}{message && <p role="alert">{message}</p>}
     {unknown ? <div className="pw-panel"><p role="alert">Chưa xác định kết quả thao tác. Giữ màn hình này và chỉ tra biên nhận gốc, không gửi lại lệnh.</p>
       <button className="pw-primary" disabled={busy} onClick={() => void execute('receipt')}>Tra biên nhận chuẩn bị chuyến hoàn</button></div> : view && <>
       <div className="pw-panel"><h2>Tuyến hoàn đã xác minh</h2><p>{view.stationCode} → {view.route.destinationCode} · {view.route.serviceCode} · {view.parcels.length} kiện</p>
         <p>Quyết định hoàn v{view.returnVersion}. Tuyến chiều về được kiểm tra độc lập, không thay đổi báo giá hoặc cước ban đầu.</p></div>
       {!view.trip && <label className="so-check"><input type="checkbox" checked={ack} disabled={busy} onChange={e => setAck(e.target.checked)} /> Tôi đã đối chiếu kiện hàng và thông tin thao tác tiếp theo.</label>}
-      <div className="si-table" ref={table} tabIndex={0} role="region" aria-label="Danh sách kiện hoàn"><table><caption>Kiện trong quyết định hoàn</caption><thead><tr><th scope="col">Mã kiện</th><th scope="col">Trạng thái</th><th scope="col">Thao tác</th></tr></thead>
-        <tbody>{view.parcels.map(p => <tr key={p.parcelId}><td className="pb-code">AP-P-{p.parcelId.replaceAll('-', '')}</td>
-          <td>{p.allocated ? 'Đã vào Manifest' : p.decisionId ? 'Đã có phân loại' : 'Chưa phân loại tại trạm'}</td><td>
+      <div className="si-table" ref={table} tabIndex={0} role="region" aria-label="Danh sách kiện hoàn"><table data-records=""><caption>Kiện trong quyết định hoàn</caption><thead><tr><th scope="col">Mã kiện</th><th scope="col">Trạng thái</th><th scope="col">Thao tác</th></tr></thead>
+        <tbody>{view.parcels.map(p => <tr key={p.parcelId}><td data-label="Mã kiện" className="pb-code">AP-P-{p.parcelId.replaceAll('-', '')}</td>
+          <td data-label="Trạng thái"><span className="ops-state">{p.allocated ? 'Đã vào Manifest' : p.decisionId ? 'Đã có phân loại' : 'Chưa phân loại tại trạm'}</span></td><td data-label="Thao tác">
             {!p.allocated && p.canWrite && <button className="pw-secondary" disabled={busy || !ack} onClick={() => void execute('command',
               { operation: 'SORT', input: { parcelId: p.parcelId, handlingVersion: p.handlingVersion, route: view.route.reference } }, p.expectedVersion)}>
               {p.decisionId ? 'Xác minh lại phân loại' : 'Phân loại hoàn'}</button>}</td></tr>)}</tbody></table></div>
@@ -100,5 +102,6 @@ export default function StationReturnPlanning({ client = operationsClient }: { c
         <Link to="/ops/handovers">Đến bàn giao chuyến</Link></div>}
       <button className="pw-secondary" disabled={busy} onClick={clear}>Tra cứu hồ sơ khác</button>
     </>}
+    </div></div>
   </section>;
 }

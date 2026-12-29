@@ -81,6 +81,13 @@ test.describe.configure({ mode: 'serial' });
 test.beforeAll(async ({ browser }) => { context = await browser.newContext({ baseURL: origin, ignoreHTTPSErrors: false }); page = await context.newPage(); });
 test.afterAll(async () => { capturedAccess = ''; await secondary?.close(); await context?.close(); });
 
+async function chooseShipmentStatus(status: string) {
+  const filters = page.getByRole('button', { name: 'Bộ lọc', exact: true });
+  if (await filters.getAttribute('aria-expanded') === 'false') await filters.click();
+  await expect(filters).toHaveAttribute('aria-expanded', 'true');
+  await page.locator('#pilot-status').selectOption(status);
+}
+
 async function openPersonalNavigation(path: '/personal/overview' | '/personal/shipments' | '/personal/addresses' | '/personal/reports' | '/personal/billing') {
   const navigation = page.getByRole('navigation', { name: 'Điều hướng Personal' });
   const link = navigation.locator('a[href="' + path + '"]');
@@ -193,7 +200,7 @@ async function resolveShipmentTicket(browser: import('@playwright/test').Browser
 }
 
 test('retail guest registration uses the real HTTPS API', async () => {
-  await page.goto('/'); await expect(page.getByRole('heading', { name: 'ArgoPost', exact: true })).toHaveCount(1);
+  await page.goto('/'); await expect(page.getByRole('heading', { name: 'Gửi một kiện. Theo từng chặng.', exact: true })).toHaveCount(1);
   await expect(page.locator('.ps-hero-art img')).toBeVisible();
   const media = await page.request.get('/api/v1/public-media/hero-network.svg'); expect(media.status()).toBe(200);
   expect(media.headers()['content-type']).toContain('image/svg+xml');
@@ -387,12 +394,18 @@ test('business workspace uses real organization membership without reusing Perso
       if (new URL(request.url()).pathname === '/api/v1/customer/shipment-notices/capability') personalNoticeReads++;
     };
     businessPage.on('request', observeNoticeScope);
-    await businessPage.locator('a[href="/merchant/' + first + '/overview"]').click();
-    await expect(businessPage.locator('.bw-kpi')).toHaveCount(4); await expect(businessPage.locator('.bw-kpi strong')).toHaveText(['—', '—', '—', '—']);
-    await expect(businessPage.getByRole('heading', { name: 'Chi phí vận chuyển', exact: true })).toBeVisible(); await expect(businessPage.getByRole('button', { name: 'Tạo vận đơn', exact: true })).toBeDisabled();
+    // This member can read operations. The new organization has no shipments yet.
+    await navigateToBusinessRead('operations-reports', () => businessPage.locator('a[href="/merchant/' + first + '/overview"]').click());
+    const kpis = businessPage.locator('.bw-kpi strong');
+    await expect(kpis).toHaveText(['0', '0', '0 kg', '0']);
+    await expect(businessPage.getByRole('heading', { name: 'Chi phí vận chuyển', exact: true })).toBeVisible(); await expect(businessPage.locator('.bw-heading').getByRole('link', { name: 'Tạo vận đơn', exact: true })).toHaveAttribute('href', '/merchant/' + first + '/create');
     businessPage.off('request', observeNoticeScope);
     expect(personalNoticeReads).toBe(0);
-    await businessPage.getByRole('button', { name: '7 ngày', exact: true }).click(); await expect(businessPage.locator('.bw-kpi')).toHaveCount(4); await businessPage.getByLabel('Thống kê theo').selectOption('WEEK'); await expect(businessPage.locator('.bw-main-chart')).toContainText('Theo tuần');
+    await navigateToBusinessRead('operations-reports', () => businessPage.getByRole('button', { name: '7 ngày', exact: true }).click());
+    await expect(kpis).toHaveText(['0', '0', '0 kg', '0']);
+    await navigateToBusinessRead('operations-reports', () => businessPage.getByLabel('Thống kê theo').selectOption('WEEK'));
+    await expect(businessPage.getByRole('link', { name: 'Mở báo cáo', exact: true })).toHaveAttribute('href', /[?&]interval=WEEK(&|$)/);
+    await expect(kpis).toHaveText(['0', '0', '0 kg', '0']);
     await businessPage.getByRole('navigation', { name: 'Điều hướng Business' }).getByRole('link', { name: 'Tạo vận đơn', exact: true }).click();
     for (const kind of ['người gửi', 'người nhận']) {
       await businessPage.getByLabel('Họ tên ' + kind, { exact: true }).fill('Synthetic Business ' + kind);
@@ -507,7 +520,7 @@ test('business workspace uses real organization membership without reusing Perso
     await businessPage.route('**/api/v1/merchant-organizations/' + first + '/shipment-preparations/*/quotes', async route => { quoteWrites++; const actual = await route.fetch({ maxRetries: 0 }); expect(actual.status()).toBe(201); await route.abort('failed'); });
     await businessPage.getByRole('checkbox', { name: /Tôi xác nhận chỉ khai hàng thông thường/ }).check(); await businessPage.getByRole('button', { name: 'Lấy báo giá mô phỏng', exact: true }).click(); await businessPage.getByRole('button', { name: 'Kiểm tra kết quả báo giá', exact: true }).click(); await expect(businessPage.locator('.pb-total')).toContainText('25.000'); expect(quoteWrites).toBe(1);
     await businessPage.route('**/api/v1/merchant-organizations/' + first + '/shipment-preparations/*/bookings', async route => { bookingWrites++; const actual = await route.fetch({ maxRetries: 0 }); expect(actual.status()).toBe(201); await route.abort('failed'); });
-    await businessPage.getByRole('button', { name: 'Xác nhận đặt vận đơn mô phỏng', exact: true }).click(); await expect(businessPage.getByRole('button', { name: '← Chỉnh sửa thông tin', exact: true })).toBeDisabled(); await businessPage.getByRole('button', { name: 'Kiểm tra kết quả booking', exact: true }).click(); await expect(businessPage.getByRole('heading', { name: 'Chi tiết vận đơn doanh nghiệp', exact: true })).toBeVisible(); await expect(businessPage.locator('.pb-unpaid')).toHaveText('UNPAID'); expect(bookingWrites).toBe(1);
+    await businessPage.getByRole('button', { name: 'Xác nhận đặt vận đơn mô phỏng', exact: true }).click(); await businessPage.getByRole('dialog').getByRole('button', { name: 'Xác nhận tạo đơn', exact: true }).click(); await expect(businessPage.getByRole('button', { name: '← Chỉnh sửa thông tin', exact: true })).toBeDisabled(); await businessPage.getByRole('button', { name: 'Kiểm tra kết quả booking', exact: true }).click(); await expect(businessPage.getByRole('heading', { name: 'Chi tiết vận đơn doanh nghiệp', exact: true })).toBeVisible(); await expect(businessPage.locator('.pb-unpaid')).toHaveText('UNPAID'); expect(bookingWrites).toBe(1);
     businessStage('LABEL_DOWNLOAD'); const labels = businessPage.waitForEvent('download'); await businessPage.getByRole('button', { name: 'Tải nhãn tất cả kiện', exact: true }).click(); const label = await labels; expect(readFileSync((await label.path())!).subarray(0, 5).toString()).toBe('%PDF-');
     await label.saveAs(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/bulk-row-1.pdf');
     await businessPage.screenshot({ path: process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/business-booking-real.png', fullPage: true, animations: 'disabled' });
@@ -560,7 +573,7 @@ test('business workspace uses real organization membership without reusing Perso
     businessStage('QUOTE_RECEIPT');
     await businessPage.getByRole('checkbox', { name: /Tôi xác nhận chỉ khai hàng thông thường/ }).check(); await businessPage.getByRole('button', { name: 'Lấy báo giá mô phỏng', exact: true }).click();
     await businessPage.getByRole('button', { name: 'Kiểm tra kết quả báo giá', exact: true }).click(); await expect(businessPage.locator('.pb-total')).toContainText('25.000'); expect(quoteWrites).toBe(2);
-    await businessPage.getByRole('button', { name: 'Xác nhận đặt vận đơn mô phỏng', exact: true }).click(); await expect(businessPage.getByRole('button', { name: '← Chỉnh sửa thông tin', exact: true })).toBeDisabled();
+    await businessPage.getByRole('button', { name: 'Xác nhận đặt vận đơn mô phỏng', exact: true }).click(); await businessPage.getByRole('dialog').getByRole('button', { name: 'Xác nhận tạo đơn', exact: true }).click(); await expect(businessPage.getByRole('button', { name: '← Chỉnh sửa thông tin', exact: true })).toBeDisabled();
     businessStage('BOOKING_RECEIPT');
     const secondRead = businessPage.waitForResponse(r => r.request().method() === 'GET' && new URL(r.url()).pathname.startsWith('/api/v1/merchant-organizations/' + first + '/shipments/'));
     await businessPage.getByRole('button', { name: 'Kiểm tra kết quả booking', exact: true }).click(); const secondResponse = await secondRead; expect(secondResponse.status()).toBe(200);
@@ -579,7 +592,10 @@ test('business workspace uses real organization membership without reusing Perso
     await expect(businessPage.locator('.pb-code')).toHaveText(secondCode); await expect(businessPage.locator('.pb-unpaid')).toHaveText('UNPAID');
     expect([previews, commits, quoteWrites, bookingWrites]).toEqual([1, 1, 2, 2]);
     businessStage('CONTEXT_RETURN'); await businessPage.getByRole('button', { name: 'Synthetic organization', exact: true }).click(); await businessPage.locator('a[href="/merchant/' + second + '/overview"]').click(); await expect(businessPage).toHaveURL(new RegExp(second + '/overview$'));
-    await expect(businessPage.locator('.bw-kpi')).toHaveCount(4); await expect(businessPage.getByRole('heading', { name: 'Chi phí vận chuyển', exact: true })).toHaveCount(0); await expect(businessPage.getByRole('heading', { name: 'Hoạt động nhân viên', exact: true })).toHaveCount(0);
+    await expect(kpis).toHaveText(['—', '—', '—', '—']);
+    await expect(businessPage.getByRole('link', { name: 'Tạo vận đơn', exact: true })).toHaveCount(0);
+    await expect(businessPage.getByRole('link', { name: 'Mở báo cáo', exact: true })).toHaveCount(0);
+    await expect(businessPage.getByRole('heading', { name: 'Chi phí vận chuyển', exact: true })).toHaveCount(0); await expect(businessPage.getByRole('heading', { name: 'Hoạt động nhân viên', exact: true })).toHaveCount(0);
     await businessPage.screenshot({ path: process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/business-real-limited-context.png', fullPage: true, animations: 'disabled' });
     await businessPage.getByRole('button', { name: 'Synthetic organization', exact: true }).click(); await businessPage.getByRole('link', { name: /ArgoPost Personal/ }).click(); await expect(businessPage.getByRole('heading', { name: 'Tổng quan', exact: true })).toBeVisible();
     await businessPage.getByRole('button', { name: 'Đăng xuất', exact: true }).click(); await expect(businessPage.getByLabel('Email đã xác minh')).toBeVisible();
@@ -715,7 +731,7 @@ test('merchant facilities persist real site-bound parcel preparation and interna
     await timing.action(320, 5, async () => (target.getByRole('button', { name: 'Lấy báo giá đã chọn', exact: true }).click())); await timing.action(320, 93, async () => (expect(target.locator('.bst-quote-row')).toContainText('50.000')));
     await timing.action(321, 5, async () => (target.getByRole('link', { name: 'Kiểm tra & Xác nhận Booking', exact: true }).click()));
     await timing.action(322, 5, async () => (expect(target.getByRole('timer', { name: 'Thời hạn báo giá' })).toBeVisible()));
-    await timing.action(323, 5, async () => (target.getByRole('checkbox', { name: /Tôi xác nhận chỉ khai hàng thông thường/ }).check())); await timing.action(323, 102, async () => (expect(target.locator('.pb-total')).toContainText('50.000'))); await timing.action(323, 169, async () => (target.getByRole('button', { name: 'Xác nhận đặt vận đơn mô phỏng', exact: true }).click())); await timing.action(323, 267, async () => (expect(target.locator('.pb-unpaid')).toHaveText('UNPAID'))); const shipmentCode = await timing.action(323, 353, async () => (target.locator('.pb-code').innerText()));
+    await timing.action(323, 5, async () => (target.getByRole('checkbox', { name: /Tôi xác nhận chỉ khai hàng thông thường/ }).check())); await timing.action(323, 102, async () => (expect(target.locator('.pb-total')).toContainText('50.000'))); await timing.action(323, 169, async () => (target.getByRole('button', { name: 'Xác nhận đặt vận đơn mô phỏng', exact: true }).click())); await target.getByRole('dialog').getByRole('button', { name: 'Xác nhận tạo đơn', exact: true }).click(); await timing.action(323, 267, async () => (expect(target.locator('.pb-unpaid')).toHaveText('UNPAID'))); const shipmentCode = await timing.action(323, 353, async () => (target.locator('.pb-code').innerText()));
     stage('MERCHANT_TOOLS_LOOKUP'); await timing.action(324, 37, async () => (target.goto(base + '/lookup')));
     await timing.action(325, 5, async () => (target.getByLabel('Danh sách mã', { exact: true }).fill(shipmentCode))); await timing.action(325, 82, async () => (target.getByRole('button', { name: 'Tra cứu', exact: true }).click()));
     await timing.action(326, 5, async () => (expect(target.locator('.bst-match')).toContainText(shipmentCode))); await timing.action(326, 77, async () => (target.getByRole('link', { name: 'Xem hành trình', exact: true }).click()));
@@ -804,7 +820,7 @@ test('organization team self permissions and invitation lifecycle use real HTTPS
     await target.getByRole('navigation', { name: 'Điều hướng Business', exact: true }).getByRole('link', { name: 'Nhân sự & Phân quyền', exact: true }).click();
     await expect(target.getByRole('region', { name: 'Membership của tôi', exact: true })).toContainText('Đang hoạt động');
     await expect(target.getByRole('region', { name: 'Quyền của tôi', exact: true })).toContainText('Xem tổng quan doanh nghiệp');
-    await expect(target.locator('.otm-aside')).toContainText('không làm thay đổi tài khoản cá nhân');
+    await expect(target.locator('.otm-aside .otm-scope-note')).toHaveText('Đổi vai trò hoặc thu hồi tư cách thành viên không ảnh hưởng đến tài khoản cá nhân.');
     await target.getByRole('button', { name: 'Kiểm tra lại quyền', exact: true }).click();
     await expect(target.locator('.otm-capabilities')).toBeVisible();
     stage('ORGANIZATION_TEAM_INVITATION');
@@ -884,7 +900,7 @@ test('organization team self permissions and invitation lifecycle use real HTTPS
       await invitePage.getByRole('button', { name: 'Lấy báo giá mô phỏng', exact: true }).click();
       await expect(invitePage.locator('.pb-total')).toContainText('25.000');
       stage('FACILITY_OPERATOR_BOOK');
-      await invitePage.getByRole('button', { name: 'Xác nhận đặt vận đơn mô phỏng', exact: true }).click();
+      await invitePage.getByRole('button', { name: 'Xác nhận đặt vận đơn mô phỏng', exact: true }).click(); await invitePage.getByRole('dialog').getByRole('button', { name: 'Xác nhận tạo đơn', exact: true }).click();
       const detail = invitePage.getByRole('heading', { name: 'Chi tiết vận đơn doanh nghiệp', exact: true });
       await expect(detail).toBeVisible();
       const shipmentCode = await invitePage.locator('.pb-code').innerText();
@@ -1022,7 +1038,7 @@ test('approved simulation quote booking persists shipment parcels and UNPAID obl
   await page.route('**/api/v1/customer/shipment-drafts/*/quotes', async route => { quoteWrites++; const actual = await route.fetch({ maxRedirects: 0, maxRetries: 0, timeout: 15000 }); expect(actual.status()).toBe(201); await route.abort('failed'); });
   await page.getByRole('button', { name: 'Lấy báo giá mô phỏng', exact: true }).click(); await expect(page.getByRole('alert')).toContainText('Chưa xác định'); await page.getByRole('button', { name: 'Kiểm tra kết quả báo giá', exact: true }).click(); await expect(page.locator('.pb-total')).toContainText('53.000 VND'); expect(quoteWrites).toBe(1); await page.unroute('**/api/v1/customer/shipment-drafts/*/quotes');
   await page.route('**/api/v1/customer/shipment-drafts/*/bookings', async route => { bookingWrites++; const actual = await route.fetch({ maxRedirects: 0, maxRetries: 0, timeout: 15000 }); expect(actual.status()).toBe(201); await route.abort('failed'); });
-  await page.getByRole('button', { name: 'Xác nhận đặt vận đơn mô phỏng', exact: true }).click(); await expect(page.getByRole('alert')).toContainText('Chưa xác định'); await page.getByRole('button', { name: 'Kiểm tra kết quả booking', exact: true }).click(); await expect(page.getByRole('heading', { name: 'Chi tiết vận đơn', exact: true })).toBeVisible(); expect(bookingWrites).toBe(1); await page.unroute('**/api/v1/customer/shipment-drafts/*/bookings');
+  await page.getByRole('button', { name: 'Xác nhận đặt vận đơn mô phỏng', exact: true }).click(); await page.getByRole('dialog').getByRole('button', { name: 'Xác nhận tạo đơn', exact: true }).click(); await expect(page.getByRole('alert')).toContainText('Chưa xác định'); await page.getByRole('button', { name: 'Kiểm tra kết quả booking', exact: true }).click(); await expect(page.getByRole('heading', { name: 'Chi tiết vận đơn', exact: true })).toBeVisible(); expect(bookingWrites).toBe(1); await page.unroute('**/api/v1/customer/shipment-drafts/*/bookings');
   const bookedPath = new URL(page.url()).pathname;
   await page.reload(); await expect(page.locator('.pb-shipment-heading')).toContainText('AP-SIM-'); await expect(page.locator('.pb-shipment-heading')).toContainText('UNPAID'); await page.getByRole('tab', { name: 'Kiện hàng', exact: true }).click(); await expect(page.getByRole('tabpanel')).toContainText('Ordinary test parcel two'); await page.getByRole('tab', { name: 'Cước & COD', exact: true }).click(); await expect(page.getByRole('tabpanel')).toContainText('53.000 VND'); await expect(page.getByRole('tabpanel')).toContainText('UNPAID'); await expect(page.getByRole('button', { name: 'Thanh toán', exact: true })).toHaveCount(0);
   // Use the real menu between views. Keep the explicit persistence reloads within the existing refresh budget.
@@ -1041,7 +1057,10 @@ test('approved simulation quote booking persists shipment parcels and UNPAID obl
   await page.getByRole('link', { name: 'Quay lại danh sách', exact: true }).click();
   await expect(page).toHaveURL(/\/personal\/overview\/shipments\?/);
   await expect(page.locator('.an-source tbody tr')).toHaveCount(1);
-  await openPersonalNavigation('/personal/shipments'); await page.getByLabel('Mã vận đơn / tham chiếu / liên hệ').fill('Pilot booking browser'); await page.getByRole('button', { name: 'Tìm vận đơn', exact: true }).click(); await page.locator('#pilot-status').selectOption('WAITING_FOR_HANDOVER'); await page.getByRole('button', { name: 'Tìm vận đơn', exact: true }).click(); await expect(page.locator('.pm-table')).toContainText('AP-SIM-'); await expect(page.locator('.pm-table')).toContainText('UNPAID');
+  await openPersonalNavigation('/personal/shipments'); await page.getByLabel('Mã vận đơn / tham chiếu / liên hệ').fill('Pilot booking browser'); await page.getByRole('button', { name: 'Tìm vận đơn', exact: true }).click();
+  await expect(page).toHaveURL(/search=Pilot[+%20]+booking[+%20]+browser/);
+  await expect(page.locator('.pm-table')).toContainText('AP-SIM-');
+  await chooseShipmentStatus('WAITING_FOR_HANDOVER'); await page.getByRole('button', { name: 'Tìm vận đơn', exact: true }).click(); await expect(page.locator('.pm-table')).toContainText('AP-SIM-'); await expect(page.locator('.pm-table')).toContainText('UNPAID');
   await expect(page.getByRole('button', { name: /Tổng vận đơn/ })).toContainText('1');
   const managementDay = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
   await page.getByLabel('Người nhận', { exact: true }).fill('Synthetic pilot recipient');
@@ -1144,8 +1163,8 @@ test('approved simulation quote booking persists shipment parcels and UNPAID obl
     await page.locator('.pm-table a[href="' + bookedPath + '"]').first().click();
     const actual = await response; expect(actual.status()).toBe(200);
     await expect(page.getByRole('heading', { name: 'Chi tiết vận đơn', exact: true })).toBeVisible();
-    await expect(page.locator('.sd-contact-summary').first()).toContainText('Synthetic draft sender');
-    await expect(page.locator('.sd-contact-summary').first()).toContainText('Synthetic draft street');
+    await expect(page.locator('.pc-contact').filter({ hasText: 'Người gửi' })).toContainText('Synthetic draft sender');
+    await expect(page.locator('.pc-contact').filter({ hasText: 'Người gửi' })).toContainText('Synthetic draft street');
     await snapshotStage('BOOKED_SOURCE_READ');
     return actual.json();
   }
@@ -1344,7 +1363,7 @@ test('station staff scans all parcel labels and atomically accepts custody with 
   const timingHttp = await timingResponse; expect(timingHttp.status()).toBe(200);
   await expect(page.locator('.sr-analysis')).toContainText('1 vận đơn đã tiếp nhận / 1 vận đơn'); await expect(page.locator('.sr-totals')).not.toContainText('N/A');
   await page.getByRole('link', { name: 'Xem vận đơn trong mẫu', exact: true }).click(); await expect(page.locator('.an-source tbody tr')).toHaveCount(1); await expect(page.locator('.an-source tbody')).toContainText('Đã nhận tại Station');
-  await openPersonalNavigation('/personal/shipments');await page.locator('#pilot-status').selectOption('AT_STATION'); await page.getByRole('button', { name: 'Tìm vận đơn', exact: true }).click();await expect(page.locator('.pm-table .pm-status-AT_STATION')).toHaveText('Đã tiếp nhận tại Station');await page.locator('#pilot-status').selectOption('WAITING_FOR_HANDOVER'); await page.getByRole('button', { name: 'Tìm vận đơn', exact: true }).click();await expect(page.getByRole('heading', { name: 'Không có vận đơn phù hợp', exact: true })).toBeVisible();
+  await openPersonalNavigation('/personal/shipments');await chooseShipmentStatus('AT_STATION'); await page.getByRole('button', { name: 'Tìm vận đơn', exact: true }).click();await expect(page.locator('.pm-table .pm-status-AT_STATION')).toHaveText('Đã tiếp nhận tại Station');await chooseShipmentStatus('WAITING_FOR_HANDOVER'); await page.getByRole('button', { name: 'Tìm vận đơn', exact: true }).click();await expect(page.getByRole('heading', { name: 'Không có vận đơn phù hợp', exact: true })).toBeVisible();
 });
 
 test('personal shipment ticket completes the real Agent lifecycle and denies a foreign Business binding', async ({ browser }) => {

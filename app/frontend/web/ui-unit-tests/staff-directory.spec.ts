@@ -42,7 +42,9 @@ test('foreign detail is hidden and Dashboard-only authority cannot request Staff
   await fixture(context, { foreign: true }); await page.goto(origin + '/admin/security/staff?tab=staff-directory');
   await page.getByLabel('Mã tài khoản Staff', { exact: true }).fill(entry.id); await page.getByRole('button', { name: 'Tra cứu Staff', exact: true }).click(); await expect(page.getByRole('alert')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Staff thử nghiệm', exact: true })).toHaveCount(0);
-  const other = await browser.newContext(); try { const calls = await fixture(other, { readOnlyAdmin: true }); const denied = await other.newPage(); await denied.goto(origin + '/admin/security/staff?tab=staff-directory'); await expect(denied.getByRole('heading', { name: 'Cần quyền quản lý Identity', exact: true })).toBeVisible(); expect(calls.some(call => call.path.includes('/admin/staff'))).toBe(false); } finally { await other.close(); }
+  const other = await browser.newContext(); try { const calls = await fixture(other, { readOnlyAdmin: true }); const denied = await other.newPage(); await denied.goto(origin + '/admin/security/staff?tab=staff-directory'); await expect(denied.getByRole('heading', { name: 'Cần quyền quản lý Identity', exact: true })).toBeVisible(); expect(calls.some(call => call.path.includes('/admin/staff'))).toBe(false);
+    await denied.evaluate(() => document.fonts.ready.then(() => undefined));
+  } finally { await other.close(); }
 });
 
 test('a late detail response cannot repopulate private data after leaving the Staff tab', async ({ page, context }) => {

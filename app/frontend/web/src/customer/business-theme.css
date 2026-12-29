@@ -12,13 +12,11 @@
   background:var(--bw-primary);color:var(--ink);font-weight:600;box-shadow:none
 }
 .cp-business-portal .bw-range button:not([aria-pressed=true]):hover {background:var(--bw-soft);color:var(--ink)}
-.cp-business-portal .bw-source-note {border-left-color:#64775d;color:var(--quiet)}
+.cp-business-portal .bw-source-note {color:var(--quiet)}
 .cp-business-portal .bw-kpi:before {display:none}
 .cp-business-portal .bw-kpi strong {color:var(--ink)}
 .cp-business-portal .bw-panel header {border-bottom-color:var(--rule)}
 .cp-business-portal .bw-panel h2,.cp-business-portal .bw-metric-details summary {color:var(--ink)}
-.cp-business-portal .bw-source-empty {background:#fafaf7}
-.cp-business-portal .bw-source-empty :is(svg,strong) {color:var(--quiet)}
 .cp-business-portal .bw-quick button:disabled {background:#f6f6f2;border-color:#d9dbd1;color:#64665e}
 @media(prefers-reduced-motion:no-preference) {
   .cp-business-portal .pw-sidebar nav>a,.cp-business-portal .bw-range button,

@@ -50,6 +50,7 @@ function message(error: unknown) {
 export default function StationDeliveryAssignments() {
   const session = useSyncExternalStore(operationsClient.subscribe, operationsClient.getSnapshot);
   const principal = operator(session);
+  const revokeDialog = useRef<HTMLDialogElement>(null);
   const renderedPrincipal = useRef(principal);
   const [sites, setSites] = useState<{ code: string }[]>([]), [site, setSite] = useState('');
   const [page, setPage] = useState<AssignmentPage & { counts: Map<string, number> }>(), [load, setLoad] = useState<AssignmentLoad>();
@@ -251,29 +252,30 @@ export default function StationDeliveryAssignments() {
       {candidates && <>
         <h2>Nhân viên đủ quyền giao hàng tại {site}</h2>
         <p>{counts ? 'Số kiện trong các phân công còn hiệu lực tại trạm.' : 'Cần tải đủ các trang phân công để đối chiếu số kiện.'}</p>
-        {options.length ? <ul>{options.map(person => <li key={person.id}>
+        {options.length ? <ul className="da-couriers">{options.map(person => <li key={person.id}>
           {person.displayName} · <code>{person.id.slice(-8)}</code>{counts && ' · ' + (counts.get(person.id) ?? 0) + ' kiện'}
         </li>)}</ul> : <p>Chưa có nhân viên đủ quyền giao hàng tại trạm.</p>}
         {candidates.nextAfter && <button type="button" disabled={locked} onClick={() => void more('COURIER')}>Tải thêm nhân viên</button>}
       </>}
     </section>}
     {page && !creating && <><div className="si-table da-list">
-      <table>
+      <table data-records="">
         <caption>Phân công tại {site}</caption>
         <thead><tr>
           <th scope="col">Mã phân công</th><th scope="col">Courier</th><th scope="col">Số kiện</th>
           <th scope="col">Trạng thái</th><th scope="col">Chi tiết</th>
         </tr></thead>
         <tbody>{page.items.map(item => <tr key={item.id}>
-          <td><span aria-hidden="true">Mã phân công</span><code>{item.id.slice(-8)}</code></td>
-          <td><span aria-hidden="true">Courier</span><code>{item.courierId.slice(-8)}</code></td>
-          <td><span aria-hidden="true">Số kiện</span>{item.parcelCount}</td>
-          <td><span aria-hidden="true">Trạng thái</span>{item.state === 'ASSIGNED' ? 'Đã phân công' : 'Đã thu hồi'}</td>
-          <td><button disabled={locked} onClick={() => void open(item.id)}>Xem {item.id.slice(-8)}</button></td>
+          <td data-label="Mã phân công"><span aria-hidden="true">Mã phân công</span><code>{item.id.slice(-8)}</code></td>
+          <td data-label="Courier"><span aria-hidden="true">Courier</span><code>{item.courierId.slice(-8)}</code></td>
+          <td data-label="Số kiện"><span aria-hidden="true">Số kiện</span>{item.parcelCount}</td>
+          <td data-label="Trạng thái"><span aria-hidden="true">Trạng thái</span>{item.state === 'ASSIGNED' ? 'Đã phân công' : 'Đã thu hồi'}</td>
+          <td data-label="Chi tiết"><button disabled={locked} onClick={() => void open(item.id)}>Xem {item.id.slice(-8)}</button></td>
         </tr>)}</tbody>
       </table>
     </div>
       {!page.items.length && <p>Chưa có phân công tại Station này.</p>}{page.nextAfter && <button disabled={locked} onClick={() => void list(site, page)}>Trang phân công tiếp</button>}</>}
+    <div className="ops-task-grid da-workspace">
     {creating && eligible && <section aria-labelledby="assignment-pool-title"><h2 id="assignment-pool-title">Chọn kiện đủ điều kiện</h2><p>{selection.length} kiện đã chọn. Chỉ chọn được kiện đã xác minh đủ điều kiện phát.</p>
       <div className="si-table da-pool"><table><caption>Kiện tại Station</caption><thead><tr><th scope="col">Chọn</th><th scope="col">Mã kiện</th><th scope="col">Điều kiện phát</th></tr></thead><tbody>{eligible.items.map(item => <tr key={item.parcelId}><td><input type="checkbox" aria-label={'Chọn ' + item.barcode} disabled={locked || item.status !== 'ELIGIBLE'} checked={selection.some(selected => selected.parcelId === item.parcelId)} onChange={event => { setConfirmed(false); setSelection(previous => event.target.checked ? [...previous.filter(selected => selected.parcelId !== item.parcelId), item] : previous.filter(selected => selected.parcelId !== item.parcelId)); }} /></td><td><code>{item.barcode}</code></td><td>{item.status === 'ELIGIBLE' ? 'Đủ điều kiện' : item.status === 'UNKNOWN' ? 'Chưa xác minh đủ' : 'Chưa đủ điều kiện'}</td></tr>)}</tbody></table></div>
       {!eligible.items.length && <p>Không có kiện trong trang đã xác minh.</p>}{eligible.nextAfter && <button disabled={locked} onClick={() => void more('POOL')}>Trang kiện tiếp</button>}
@@ -289,6 +291,8 @@ export default function StationDeliveryAssignments() {
       <StationDeliveryReleasePanel site={site} assignment={load} disabled={reading || writing || uncertain} onBusy={setReleaseBusy} onDenied={releaseDenied} />
     </>}
     {writable && !showRelease && (creating && eligible || load?.assignment.state === 'ASSIGNED') && candidates && <section className="da-confirm" aria-label="Xác nhận phân công">
+      <h2>{creating ? 'Phân công mới' : 'Điều chỉnh phân công'}</h2>
+      <p>{site} · {creating ? selection.length : load?.labels.length} kiện</p>
       {suggested && counts ? <p role="status"><strong>Đề xuất {suggested.displayName}</strong> · {counts.get(suggested.id) ?? 0} kiện
         trong các phân công còn hiệu lực tại {site}, ít nhất trong nhóm đủ quyền.</p>
         : options.length > 0 && <p>Chưa xếp theo tải. Cần tải đủ các trang {page?.nextAfter ? 'phân công tại trạm' : 'nhân viên'}.</p>}
@@ -301,8 +305,27 @@ export default function StationDeliveryAssignments() {
       <label className="da-check"><input type="checkbox" disabled={locked} checked={confirmed} onChange={event => setConfirmed(event.target.checked)} />Tôi đã kiểm tra Courier và toàn bộ danh sách kiện.</label>
       <div className="da-actions">
       <button className="cp-primary" disabled={locked || !confirmed || !courier || creating && !selection.length} onClick={() => void submit(creating ? 'CREATE' : 'REASSIGN')}>{creating ? 'Xác nhận phân công' : 'Lưu Courier mới'}</button>
-      {load?.assignment.state === 'ASSIGNED' && <button disabled={locked || !confirmed} onClick={() => void submit('REVOKE')}>Thu hồi toàn bộ phân công</button>}
+      {load?.assignment.state === 'ASSIGNED' && <>
+        <button type="button" className="ops-revoke" aria-haspopup="dialog" disabled={locked || !confirmed} onClick={() => revokeDialog.current?.showModal()}>Thu hồi toàn bộ phân công</button>
+        <dialog className="da-revoke-dialog" ref={revokeDialog} key={load.assignment.id + ':' + load.assignment.version} aria-labelledby="da-revoke-title">
+          <h2 id="da-revoke-title">Thu hồi phân công?</h2>
+          <dl>
+            <div><dt>Phân công</dt><dd>{load.assignment.id}</dd></div>
+            <div><dt>Phiên bản</dt><dd>{load.assignment.version}</dd></div>
+            <div><dt>Số kiện</dt><dd>{load.labels.length}</dd></div>
+          </dl>
+          <p>Thao tác này thu hồi toàn bộ nhiệm vụ của Courier trong phân công đã chọn. Kiện hàng vẫn ở trạm.</p>
+          <footer>
+            <button type="button" onClick={() => revokeDialog.current?.close()}>Quay lại</button>
+            <button type="button" className="da-revoke-confirm" disabled={locked || !confirmed} onClick={() => {
+              revokeDialog.current?.close();
+              void submit('REVOKE');
+            }}>Thu hồi phân công</button>
+          </footer>
+        </dialog>
+      </>}
       </div>
     </section>}
+    </div>
   </section>;
 }

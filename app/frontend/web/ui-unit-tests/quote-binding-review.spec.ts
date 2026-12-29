@@ -83,7 +83,7 @@ test('Business recovery rejects a mismatched booking without losing the original
   await page.getByLabel(/^Tôi xác nhận chỉ khai hàng thông thường/).check();
   const confirm = page.getByRole('button', { name: 'Xác nhận đặt vận đơn mô phỏng' });
   const recover = page.getByRole('button', { name: 'Kiểm tra kết quả booking', exact: true });
-  await confirm.click();
+  await confirm.click(); await page.getByRole('dialog').getByRole('button', { name: 'Xác nhận tạo đơn', exact: true }).click();
   const shipment = record.shipment;
   for (const change of [{ creatorAccountId: toolsId(83) }, { preparationVersion: 2 }]) {
     result = { ...record, shipment: { ...shipment, ...change, quote: { ...shipment.quote, ...change } } };
@@ -146,7 +146,7 @@ test('Business booking keeps the original key when a successful response changes
   await page.goto(base + '/create?draft=' + saved.quote.preparationId + '&step=review&quote=' + saved.quote.id);
   await page.getByLabel(/^Tôi xác nhận chỉ khai hàng thông thường/).check();
   const confirm = page.getByRole('button', { name: 'Xác nhận đặt vận đơn mô phỏng' });
-  await confirm.click();
+  await confirm.click(); await page.getByRole('dialog').getByRole('button', { name: 'Xác nhận tạo đơn', exact: true }).click();
   const recover = page.getByRole('button', { name: 'Kiểm tra kết quả booking', exact: true });
   await expect(recover).toBeEnabled();
   await expect(confirm).toBeDisabled();

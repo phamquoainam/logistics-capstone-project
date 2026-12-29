@@ -219,7 +219,11 @@ for (const width of [1440, 768, 390, 360]) test(`workspace chooser stays in view
   const trigger = page.getByRole('button', { name: 'ArgoPost Personal', exact: true }); await trigger.click();
   const choices = page.getByRole('group', { name: 'Chọn không gian làm việc' }), bounds = await choices.boundingBox(), anchor = await trigger.boundingBox();
   expect(bounds!.x).toBeGreaterThanOrEqual(0); expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width); expect(bounds!.y).toBeGreaterThanOrEqual(anchor!.y + anchor!.height);
-  if (width > 760) { const sidebar = await page.locator('.pw-sidebar').boundingBox(); expect(bounds!.x).toBeGreaterThanOrEqual(sidebar!.x + sidebar!.width); }
+  const navigation = page.getByRole('navigation', { name: 'Điều hướng Personal' });
+  if (width > 1000) {
+    const bar = await navigation.boundingBox();
+    expect(bounds!.y).toBeGreaterThanOrEqual(bar!.y + bar!.height);
+  } else await expect(navigation).toBeHidden();
   const personal = choices.getByRole('link', { name: /ArgoPost Personal/ }), business = choices.getByRole('button', { name: /ArgoPost Business/ });
   await expect(personal).toHaveAttribute('aria-current', 'page'); await expect(business).toBeDisabled(); await expect(business).toContainText('Chưa kích hoạt');
   await expect(choices.getByRole('link')).toHaveCount(1);
@@ -263,7 +267,10 @@ test('Personal shell supports narrow navigation, keyboard dismissal and accessib
   }
   const menu = page.getByRole('button', { name: 'Mở menu cá nhân' }); await menu.click();
   await expect(page.getByRole('navigation', { name: 'Điều hướng Personal' })).toBeVisible(); await page.keyboard.press('Escape'); await expect(menu).toBeFocused();
-  await menu.click(); await page.getByLabel('Menu tài khoản Người dùng thử', { exact: true }).click(); await page.locator('.pw-user-dropdown').getByRole('link', { name: 'Hồ sơ cá nhân', exact: true }).click();
+  await menu.click(); await page.getByLabel('Menu tài khoản Người dùng thử', { exact: true }).click();
+  await expect(menu).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.locator('.pw-user-dropdown')).toBeInViewport({ ratio: 1 });
+  await page.locator('.pw-user-dropdown').getByRole('link', { name: 'Hồ sơ cá nhân', exact: true }).click();
   await expect(page.getByLabel('Tên hiển thị trong hồ sơ')).toBeVisible(); await expect(menu).toHaveAttribute('aria-expanded', 'false');
   await page.getByRole('button', { name: 'Đăng xuất', exact: true }).click(); await expect(page.getByRole('heading', { name: 'Đăng nhập bằng mật khẩu' })).toBeVisible();
   await expect(page.locator('.pw-shell')).toHaveCount(0);
@@ -314,7 +321,7 @@ test('mobile labels keyboard navigation and public login layout remain usable', 
 
 test('public website routes, utilities and mobile navigation disclose pending services', async ({ page, context }) => {
   const calls = await fixture(context); await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'ArgoPost', exact: true })).toHaveCount(1);
+  await expect(page.getByRole('heading', { name: 'Gửi một kiện. Theo từng chặng.', exact: true })).toHaveCount(1);
   await expect(page.getByRole('img', { name: /Minh họa các kiện hàng/ })).toBeVisible();
   await page.screenshot({ path: '../../../.demo/spec003-implementation/public-home-desktop.png', fullPage: true, animations: 'disabled' });
   await page.getByRole('tab', { name: 'Ước tính cước' }).click();
@@ -326,7 +333,10 @@ test('public website routes, utilities and mobile navigation disclose pending se
   await page.getByRole('button', { name: 'Mở menu' }).click();
   await page.getByRole('navigation', { name: 'Điều hướng chính' }).getByRole('link', { name: 'Hỗ trợ', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Hỗ trợ khách hàng' })).toBeVisible(); await page.goto('/news');
+  const packing = page.locator('.ps-guide-grid article').filter({ hasText: 'Hướng dẫn đóng gói' });
+  await expect(packing.getByRole('link')).toHaveAttribute('href', '/quote');
   await page.getByRole('button', { name: 'Nền tảng', exact: true }).click();
+  await expect(packing).toHaveCount(0);
   await expect(page.locator('.ps-guide-grid article')).toHaveCount(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect(calls.filter(c => c.path.includes('tracking') || c.path.includes('quote'))).toHaveLength(0);
@@ -358,7 +368,12 @@ test('unknown recovery still opens the same OTP screen and does not expose passw
 });
 test('ArgoPost brand, keyboard utility tabs, reduced motion and responsive navigation', async ({ page, context }) => {
   await fixture(context);await page.emulateMedia({reducedMotion:'reduce'});await page.goto('/');
-  await expect(page.getByRole('link',{name:'ArgoPost, về trang chủ'}).first()).toBeVisible();await expect(page.getByRole('link',{name:'ĐĂNG NHẬP / ĐĂNG KÝ',exact:true})).toBeVisible();
+  await expect(page.getByRole('link',{name:'ArgoPost, về trang chủ'}).first()).toBeVisible();
+  const header = page.getByRole('banner');
+  for (const [name, href] of [['Đăng nhập', '/login'], ['Đăng ký', '/register']]) {
+    const link = header.getByRole('link', { name, exact: true });
+    await expect(link).toBeVisible(); await expect(link).toHaveAttribute('href', href);
+  }
   await page.getByRole('tab',{name:'Tra cứu vận đơn'}).focus();await page.keyboard.press('ArrowRight');await expect(page.getByRole('tab',{name:'Ước tính cước'})).toBeFocused();await expect(page.getByRole('tab',{name:'Ước tính cước'})).toHaveAttribute('aria-selected','true');
   expect(await page.locator('.ps-hero-art img').evaluate(element=>getComputedStyle(element).animationName)).toBe('none');
   await page.setViewportSize({width:360,height:800});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
@@ -393,14 +408,20 @@ test('homepage has compact reasons and ends with neutral action rows instead of 
   await page.mouse.move(0, 0); await cards.first().getByRole('link').focus(); expect(await cards.first().evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(197, 255, 55)');
 });
 
-test('service portraits keep gray air/sea and an ink road default', async ({ page, context }) => {
+test('service portraits keep white air/sea and an ink road default', async ({ page, context }) => {
   await fixture(context); await page.emulateMedia({ reducedMotion: 'reduce' }); await page.goto('/');
   const cards = page.locator('.ps-freight-card'); await expect(cards).toHaveCount(3); await cards.first().scrollIntoViewIfNeeded();
   const boxes = await cards.evaluateAll(elements => elements.map(element => { const box = element.getBoundingClientRect(); return { x: box.x, y: box.y, width: box.width, height: box.height }; }));
   expect(boxes[0].y).toBe(boxes[1].y); expect(boxes[1].y).toBe(boxes[2].y); expect(boxes[1].x).toBeGreaterThan(boxes[0].x); expect(boxes[0].height).toBeGreaterThan(boxes[0].width);
-  for (const card of await page.locator('.ps-freight-card.is-coming').all()) expect(await card.evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(233, 237, 241)');
+  for (const card of await page.locator('.ps-freight-card.is-coming').all()) expect(await card.evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(255, 255, 255)');
   expect(await page.locator('.ps-freight-land').evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(22, 22, 22)');
-  const art = await page.request.get('/media/argopost-freight-scenes-v2.png'); expect(art.ok()).toBe(true); expect(art.headers()['content-type']).toContain('image/png');
+  const art = await page.request.get('/media/argo/transport.png'); expect(art.ok()).toBe(true); expect(art.headers()['content-type']).toContain('image/png');
+  const scenes = await page.locator('.ps-freight-scene').evaluateAll(elements => elements.map(element => {
+    const style = getComputedStyle(element);
+    return { image: style.backgroundImage, start: style.getPropertyValue('--start').trim(), width: style.getPropertyValue('--frame').trim() };
+  }));
+  for (const scene of scenes) expect(scene.image).toContain('/media/argo/transport.png');
+  expect(scenes.map(scene => [scene.start, scene.width])).toEqual([['0', '688'], ['693', '752'], ['1449', '723']]);
   await page.screenshot({ path: '../../../.demo/argopost-ui/portrait-services-desktop.png', fullPage: true, animations: 'disabled' });
   await page.setViewportSize({ width: 390, height: 844 }); await cards.first().scrollIntoViewIfNeeded();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -409,11 +430,11 @@ test('service portraits keep gray air/sea and an ink road default', async ({ pag
 
 test('service cards turn lime and scale on hover without changing unavailable service controls', async ({ page, context }) => {
   await fixture(context); await page.emulateMedia({ reducedMotion: 'no-preference' }); await page.goto('/');
-  await page.locator('#solutions').scrollIntoViewIfNeeded(); await expect(page.locator('#solutions')).toHaveClass(/is-visible/);
+  await page.locator('#solutions').scrollIntoViewIfNeeded(); await expect(page.locator('#solutions')).toBeInViewport();
   const cards = page.locator('.ps-freight-card');
   for (const [index, card] of (await cards.all()).entries()) {
     await page.mouse.move(0, 0);
-    const background = index < 2 ? 'rgb(233, 237, 241)' : 'rgb(22, 22, 22)';
+    const background = index < 2 ? 'rgb(255, 255, 255)' : 'rgb(22, 22, 22)';
     await expect.poll(() => card.evaluate(element => getComputedStyle(element).backgroundColor)).toBe(background);
     await card.hover();
     await expect.poll(() => card.evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(197, 255, 55)');
@@ -438,7 +459,7 @@ test('ArgoPost supplied logos load and public/auth layouts stay within narrow an
       await expect.poll(() => logo.evaluate(element => (element as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await expect(page.getByText('Xác minh email an toàn', { exact: true })).toHaveCount(0);
-      if (route === '/') { await expect(page.locator('.ps-footer .ps-brand img')).toHaveAttribute('src', '/media/argopost-logo-white.png'); await expect(page.locator('.ps-freight-land')).toBeVisible(); }
+      if (route === '/') { await expect(page.locator('.ps-footer .ps-brand img')).toHaveAttribute('src', '/media/argo/mark.png'); await expect(page.locator('.ps-freight-land')).toBeVisible(); }
       if (route === '/login') { await expect(page.getByLabel('Email đã xác minh')).toBeVisible(); await expect(page.getByLabel('Mật khẩu', { exact: true })).toBeVisible(); }
       await page.screenshot({ path: `../../../.demo/argopost-ui/${route === '/' ? 'home' : route.slice(1)}-${width}.png`, fullPage: true, animations: 'disabled' });
     }

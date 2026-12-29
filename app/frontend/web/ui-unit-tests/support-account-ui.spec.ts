@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import type { BrowserContext, Route } from '@playwright/test';
 const account = '10000000-0000-4000-8000-000000000001';
+const noticeCapability = '/api/v1/customer/shipment-notices/capability';
 async function fixture(context: BrowserContext, special?: (route: Route, path: string) => Promise<boolean>, guest = false) {
   const calls: { path: string; method: string }[] = [];
   await context.route('**/api/v1/**', async route => {
@@ -10,6 +11,9 @@ async function fixture(context: BrowserContext, special?: (route: Route, path: s
     if (path.endsWith('/csrf')) return reply({ challenge: 'synthetic-support-csrf' });
     if (path.endsWith('/refresh')) return guest ? reply({ code: 'SESSION_INVALID' }, 401) : reply({ accessToken: 'synthetic-support-access', accountId: account, expiresAt: new Date(Date.now() + 900000).toISOString() });
     if (path.endsWith('/me')) return reply({ accountId: account, displayName: 'Synthetic Customer', verifiedEmail: 'synthetic@example.invalid', securityVersion: 1 });
+    if (path === noticeCapability && request.method() === 'GET') return reply({
+      schemaVersion: 'SHIPMENT_NOTICES_1', scope: { ownerKind: 'PERSONAL', accountId: account, organizationId: null }, state: 'SOURCE_NOT_READY',
+    }, 200, { 'Cache-Control': 'no-store' });
     if (path.endsWith('/logout')) return route.fulfill({ status: 204 });
     if (path.endsWith('/profile')) return reply({ id: account, accountId: account, displayName: 'Synthetic profile', preferredLanguage: 'en', version: 1 }, 200, { ETag: '"v1"' });
     return reply({ code: 'ISOLATED_UI_UNSUPPORTED' }, 503);
@@ -31,7 +35,7 @@ test('support is a peer navigation item with searchable purposeful guidance and 
   await expect(page.locator('.sa-request')).toContainText('Chưa tiếp nhận tải lên');
   await page.getByRole('button', { name: 'Yêu cầu thay đổi vận đơn', exact: true }).click(); await expect(page.locator('.sa-request')).toContainText('không gửi lệnh hủy');
   await expect(page.locator('input[type=file],textarea,button[type=submit]')).toHaveCount(0);
-  expect(calls.filter(c => !c.path.startsWith('/api/v1/customer-auth/'))).toEqual([]);
+  expect(calls.filter(c => !c.path.startsWith('/api/v1/customer-auth/'))).toEqual([{ path: noticeCapability, method: 'GET' }]);
 });
 
 for (const width of [1440, 768, 390, 360]) test(`avatar opens accessible viewport-safe account disclosure at ${width}px`, async ({ page, context }) => {
@@ -57,7 +61,7 @@ test('settings reads real profile preference, exposes no fabricated notification
   await expect(page.getByRole('button', { name: /lưu|thanh toán|xóa dữ liệu/i })).toHaveCount(0);
   await page.getByRole('link', { name: 'Đổi ngôn ngữ ưu tiên' }).click(); await expect(page.getByLabel('Ngôn ngữ ưu tiên')).toHaveValue('en');
   await expect(page.getByText(/Liên hệ tự khai, chưa xác minh/)).toBeVisible();
-  expect(calls.filter(c => !c.path.startsWith('/api/v1/customer-auth/')).every(c => c.path === '/api/v1/customer/profile' && c.method === 'GET')).toBe(true);
+  expect(calls.filter(c => !c.path.startsWith('/api/v1/customer-auth/')).every(c => (c.path === '/api/v1/customer/profile' || c.path === noticeCapability) && c.method === 'GET')).toBe(true);
 });
 
 test('failed and foreign profile reads cannot show a made-up saved preference; retry is read-only', async ({ page, context }) => {

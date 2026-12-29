@@ -35,7 +35,9 @@ test('unavailable is separate from empty, explicit retry recovers and private DT
 });
 test('expired session returns to login and Dashboard-only account never requests events', async ({ page, context, browser }) => {
   await fixture(context, { status: 401 }); await page.goto(origin + '/admin/security?tab=events'); await expect(page).toHaveURL(origin + '/admin/login');
-  const other = await browser.newContext(); try { const urls = await fixture(other, { readOnly: true }); const p = await other.newPage(); await p.goto(origin + '/admin/security?tab=events'); await expect(p.getByRole('heading', { name: 'Cần quyền quản lý Identity', exact: true })).toBeVisible(); expect(urls).toHaveLength(0); } finally { await other.close(); }
+  const other = await browser.newContext(); try { const urls = await fixture(other, { readOnly: true }); const p = await other.newPage(); await p.goto(origin + '/admin/security?tab=events'); await expect(p.getByRole('heading', { name: 'Cần quyền quản lý Identity', exact: true })).toBeVisible(); expect(urls).toHaveLength(0);
+    await p.evaluate(() => document.fonts.ready.then(() => undefined));
+  } finally { await other.close(); }
 });
 test('late event response is discarded after leaving the own-history tab', async ({ page, context }) => {
   await fixture(context); let release!: () => void, seen!: () => void;

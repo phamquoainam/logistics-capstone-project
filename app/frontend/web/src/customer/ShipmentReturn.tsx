@@ -93,6 +93,7 @@ function ReturnForm({ scope, shipment }: { scope: ReturnCommand; shipment: Props
       : <><fieldset><legend>Kiện cần yêu cầu hoàn</legend>{shipment.parcels.map(p => <label className="sr-choice" key={p.id}>
         <input type="checkbox" checked={selected.includes(p.id)} onChange={event => setSelected(ids => event.target.checked ? [...ids, p.id] : ids.filter(id => id !== p.id))} />
         Kiện {p.parcelNumber} · {p.facts.description}</label>)}</fieldset>
+        <p className="pw-small" role="status">Đã chọn {selected.length}/{shipment.parcels.length} kiện</p>
         <button type="button" className="pw-secondary" disabled={!selected.length} onClick={() => void send('preview')}>Kiểm tra điều kiện hoàn</button></>}
   </section>;
 }

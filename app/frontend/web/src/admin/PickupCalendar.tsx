@@ -93,11 +93,11 @@ function CalendarDay({ station }: { station: Station }) {
     {day && <>
       <p>{day.closed ? 'Ngày nghỉ lấy hàng' : 'Không có lịch nghỉ'} · Phiên bản lịch nghỉ {day.closureVersion}</p>
       {(day.stationVersion !== station.version || day.zoneId !== station.timezone) && <p role="alert">Hãy mở lại chi tiết bưu cục để xem cấu hình mới.</p>}
-      {day.slots.length ? <div className="ap-table-scroll"><table aria-label="Khung giờ lấy hàng">
+      {day.slots.length ? <div className="ap-table-scroll"><table data-records="" aria-label="Khung giờ lấy hàng">
         <thead><tr><th>Giờ lấy</th><th>Vùng</th><th>Dịch vụ</th><th>Bộ dữ liệu</th><th>Đã đặt / Sức chứa</th><th>Phiên bản</th>{writable && <th>Thao tác</th>}</tr></thead>
-        <tbody>{day.slots.map(s => <tr key={s.id}><td>{time(s.startsAt)} – {time(s.endsAt)}</td>
-          <td>{s.areaCode}</td><td>{s.serviceCode}</td><td>{s.datasetVersion}</td><td>{s.booked} / {s.capacity}</td><td>{s.version}</td>
-          {writable && <td>{s.booked ? 'Đã có đơn' : day.closed || Date.parse(s.startsAt) <= Date.now() ? 'Đã đóng' :
+        <tbody>{day.slots.map(s => <tr key={s.id}><td data-label="Giờ lấy">{time(s.startsAt)} – {time(s.endsAt)}</td>
+          <td data-label="Vùng">{s.areaCode}</td><td data-label="Dịch vụ">{s.serviceCode}</td><td data-label="Bộ dữ liệu">{s.datasetVersion}</td><td data-label="Đã đặt / Sức chứa">{s.booked} / {s.capacity}</td><td data-label="Phiên bản">{s.version}</td>
+          {writable && <td data-label="Thao tác">{s.booked ? 'Đã có đơn' : day.closed || Date.parse(s.startsAt) <= Date.now() ? 'Đã đóng' :
             <button className="ap-secondary" disabled={!!edit || busy} onClick={() => setEdit(s)}>Sửa khung giờ</button>}</td>}
         </tr>)}</tbody>
       </table></div> : <p>Chưa có khung giờ lấy hàng trong ngày.</p>}

@@ -1,3 +1,4 @@
+import ArgoBrand from '../Brand';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { acceptIamInvitation, clearIamInvitation, hasIamInvitation, IamInvitationError } from './iam-invitation';
@@ -32,7 +33,9 @@ export default function IamActivation() {
       else { pending.current = undefined; setUncertain(false); setPassword(''); setConfirmation(''); if (['TOKEN_INVALID_OR_EXPIRED', 'IDEMPOTENCY_CONFLICT'].includes(code)) clearIamInvitation(); }
     } finally { running.current = false; if (owner.active) setBusy(false); }
   }
-  return <main className="iw-admin ap-root ap-login"><section className="ap-login-card ap-activation" aria-labelledby="iam-activation-title">
+  return <main className="iw-admin ap-root ap-login">
+    <header><Link className="ap-brand" to="/admin/login" onClick={clearIamInvitation}><ArgoBrand /><span>Quản trị danh tính</span></Link></header>
+    <section className="ap-login-card ap-activation" aria-labelledby="iam-activation-title">
     <h1 id="iam-activation-title">Kích hoạt tài khoản IAM</h1>
     {available ? <><p>Xác minh email và đặt mật khẩu cho tài khoản quản trị IAM. Hoàn tất bước này rồi đăng nhập riêng.</p><form onSubmit={event => { event.preventDefault(); void submit(); }}>
       <fieldset disabled={busy || uncertain}><label htmlFor="iam-new-password">Mật khẩu mới</label><input id="iam-new-password" type="password" autoComplete="new-password" required value={password} onChange={event => setPassword(event.target.value)} /><label htmlFor="iam-confirm-password">Nhập lại mật khẩu</label><input id="iam-confirm-password" type="password" autoComplete="new-password" required value={confirmation} onChange={event => setConfirmation(event.target.value)} /></fieldset>

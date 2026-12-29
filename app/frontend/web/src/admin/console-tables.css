@@ -1,0 +1,99 @@
+/* Comparison grids keep their scroll region. Record lists put the identifier first. */
+:is(.iw-admin, .iw-ops) .iw-main table[data-records] {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: start;
+  font-size: 14px;
+}
+:is(.iw-admin, .iw-ops) .iw-main table[data-records] :is(th, td) {
+  padding: 12px 16px;
+  vertical-align: middle;
+  text-align: start;
+  line-height: 1.5;
+}
+:is(.iw-admin, .iw-ops) .iw-main table[data-records] tbody tr:focus-within {
+  background: #f7faee;
+}
+:is(.iw-admin, .iw-ops) .iw-main table[data-records] tbody tr[aria-selected="true"] {
+  background: var(--tint);
+}
+:is(.iw-admin, .iw-ops) .iw-main table[data-records] code {
+  color: var(--ink);
+  font: 500 13px/1.5 var(--font);
+  overflow-wrap: anywhere;
+}
+:is(.iw-admin, .iw-ops) .iw-main td[data-label="Trạng thái"] {
+  font-weight: 500;
+}
+:is(.iw-admin, .iw-ops) .iw-main table[data-records] :is(button, a) {
+  white-space: normal;
+}
+@media (max-width: 735px) {
+  :is(.iw-admin, .iw-ops) .iw-main {
+    table[data-records], table[data-records] > :is(caption:not(.ps-sr-only, .cp-sr-only), tbody) {
+      display: block;
+      min-width: 0;
+      width: 100%;
+    }
+    table[data-records] { position: relative; }
+    table[data-records] > thead {
+      inset: 0 auto auto 0;
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      clip-path: inset(50%);
+      overflow: hidden;
+    }
+    table[data-records] > tbody > tr {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-items: start;
+      gap: 12px 16px;
+      padding: 16px;
+      border-bottom: 1px solid var(--rule);
+      font-size: 14px;
+    }
+    table[data-records] > tbody > tr:last-child { border-bottom: 0; }
+    table[data-records] > tbody > tr > :is(th, td) {
+      display: block;
+      padding: 0;
+      border: none;
+      min-width: 0;
+      width: auto;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      text-align: start;
+      font-size: 14px;
+    }
+    table[data-records] > tbody > tr > :is(th, td):first-child {
+      font-weight: 600;
+    }
+    table[data-records] > tbody > tr > :is(:first-child, [colspan], [data-label="Thao tác"],
+      [data-label="Chi tiết"], [data-label="Email"], [data-label="Tiếp nhận"], [data-label="Mã kiện"],
+      [data-label="Nhận ban đầu"], [data-label="Mã tương quan"], [data-label="Mã sự kiện"],
+      [data-label="Định danh"], [data-label="Quyền"], [data-label="Mã tài nguyên"]) {
+      grid-column: 1 / -1;
+    }
+    table[data-records] [data-label]::before {
+      display: block;
+      content: attr(data-label);
+      content: attr(data-label) / "";
+      font: 400 12px/1.5 var(--font);
+      color: var(--quiet);
+      margin-bottom: 4px;
+    }
+    table[data-records] :is([data-label="Thao tác"], [data-label="Chi tiết"], [data-label="Tiếp nhận"]):has(button, a)::before {
+      content: none;
+    }
+    table[data-records] tbody :is(button, a) {
+      display: inline-flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 44px;
+    }
+    table[data-records] tbody :is(code, time, span, strong) {
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+  }
+}

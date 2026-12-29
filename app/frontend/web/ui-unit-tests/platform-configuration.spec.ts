@@ -39,7 +39,7 @@ test('D8 refresh failures and malformed responses erase prior rows and recovery 
   state.malformed = false;await page.getByRole('button', { name: 'Làm mới cấu hình', exact: true }).click();await expect(page.locator('tbody tr')).toHaveCount(8);await expect(page.locator('time').first()).toHaveAttribute('datetime', capturedAt);
 });
 test('D8 denied permission and foreign or duplicate query never request configuration', async ({ page, context }) => {
-  const { calls } = await fixture(context, false);await page.goto(origin + '/admin/platform/configuration');await expect(page.getByText(/Trang này chưa có capability được cấp trong context hiện tại/)).toBeVisible();expect(calls.filter(path => path === endpoint)).toHaveLength(0);
+  const { calls } = await fixture(context, false);await page.goto(origin + '/admin/platform/configuration');await expect(page.getByRole('alert').getByText('Bạn chưa có quyền truy cập nội dung này trong phiên hiện tại.', {exact: true})).toBeVisible();expect(calls.filter(path => path === endpoint)).toHaveLength(0);
   const blocked = await fixture(context);
   for (const query of ['?key=secret', '?tab=a&tab=b', '?environment=PRODUCTION']) { await page.goto(origin + '/admin/platform/configuration' + query);await expect(page.getByRole('heading', { name: 'Tham số cấu hình không hợp lệ', exact: true })).toBeVisible();await expect(page.locator('tbody tr')).toHaveCount(0); }
   expect(blocked.calls.filter(path => path === endpoint)).toHaveLength(0);

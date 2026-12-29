@@ -218,7 +218,7 @@ for (const business of [false, true]) for (const fault of (business ? ['measurem
 }
 
 async function bookForManagement(page: Page) {
-  await page.goto('/merchant/' + organizationA + '/create'); await fill(page); await page.getByRole('button', { name: 'Xem lại thông tin', exact: true }).click(); await page.getByRole('checkbox').check(); await page.getByRole('button', { name: 'Lấy báo giá mô phỏng', exact: true }).click(); await page.getByRole('button', { name: 'Xác nhận đặt vận đơn mô phỏng', exact: true }).click(); await expect(page.getByLabel('Kiện hàng đã lưu')).toBeVisible();
+  await page.goto('/merchant/' + organizationA + '/create'); await fill(page); await page.getByRole('button', { name: 'Xem lại thông tin', exact: true }).click(); await page.getByRole('checkbox').check(); await page.getByRole('button', { name: 'Lấy báo giá mô phỏng', exact: true }).click(); await page.getByRole('button', { name: 'Xác nhận đặt vận đơn mô phỏng', exact: true }).click(); await page.getByRole('dialog').getByRole('button', { name: 'Xác nhận tạo đơn', exact: true }).click(); await expect(page.getByLabel('Kiện hàng đã lưu')).toBeVisible();
 }
 test('Management filters survive detail, eight tabs and return without duplicated list screens', async ({ page, context }) => {
   const api = await shippingFixture(context); await bookForManagement(page); const path = '/merchant/' + organizationA + '/shipments'; await page.goto(path + '?category=WAITING&sourceChannel=WEB&sort=FEE_DESC'); await expect(page.getByRole('heading', { name: 'Quản lý vận đơn', exact: true })).toBeVisible(); await expect(page.locator('.om-table tbody tr')).toHaveCount(1); expect(api.managementRequests.some(q => q.includes('sourceChannel=WEB') && q.includes('status=WAITING_FOR_HANDOVER'))).toBe(true);
@@ -260,10 +260,10 @@ test('Management facility-scoped member uses server admission and row actions wi
   await page.goto('/merchant/' + organizationA + '/shipments'); await expect(page.getByRole('navigation', { name: 'Điều hướng Business' }).getByRole('link', { name: 'Quản lý vận đơn', exact: true })).toBeVisible(); await expect(page.locator('.om-table tbody tr')).toHaveCount(1); await expect(page.getByRole('button', { name: 'Xuất CSV', exact: true })).toBeEnabled(); await page.getByRole('link', { name: 'Xem chi tiết', exact: true }).click(); await expect(page.getByRole('button', { name: 'Phân công / chuyển trách nhiệm' })).toBeEnabled();
 });
 test('Business saved review quotes and books with its own namespace then shows immutable detail and private label', async ({ page, context }) => {
-  const api = await shippingFixture(context); await page.goto('/merchant/' + organizationA + '/create'); await fill(page); await page.getByRole('button', { name: 'Xem lại thông tin', exact: true }).click(); await page.getByRole('checkbox').check(); await page.getByRole('button', { name: 'Lấy báo giá mô phỏng', exact: true }).click(); await expect(page.locator('.pb-total')).toContainText('25.000'); await page.getByRole('button', { name: 'Xác nhận đặt vận đơn mô phỏng', exact: true }).click(); await expect(page.getByRole('heading', { name: 'Chi tiết vận đơn doanh nghiệp', exact: true })).toBeVisible(); await expect(page.locator('.pb-unpaid')).toHaveText('UNPAID'); await expect(page.getByLabel('Kiện hàng đã lưu')).toContainText('Synthetic parcel'); const download = page.waitForEvent('download'); await page.getByRole('button', { name: 'Tải nhãn tất cả kiện', exact: true }).click(); expect((await download).suggestedFilename()).toMatch(/^argopost-.*\.pdf$/); expect(api.quotes()).toBe(1); expect(api.bookings()).toBe(1); expect(api.api.requests.some(r => r.includes('/customer/addresses'))).toBe(false);
+  const api = await shippingFixture(context); await page.goto('/merchant/' + organizationA + '/create'); await fill(page); await page.getByRole('button', { name: 'Xem lại thông tin', exact: true }).click(); await page.getByRole('checkbox').check(); await page.getByRole('button', { name: 'Lấy báo giá mô phỏng', exact: true }).click(); await expect(page.locator('.pb-total')).toContainText('25.000'); await page.getByRole('button', { name: 'Xác nhận đặt vận đơn mô phỏng', exact: true }).click(); await page.getByRole('dialog').getByRole('button', { name: 'Xác nhận tạo đơn', exact: true }).click(); await expect(page.getByRole('heading', { name: 'Chi tiết vận đơn doanh nghiệp', exact: true })).toBeVisible(); await expect(page.locator('.pb-unpaid')).toHaveText('UNPAID'); await expect(page.getByLabel('Kiện hàng đã lưu')).toContainText('Synthetic parcel'); const download = page.waitForEvent('download'); await page.getByRole('button', { name: 'Tải nhãn tất cả kiện', exact: true }).click(); expect((await download).suggestedFilename()).toMatch(/^argopost-.*\.pdf$/); expect(api.quotes()).toBe(1); expect(api.bookings()).toBe(1); expect(api.api.requests.some(r => r.includes('/customer/addresses'))).toBe(false);
 });
 test('unknown Business Booking locks edit and resolves its scoped receipt without another POST', async ({ page, context }) => {
-  const api = await shippingFixture(context, true); await page.goto('/merchant/' + organizationA + '/create'); await fill(page); await page.getByRole('button', { name: 'Xem lại thông tin', exact: true }).click(); await page.getByRole('checkbox').check(); await page.getByRole('button', { name: 'Lấy báo giá mô phỏng', exact: true }).click(); await page.getByRole('button', { name: 'Xác nhận đặt vận đơn mô phỏng', exact: true }).click(); await expect(page.getByRole('button', { name: '← Chỉnh sửa thông tin', exact: true })).toBeDisabled(); await page.getByRole('button', { name: 'Kiểm tra kết quả booking', exact: true }).click(); await expect(page.getByRole('heading', { name: 'Chi tiết vận đơn doanh nghiệp', exact: true })).toBeVisible(); expect(api.bookings()).toBe(1);
+  const api = await shippingFixture(context, true); await page.goto('/merchant/' + organizationA + '/create'); await fill(page); await page.getByRole('button', { name: 'Xem lại thông tin', exact: true }).click(); await page.getByRole('checkbox').check(); await page.getByRole('button', { name: 'Lấy báo giá mô phỏng', exact: true }).click(); await page.getByRole('button', { name: 'Xác nhận đặt vận đơn mô phỏng', exact: true }).click(); await page.getByRole('dialog').getByRole('button', { name: 'Xác nhận tạo đơn', exact: true }).click(); await expect(page.getByRole('button', { name: '← Chỉnh sửa thông tin', exact: true })).toBeDisabled(); await page.getByRole('button', { name: 'Kiểm tra kết quả booking', exact: true }).click(); await expect(page.getByRole('heading', { name: 'Chi tiết vận đơn doanh nghiệp', exact: true })).toBeVisible(); expect(api.bookings()).toBe(1);
 });
 test('expired Business Quote cannot send a Booking', async ({ page, context }) => {
   const api = await shippingFixture(context, false, true); await page.goto('/merchant/' + organizationA + '/create'); await fill(page); await page.getByRole('button', { name: 'Xem lại thông tin', exact: true }).click(); await page.getByRole('checkbox').check(); await page.getByRole('button', { name: 'Lấy báo giá mô phỏng', exact: true }).click(); await expect(page.getByRole('button', { name: 'Xác nhận đặt vận đơn mô phỏng', exact: true })).toBeDisabled({ timeout: 8000 }); expect(api.bookings()).toBe(0);
@@ -311,7 +311,7 @@ test('Pickup Business · explicit schedule and draft binding', async ({ page, co
   await page.goto('/merchant/' + organizationA + '/create');
   await fill(page);
   await page.getByRole('button', { name: 'Xem lại thông tin', exact: true }).click();
-  await page.getByLabel('Cách gửi hàng').selectOption('pickup');
+  await page.getByRole('radio', { name: 'Lấy tại địa chỉ người gửi', exact: true }).check();
   const price = page.getByRole('button', { name: 'Lấy báo giá mô phỏng', exact: true });
   await page.getByLabel('Tôi xác nhận chỉ khai hàng thông thường', { exact: false }).check();
   await expect(price).toBeDisabled();
@@ -326,7 +326,7 @@ test('Pickup Business · explicit schedule and draft binding', async ({ page, co
   await page.getByRole('button', { name: 'Cập nhật lịch' }).click();
   await expect(price).toBeDisabled();
   await expect(page.locator('.pb-total')).toHaveCount(0);
-  await page.getByLabel('Cách gửi hàng').selectOption('drop-off');
+  await page.getByRole('radio', { name: 'Gửi tại bưu cục', exact: true }).check();
   await expect(choices).toHaveCount(0);
   await expect(price).toBeEnabled();
 });
@@ -352,11 +352,11 @@ test('Pickup Business · only manage the original shipment under current Merchan
   await page.goto('/merchant/' + organizationA + '/create');
   await fill(page);
   await page.getByRole('button', { name: 'Xem lại thông tin', exact: true }).click();
-  await page.getByLabel('Cách gửi hàng').selectOption('pickup');
+  await page.getByRole('radio', { name: 'Lấy tại địa chỉ người gửi', exact: true }).check();
   await page.getByLabel('Khung giờ lấy hàng').selectOption(slot.slotId);
   await page.getByRole('checkbox').check();
   await page.getByRole('button', { name: 'Lấy báo giá mô phỏng', exact: true }).click();
-  await page.getByRole('button', { name: 'Xác nhận đặt vận đơn mô phỏng', exact: true }).click();
+  await page.getByRole('button', { name: 'Xác nhận đặt vận đơn mô phỏng', exact: true }).click(); await page.getByRole('dialog').getByRole('button', { name: 'Xác nhận tạo đơn', exact: true }).click();
   await page.getByRole('tab', { name: 'Lấy hàng & Giao hàng' }).click();
   const panel = page.getByRole('region', { name: 'Quản lý lịch lấy hàng' });
   await expect(panel).toContainText('09:00');
@@ -377,14 +377,14 @@ test('Changing handover method clears COD, slot and incompatible quotes', async 
   await page.getByRole('checkbox', { name: /Tôi xác nhận chỉ khai/ }).check();
   const cash = page.getByRole('checkbox', { name: /Thu hộ người gửi/ });
   const price = page.getByRole('button', { name: 'Lấy báo giá mô phỏng', exact: true });
-  const method = page.getByLabel('Cách gửi hàng');
+  const method = page.getByRole('radiogroup', { name: 'Cách gửi hàng' });
   const choices = page.getByLabel('Khung giờ lấy hàng');
   const amount = page.getByLabel('Số tiền thu hộ (VND)');
   await cash.check();
   await amount.fill('125000');
   await price.click();
   await expect(page.locator('.pb-quote')).toContainText('125.000 VND');
-  await method.selectOption('pickup');
+  await method.getByRole('radio', { name: 'Lấy tại địa chỉ người gửi', exact: true }).check();
   await expect(cash).toHaveCount(0);
   await expect(amount).toHaveCount(0);
   await expect(page.locator('.pb-quote')).toHaveCount(0);
@@ -393,7 +393,7 @@ test('Changing handover method clears COD, slot and incompatible quotes', async 
   await price.click();
   await expect(page.locator('.pb-policy-summary')).toContainText('Asia/Ho_Chi_Minh');
   await expect(page.locator('.pb-quote')).not.toContainText('125.000 VND');
-  await method.selectOption('drop-off');
+  await method.getByRole('radio', { name: 'Gửi tại bưu cục', exact: true }).check();
   await expect(choices).toHaveCount(0);
   await expect(page.locator('.pb-quote')).toHaveCount(0);
   await expect(cash).not.toBeChecked();

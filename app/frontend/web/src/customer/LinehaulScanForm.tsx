@@ -31,11 +31,11 @@ export function LinehaulScanForm({ field, kind, onKind, mismatch, value, onValue
       </select>
     </label>}
     <label className="st-scan-value">Mã quét
-      <input ref={field} aria-invalid={mismatch ? true : undefined} aria-describedby={value ? hint : warning ? 'receiving-scan-warning' : undefined}
+      <input ref={field} className="ops-scan-input" enterKeyHint="go" autoCapitalize="none" aria-invalid={mismatch ? true : undefined} aria-describedby={value ? hint : warning ? 'receiving-scan-warning' : undefined}
         disabled={locked} value={value} onChange={event => onValue(event.target.value)}
         maxLength={maxLength} autoComplete="off" spellCheck={false} required />
     </label>
-    <button disabled={locked || !valid}>Đối chiếu mã đã quét</button>
+    <button className="cp-primary" disabled={locked || !valid}>Đối chiếu mã đã quét</button>
     {value && <>
       <button type="button" disabled={locked} onClick={() => {
         onValue('');

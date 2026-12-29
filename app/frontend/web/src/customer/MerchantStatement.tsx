@@ -28,10 +28,10 @@ function Lines({ label, items }: { label: string; items: StatementDetail['shipme
 
 function Breakdown({ data }: { data: StatementDetail }) {
   const row = data.summary;
-  return <>
+  return <div className="mw-split">
     <section className="pw-panel">
       <header className="pw-panel-heading"><h2>Kỳ {row.businessDate.split('-').reverse().join('/')}</h2>
-        <strong>{payments[row.payment]}</strong></header>
+        <strong data-payment={row.payment}>{payments[row.payment]}</strong></header>
       <dl>
         <div><dt>COD đủ điều kiện</dt><dd>{money(row.grossVnd)}</dd></div>
         <div><dt>Khấu trừ</dt><dd>{money(row.deductionsVnd)}</dd></div>
@@ -39,9 +39,11 @@ function Breakdown({ data }: { data: StatementDetail }) {
       </dl>
       <p>Mã quyết toán · {row.settlement}</p>
     </section>
-    <Lines label="Vận đơn" items={data.shipments} />
-    <Lines label="Khoản khấu trừ" items={data.deductions} />
-  </>;
+    <div className="se-column">
+      <Lines label="Vận đơn" items={data.shipments} />
+      <Lines label="Khoản khấu trừ" items={data.deductions} />
+    </div>
+  </div>;
 }
 
 export function MerchantStatement({ context }: { context: BusinessContext }) {
@@ -78,6 +80,7 @@ export function MerchantStatement({ context }: { context: BusinessContext }) {
         {loading ? 'Đang tra cứu…' : result?.state === 'unavailable' ? 'Thử lại' : 'Xem bản kê'}
       </button>
     </form>
+    {!result && <p>Chọn ngày đối soát để xem các vận đơn, khoản khấu trừ và trạng thái chi trả trong kỳ.</p>}
     <div role="status">{loading ? 'Đang kiểm tra bản kê…' : result?.state === 'empty'
       ? 'Chưa có bản kê cho ngày đã chọn.' : result?.state === 'ready'
         ? 'Đã tải bản kê cho ' + result.data.shipments.length + ' vận đơn.' : null}</div>

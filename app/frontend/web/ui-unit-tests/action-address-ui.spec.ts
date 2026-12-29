@@ -3,6 +3,7 @@ import type { BrowserContext } from '@playwright/test';
 import type { AddressInput, PersonalAddress } from '../src/customer/client';
 const account = '10000000-0000-4000-8000-000000000001', id = '10000000-0000-4000-8000-000000000010';
 const address = (patch: Partial<PersonalAddress> = {}): PersonalAddress => ({ id, accountId: account, kind: 'SENDER', label: 'Synthetic home', contactName: 'Synthetic contact', contactPhone: '+84901234567', address: { country: 'VN', administrativeArea: 'Synthetic area', locality: 'Synthetic locality', addressLine: 'Synthetic street' }, isDefault: false, verificationStatus: 'UNVERIFIED', version: 1, createdAt: '2026-11-01T00:00:00Z', updatedAt: '2026-11-01T00:00:00Z', ...patch });
+const noticeCapability = '/api/v1/customer/shipment-notices/capability';
 async function source(context: BrowserContext, options: { duplicate?: boolean; failure?: boolean; foreign?: boolean; wrongKind?: boolean; stale?: boolean; unknownDefault?: boolean; laterPage?: boolean } = {}) {
   const reads: URL[] = [], writes: { path: string; body: AddressInput; etag?: string; key?: string }[] = [];
   let current = address(), committed = false;
@@ -13,6 +14,9 @@ async function source(context: BrowserContext, options: { duplicate?: boolean; f
     if (path.endsWith('/csrf')) return reply({ challenge: 'synthetic-ui-csrf' });
     if (path.endsWith('/refresh')) return reply({ accessToken: 'synthetic-ui-access', accountId: account, expiresAt: new Date(Date.now() + 900000).toISOString() });
     if (path.endsWith('/me')) return reply({ accountId: account, displayName: 'Synthetic Customer', verifiedEmail: 'synthetic@example.invalid', securityVersion: 1 });
+    if (path === noticeCapability && request.method() === 'GET') return reply({
+      schemaVersion: 'SHIPMENT_NOTICES_1', scope: { ownerKind: 'PERSONAL', accountId: account, organizationId: null }, state: 'SOURCE_NOT_READY',
+    }, 200, { 'Cache-Control': 'no-store' });
     if (path.includes('/address-receipts/')) return reply({ operationId: 'updatePersonalAddress', targetId: id, outcome: 'COMMITTED', version: 2 });
     if (path.endsWith('/addresses') && request.method() === 'GET') {
       const scanning = url.searchParams.get('search')?.startsWith('+84');
@@ -42,7 +46,14 @@ test('Address Book belongs only to Management and copies an owned contact into a
   await expect(page.getByRole('complementary').getByRole('link', { name: 'Sổ địa chỉ', exact: true })).toHaveCount(1);
   await page.getByRole('button', { name: 'Dùng tạo vận đơn', exact: true }).click(); await expect(page.locator('#sender-name')).toHaveValue('Synthetic contact'); await expect(page.locator('#sender-addressLine')).toHaveValue('Synthetic street');
   expect(calls.reads.some(u => u.pathname.endsWith('/addresses/' + id))).toBe(true); expect(calls.writes).toHaveLength(0);
+  const leaving = page.waitForEvent('dialog').then(async dialog => {
+    expect(dialog.type()).toBe('confirm');
+    expect(dialog.message()).toContain('Rời trang sẽ bỏ nội dung chưa lưu');
+    await dialog.accept();
+  });
   await page.locator('.se-contact').first().getByRole('link', { name: 'Sổ địa chỉ', exact: false }).click();
+  await leaving;
+  expect(calls.writes).toHaveLength(0);
   await expect(page.locator('#personal-management-links')).toBeVisible(); await expect(page.locator('#personal-management-links').getByRole('link', { name: 'Sổ địa chỉ', exact: true })).toHaveClass('active');
 });
 for (const kind of ['foreign', 'wrongKind'] as const) test(`${kind} selected contact never fills a shipment or becomes a successful write`, async ({ page, context }) => {
@@ -80,7 +91,8 @@ test('Action Center is explicitly unavailable in both views and never turns UNPA
   const calls = await source(context); await page.goto('/personal/action-required'); await expect(page.getByRole('heading', { name: 'Chưa có nguồn yêu cầu xử lý' })).toBeVisible();
   await page.getByRole('button', { name: 'Yêu cầu đã gửi', exact: true }).click(); await expect(page.getByRole('heading', { name: 'Chưa mở theo dõi yêu cầu đã gửi' })).toBeVisible();
   await page.getByText('Những vấn đề và phản hồi sẽ được quản lý tại đây', { exact: true }).click(); await expect(page.locator('.ac-guide')).toContainText('UNPAID không tự trở thành sự cố');
-  expect(calls.reads.filter(u => !/\/(me|csrf)$/.test(u.pathname))).toHaveLength(0); expect(calls.writes).toHaveLength(0); await expect(page.getByRole('button', { name: /Giao lại|Xác nhận|Bồi thường|Thu tiền/ })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Thông báo vận đơn, nguồn chưa sẵn sàng' })).toBeVisible();
+  expect(calls.reads.filter(u => !/\/(me|csrf)$/.test(u.pathname) && u.pathname + u.search !== noticeCapability)).toHaveLength(0); expect(calls.writes).toHaveLength(0); await expect(page.getByRole('button', { name: /Giao lại|Xác nhận|Bồi thường|Thu tiền/ })).toHaveCount(0);
 });
 for (const width of [1440, 390]) test(`address and action layouts remain bounded at ${width}px`, async ({ page, context }) => {
   await source(context); await page.setViewportSize({ width, height: 960 });

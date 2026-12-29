@@ -54,16 +54,8 @@ function Login() {
   return <main className="iw-admin ap-root ap-login">
     <header><Brand /><a className="ap-public-link" href="/">Website ArgoPost</a></header>
     <div className="ap-login-layout">
-      <aside className="ap-introduction">
-        <h1>Quản trị mạng lưới ArgoPost</h1>
-        <p>Theo dõi vận đơn, quản lý điểm phục vụ và kiểm tra quyền của nhân viên theo phạm vi được giao.</p>
-        <ol className="ap-login-route" aria-label="Tuyến vận chuyển">
-          <li>Điểm gửi</li><li>Trung chuyển</li><li>Điểm phát</li>
-        </ol>
-      </aside>
       <section className="ap-login-card" aria-labelledby="admin-login-title">
-        <span className="ap-auth-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6l8-3Z" /><path d="m8.5 12 2.5 2.5 4.5-5" /></svg></span>
-        <h2 id="admin-login-title">{active ? 'Chuyển sang ' + target : 'Đăng nhập ' + (target ?? 'quản trị')}</h2>
+        <h1 id="admin-login-title">{active ? 'Chuyển sang ' + target : 'Đăng nhập ' + (target ?? 'quản trị')}</h1>
         {location.state?.activated === true && <p role="status">Đã xác minh và đặt mật khẩu thành công. Hãy đăng nhập bằng tên đăng nhập trong email.</p>}
         {active ? <>
           <p>Bạn đang dùng {current} với tài khoản <strong>{active.displayName}</strong>. Đăng xuất phiên này để xác thực bằng tài khoản {target}. Các thẻ dùng chung phiên cũng sẽ đăng xuất.</p>

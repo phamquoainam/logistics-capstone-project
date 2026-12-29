@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import type { ComponentProps, FormEvent, ReactNode } from 'react';
+import type { ComponentProps, FormEvent } from 'react';
 import { areaName, roadServices } from './pilot-locations';
 import { Link, Navigate, useLocation, useSearchParams } from 'react-router-dom';
 import { customerClient, CustomerApiError } from './client';
@@ -8,6 +8,7 @@ import { metricDefinitions, receiptNote } from './analytics-data';
 import type { AnalyticsMetric, AnalyticsReport, MetricId } from './analytics-data';
 import { AnalyticsParcelChart, AnalyticsRouteChart, AnalyticsSparkline, AnalyticsStatusDonut, AnalyticsTimeChart } from './AnalyticsCharts';
 import { AnalyticsPeriodPicker } from './AnalyticsPeriodPicker';
+import { ShipmentProgress } from './ShipmentProgress';
 import './analytics.css';
 
 const statusLabel = { WAITING_FOR_HANDOVER: metricDefinitions.AWAITING_HANDOVER.title, AT_STATION: 'Đã nhận tại Station' };
@@ -96,14 +97,37 @@ function Breakdown({ data, drill, dimension }: { data: AnalyticsReport; drill: D
     {dimension === 'fees' && <section className="an-card an-fee-card"><div className="an-card-heading"><div><span className="an-eyebrow">CHI PHÍ</span><h2>Cước & nghĩa vụ</h2></div><Info title="Cước và nghĩa vụ" text="Cước xác nhận và nghĩa vụ UNPAID là hai cách nhìn cùng nghĩa vụ; không cộng chúng lại và không coi là tiền đã thu." /></div>{(['CONFIRMED_FEES', 'UNPAID_OBLIGATIONS'] as MetricId[]).map(id => <AnalyticsLink key={id} to={drill('fees', id === 'UNPAID_OBLIGATIONS' ? { obligation: 'UNPAID' } : {})}><span>{metricDefinitions[id].title}</span><strong>{money(data.metrics.find(m => m.id === id)!.value)}</strong></AnalyticsLink>)}<p className="an-footnote">UNPAID là trạng thái khi đặt đơn. Số tiền chưa phản ánh các lần hủy đơn hoặc thanh toán sau đó.</p></section>}
   </div>;
 }
-function Overview({ data, drill, recent, parameters, change, fees, setFees }: { data: AnalyticsReport; drill: Drill; recent: ReactNode; parameters: URLSearchParams; change: (p: URLSearchParams) => void; fees: boolean; setFees: (fees: boolean) => void }) {
+function LatestShipment({ data, parameters }: { data: AnalyticsReport; parameters: URLSearchParams }) {
+  const location = useLocation();
+  const latest = data.shipments.items[0];
+  if (!latest) return null;
+  const target = '/personal/shipments/' + latest.id;
+  const state = { analyticsReturn: '/personal/overview?' + parameters, analyticsOverview: overviewReturn(location.pathname, location.search, location.state), analyticsMeasure: location.state?.analyticsMeasure };
+  return <div className="pc-pair">
+    <section className="pc-card">
+      <ShipmentProgress title={latest.status === 'AT_STATION' ? 'Đã tiếp nhận tại trạm' : 'Chưa tiếp nhận tại trạm'}
+        subtitle={areaName(latest.origin) + ' → ' + areaName(latest.destination)}
+        confirmed={latest.status === 'AT_STATION' ? 2 : 1}>
+        <div className="pc-row"><span>Đơn gần nhất trong kỳ</span>
+          <Link state={state} to={target + '?tab=tracking'} title={latest.code}>Xem hành trình ↗</Link>
+        </div>
+      </ShipmentProgress>
+    </section>
+    <section className="pc-card">
+      <h2>Tóm tắt đơn gửi</h2><p>{displayDate(latest.bookedAt)} · {roadServices[latest.service]}</p>
+      <div className="pc-illustrated pc-parcel"><div><strong>{analyticsNumber(latest.parcels)} kiện</strong>
+        <p>{analyticsNumber(latest.weightGrams)} g</p></div><img alt="" src="/media/argo/parcel.png" /></div>
+      <div className="pc-row"><span>Cước xác nhận</span><Link to={target + '?tab=fees'} state={state}>{money(latest.confirmedFeeVnd)}</Link></div>
+    </section>
+  </div>;
+}
+function Overview({ data, drill, parameters, change, fees, setFees }: { data: AnalyticsReport; drill: Drill; parameters: URLSearchParams; change: (p: URLSearchParams) => void; fees: boolean; setFees: (fees: boolean) => void }) {
   return <div className="an-overview-charts an-focused-layout">
     <section className="an-card an-volume-card"><div className="an-card-heading"><div><h2>Hoạt động gửi hàng</h2><p>Theo ngày tạo vận đơn</p></div><div className="an-chart-controls"><div role="group" aria-label="Chỉ số biểu đồ" className="an-measure-switch"><button type="button" aria-pressed={!fees} onClick={() => setFees(false)}>Vận đơn</button><button type="button" aria-pressed={fees} onClick={() => setFees(true)}>Cước</button></div><select aria-label="Nhóm thời gian" value={parameters.get('bucket') ?? 'day'} onChange={event => { const next = new URLSearchParams(parameters); next.set('bucket', event.target.value); next.delete('page'); change(next); }}><option value="day">Theo ngày</option><option value="week">Theo tuần</option><option value="month">Theo tháng</option></select></div></div><VolumeChart key={String(fees)} data={data} drill={drill} fees={fees} /></section>
     <Breakdown data={data} drill={drill} dimension="status" />
     <section className="an-card an-route-volume"><div className="an-card-heading"><div><h2>Sản lượng theo tuyến</h2><p>Tỷ trọng vận đơn đã đặt</p></div></div><AnalyticsRouteChart data={data} drill={drill} chartLink={AnalyticsLink} /></section>
     <section className="an-card an-route-cost"><div className="an-card-heading"><div><h2>Cước theo tuyến</h2><p>Cước xác nhận, không phải tiền đã thu</p></div></div><AnalyticsRouteChart data={data} drill={drill} chartLink={AnalyticsLink} fees /></section>
     <section className="an-card an-parcel-chart"><div className="an-card-heading"><div><h2>Kiện hàng</h2><p>Trọng lượng thực khai báo</p></div><strong className="an-parcel-total">{analyticsNumber(data.parcels.count)} <small>kiện</small></strong></div><AnalyticsParcelChart data={data} drill={drill} chartLink={AnalyticsLink} /><p className="an-footnote">{analyticsNumber(data.parcels.multiParcelShipments)} vận đơn có nhiều kiện. Chọn nhóm để xem vận đơn có kiện phù hợp.</p></section>
-    {recent}
     <section className="an-card an-parcel-timeline"><div className="an-card-heading"><div><h2>Sản lượng kiện hàng</h2><p>Kiện thuộc vận đơn tạo trong kỳ</p></div></div><AnalyticsTimeChart data={data} drill={drill} chartLink={AnalyticsLink} parcels bucket={parameters.get('bucket') ?? 'day'} /></section>
   </div>;
 }
@@ -121,16 +145,17 @@ function ShipmentTable({ data, parameters, change, compact = false, drill }: { d
   function submit(e: FormEvent<HTMLFormElement>) { e.preventDefault(); const p = new URLSearchParams(parameters);  if (search.trim()) p.set('search', search.trim()); else p.delete('search'); p.delete('page'); change(p); }
   function page(offset: number) { const p = new URLSearchParams(parameters); p.set('page', String(data.shipments.page + offset)); change(p); }
   const recent = compact && data.shipments.page === 0 && !parameters.has('search') && (!parameters.has('sort') || parameters.get('sort') === 'NEWEST');
-  return <section className={'an-card an-source' + (compact ? ' an-recent' : '')}>
+  return <section id="pc-source" className={'an-card an-source' + (compact ? ' an-recent' : '')}>
     <div className="an-card-heading"><h2>{compact ? recent ? 'Vận đơn gần đây' : 'Vận đơn trong bộ lọc' : 'Vận đơn phù hợp'}</h2>{compact ? <AnalyticsLink to={drill('shipments')}>Xem tất cả</AnalyticsLink> : <span className="an-row-count">{analyticsNumber(data.shipments.total)} vận đơn</span>}</div>
     {!compact && <form className="an-table-filters" onSubmit={submit}><label>Tìm mã vận đơn<input value={search} maxLength={64} onChange={event => setSearch(event.target.value)} placeholder="AP-SIM-…" /></label><label>Sắp xếp<select aria-label="Sắp xếp" value={parameters.get('sort') ?? 'NEWEST'} onChange={event => { const next = new URLSearchParams(parameters); next.set('sort', event.target.value); next.delete('page'); change(next); }}><option value="NEWEST">Mới nhất</option><option value="OLDEST">Cũ nhất</option><option value="FEE_DESC">Cước giảm dần</option><option value="FEE_ASC">Cước tăng dần</option></select></label><button className="pw-secondary">Tìm vận đơn</button></form>}
-    <div className="an-table-scroll" role="region" aria-label="Bảng chi tiết vận đơn" tabIndex={0}><table><thead><tr><th>{compact ? 'Mã / Ngày tạo' : 'Mã vận đơn'}</th>{!compact && <th>Ngày tạo</th>}<th>Trạng thái</th>{!compact && <><th>Tuyến</th><th>Kiện / Trọng lượng</th></>}<th>Cước xác nhận</th>{!compact && <th>UNPAID khi đặt đơn</th>}<th>Nhãn</th></tr></thead><tbody>
+    <div className="an-table-scroll" role="region" aria-label="Bảng chi tiết vận đơn" tabIndex={0}><table role="table"><caption className="ps-visually-hidden">{compact ? 'Các vận đơn gần đây trong kỳ' : 'Chi tiết theo kỳ và bộ lọc'}</caption><thead><tr><th>{compact ? 'Vận đơn' : 'Mã vận đơn'}</th>{compact && <th>Tuyến gửi</th>}<th>Ngày tạo</th><th>Trạng thái</th>{!compact && <><th>Tuyến</th><th>Kiện / Trọng lượng</th></>}<th>Cước xác nhận</th>{!compact && <th>UNPAID khi đặt đơn</th>}<th>Nhãn</th></tr></thead><tbody>
       {(compact ? data.shipments.items.slice(0, 5) : data.shipments.items).map(shipment => <tr key={shipment.id}>
-        <td><Link to={'/personal/shipments/' + shipment.id} state={returnState} title={shipment.code} aria-label={shipment.code}>{compact && shipment.code.length > 24 ? shipment.code.slice(0, 7) + '…' + shipment.code.slice(-8) : shipment.code}</Link>{compact && <small className="an-booked-time">{displayDate(shipment.bookedAt)}</small>}</td>
-        {!compact && <td>{displayDate(shipment.bookedAt)} <small className="an-booked-time">{new Date(shipment.bookedAt).toLocaleTimeString('vi-VN', { timeZone: data.timeZone, hour: '2-digit', minute: '2-digit' })}</small></td>}
+        <td><Link to={'/personal/shipments/' + shipment.id} state={returnState} title={shipment.code} aria-label={shipment.code}>{compact && shipment.code.length > 24 ? shipment.code.slice(0, 7) + '…' + shipment.code.slice(-8) : shipment.code}</Link></td>
+        {compact && <td><span className="an-mobile-label">Tuyến </span>{areaName(shipment.origin)} → {areaName(shipment.destination)}</td>}
+        <td><span className="an-mobile-label" aria-hidden="true">Ngày tạo </span>{displayDate(shipment.bookedAt)} {!compact && <small className="an-booked-time">{new Date(shipment.bookedAt).toLocaleTimeString('vi-VN', { timeZone: data.timeZone, hour: '2-digit', minute: '2-digit' })}</small>}</td>
         <td><span className={'an-state an-state-' + shipment.status}>{statusLabel[shipment.status]}</span></td>
-        {!compact && <><td>{shipment.origin} → {shipment.destination}</td><td>{analyticsNumber(shipment.parcels)} kiện / {analyticsNumber(shipment.weightGrams)} g</td></>}
-        <td><span className="an-mobile-label">Cước: </span>{money(shipment.confirmedFeeVnd)}</td>{!compact && <td>{money(shipment.unpaidVnd)}</td>}
+        {!compact && <><td><span className="an-mobile-label" aria-hidden="true">Tuyến </span>{shipment.origin} → {shipment.destination}</td><td><span className="an-mobile-label" aria-hidden="true">Kiện / Trọng lượng </span>{analyticsNumber(shipment.parcels)} kiện / {analyticsNumber(shipment.weightGrams)} g</td></>}
+        <td><span className="an-mobile-label">Cước: </span>{money(shipment.confirmedFeeVnd)}</td>{!compact && <td><span className="an-mobile-label" aria-hidden="true">UNPAID khi đặt đơn </span>{money(shipment.unpaidVnd)}</td>}
         <td><Link to={'/personal/shipments/' + shipment.id + '?tab=documents'} state={returnState} aria-label={'Xem nhãn ' + shipment.code}>{compact ? 'Nhãn' : 'Xem nhãn'}</Link></td>
       </tr>)}
     </tbody></table></div>
@@ -138,6 +163,32 @@ function ShipmentTable({ data, parameters, change, compact = false, drill }: { d
     {!compact && !data.shipments.items.length && data.shipments.page > 0 && <button className="pw-secondary" onClick={() => { const next = new URLSearchParams(parameters); next.delete('page'); change(next); }}>Về trang đầu</button>}
     {!compact && <nav className="an-pagination" aria-label="Phân trang phân tích"><span>Trang {data.shipments.page + 1} · 20 vận đơn / trang</span><button className="pw-secondary" disabled={data.shipments.page === 0} onClick={() => page(-1)}>Trang trước</button><button className="pw-secondary" disabled={!data.shipments.hasNext} onClick={() => page(1)}>Trang sau</button></nav>}
   </section>;
+}
+
+function PeriodSummary({ data, dimension }: { data: AnalyticsReport; dimension: string }) {
+  function row(label: string, value: string) {
+    return <div className="pc-row" key={label}><span>{label}</span><strong>{value}</strong></div>;
+  }
+  if (data.shipments.total === '0') return <p>Chưa có vận đơn trong khoảng đã chọn.</p>;
+  switch (dimension) {
+    case 'status': return data.status.map(s => row(statusLabel[s.key], analyticsNumber(s.shipments)));
+    case 'services': return data.services.map(s => row(roadServices[s.code], analyticsNumber(s.shipments)));
+    case 'routes': return data.routes.map(r => <div className="pc-row" key={[r.datasetVersion, r.origin, r.destination].join('/')}>
+      <span>{areaName(r.origin)} → {areaName(r.destination)}</span><strong>{analyticsNumber(r.shipments)}</strong>
+    </div>);
+    case 'fees': return <>
+      {data.metrics.filter(m => m.id === 'CONFIRMED_FEES' || m.id === 'UNPAID_OBLIGATIONS').map(m => row(metricDefinitions[m.id].title, money(m.value)))}
+      <p className="an-footnote">Số tiền chưa trả khi đặt đơn có thể thay đổi sau khi hủy hoặc thanh toán.</p>
+    </>;
+    case 'parcels': return <>
+      {row('Tổng kiện', analyticsNumber(data.parcels.count))}
+      {data.parcels.weight.map(w => row(weightLabel[w.key], analyticsNumber(w.parcels)))}
+    </>;
+    default: return <>
+      {row('Đơn đã tạo', analyticsNumber(data.shipments.total))}
+      {data.volume.filter(v => v.shipments !== '0').map(v => row(displayDate(v.date), analyticsNumber(v.shipments)))}
+    </>;
+  }
 }
 
 export function PersonalAnalyticsDashboard({ subject, view = 'overview' }: { subject: Subject; view?: 'overview' | 'fees' }) {
@@ -153,17 +204,48 @@ export function PersonalAnalyticsDashboard({ subject, view = 'overview' }: { sub
   const back = overviewReturn(location.pathname, '?' + parameters, location.state);
   const filtered = ['status', 'service', 'origin', 'day', 'weight', 'multi', 'obligation', 'search', 'sort'].filter(key => parameters.has(key));
   const empty = data?.shipments.total === '0', fees = (location.state as { analyticsMeasure?: unknown } | null)?.analyticsMeasure === 'fees';
-  const title = billing ? 'Cước phí & Thống kê' : overview ? 'Tổng quan' : parameters.has('weight') || parameters.has('multi') ? 'Vận đơn theo kiện hàng' : parameters.get('status') === 'AT_STATION' ? 'Vận đơn đã tiếp nhận' : parameters.get('status') === 'WAITING_FOR_HANDOVER' ? 'Vận đơn chưa tiếp nhận' : parameters.has('day') ? 'Vận đơn theo thời gian' : parameters.has('obligation') ? 'Vận đơn chưa thanh toán khi đặt đơn' : 'Vận đơn trong kỳ';
+  const home = location.pathname === '/personal';
+  const reportTitles: Record<string, string> = { shipments: 'Sản lượng gửi hàng', status: 'Trạng thái vận đơn', services: 'Dịch vụ đã chọn', routes: 'Tuyến gửi', fees: 'Cước theo kỳ', parcels: 'Kiện hàng' };
+  const dimension = location.pathname.split('/').at(-1) ?? '';
+  const directReport = !overview && !billing && (!location.search || dimension !== 'shipments' || location.state?.periodReport) && reportTitles[dimension];
+  const title = billing ? 'Cước phí & Thống kê' : overview ? 'Tổng quan' : directReport || (parameters.has('weight') || parameters.has('multi') ? 'Vận đơn theo kiện hàng' : parameters.get('status') === 'AT_STATION' ? 'Vận đơn đã tiếp nhận' : parameters.get('status') === 'WAITING_FOR_HANDOVER' ? 'Vận đơn chưa tiếp nhận' : parameters.has('day') ? 'Vận đơn theo thời gian' : parameters.has('obligation') ? 'Vận đơn chưa thanh toán khi đặt đơn' : 'Vận đơn trong kỳ');
   if (redirect) return <Navigate to={'/personal/overview/shipments?' + parameters} replace state={{ analyticsOverview: overviewReturn('/personal/overview/shipments', '?' + parameters, null), analyticsMeasure: (location.state as { analyticsMeasure?: unknown } | null)?.analyticsMeasure }} />;
-  return <div className={'an-dashboard' + (overview ? ' an-compact-overview' : billing ? '' : ' an-drill-list')}><header className={'an-header' + (overview ? ' an-overview-header' : '')}><div>{!overview && !billing && <nav aria-label="Đường dẫn phân tích"><Link to={back} state={location.state}>{back.startsWith('/personal/reports') ? 'Báo cáo gửi hàng' : back.startsWith('/personal/billing') ? 'Cước & Thanh toán' : 'Tổng quan'}</Link><span aria-hidden="true"> / </span><span>Vận đơn phù hợp</span></nav>}<h1 tabIndex={-1}>{title}</h1>{overview ? <p>Xin chào {subject.displayName}.</p> : !billing && <p>{displayDate(parameters.get('from') ?? '')} – {displayDate(moveDate(parameters.get('until') ?? '', -1))} · Theo ngày tạo vận đơn</p>}</div>{overview && <Filters parameters={parameters} change={change} />}{(overview && !empty || billing) && <Link className="pw-primary" to="/personal/create">+ Tạo vận đơn</Link>}</header>
+  return <div className={'an-dashboard' + (overview ? ' an-compact-overview' : billing ? '' : ' an-drill-list')}><header className={'an-header' + (overview ? ' an-overview-header' : '')}><div>{!overview && !billing && <nav aria-label="Đường dẫn phân tích"><Link to={back} state={location.state}>{back.startsWith('/personal/reports') ? 'Báo cáo gửi hàng' : back.startsWith('/personal/billing') ? 'Cước & Thanh toán' : 'Tổng quan'}</Link><span aria-hidden="true"> / </span><span>Vận đơn phù hợp</span></nav>}<h1 tabIndex={-1} aria-label={overview ? title : undefined}>{home ? `Xin chào, ${subject.displayName}!` : overview ? 'Tổng quan gửi hàng' : title}</h1>{!overview && !billing && <p>{displayDate(parameters.get('from') ?? '')} – {displayDate(moveDate(parameters.get('until') ?? '', -1))} · Theo ngày tạo vận đơn</p>}</div>{(overview && !empty || billing) && <Link className="pw-primary" to="/personal/create">+ Tạo vận đơn</Link>}</header>
     {billing && <Filters parameters={parameters} change={change} />}
     {!overview && filtered.length > 0 && <div className="an-selection" aria-label="Điều kiện đang chọn">{filtered.map(key => <button type="button" key={key} aria-label={'Bỏ lọc ' + filterNames[key]} onClick={() => { const p = new URLSearchParams(parameters); p.delete(key); p.delete('page'); if (key === 'origin') p.delete('destination'); change(p); }}>{key === 'status' ? statusLabel[parameters.get(key) as keyof typeof statusLabel] ?? parameters.get(key) : key === 'service' ? roadServices[parameters.get(key) as keyof typeof roadServices] : key === 'search' ? 'Mã: ' + parameters.get(key) : key === 'sort' ? ({ NEWEST: 'Mới nhất', OLDEST: 'Cũ nhất', FEE_DESC: 'Cước giảm dần', FEE_ASC: 'Cước tăng dần' }[parameters.get(key)!] ?? parameters.get(key)) : key === 'origin' ? parameters.get(key) + ' → ' + parameters.get('destination') : key === 'day' ? 'Nhóm thời gian: ' + displayDate(parameters.get(key)!) : key === 'weight' ? 'Có kiện: ' + weightLabel[parameters.get(key)!] : key === 'multi' ? 'Vận đơn nhiều kiện' : metricDefinitions.UNPAID_OBLIGATIONS.title} <span aria-hidden="true">×</span></button>)}</div>}
+    {data && home && !empty && <>
+        <LatestShipment data={data} parameters={parameters} />
+        <ShipmentTable key={query} data={data} parameters={parameters} change={change} compact drill={drill} />
+      </>}
+      {data && directReport && <div className="pc-pair">
+        <section className="pc-card"><h2>{displayDate(parameters.get('from')!)} – {displayDate(moveDate(parameters.get('until')!, -1))}</h2>
+          <PeriodSummary data={data} dimension={dimension} />
+          <a href="#pc-source" className="pc-action">Xem đơn liên quan ↓</a>
+        </section>
+        <aside className="pc-card"><h2>Khoảng thời gian</h2>
+          <AnalyticsPeriodPicker from={parameters.get('from')!} until={parameters.get('until')!} apply={(from, until) => {
+            const next = new URLSearchParams(parameters);
+            next.set('from', from); next.set('until', until); next.delete('page'); next.delete('day');
+            setParameters(next, { state: { ...location.state, periodReport: true } });
+          }} />
+        </aside>
+      </div>}
+      {(overview || data) && <div className={overview ? 'pc-stat-heading' : undefined}>
+        {home && <h2>Thống kê gửi hàng</h2>}
+        {overview && <Filters parameters={parameters} change={change} />}
+        {data && <div className="an-freshness"><span>Cập nhật {new Date(data.generatedAt).toLocaleTimeString('vi-VN', { timeZone: data.timeZone, hour: '2-digit', minute: '2-digit' })}</span>{overview && <button className="an-refresh" onClick={() => { setResult(undefined); setRetry(r => r + 1); }}>Làm mới</button>}</div>}
+      </div>}
     {error ? <div className="an-card an-error"><h2>Chưa thể hiển thị dữ liệu</h2><p role="alert">{error}</p><button className="pw-secondary" onClick={() => { setResult(undefined); setRetry(r => r + 1); }}>Thử lại Analytics</button>{!overview && <button className="pw-secondary" onClick={() => change(new URLSearchParams(defaultDates()))}>Xóa bộ lọc</button>}</div> : !data ? <section className="an-loading" role="status" aria-label="Đang tải Analytics"><p>Đang tải dữ liệu…</p>{(overview || billing) && <div>{Array.from({ length: overview ? 4 : 3 }, (_, i) => <span key={i} />)}</div>}</section> : <>
-      <div className="an-freshness"><span>Cập nhật {new Date(data.generatedAt).toLocaleTimeString('vi-VN', { timeZone: data.timeZone, hour: '2-digit', minute: '2-digit' })}</span>{overview && <button className="an-refresh" onClick={() => { setResult(undefined); setRetry(r => r + 1); }}>Làm mới</button>}</div>
       {(overview || billing) && <section className={'an-kpi-strip' + (overview ? ' an-overview-kpis' : ' an-fees-kpis')} aria-label="Chỉ số tổng quan">{data.metrics.filter(metric => overview ? overviewMetrics.includes(metric.id) : ['BOOKED_SHIPMENTS', 'CONFIRMED_FEES', 'UNPAID_OBLIGATIONS'].includes(metric.id)).map(metric => <Kpi key={metric.id} metric={metric} drill={drill} />)}</section>}
       {!billing && data.status.some(s => s.key === 'WAITING_FOR_HANDOVER' && s.shipments !== '0') &&
         <p className="an-footnote">{receiptNote}</p>}
-      {overview ? empty ? <section className="an-empty"><span className="an-empty-icon" aria-hidden="true"><MetricIcon id="BOOKED_SHIPMENTS" /></span><div><h2>Chưa có vận đơn trong khoảng đã chọn</h2><p>Thử khoảng thời gian khác hoặc bắt đầu với vận đơn đầu tiên.</p><Link to="/personal/create" className="pw-primary">+ Tạo vận đơn</Link></div></section> : <Overview key={query} data={data} drill={drill} parameters={parameters} change={change} fees={fees} setFees={value => setParameters(parameters, { replace: true, state: { ...location.state, analyticsMeasure: value ? 'fees' : 'shipments' } })} recent={<ShipmentTable key={query} data={data} parameters={parameters} change={change} compact drill={drill} />} /> : <>{billing && !empty && <Breakdown key={query} data={data} drill={drill} dimension="fees" />}<ShipmentTable key={query} data={data} parameters={parameters} change={change} drill={drill} /></>}
+      {overview && !home && !empty && <>
+        <section className="pc-card pc-analysis"><h2>Phân tích chi tiết</h2>
+          <nav>{Object.entries(reportTitles).map(([key,label]) => <Link key={key} className="pc-action" state={{ analyticsOverview: back, analyticsMeasure: location.state?.analyticsMeasure, periodReport: true }} to={'/personal/overview/' + key + '?' + parameters}>{label} ↗</Link>)}</nav>
+        </section>
+        <ShipmentTable key={query} data={data} parameters={parameters} change={change} compact drill={drill} />
+      </>}
+      {overview ? empty ? <section className="an-empty"><span className="an-empty-icon" aria-hidden="true"><MetricIcon id="BOOKED_SHIPMENTS" /></span><div><h2>Chưa có vận đơn trong khoảng đã chọn</h2><p>Thử khoảng thời gian khác hoặc bắt đầu với vận đơn đầu tiên.</p><Link to="/personal/create" className="pw-primary">+ Tạo vận đơn</Link></div></section> : <Overview key={query} data={data} drill={drill} parameters={parameters} change={change} fees={fees} setFees={value => setParameters(parameters, { replace: true, state: { ...location.state, analyticsMeasure: value ? 'fees' : 'shipments' } })} /> : <>{billing && !empty && <Breakdown key={query} data={data} drill={drill} dimension="fees" />}<ShipmentTable key={query} data={data} parameters={parameters} change={change} drill={drill} /></>}
       {overview && <AnalyticsCapabilities />}
     </>}
   </div>;

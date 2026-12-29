@@ -139,7 +139,7 @@ export default function StationHandovers() {
     {page && <>
       <p>{page.total} chuyến trong phạm vi hiện hành.</p>
       <div className="si-table st-incoming" role="region" aria-label="Danh sách chuyến bàn giao" tabIndex={0}>
-        <table>
+        <table className="st-comparison">
           <caption>Chuyến và bàn giao điểm đi</caption>
           <thead><tr>
             <th scope="col">Mã chuyến</th>
@@ -151,22 +151,28 @@ export default function StationHandovers() {
           </tr></thead>
           <tbody>{page.items.map(({ trip: t, effectiveRoute }) => (
             <tr key={t.id}>
-              <td><div className="st-trip-summary"><code>{t.code}</code></div></td>
-              <td>{lifecycleStateLabel(t.state)}</td>
-              <td>{effectiveRoute.effectiveLeg.destinationCode}{effectiveRoute.routeKind === 'REROUTED' && <small> · Tuyến gốc: {t.route.destinationCode}</small>}</td>
-              <td>{t.assignment.driverDisplayName}</td>
-              <td>{t.itemCount}</td>
-              <td><button aria-label={'Mở ' + t.code} disabled={locked} onClick={() => void open(t.id)}>Mở chuyến</button></td>
+              <td data-label="Mã chuyến"><div className="st-trip-summary"><code>{t.code}</code></div></td>
+              <td data-label="Trạng thái"><span className="ops-state">{lifecycleStateLabel(t.state)}</span></td>
+              <td data-label="Điểm đến hiện hành">{effectiveRoute.effectiveLeg.destinationCode}{effectiveRoute.routeKind === 'REROUTED' && <small> · Tuyến gốc: {t.route.destinationCode}</small>}</td>
+              <td data-label="Tài xế">{t.assignment.driverDisplayName}</td>
+              <td data-label="Số kiện">{t.itemCount}</td>
+              <td data-label="Chi tiết"><button aria-label={'Mở ' + t.code} disabled={locked} onClick={() => void open(t.id)}>Mở chuyến</button></td>
             </tr>
           ))}</tbody>
         </table>
       </div>
       {!page.items.length && <p>Không có chuyến trong phạm vi hiện hành.</p>}<nav aria-label="Trang bàn giao"><button disabled={locked || position === 0} onClick={() => void load(site, cursors, position - 1)}>Trang trước</button><button disabled={locked || !page.nextAfter} onClick={() => {if (page.nextAfter) void load(site, [...cursors.slice(0, position + 1), page.nextAfter], position + 1);}}>Trang sau</button></nav></>}
-    {workspace && trip && <section aria-labelledby="handover-detail"><h2 id="handover-detail">{trip.code}</h2><p>{site} → {workspace.effectiveRoute.effectiveLeg.destinationCode} · Tài xế {trip.assignment.driverDisplayName}</p><p>{lifecycleStateLabel(trip.state)} · Phiên bản chuyến {trip.version} · Phân công {trip.assignment.version} · Manifest {trip.manifestVersion}</p>{workspace.effectiveRoute.routeKind === 'REROUTED' && <p>Đã điều chỉnh tuyến · Tuyến gốc: {site} → {trip.route.destinationCode} · Phiên bản tuyến {workspace.effectiveRoute.routeVersion}.</p>}<p>Niêm phong: {trip.seal.id}</p>
+    {workspace && trip && <section aria-labelledby="handover-detail"><h2 id="handover-detail">{trip.code}</h2>
+      <div className="ops-task-grid">
+      <div>
+      <h3>Đối chiếu chuyến</h3>
+      <p>{site} → {workspace.effectiveRoute.effectiveLeg.destinationCode} · Tài xế {trip.assignment.driverDisplayName}</p><p>{lifecycleStateLabel(trip.state)} · Phiên bản chuyến {trip.version} · Phân công {trip.assignment.version} · Manifest {trip.manifestVersion}</p>{workspace.effectiveRoute.routeKind === 'REROUTED' && <p>Đã điều chỉnh tuyến · Tuyến gốc: {site} → {trip.route.destinationCode} · Phiên bản tuyến {workspace.effectiveRoute.routeVersion}.</p>}<p>Niêm phong: {trip.seal.id}</p>
       <p>Quét niêm phong của tôi: {workspace.scans.sealVerified ? 'Đã đối chiếu' : 'Chưa đối chiếu'} · Quét kiện của tôi: {workspace.scans.parcelIds.length}/{trip.items.length}</p><p>Xác nhận tài xế: {workspace.driverConfirmed ? 'Đã ghi nhận' : 'Chưa ghi nhận'}</p>
-      <div className="si-table st-parcels" role="region" aria-label="Bảng đối chiếu kiện bàn giao" tabIndex={0}><table><caption>Tập kiện dự kiến và kết quả quét của tôi</caption><thead><tr><th>Mã kiện</th><th>ID vận đơn</th><th>Đối chiếu</th></tr></thead><tbody>{trip.items.map(i => <tr key={i.parcelId}><td>{i.barcode}</td><td>{i.shipmentId}</td><td>{workspace.scans.parcelIds.includes(i.parcelId) ? 'Đã quét' : 'Chưa quét'}</td></tr>)}</tbody></table></div>
+      <div className="si-table st-parcels" role="region" aria-label="Bảng đối chiếu kiện bàn giao" tabIndex={0}><table data-records=""><caption>Tập kiện dự kiến và kết quả quét của tôi</caption><thead><tr><th>Mã kiện</th><th>ID vận đơn</th><th>Đối chiếu</th></tr></thead><tbody>{trip.items.map(i => <tr key={i.parcelId}><td data-label="Mã kiện">{i.barcode}</td><td data-label="ID vận đơn">{i.shipmentId}</td><td data-label="Đối chiếu">{workspace.scans.parcelIds.includes(i.parcelId) ? 'Đã quét' : 'Chưa quét'}</td></tr>)}</tbody></table></div>
+      </div><aside className="ops-task-panel"><h3>Kiểm tra trước bàn giao</h3>
       {workspace.handover ? <p role="status">Đã bàn giao cho tài xế lúc {time(workspace.handover.confirmedAt)}. Mã bàn giao: {workspace.handover.movementId} · Phiên bản bàn giao gốc {workspace.handover.tripVersion}. Đây là lịch sử bàn giao tại điểm đi; không xác nhận người đang giữ kiện.</p> : <><p>Kiện vẫn được giữ tại Station cho đến khi xác nhận bàn giao hai phía hợp lệ.</p><button disabled={locked} onClick={() => void open(trip.id)}>Tải lại xác nhận tài xế</button>{workspace.canHandover ? <><LinehaulScanForm field={scanField} kind={kind} onKind={setKind} value={value} onValue={setValue}
         locked={locked} valid={validScan} onScan={() => void send('SCAN')} maxLength={80} /><button className="cp-primary" disabled={locked || !!value || !allScanned || !workspace.driverConfirmed} onClick={() => void send('CONFIRM')}>{writing ? 'Đang ghi nhận…' : 'Xác nhận bàn giao cho tài xế'}</button></> : <p>Chưa có quyền xác nhận bàn giao tại Station/Hub này.</p>}</>}
+      </aside></div>
     </section>}
     {receipt && <section aria-labelledby="handover-receipt"><h2 id="handover-receipt">Biên nhận yêu cầu</h2><p role="status">Đã ghi nhận {receipt.receipt.operation === 'HANDOVER_OPS_CONFIRM' ? 'bàn giao' : 'quét đối chiếu'} · Mã yêu cầu {receipt.receipt.operationId}{receipt.receipt.replayed ? ' · Biên nhận yêu cầu trước' : ''}.</p><p>{receipt.workspace.trip.code} · Phiên bản được lưu {receipt.receipt.committedVersion}. Biên nhận giữ kết quả tại thời điểm ghi nhận; dữ liệu hiện hành được tải riêng.</p>{receipt.workspace.handover && <p>Bàn giao được ghi nhận lúc {time(receipt.workspace.handover.confirmedAt)} · {receipt.workspace.handover.movementId}.</p>}<details><summary>Tập kiện trong biên nhận</summary><div className="si-table st-parcels" role="region" aria-label="Bảng kiện theo biên nhận" tabIndex={0}><table><caption>Tập kiện được lưu cùng yêu cầu gốc</caption><thead><tr><th>Mã kiện</th><th>ID vận đơn</th></tr></thead><tbody>{receipt.workspace.trip.items.map(i => <tr key={i.parcelId}><td>{i.barcode}</td><td>{i.shipmentId}</td></tr>)}</tbody></table></div></details></section>}
   </section>;

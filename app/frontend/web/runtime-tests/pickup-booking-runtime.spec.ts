@@ -129,7 +129,7 @@ else test(recovery ? 'Personal Pickup proposes a replacement after an unsuccessf
   await expect(page.getByRole('heading', { name: 'Xác nhận thông tin & báo giá', exact: true })).toBeVisible();
   await page.locator('#pilot-origin').selectOption('SIM-A1');
   await page.locator('#pilot-destination').selectOption('SIM-A2');
-  await page.getByLabel('Cách gửi hàng', { exact: true }).selectOption('pickup');
+  await page.getByRole('radio', { name: 'Lấy tại địa chỉ người gửi', exact: true }).check();
   await page.getByLabel('Tôi xác nhận chỉ khai hàng thông thường', { exact: false }).check();
   await expect(page.getByRole('button', { name: 'Lấy báo giá mô phỏng', exact: true })).toBeDisabled();
   const schedule = page.getByLabel('Khung giờ lấy hàng', { exact: true });
@@ -140,7 +140,10 @@ else test(recovery ? 'Personal Pickup proposes a replacement after an unsuccessf
   const replacement = schedule.locator('option').last();
   const nextSlotId = (await replacement.getAttribute('value'))!;
   const nextLabel = await replacement.innerText();
-  await schedule.selectOption({ index: 1 });
+  const firstSlot = page.getByRole('group', { name: 'Chọn nhanh giờ lấy hàng' }).getByRole('button', { name: /08:00.*10:00/ });
+  await firstSlot.click();
+  await expect(firstSlot).toHaveAttribute('aria-pressed', 'true');
+  await expect(schedule).toHaveValue((await schedule.locator('option').nth(1).getAttribute('value'))!);
   const selected = await schedule.inputValue();
   expect(selected).toMatch(/^[a-f0-9-]{36}$/);
   await page.getByRole('button', { name: 'Lấy báo giá mô phỏng', exact: true }).click();
@@ -148,7 +151,7 @@ else test(recovery ? 'Personal Pickup proposes a replacement after an unsuccessf
   await expect(page.locator('.pb-policy-summary')).toContainText('Lấy hàng theo lịch');
   const bookedResponse = page.waitForResponse(response => response.request().method() === 'POST'
     && new URL(response.url()).pathname.endsWith('/bookings'));
-  await page.getByRole('button', { name: 'Xác nhận đặt vận đơn mô phỏng', exact: true }).click();
+  await page.getByRole('button', { name: 'Xác nhận đặt vận đơn mô phỏng', exact: true }).click(); await page.getByRole('dialog').getByRole('button', { name: 'Xác nhận tạo đơn', exact: true }).click();
   const response = await bookedResponse;
   expect([200, 201]).toContain(response.status());
   expect(response.headers()['cache-control']).toContain('no-store');

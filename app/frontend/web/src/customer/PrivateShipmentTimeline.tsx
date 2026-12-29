@@ -123,7 +123,7 @@ function Timeline({ shipment, context }: { shipment: Shipment; context?: Busines
   }, [shipment, context, deny]);
   useEffect(() => { const state = epoch.current; void load(); return () => { state.generation++; }; }, [load]);
   const summary = page && summarizeParcelActivities(page, shipment.parcels);
-  return <section aria-label="Hành trình vận chuyển đã ghi nhận" aria-busy={busy}>
+  return <section className="pc-events" aria-label="Hành trình vận chuyển đã ghi nhận" aria-busy={busy}>
     <h3>Hành trình vận chuyển</h3>
     {busy && <p role="status">Đang đọc sự kiện vận chuyển…</p>}
     {error && <p role="alert">{error}</p>}
@@ -132,7 +132,7 @@ function Timeline({ shipment, context }: { shipment: Shipment; context?: Busines
     {summary?.coverage === 'COMPLETE' && <section aria-label="Ghi nhận gần nhất theo kiện">
       <h4>Ghi nhận gần nhất theo kiện</h4>
       <p>{summary.sameLatest ? `${summary.items.length}/${shipment.parcels.length} kiện có cùng hoạt động ghi nhận gần nhất.` : 'Các kiện có hoạt động ghi nhận khác nhau hoặc chưa có sự kiện vận chuyển.'}</p>
-      <dl>{summary.items.map(p => <div key={p.parcelNumber}><dt>Kiện {p.parcelNumber}</dt><dd>{p.latest ? <>
+      <dl className="pc-activities">{summary.items.map(p => <div key={p.parcelNumber}><dt>Kiện {p.parcelNumber}</dt><dd>{p.latest ? <>
         <strong>{{ HANDOVER_CONFIRMED: 'Bàn giao cho tài xế', DEPARTED: 'Khởi hành', ARRIVED: 'Chuyến đã đến', RECEIVING_CONFIRMED: 'Tiếp nhận tại điểm' }[p.latest.type]} · {p.latest.siteCode}</strong>
         {' · '}<time dateTime={p.latest.occurredAt}>{shipmentDate(p.latest.occurredAt)}</time>
       </> : 'Chưa có sự kiện vận chuyển được ghi nhận.'}</dd></div>)}</dl>
@@ -171,7 +171,7 @@ function DeliveryTimeline({ shipment, context }: { shipment: Shipment; context?:
     } finally { if (generation === epoch.current.generation) setBusy(false); }
   }, [shipment, context, deny]);
   useEffect(() => { const state = epoch.current; void load(); return () => { state.generation++; }; }, [load]);
-  return <section aria-label="Xác nhận giao hàng đã ghi nhận" aria-busy={busy}>
+  return <section className="pc-events" aria-label="Xác nhận giao hàng đã ghi nhận" aria-busy={busy}>
     <h3>Kết quả giao hàng</h3>
     {busy && <p role="status">Đang đọc xác nhận giao hàng…</p>}
     {error && <p role="alert">{error}</p>}

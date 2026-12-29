@@ -70,17 +70,19 @@ export default function StationReturnHandover() {
   return <section className="so-main so-return" aria-busy={busy}>
     <h1>Bàn giao hàng hoàn cho người gửi</h1>
     <p>Đối chiếu mã yêu cầu và nhãn kiện tại điểm gửi gốc. Chỉ hoàn tất sau khi người nhận được ủy quyền đã xác nhận thực nhận.</p>
+    <div className="ops-task-grid so-return-grid">
     <form className="pw-panel" onSubmit={event => { event.preventDefault(); void read(); }}>
       <fieldset disabled={busy || unknown || !!view}>
         <label>Trạm bàn giao<select required value={site} onChange={e => { setSite(e.target.value); clear(); }}>
           <option value="">Chọn trạm được phân công</option>{sites.map(s => <option key={s.code}>{s.code}</option>)}</select></label>
         <label>Mã yêu cầu hoàn<input required value={reference} maxLength={36} autoComplete="off" onChange={e => { setReference(e.target.value); clear(); }} /></label>
-        <label>Mã nhãn một kiện trong lô<input required value={barcode} maxLength={37} autoComplete="off" onChange={e => { setBarcode(e.target.value); clear(); }} /></label>
+        <label>Mã nhãn một kiện trong lô<input className="ops-scan-input" autoCapitalize="none" spellCheck={false} required value={barcode} maxLength={37} autoComplete="off" onChange={e => { setBarcode(e.target.value); clear(); }} /></label>
       </fieldset>
       {!view && !unknown && <button className="pw-primary" disabled={busy || !site} type="submit">Kiểm tra bàn giao hoàn</button>}
       {!sites.length && !busy && !message && <p role="status">Chưa có trạm được phép bàn giao hoàn.</p>}
       {!sites.length && !busy && <button className="pw-secondary" type="button" onClick={() => { setBusy(true); retrySites(); }}>Tải lại trạm</button>}
     </form>
+    <div className="so-return-result">
     {busy && <p role="status">Đang đối chiếu nguồn và biên nhận…</p>}{message && <p role="alert">{message}</p>}
     {unknown ? <><p role="alert">Chưa xác định kết quả. Chỉ tra biên nhận gốc, không tạo lệnh bàn giao khác.</p>
       <button className="pw-secondary" disabled={busy} onClick={() => void complete(true)}>Tra biên nhận bàn giao hoàn</button></>
@@ -94,5 +96,6 @@ export default function StationReturnHandover() {
         <button className="pw-secondary" disabled={busy} onClick={() => void read()}>Cập nhật điều kiện bàn giao</button>
       </div> : null}
     {!unknown && owner && <button className="pw-secondary" disabled={busy} onClick={clear}>Tra cứu lô khác</button>}
+    </div></div>
   </section>;
 }

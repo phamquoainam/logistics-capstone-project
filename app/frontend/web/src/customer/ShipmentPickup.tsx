@@ -68,6 +68,22 @@ export function ShipmentPickup({ shipment, business }: Props) {
   }
 
   const pending = check.edit;
+  const dialog = useRef<HTMLDialogElement>(null);
+  const review = !business && !pending && mode === 'reschedule' && !!slot && !!current && !!(current.changeAllowed || current.recovery);
+  useEffect(() => {
+    const element = dialog.current;
+    if (!review || !element) return;
+    element.showModal();
+    return () => element.close();
+  }, [review]);
+  const actions = current && <>
+    {mode === 'reschedule' && slot && <p role="status" className="pc-new-pickup">Khung giờ đề xuất<br /><strong>{pickupTimeLabel(slot)}</strong></p>}
+    <button type="button" className={mode === 'cancel' ? 'pw-primary pc-danger' : 'pw-primary'} disabled={mode === 'reschedule' && !slot}
+      onClick={() => void submit({ key: crypto.randomUUID(), expected: current.version, slot: mode === 'reschedule' ? slot : undefined,
+        ...(current.recovery ? { consent: true } : {}) })}>
+      {current.recovery ? 'Đồng ý giờ mới và gửi đề xuất' : mode === 'cancel' ? 'Xác nhận hủy lịch' : 'Xác nhận đổi lịch'}</button>
+    <button className="pw-secondary" type="button" onClick={() => reset({})}>Giữ lịch hiện tại</button>
+  </>;
   return <section className="pb-manage-pickup" aria-label="Quản lý lịch lấy hàng">
     <h3 ref={heading} tabIndex={-1}>Lịch lấy hàng</h3>
     {check.message && <p role={check.confirmed ? 'status' : 'alert'}>{check.message}</p>}
@@ -75,7 +91,7 @@ export function ShipmentPickup({ shipment, business }: Props) {
     {error ? <p role="alert">{error}</p> : !current ? <p role="status">Đang kiểm tra lịch hiện tại…</p>
       : current.cancelled ? <p>Yêu cầu lấy hàng đã hủy. Vận đơn và cước đã chốt vẫn được giữ nguyên.</p>
       : <>
-        <p>Khung giờ hiện tại<br /><strong>{pickupTimeLabel(current)}</strong></p>
+        <p className="pc-current-pickup">Khung giờ hiện tại<br /><strong>{pickupTimeLabel(current)}</strong></p>
         {current.recovery ? <p>{current.recovery === 'PENDING' ? 'Đang chờ điều phối xác nhận. Đề xuất mới sẽ thay thế đề xuất trước.'
           : 'Lượt lấy hàng chưa thành công. Bạn có thể đề xuất giờ khác để điều phối viên xác nhận.'}</p>
           : !current.changeAllowed && <p>Hiện không thể đổi hoặc hủy lịch này. Chỉ được thay đổi trước khi phân công và khi xác minh đủ điều kiện.</p>}
@@ -100,11 +116,13 @@ export function ShipmentPickup({ shipment, business }: Props) {
       </> : current && (current.changeAllowed || current.recovery) && <>
         {mode === 'cancel' ? <p>Chỉ hủy yêu cầu lấy hàng. Vận đơn và cước vẫn giữ nguyên. Bạn không thể đặt lại lịch từ yêu cầu đã hủy.</p>
           : <PickupTimes read={read} selected={slot} onSelect={setSlot} />}
-        <button type="button" className="pw-primary" disabled={mode === 'reschedule' && !slot}
-          onClick={() => void submit({ key: crypto.randomUUID(), expected: current.version, slot: mode === 'reschedule' ? slot : undefined,
-            ...(current.recovery ? { consent: true } : {}) })}>
-          {current.recovery ? 'Đồng ý giờ mới và gửi đề xuất' : mode === 'cancel' ? 'Xác nhận hủy lịch' : 'Xác nhận đổi lịch'}</button>
-        <button className="pw-secondary" type="button" onClick={() => reset({})}>Giữ lịch hiện tại</button>
+        {review ? <dialog ref={dialog} className="pc-card pc-reschedule" aria-label="Xác nhận khung giờ mới"
+          onCancel={event => { event.preventDefault(); if (!busy) setSlot(undefined); }}>
+          <div className="pc-row"><h2>Khung giờ mới</h2><button type="button" className="pw-secondary" onClick={() => setSlot(undefined)}>Chọn lại</button></div>
+          <p>Hiện tại · {pickupTimeLabel(current)}</p>
+          {actions}
+          {busy && <p role="status">Đang gửi yêu cầu…</p>}
+        </dialog> : actions}
       </>}
     </fieldset>
     {busy && <p role="status">Đang gửi yêu cầu…</p>}

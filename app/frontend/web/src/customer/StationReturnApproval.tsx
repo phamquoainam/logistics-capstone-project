@@ -41,6 +41,7 @@ export default function StationReturnApproval({ client = operationsClient }: { c
   return <section className="so-main so-return" aria-busy={busy}>
     <h1>Duyệt yêu cầu hoàn hàng</h1>
     <p>Nhân viên được phân công hồ sơ độc lập với người gửi và người lập chuyến. Duyệt hoàn chưa chuyển hàng hoặc xác nhận người gửi đã nhận lại.</p>
+    <div className="ops-task-grid so-return-grid">
     <form className="pw-panel" onSubmit={event => { event.preventDefault(); void execute('current'); }}>
       <fieldset disabled={busy || unknown || !!view}>
         <label>Trạm đang giữ hàng<select required value={site} onChange={e => { setSite(e.target.value); clear(); }}>
@@ -50,6 +51,7 @@ export default function StationReturnApproval({ client = operationsClient }: { c
       {!view && !unknown && <button className="pw-primary" disabled={busy || !site} type="submit">Kiểm tra hồ sơ hoàn</button>}
       {!sites.length && !busy && <button className="pw-secondary" type="button" onClick={() => { setBusy(true); retrySites(); }}>Tải lại trạm</button>}
     </form>
+    <div className="so-return-result">
     {busy && <p role="status">Đang kiểm tra hồ sơ và nguồn nghiệp vụ…</p>}{message && <p role="alert">{message}</p>}
     {unknown ? <><p role="alert">Chưa xác định kết quả. Chỉ tra biên nhận gốc, không gửi lại lệnh duyệt.</p>
       <button className="pw-secondary" disabled={busy} onClick={() => void execute('receipt')}>Tra biên nhận duyệt hoàn</button></>
@@ -60,5 +62,6 @@ export default function StationReturnApproval({ client = operationsClient }: { c
         <label className="so-check"><input type="checkbox" disabled={busy} checked={acknowledged} onChange={e => acknowledge(e.target.checked)} /> Tôi đã đối chiếu hồ sơ, các kiện đã nhận lại tại trạm và xác nhận duyệt hoàn theo quyết định hiện hành.</label>
         <button className="pw-primary" disabled={busy || !acknowledged} onClick={() => void execute('approve')}>Xác nhận duyệt hoàn</button></div> : null}
     {!unknown && view && <button className="pw-secondary" disabled={busy} onClick={clear}>Tra cứu hồ sơ khác</button>}
+    </div></div>
   </section>;
 }

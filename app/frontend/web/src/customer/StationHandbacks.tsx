@@ -225,11 +225,11 @@ export default function StationHandbacks() {
       <div className="si-results"><h2>Chờ nhận tại {site}</h2><span>{page.items.length} hồ sơ trên trang</span></div>
       {!page.items.length ? <p role="status">{trail.length === 1 ? 'Không có hồ sơ chờ nhận tại trạm này.' : 'Không còn hồ sơ trên trang này.'}</p>
         : <div className="si-table" role="region" aria-label="Hồ sơ trả kiện" tabIndex={0}>
-          <table><thead><tr><th scope="col">Mã lô</th><th scope="col">Đã xác nhận trả</th>
+          <table data-records=""><thead><tr><th scope="col">Mã lô</th><th scope="col">Đã xác nhận trả</th>
             <th scope="col">Số kiện</th><th scope="col">Thao tác</th></tr></thead>
             <tbody>{page.items.map(item => <tr key={item.confirmation} aria-current={detail?.summary.confirmation === item.confirmation || undefined}>
-              <th scope="row"><code>{item.shipment}</code></th><td>{stamp(item.confirmedAt)}</td>
-              <td>{item.count}</td><td><button type="button" disabled={locked} aria-label={'Xem kiện của lô ' + item.shipment}
+              <th data-label="Mã lô" scope="row"><code>{item.shipment}</code></th><td data-label="Đã xác nhận trả">{stamp(item.confirmedAt)}</td>
+              <td data-label="Số kiện">{item.count}</td><td data-label="Thao tác"><button type="button" disabled={locked} aria-label={'Xem kiện của lô ' + item.shipment}
                 onClick={event => void inspect(item, event.currentTarget)}>Xem kiện</button></td>
             </tr>)}</tbody>
           </table>
@@ -248,7 +248,7 @@ export default function StationHandbacks() {
       {operationsClient.canAct(site, 'STATION_HANDBACK_CONFIRM') && scanned !== detail.summary.count && <form className="si-filters" aria-label="Quét kiện trả về"
         onSubmit={event => { event.preventDefault(); void recordScan(); }}>
         {!uncertain && <label>Mã vạch trên kiện
-          <input ref={input} required disabled={busy || scanning} autoComplete="off" spellCheck={false}
+          <input ref={input} className="ops-scan-input" enterKeyHint="go" required disabled={busy || scanning} autoComplete="off" spellCheck={false}
             autoCapitalize="off" placeholder="Quét nhãn AP-P-…" aria-invalid={!!scanError}
             aria-describedby={scanError ? 'handback-scan-error' : undefined} />
         </label>}

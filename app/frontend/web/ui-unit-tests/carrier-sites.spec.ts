@@ -25,8 +25,10 @@ const publishedCoverage = {
     effectiveFrom: '2026-01-01T00:00:00Z', effectiveTo: null },
 };
 
-async function fixture(context: BrowserContext, options: { denied?: boolean; unavailableDetail?: boolean; foreignDetail?: boolean; unavailableList?: boolean; unavailableContext?: boolean; coverageFailures?: number; coverageDenied?: boolean } = {}) {
+async function fixture(context: BrowserContext, options: { denied?: boolean; unavailableDetail?: boolean; foreignDetail?: boolean; unavailableList?: boolean; unavailableContext?: boolean; coverageFailures?: number; coverageDenied?: boolean; draft?: boolean } = {}) {
   const calls: { method: string; path: string; search: string }[] = [];
+  const coverageRecord = options.draft ? { ...publishedCoverage, version: 1, state: 'DRAFT' } : publishedCoverage;
+  const user = options.draft ? { ...adminUser, grants: [...adminUser.grants, { role: 'ADMIN_NETWORK_WRITE', scopeType: 'IDENTITY', scopeId: adminUser.grants[0].scopeId }] } : adminUser;
   let detailReads = 0, filteredReads = 0, contextReads = 0, coverageReads = 0;
   await context.route(origin + '/**', async route => {
     const request = route.request(), url = new URL(request.url());
@@ -34,15 +36,15 @@ async function fixture(context: BrowserContext, options: { denied?: boolean; una
     calls.push({ method: request.method(), path: url.pathname, search: url.search });
     const reply = (value: unknown, status = 200, headers: Record<string, string> = {}) => route.fulfill({ status, contentType: 'application/json', headers: { 'Cache-Control': 'no-store', ...headers }, body: JSON.stringify(value) });
     if (url.pathname === '/api/v1/auth/csrf') return reply({ csrfToken: 'synthetic-carrier-sites-csrf' });
-    if (url.pathname === '/api/v1/auth/refresh') return reply({ accessToken: 'a'.repeat(128), tokenType: 'Bearer', expiresIn: 900, sessionExpiresAt: new Date(Date.now() + 28800000).toISOString(), user: adminUser });
-    if (url.pathname === '/api/v1/auth/me') return reply(adminUser);
+    if (url.pathname === '/api/v1/auth/refresh') return reply({ accessToken: 'a'.repeat(128), tokenType: 'Bearer', expiresIn: 900, sessionExpiresAt: new Date(Date.now() + 28800000).toISOString(), user });
+    if (url.pathname === '/api/v1/auth/me') return reply(user);
     if (url.pathname === '/api/v1/admin/dashboard/context') { if (options.unavailableContext && ++contextReads === 1) return reply({ code: 'SERVICE_UNAVAILABLE' }, 503);return reply(adminContext()); }
-    if (url.pathname === coverageBase) return reply({ items: [publishedCoverage], nextCursor: null });
+    if (url.pathname === coverageBase) return reply({ items: [coverageRecord], nextCursor: null });
     if (url.pathname === coverageBase + '/' + publishedCoverage.id) {
       coverageReads++;
       if (options.coverageDenied) return reply({ code: 'ACCESS_DENIED' }, 403);
       if (coverageReads <= (options.coverageFailures ?? 0)) return reply({ code: 'SERVICE_UNAVAILABLE' }, 503);
-      return reply(publishedCoverage, 200, { ETag: '"v2"' });
+      return reply(coverageRecord, 200, { ETag: options.draft ? '"v1"' : '"v2"' });
     }
     if (url.pathname === base) {
       if (url.searchParams.has('type') && options.unavailableList && ++filteredReads === 1) return reply({ code: 'SERVICE_UNAVAILABLE' }, 503);
@@ -177,4 +179,25 @@ test('Carrier coverage recovery retains the original three-attempt ceiling for p
   expect(calls.filter(call => call.path === coverageBase)).toHaveLength(3);
   expect(calls.filter(call => call.path === coverageBase + '/' + publishedCoverage.id)).toHaveLength(3);
   expect(calls.filter(call => call.path.startsWith(coverageBase)).every(call => call.method === 'GET')).toBe(true);
+});
+
+test('coverage publication reviews a versioned draft without writing on Escape', async ({ page, context }) => {
+  const calls = await fixture(context, { draft: true });
+  await page.goto(origin + '/admin/network');
+  await page.getByLabel('Loại cấu hình', { exact: true }).selectOption('coverage');
+  await page.getByRole('button', { name: 'Xem vùng ' + publishedCoverage.id }).click();
+  const open = page.getByRole('button', { name: 'Công bố vùng phục vụ', exact: true });
+  await open.click();
+  const dialog = page.getByRole('dialog', { name: 'Công bố vùng phục vụ?' });
+  await expect(dialog).toContainText('SIM-A → SIM-B');
+  const confirm = dialog.getByRole('button', { name: 'Xác nhận công bố', exact: true });
+  await expect(confirm).toBeDisabled();
+  await dialog.getByLabel('Lý do công bố').fill('Kiểm tra phạm vi');
+  await expect(confirm).toBeDisabled();
+  await dialog.getByRole('checkbox').check();
+  await expect(confirm).toBeEnabled();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(open).toBeVisible();
+  expect(calls.filter(call => call.method !== 'GET' && call.path.includes('coverage'))).toEqual([]);
 });
