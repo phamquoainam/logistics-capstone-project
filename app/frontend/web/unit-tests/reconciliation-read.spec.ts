@@ -15,6 +15,34 @@ const discrepancy = { ...pending, shipmentId: b, collectionId: a, countReceiptId
 const data = { period, lines: [pending, discrepancy], nextShipment: null };
 
 const ref = (n: number) => '10000000-0000-4000-8000-' + String(n).padStart(12, '0');
+test('resolving a discrepancy requires a correction receipt, revision 1 and bound revision 2 readback', async () => {
+  const item = { kind: 'RESOLVE' as const, input: { caseId: a, caseRevision: 1 as const, correctingReceiptId: b } };
+  const receipt = { caseId: a, revision: 2, receiptId: ref(55), recordedAt: period.closedAt };
+  let response = { ...receipt, caseId: b };
+  const { client, calls } = transport(() => safe(response));
+  await client.start();
+  expect(() => client.confirmReview({ ...item, input: { ...item.input, amount: 1 } as typeof item.input }, ref(44))).toThrow();
+  await expect(client.confirmReview(item, ref(44))).rejects.toThrow('RESPONSE_INVALID');
+  expect(() => client.confirmReview(item, ref(45))).toThrow();
+  response = receipt;
+  expect(await client.recoverReview()).toEqual({ id: receipt.receiptId, revision: 2 });
+  const actions = calls.filter(c => c.path.includes('/exceptions/'));
+  expect(actions.map(c => c.path.split('/').at(-1))).toEqual(['resolve', 'receipt']);
+  for (const call of actions) {
+    expect(JSON.parse(String(call.init.body))).toEqual(item.input);
+    expect(new Headers(call.init.headers).get('Idempotency-Key')).toBe(ref(44));
+  }
+  for (const invalid of [{ ...receipt, revision: 1 }, { ...receipt, recordedAt: '' }, { ...receipt, amount: '0' }])
+    expect(() => reviewReceipt(invalid, 'RESOLVE', a)).toThrow();
+});
+
+test('a failed standalone lookup leaves the actor free to correct a reference', async () => {
+  const item = { kind: 'RESOLVE' as const, input: { caseId: a, caseRevision: 1 as const, correctingReceiptId: b } };
+  const { client } = transport(() => Response.json({ code: 'ACCESS_DENIED' }, { status: 403 }));
+  await client.start();
+  await expect(client.lookupReview(item, ref(44))).rejects.toThrow();
+  expect(client.pendingReview()).toBeUndefined();
+});
 test('review publication preserves the assigned key and only looks up after an uncertain write', async () => {
   let actor = a;
   let response: () => Response = () => { throw new TypeError('connection lost'); };

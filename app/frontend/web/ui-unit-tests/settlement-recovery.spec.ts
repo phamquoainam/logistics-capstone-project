@@ -24,6 +24,7 @@ test.beforeAll(async () => {
       'import.meta.env.VITE_MERCHANT_STATEMENTS': '"TEST"',
       'import.meta.env.VITE_FINANCE_REVIEW_EVIDENCE': '"TEST"',
       'import.meta.env.VITE_FINANCE_CONTROL_REVISIONS': '"TEST"',
+      'import.meta.env.VITE_FINANCE_DISCREPANCY_RESOLUTION': '"TEST"',
       'import.meta.env.VITE_FREIGHT_DEDUCTION_APPROVAL': '"TEST"',
     },
     build: { write: false },
@@ -51,6 +52,8 @@ for (const width of [1280,390]) test('Finance review keeps one original write an
     if(path==='/api/v1/finance-auth/csrf')return route.fulfill({json:{csrfToken:'s'.repeat(24)}});
     if(path==='/api/v1/finance-auth/login')return route.fulfill({json:{accountId:id(60),accessToken:'x'.repeat(120),expiresAt:new Date(Date.now()+300000).toISOString()}});
     calls.push({path,body:request.postDataJSON(),key:request.headers()['idempotency-key']});
+    if(path.endsWith('/exceptions/resolve'))return route.fulfill({headers:{'Cache-Control':'no-store'},
+      json:{caseId:id(76),revision:2,receiptId:id(79),recordedAt:'2026-12-20T05:44:34Z'}});
     if(path.endsWith('/review-evidence/record'))return route.abort('failed');
     if(path.endsWith('/review-evidence/receipt'))return route.fulfill({headers:{'Cache-Control':'no-store'},json:{id:id(66),revision:2}});
     if(path===`/api/v1/finance-operations/freight/${id(67)}/approve`)
@@ -90,6 +93,18 @@ for (const width of [1280,390]) test('Finance review keeps one original write an
   expect(calls[0].body).toEqual(calls[1].body);
   expect(calls.map(c=>c.key)).toEqual([id(65),id(65),id(70)]);
   expect(calls[2].body).toEqual({reviewId:id(68),reviewRevision:1});
+  await form.getByRole('combobox',{name:'Nghiệp vụ',exact:true}).selectOption('RESOLVE');
+  await form.getByLabel('Mã hồ sơ được phân công').fill(id(76));
+  await form.getByLabel('Mã biên nhận điều chỉnh').fill(id(77));
+  await form.getByLabel('Mã thao tác được phân công').fill(id(78));
+  const resolve = form.getByRole('button',{name:'Giải quyết chênh lệch',exact:true});
+  await expect(resolve).toBeDisabled();
+  await form.getByRole('checkbox').check();
+  await resolve.click();
+  await expect(form.getByText(id(79))).toBeVisible();
+  await expect(resolve).toBeDisabled();
+  expect(calls[3]).toEqual({path:'/api/v1/finance-operations/organizations/'+id(1)+'/reconciliation/exceptions/resolve',
+    body:{caseId:id(76),caseRevision:1,correctingReceiptId:id(77)},key:id(78)});
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
   expect(unexpected).toEqual([]);
 });
@@ -188,6 +203,12 @@ async function openSettlement(page: Page) {
   await expect(pay).toBeDisabled();
   await page.getByRole('checkbox', { name: /Tôi không phải người duyệt/ }).check();
   await pay.click();
+  const dialog = page.getByRole('dialog', { name: 'Xác nhận chi mô phỏng' });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Quay lại' }).click();
+  expect(calls.filter(c => c.operation === 'payout')).toHaveLength(0);
+  await pay.click();
+  await dialog.getByRole('button', { name: 'Chi mô phỏng', exact: true }).click();
   await expect(lookup).toBeVisible();
   await search.click();
   await expect(page.getByRole('region', { name: 'Quyết toán COD', exact: true })).toBeVisible();
