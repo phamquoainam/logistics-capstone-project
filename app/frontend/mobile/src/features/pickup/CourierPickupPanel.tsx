@@ -149,7 +149,7 @@ function HandoverRow({ item }: { item: PickupHandover }) {
   </View>;
 }
 
-export function CourierPickupPanel({ service, sites }: Props) {
+export function CourierPickupPanel({ service, sites, openQueue }: Props & { openQueue?: boolean }) {
   const { view, setView, isCurrent } = usePickupView<Display>(() => AppState.currentState !== 'active'
     ? { mode: 'hidden' } : { mode: 'loading' });
   const generation = useRef(0);
@@ -163,9 +163,10 @@ export function CourierPickupPanel({ service, sites }: Props) {
   function canAct() { return visible() && isCurrent(); }
   const station = (id: string) => sites.find(site => site.id === id && site.type === 'STATION')?.name;
 
-  const read = useCallback((cursors: string[], selected?: PickupSelection) => {
+  const read = useCallback((cursors: string[], selected?: PickupSelection, localQueue = false) => {
     const turn = ++generation.current;
     async function current(): Promise<Display> {
+      if (localQueue && service.showQueue) return { mode: 'queue', rows: await service.queued() };
       const saved = service.showCommands ? await service.resume() : null;
       if (turn !== generation.current) return { mode: 'hidden' };
       if (saved?.receipt) return { mode: 'receipt', saved: saved.receipt, cursors: [] };
@@ -286,10 +287,10 @@ export function CourierPickupPanel({ service, sites }: Props) {
 
   useEffect(() => {
     const unsubscribe = service.onScopeChange(hide);
-    if (visible()) void read([]);
+    if (visible()) void read([], undefined, openQueue);
     function clear() { generation.current++; service.dismiss(); }
     return () => { unsubscribe(); clear(); };
-  }, [service, read, hide, visible]);
+  }, [service, read, hide, visible, openQueue]);
 
   if (view.mode === 'loading' || view.mode === 'sending' || view.mode === 'checking') return <View style={styles.loading}>
     <ActivityIndicator color={courierTheme.colors.action} />
@@ -298,7 +299,7 @@ export function CourierPickupPanel({ service, sites }: Props) {
         : view.mode === 'sending' ? 'Đang chờ biên nhận…' : 'Đang kiểm tra phân công…'}
     </Text>
   </View>;
-  const queueLink = service.showQueue && <Action title="Hàng đợi quét nhãn" onPress={() => void queueView()} />;
+  const queueLink = service.showQueue && sites.some(site => siteAllows(site, 'PICKUP_CONFIRM')) && <Action title="Hàng đợi quét nhãn" onPress={() => void queueView()} />;
   const stationLink = service.showHandovers && <Action testID="pickup-handovers" title="Bàn giao tại trạm" onPress={chooseStation} />;
   if (view.mode === 'hidden' || view.mode === 'error') return <View style={styles.panel}>
     {view.mode === 'error' && <Text accessibilityRole="alert" style={styles.error}>{view.message}</Text>}
@@ -341,7 +342,7 @@ export function CourierPickupPanel({ service, sites }: Props) {
   if (view.mode === 'queue') return <View style={styles.panel}>
     <View style={styles.inline}>
       <CourierIcon name="refresh" />
-      <Text style={styles.label}>{view.rows.length} nhãn đang chờ</Text>
+      <Text style={styles.label}>{view.rows.filter(row => row.outcome.state === 'ACK').length} đã xác nhận · {view.rows.length} lượt đã lưu</Text>
     </View>
     <Text accessibilityRole="header" style={styles.title}>Hàng đợi quét nhãn</Text>
     <Text accessibilityLiveRegion="polite" style={styles.text}>{view.connection ?? 'Chưa kiểm tra kết nối với máy chủ.'}</Text>
