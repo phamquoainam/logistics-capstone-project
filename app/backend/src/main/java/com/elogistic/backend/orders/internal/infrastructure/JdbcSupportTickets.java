@@ -63,6 +63,7 @@ public final class JdbcSupportTickets implements SupportTickets {
         if(page<0||page>100000||!JdbcSupportInbox.valid(filters,false))throw fail("VALIDATION_FAILED");
         lock();
         grant(a.accountId(),filters.mine()?"SUPPORT_HANDLE":"SUPPORT_TRIAGE");
+        if(filters.deadline()!=null&&!slaEnabled)throw fail("SUPPORT_SLA_UNAVAILABLE");
         return JdbcSupportInbox.read(jdbc,null,a.accountId(),page,filters,slaEnabled,now(),JdbcSupportTickets::row,this::summary);
     }
     @Override public Detail assigned(Access a,UUID target){admit(a);lock();grant(a.accountId(),"SUPPORT_HANDLE");var t=ticket(target,null,false);assignedAuthority(a,t);return detail(t,true);}

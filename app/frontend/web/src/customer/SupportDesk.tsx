@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { CustomerApiError } from './client';
 import { staffClient } from './staff-client';
@@ -59,7 +59,7 @@ function stateLabel(ticket: Ticket) {
   return <span className={'sd-state sd-' + ticket.state}>{ticketStates[ticket.state]}</span>;
 }
 
-function Overview({ organization, refresh }: { organization: string | null; refresh: number }) {
+function Overview({ organization, children }: { organization: string | null; children: ReactNode }) {
   const [counts, setCounts] = useState<(Inbox | null)[]>();
   useEffect(() => {
     let live = true;
@@ -67,14 +67,27 @@ function Overview({ organization, refresh }: { organization: string | null; refr
     void Promise.all(queries.map(q => staffClient.supportInbox(organization, 0, q).catch(() => null)))
       .then(results => { if (live) setCounts(results); });
     return () => { live = false; };
-  }, [organization, refresh]);
+  }, [organization]);
   const scope = organization ? 'organization=' + organization : 'scope=personal';
-  return <div className="sd-panel sd-metrics">
-    {['Đang xử lý và chờ', 'Chưa phân công', 'Đề nghị xem xét lại', 'Quá hạn của tôi'].map((label, i) =>
+  return <><div className="sd-panel sd-metrics">
+    {['Chưa giải quyết của tôi', 'Chưa phân công', 'Đề nghị xem xét lại', 'Quá hạn của tôi'].map((label, i) =>
       <Link key={label} to={'?' + scope + '&view=' + ['mine&state=OPEN', 'inbox', 'mine&state=REVIEW', 'sla&deadline=OVERDUE'][i]}>
         <small>{label}</small><strong>{counts ? counts[i]?.total ?? 'Không khả dụng' : '…'}</strong>
       </Link>)}
-  </div>;
+  </div>
+  <div className="sd-overview">
+    {children}
+    <section className="sd-panel sd-priority"><h2>Cần ưu tiên</h2>
+      {!counts ? <p>Đang tải…</p> : !counts[3] || !counts[2] ? <p>Chưa có đủ dữ liệu hạn xử lý.</p>
+        : counts[3].total + counts[2].total === 0 ? <p>Chưa có hồ sơ quá hạn hoặc đề nghị xem xét lại.</p>
+        : [...counts[3].items, ...counts[2].items].slice(0, 5).map(t =>
+          <Link key={t.id} to={'?' + scope + '&view=mine&box=MINE&case=' + t.id}>
+            <strong>{t.subject}</strong>
+            {t.state === 'RESOLVED' ? <small>Đề nghị xem xét lại</small> : <Deadline ticket={t} />}
+          </Link>)}
+      <Link className="sd-primary" to={'?' + scope + '&view=sla'}>Xem hạn xử lý →</Link>
+    </section>
+  </div></>;
 }
 
 export function SupportDesk({ account, organization }: { account: string; organization: string | null }) {
@@ -91,13 +104,16 @@ export function SupportDesk({ account, organization }: { account: string; organi
   const [inboxRevision, refreshInbox] = useState(0);
   const [read, setRead] = useState<{ key: string; result?: Inbox; error?: string }>();
   const [detail, setDetail] = useState<{ key: string; data?: Case; error?: string }>();
-  const [message, setMessage] = useState('');
+  const [draft, setDraft] = useState({ target, text: '' });
+  const message = draft.target === target ? draft.text : '';
+  const setMessage = (text: string) => setDraft({ target, text });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [unknown, setUnknown] = useState(false);
   const [confirmed, setConfirmed] = useState<number>();
   const [confirm, setConfirm] = useState<Command>();
-  const [claims, setClaims] = useState(false);
+  const [claimTarget, setClaimTarget] = useState('');
+  const claims = claimTarget === target && !!target;
   const pending = useRef<Command | null>(null), running = useRef(false);
   const locked = busy || unknown;
   useProtectCommand(locked);
@@ -112,12 +128,13 @@ export function SupportDesk({ account, organization }: { account: string; organi
   useEffect(() => {
     if (!showList) return;
     let live = true;
-    const filters: Query = { box: mine ? 'MINE' : 'UNASSIGNED', state, category, deadline, code, shipmentId: shipment };
+    const filters: Query = { linked: view === 'claims' ? 'CLAIM' : view === 'shipment' ? 'SHIPMENT' : undefined,
+      box: mine ? 'MINE' : 'UNASSIGNED', state, category, deadline, code, shipmentId: shipment };
     void staffClient.supportInbox(organization, page, filters)
       .then(result => { if (live) setRead({ key: listKey, result }); })
       .catch(e => { if (live) setRead({ key: listKey, error: errorText(e) }); });
     return () => { live = false; };
-  }, [showList, organization, listKey, page, mine, state, category, code, shipment, deadline]);
+  }, [showList, organization, view, listKey, page, mine, state, category, code, shipment, deadline]);
   useEffect(() => {
     if (!target) return;
     let live = true;
@@ -128,8 +145,8 @@ export function SupportDesk({ account, organization }: { account: string; organi
   }, [key, organization, target]);
 
   function navigate(changes: Record<string, string>) {
-    if (locked && pending.current) return;
-    setError(''); setConfirmed(undefined); setMessage(''); setClaims(false);
+    if (locked) return;
+    setError(''); setConfirmed(undefined); setMessage(''); setClaimTarget('');
     const next = new URLSearchParams(params);
     for (const [name, value] of Object.entries({ page: '', case: '', ...changes })) {
       if (value) next.set(name, value); else next.delete(name);
@@ -256,7 +273,7 @@ export function SupportDesk({ account, organization }: { account: string; organi
     <header>
       <div><h1>{title}</h1>
         <p>{view === 'shipment' ? 'Tra cứu mã vận đơn trong hồ sơ được phân công. Chỉ hiển thị thông tin của hồ sơ hỗ trợ.'
-          : view === 'claims' ? 'Chọn hồ sơ vận đơn được giao để xem các khiếu nại liên quan.'
+          : view === 'claims' ? 'Chọn một vận đơn có khiếu nại để xem hồ sơ và bằng chứng được cấp quyền.'
           : view === 'sla' ? 'Hồ sơ đang mở có thời hạn đã công bố, xếp theo hạn gần nhất.'
           : organization ? 'Hồ sơ thuộc doanh nghiệp đã chọn' : 'Hồ sơ khách hàng cá nhân'}</p>
       </div>
@@ -276,9 +293,10 @@ export function SupportDesk({ account, organization }: { account: string; organi
         <button disabled={busy} onClick={() => { if (pending.current) void send(pending.current); }}>Gửi lại đúng thao tác</button>
       </div></>}
     {confirmed !== undefined && <p role="status">Thao tác ban đầu đã được ghi nhận ở phiên bản {confirmed}. Hồ sơ hiện tại được tải riêng theo quyền truy cập hiện hành.</p>}
-    {confirm && <Confirm command={confirm} cancel={() => setConfirm(undefined)} accept={() => void send(confirm)} />}
-    {view === 'overview' && !target && <Overview key={revision} organization={organization} refresh={revision} />}
-    {!target ? queue : <div className={'sd-panel sd-thread' + (!showList ? ' sd-single' : '')}>
+    {confirm && (confirm.action === 'ASSIGN' ? !target : confirm.ticket.id === target) && <Confirm command={confirm} cancel={() => setConfirm(undefined)} accept={() => void send(confirm)} />}
+    {organization && data?.ticket.shipmentId && (claims || view === 'claims') &&
+      <StaffClaimIntakes key={data.ticket.id} organization={organization} ticket={data.ticket.id} />}
+    {!target ? view === 'overview' ? <Overview key={revision} organization={organization}>{queue}</Overview> : queue : <div className={'sd-panel sd-thread' + (!showList ? ' sd-single' : '')}>
       {queue}
       {detail?.key === key && detail.error ? <p role="alert">{detail.error}</p> : !data ? !error && <p role="status">Đang tải hội thoại…</p> : <>
         <article>
@@ -309,18 +327,17 @@ export function SupportDesk({ account, organization }: { account: string; organi
             <div><dt>Phụ trách</dt><dd>Bạn</dd></div>
             <div><dt>Ngày tạo</dt><dd>{shipmentDate(data.ticket.createdAt)}</dd></div>
             <div><dt>Cập nhật</dt><dd>{shipmentDate(data.ticket.updatedAt)}</dd></div>
+            {data.ticket.teamLabel && <div><dt>Bộ phận hỗ trợ</dt><dd>{data.ticket.teamLabel}</dd></div>}
             <div><dt>Ưu tiên</dt><dd>Thông thường</dd></div>
             <div><dt>Hạn xử lý</dt><dd><TicketDeadlines ticket={data.ticket} /></dd></div>
           </dl>
           {data.ticket.shipmentId && <>
             <h3>Vận đơn</h3><p>{data.ticket.shipmentId}</p>
             <Link to={'?' + scope + '&view=shipment&shipmentId=' + data.ticket.shipmentId}>Hồ sơ liên quan →</Link>
-            {organization && view !== 'claims' && <button disabled={locked} aria-expanded={claims} onClick={() => setClaims(!claims)}>Hồ sơ sự cố vận đơn</button>}
+            {organization && view !== 'claims' && <button disabled={locked} aria-expanded={claims} onClick={() => setClaimTarget(claims ? '' : target)}>Hồ sơ sự cố vận đơn</button>}
           </>}
         </section>
       </>}
     </div>}
-    {organization && data?.ticket.shipmentId && (claims || view === 'claims') &&
-      <StaffClaimIntakes key={data.ticket.id} organization={organization} ticket={data.ticket.id} />}
   </section>;
 }

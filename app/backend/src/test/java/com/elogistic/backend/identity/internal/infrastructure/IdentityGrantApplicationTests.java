@@ -5017,7 +5017,10 @@ class IdentityGrantApplicationTests {
             assertEquals(409,onboardingWrite(mvc,owner,"POST",base,key,null,Map.of("ticketId",ticket,"category","LOSS","narrative","Changed request")).getStatus());
             assertEquals(409,onboardingWrite(mvc,owner,"POST",base,UUID.randomUUID(),null,body).getStatus());assertEquals(404,httpRead(mvc,path,other.access()).getStatus());
             var staff=staffFixtureBrowser(mvc);organizationSupportStaff(org);String staffPath=SUPPORT_STAFF+"/organization-claim-intakes/"+target;
+            String claims=SUPPORT_STAFF+"/organization-queue?organizationId="+org+"&box=MINE&linked=CLAIM";
+            assertEquals(0,intakeJson(httpRead(mvc,claims,staff.access())).get("total").asInt());
             assertEquals(403,httpRead(mvc,staffPath,staff.access()).getStatus());assertEquals(200,supportWrite(mvc,staff,SUPPORT_STAFF+"/organization-cases/"+ticket+"/assignments",1,Map.of("assigneeAccountId",staffFixtureId())).getStatus());
+            assertTrue(httpRead(mvc,claims,staff.access()).getContentAsString().contains(ticket));
             assertEquals(200,supportWrite(mvc,staff,staffPath+"/commands",1,Map.of("action","REQUEST_INFORMATION","message","Please supplement the record")).getStatus());
             UUID reply=UUID.randomUUID();var supplement=Map.of("narrative","Synthetic additional description");assertEquals(200,onboardingWrite(mvc,owner,"POST",path+"/supplements",reply,"\"v2\"",supplement).getStatus());
             assertEquals(200,onboardingWrite(mvc,owner,"POST",path+"/supplements",reply,"\"v2\"",supplement).getStatus());assertEquals(409,supportWrite(mvc,owner,path+"/supplements",2,supplement).getStatus());
