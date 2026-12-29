@@ -23,6 +23,15 @@ export function canSelectCollections(site: CourierSite) {
   return canReadRemittance(site) && siteAllows(site, 'COD_REMITTANCE_SUBMIT');
 }
 
+function canReadCollection(site: CourierSite) {
+  return site.type === 'STATION' && siteAllows(site, 'DELIVERY_ASSIGNMENT_READ')
+    && siteAllows(site, 'DELIVERY_CONFIRM') && siteAllows(site, 'COD_COLLECTION_READ');
+}
+
+export function canConfirmCollection(site: CourierSite) {
+  return canReadCollection(site) && siteAllows(site, 'COD_COLLECTION_CONFIRM');
+}
+
 type Session = Pick<CourierAuthSessionManager, 'getSnapshot' | 'subscribe' | 'runAuthenticated'>
   & Partial<Pick<CourierAuthSessionManager, 'getCredentialRevision' | 'captureCurrentSession'>>;
 type OriginalArgs = Parameters<typeof bindRemittanceOriginal>;
@@ -266,8 +275,9 @@ export class CourierDeliveryAssignmentService {
     };
   }
 
-  private withCodScope<T>(courierId: string, siteId: string, operation: (token: string, current: () => void) => Promise<T>) {
-    const requireCurrent = this.codGuard(courierId, siteId);
+  private withCodScope<T>(courierId: string, siteId: string, operation: (token: string, current: () => void) => Promise<T>,
+    allowed?: (site: CourierSite) => boolean) {
+    const requireCurrent = this.codGuard(courierId, siteId, allowed);
     return this.read(token => {
       requireCurrent();
       return operation(token, requireCurrent);
@@ -694,8 +704,12 @@ export class CourierDeliveryAssignmentService {
     return { mode, origin };
   }
 
+  canConfirmCollection(siteId: string) {
+    return this.session.getSnapshot().sites.some(site => site.id === siteId && canConfirmCollection(site));
+  }
+
   async requireNoCodReceipt(owner: CodPartition, shipmentId: string) {
-    const current = this.codGuard(owner.courierId, owner.siteId);
+    const current = this.codGuard(owner.courierId, owner.siteId, canReadCollection);
     current();
     if (owner.origin !== this.api.origin || !this.codStore || !this.canInspectCodReceipts)
       throw new CourierApiError({ status: 503, code: 'SOURCE_UNAVAILABLE' });
@@ -712,7 +726,7 @@ export class CourierDeliveryAssignmentService {
       if (!this.api.getCourierCodDetail)
         throw new CourierApiError({ status: 503, code: 'SOURCE_UNAVAILABLE' });
       return this.api.getCourierCodDetail(token, saved, courierId, siteId);
-    });
+    }, canReadCollection);
   }
 
   async collectCod(lookup: CourierCodLookup, query: CourierCodQuery,
@@ -758,7 +772,7 @@ export class CourierDeliveryAssignmentService {
       if (review && !review.active()) throw new CourierApiError({ status: 409, code: 'COD_RECEIPT_REQUIRED' });
       review?.sending();
       return this.api.collectCourierCod!(token, saved, courierId, siteId);
-    });
+    }, canConfirmCollection);
     if (result.state === 'MATCHED') await this.clearCod(journal, owner, original);
     return result;
   }
@@ -779,7 +793,7 @@ export class CourierDeliveryAssignmentService {
 
   // No network or financial details on mount. Bind an explicit check to the exact set shown.
   async pendingCod(courierId: string, siteId: string) {
-    const current = this.codGuard(courierId, siteId);
+    const current = this.codGuard(courierId, siteId, canConfirmCollection);
     current();
     const origin = this.api.origin;
     if (!this.codStore || !origin || !this.api.recoverStoredCodReceipt)
@@ -840,7 +854,7 @@ export class CourierDeliveryAssignmentService {
       current();
       const receipt = await this.api.recoverStoredCodReceipt!(token, origin, original);
       return { receipt, original };
-    });
+    }, canConfirmCollection);
     if (!found) return { state: 'UNVERIFIED' as const };
     if (found.receipt.state !== 'MATCHED') throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' });
     await this.clearCod(journal, scope, found.original);
@@ -855,7 +869,7 @@ export class CourierDeliveryAssignmentService {
       if (!this.api.recoverCourierCodReceipt)
         throw new CourierApiError({ status: 503, code: 'SOURCE_UNAVAILABLE' });
       return this.api.recoverCourierCodReceipt(token, saved, courierId, siteId);
-    });
+    }, canConfirmCollection);
     if (receipt.state === 'MATCHED' && this.codStore)
       await this.clearCod(this.codStore, { origin: saved.origin, courierId, siteId }, originalCodRequest(saved));
     return receipt;

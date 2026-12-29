@@ -807,6 +807,28 @@ describe('released shipment collection mode', () => {
     expect(releases.labels).not.toHaveBeenCalled();
   });
 
+  it('keeps a read-only COD assignment out of cash collection and receipt recovery', async () => {
+    const { snapshot, panel, fetchImpl, amount, status } = setup();
+    const read = ['DELIVERY_ASSIGNMENT_READ', 'DELIVERY_CONFIRM', 'COD_COLLECTION_READ'];
+    const station = { ...snapshot.sites[0], permissions: read };
+    const other = { ...station, id: '99999999-9999-4999-8999-999999999999', permissions: [...read, 'COD_COLLECTION_CONFIRM'] };
+    snapshot.sites = [station, other];
+    fetchImpl.mockResolvedValueOnce(status()).mockResolvedValueOnce(amount());
+    const ui = await render(panel);
+    expect(await ui.findByText(/Chưa có quyền xác nhận thu hộ tại trạm này/)).toBeOnTheScreen();
+    expect(ui.queryByLabelText(field)).toBeNull();
+    expect(fetchImpl.mock.calls.map(([, init]) => init.method)).toEqual(['GET', 'GET']);
+
+    const direct = mobileCod();
+    direct.snapshot.sites = [station, other];
+    await expect(direct.service.collectCod(direct.lookup, direct.query)).rejects.toMatchObject({ status: 403 });
+    await expect(direct.service.recoverCodReceipt(direct.lookup)).rejects.toMatchObject({ status: 403 });
+    await expect(direct.service.pendingCod(courierId, siteId)).rejects.toMatchObject({ status: 403 });
+    direct.snapshot.sites = [{ ...station, permissions: ['COD_COLLECTION_CONFIRM'] }];
+    await expect(direct.service.codDetail(direct.query)).rejects.toMatchObject({ status: 403 });
+    expect(direct.fetchImpl).not.toHaveBeenCalled();
+  });
+
   it('keeps the cash form closed when a parcel has already been delivered', async () => {
     const { panel, status, fetchImpl, reads } = setup();
     fetchImpl.mockResolvedValueOnce(status());

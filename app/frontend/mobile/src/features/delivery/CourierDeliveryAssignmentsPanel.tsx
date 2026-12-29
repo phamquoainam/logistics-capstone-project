@@ -7,7 +7,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 
 import { CourierIcon } from '../../components/CourierVisuals';
 import { courierTheme } from '../../components/courierTheme';
 import { CourierApiError, siteAllows, type CourierSite } from '../../platform/api/courierNativeApi';
-import type { CourierDeliveryAssignmentService } from './courierDeliveryAssignmentService';
+import { canConfirmCollection, type CourierDeliveryAssignmentService } from './courierDeliveryAssignmentService';
 import type { CourierDeliveryLoad, CourierDeliverySummary } from './courierDeliveryAssignments';
 import type { CourierDeliveryReleaseService } from './courierDeliveryReleaseService';
 import { CourierDeliveryReleasePanel, CourierDeliveryReleaseRecovery } from './CourierDeliveryReleasePanel';
@@ -146,7 +146,7 @@ function AssignmentPanel({ accountId, service, releaseService, completionService
       placeholder="Trạm hoặc mã phân công đã tải" autoCorrect={false} autoCapitalize="none"
       style={styles.search} value={search} onChangeText={setSearch} />}
     {!busy && !error && !!query && !shown.length && <Text style={styles.caption}>Không có kết quả trong danh sách đã tải.</Text>}
-    {accountId && service?.canInspectCodReceipts && !selectedParcel && sites.filter(site => site.type === 'STATION')
+    {accountId && service?.canInspectCodReceipts && !selectedParcel && sites.filter(canConfirmCollection)
       .map(station => <CourierCodRecovery key={station.id} service={service} courierId={accountId} station={station} />)}
     {releaseService && !detail && <CourierDeliveryReleaseRecovery service={releaseService} />}
     {/* The selected Parcel owns recovery and its pending state until it closes. */}
