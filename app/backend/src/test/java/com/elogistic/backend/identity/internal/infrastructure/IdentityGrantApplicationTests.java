@@ -5086,6 +5086,11 @@ class IdentityGrantApplicationTests {
             var mvc=httpMvc(c);var owner=profileBrowser(mvc);String shipment=businessManagementBooking(mvc,owner,org);var input=new HashMap<>(organizationSupportInput());input.put("kind","SHIPMENT");input.put("shipmentId",shipment);input.put("subject","Synthetic browser Claim ticket");supportId(onboardingWrite(mvc,owner,"POST",businessShippingBase(org)+"/support-tickets",UUID.randomUUID(),null,input));
         }
         S003CustomerBrowserRuntime.runClaims(outboxDataSource());assertEquals(1,scalar("SELECT count(*) FROM orders.organization_claim_evidence WHERE state='CLEAN'"));assertEquals(1,scalar("SELECT count(*) FROM orders.organization_claim_intake WHERE state='CLOSED_WITHOUT_DECISION' AND version=6"));assertEquals(6,scalar("SELECT count(*) FROM orders.organization_claim_intake_event"));assertEquals(6,scalar("SELECT count(*) FROM orders.organization_claim_intake_receipt"));assertEquals(1,scalar("SELECT count(*) FROM finance.pilot_shipping_obligation WHERE state='UNPAID'"));assertEquals(0,scalar("SELECT count(*) FROM orders.pilot_tracking_event"));
+        assertEquals(1,scalar("SELECT count(*) FROM orders.organization_support_ticket WHERE state='CLOSED' AND NOT review_pending"));
+        assertEquals(1,scalar("SELECT count(*) FROM orders.organization_support_message WHERE event_type='STAFF_REPLY'"));
+        assertEquals(2,scalar("SELECT count(*) FROM orders.organization_support_message WHERE event_type='RESOLVE'"));
+        for(var event:List.of("REQUEST_REVIEW","REOPEN","ACKNOWLEDGE"))
+            assertEquals(1,scalar("SELECT count(*) FROM orders.organization_support_message WHERE event_type='"+event+"'"));
     }
 
     @Test void claimIntakeConcurrentReplayLateFailureAndCurrentMembershipAreEnforced()throws Exception{

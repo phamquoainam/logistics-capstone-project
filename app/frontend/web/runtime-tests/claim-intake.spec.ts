@@ -29,5 +29,51 @@ test('Merchant and assigned Staff process real Claim intake without compensation
     await expect(page.getByText('Đang tải danh sách tệp…', { exact: true })).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
     await page.screenshot({ path: process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/claim-intake-mobile.png', fullPage: true, animations: 'disabled' });
+    // Closing a Claim does not close its parent ticket. Revisit the same assigned
+    // ticket in each state, using fresh reads in both browser contexts.
+    const subject = 'Synthetic browser Claim ticket';
+    const staffButton = (name: string) => staff.getByRole('button', { name, exact: true });
+    const merchantButton = (name: string) => page.getByRole('button', { name, exact: true });
+    const history = staff.getByRole('list', { name: 'Lịch sử trao đổi' });
+    async function fromQueue(state: string) {
+      await staff.goto('/staff/cases?organization=' + org + '&box=MINE&state=' + state);
+      await staffButton(subject).click();
+      await expect(history).toBeVisible();
+    }
+    async function respond(action: string, text: string, confirm?: string) {
+      await staff.getByLabel('Nội dung công khai cho doanh nghiệp').fill(text);
+      await staffButton(action).click();
+      if (confirm) await staffButton(confirm).click();
+      await expect(history).toContainText(text);
+    }
+    await fromQueue('NEW');
+    await respond('Bắt đầu xử lý', 'Synthetic intake reviewed');
+    await fromQueue('IN_PROGRESS');
+    await respond('Gửi phản hồi CSKH', 'Synthetic public reply');
+    await respond('Gửi kết quả giải quyết', 'Synthetic first decision', 'Gửi kết quả');
+    await fromQueue('RESOLVED');
+    await expect(staffButton('Chấp nhận xem xét lại')).toHaveCount(0);
+    await page.goto('/merchant/' + org + '/support?view=tickets');
+    await merchantButton(subject).click();
+    await expect(page.locator('.os-conversation')).toContainText('Synthetic public reply');
+    await page.getByLabel('Nội dung phản hồi', { exact: true }).fill('Synthetic request for review');
+    await merchantButton('Yêu cầu xem xét lại').click();
+    await expect(page.locator('.os-conversation')).toContainText('Synthetic request for review');
+    await fromQueue('RESOLVED');
+    await respond('Chấp nhận xem xét lại', 'Synthetic review accepted', 'Xác nhận mở lại');
+    await fromQueue('IN_PROGRESS');
+    await respond('Gửi kết quả giải quyết', 'Synthetic second decision', 'Gửi kết quả');
+    await merchantButton('Cập nhật hội thoại').click();
+    await expect(page.locator('.os-conversation')).toContainText('Synthetic second decision');
+    page.once('dialog', dialog => dialog.message().startsWith('Xác nhận kết quả và đóng Ticket?')
+      ? dialog.accept() : dialog.dismiss());
+    await merchantButton('Xác nhận kết quả và đóng').click();
+    await expect(page.locator('.os-context-facts').getByText('Đã đóng', { exact: true })).toBeVisible();
+    await fromQueue('CLOSED');
+    await staff.reload();
+    await expect(history).toContainText('Synthetic review accepted');
+    await expect(staff.locator('.sd-facts')).toContainText('Đã đóng');
+    await expect(staffButton('Chấp nhận xem xét lại')).toHaveCount(0);
+    await expect(staff.locator('.sd-compose')).toHaveCount(0);
   } finally { await Promise.allSettled([carrier.close(), merchant.close()]); }
 });
