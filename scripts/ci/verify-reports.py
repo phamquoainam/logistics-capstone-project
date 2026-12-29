@@ -547,6 +547,7 @@ CUSTOMER_ADMISSION_PG_REQUIRED += ['merchantFacilityCrudDefaultArchiveAndReplayA
 CUSTOMER_ADMISSION_PG_REQUIRED += '''businessPreparationCrudReplayAndSourceBindingDoNotCreateShipment businessPreparationOrganizationFacilityAndRevokedAuthorityStayIsolated businessPreparationConcurrencyValidationAndEvidenceRollback'''.split()
 CUSTOMER_ADMISSION_PG_REQUIRED += '''businessImportPreviewChunksReplayAndSourceConflictsPersistRealOutcomes businessImportParserIsolationRevocationAndFaultsCannotCreateUnconfirmedData'''.split()
 CUSTOMER_ADMISSION_PG_REQUIRED += '''supportTicketConversationRequiresCurrentOwnerAndAssignedStaff supportTicketSameKeyRaceStaleVersionQuotaAndReceiptAreAtomic supportTicketStaffRevocationAssignmentAndHttpBoundaryDeny supportTicketMandatoryEvidenceRollbackAndDbPrivileges supportTicketShipmentBindingAndDisabledEnvironmentFailClosed'''.split()
+CUSTOMER_ADMISSION_PG_REQUIRED += ['supportTicketScopedInboxAndIndependentStaffReply']
 REQUIRED[IDENTITY_GRANTS] += CUSTOMER_ADMISSION_PG_REQUIRED
 CUSTOMER_MIGRATION_PG_REQUIRED = ['customerV7UpgradePreservesV6DataChecksumsAndCreatesNoBindings', 'customerIdentifierHasExactUniqueActiveAccountBinding', 'customerSessionsRefreshAndCsrfEnforceOwnPurposeForeignKeys', 'customerTablesRemainOwnerOwnedWithoutRuntimeDdlOrAuditEscalation']
 CUSTOMER_MIGRATION_PG_REQUIRED += ['enrollmentV8UpgradePreservesPopulatedV7AndEarlierChecksums', 'enrollmentAndProofConstraintsDenyPlaintextWrongSubjectAndDeadline', 'enrollmentPersistenceHasLeastPrivilegeAndImmutableReceipts']
@@ -910,6 +911,7 @@ REQUIRED[BASE + 'identity.internal.web.ProductionFinanceCapabilitiesHttpTests'] 
     'revokeSeparatesTargetAndCapabilityVersionsAndRejectsMalformedCommandsBeforePort',
 ]
 REQUIRED[BASE + 'finance.internal.infrastructure.FinanceChargeReadsTests'] = [
+    'cancellationReleasesOnlyAnAuthorizedUnpaidObligationAndNeverInfersANewPayment',
     'wrongObligationNamespaceNeverAuthorizesRows',
     'organizationCannotReadPersonalOrForeignOrganizationAndMissingIsIndistinguishable',
     'cursorRejectsChangedActorPermissionFiltersAndScopeWithoutDisclosingRows',
@@ -924,11 +926,13 @@ REQUIRED[BASE + 'orders.internal.infrastructure.BookingChargeFactsTests'] = [
     'escapedDisabledRevokedAndCorruptSnapshotCannotReturnDetail',
 ]
 REQUIRED[BASE + 'workflow.internal.FinanceChargeQueriesTests'] = [
+    'balanceUsesCurrentOrderEvidenceAndRequiresReadmissionBeforeDisclosure',
     'mapsOnlyGenuineCallbackScopesAndExactPhysicalResource',
     'detailUsesStoredFinanceBindingAndReadmitsAfterOrdersCollaboration',
     'deniedFinanceOrMissingRequestCannotReachOrdersSnapshot',
 ]
 REQUIRED[BASE + 'workflow.internal.web.FinanceChargesHttpTests'] = [
+    'explicitBalanceIsASeparateReadAndCannotAcceptClientAmounts',
     'authorityAndDependencyErrorsNeverReturnPrivateDetail',
     'validatesOriginDuplicateSelectorsAndGetBodyBeforeAnyRead',
     'minimalNoStoreResponseUsesOnlyValidatedOwnerQuery',
@@ -2269,6 +2273,11 @@ REQUIRED[BASE + 'finance.internal.infrastructure.JdbcCourierCodPendingTests'] = 
     'refusesUnboundTransactionOrOtherEnvironment',
     'returnsOnlyServerTermsForCompleteAuthorizedLoad',
     'revocationAfterInsertRollsBackBothObligationAndCallingTransaction',
+]
+REQUIRED[BASE + 'finance.internal.infrastructure.JdbcSimulatedFreightRefundsTests'] = [
+    'deniedRevokedOrSelfApprovedExecutionNeverPosts',
+    'exactRecoveryCannotReverseTwiceOrExceedOriginalCash',
+    'concurrentRefundsCommitOneReceiptAndRejectAnotherApproval',
 ]
 REQUIRED[BASE + 'finance.internal.domain.SimulatedFreightEntriesTests'] = [
     'cashAndOutstandingRefundBalanceAtOneStation',

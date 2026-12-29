@@ -27,9 +27,9 @@ public final class SimulatedFreightEntries {
     }
 
     /** From the current Finance approval, after verifying cancellation and the DEC-09 service milestone. */
-    record RefundApproval(UUID id, UUID approver, UUID obligation, UUID paymentReceipt,
+    public record RefundApproval(UUID id, UUID approver, UUID obligation, UUID paymentReceipt,
                           UUID cancellation, UUID executionProof, long amountVnd) {
-        RefundApproval {
+        public RefundApproval {
             requireIds(id, approver, obligation, paymentReceipt, cancellation, executionProof);
             if (amountVnd <= 0) throw invalid();
         }
@@ -52,7 +52,7 @@ public final class SimulatedFreightEntries {
     }
 
     /** Call only after DEC-09 approval. Already returned amounts come from locked successful entries. */
-    static List<Entry> refund(Obligation due, Binding original, Command payment, CommittedCash paid,
+    public static List<Entry> refund(Obligation due, Binding original, Command payment, CommittedCash paid,
                               RefundApproval approval, UUID executor, long alreadyReturnedVnd) {
         verify(due, original, payment);
         requireIds(executor);

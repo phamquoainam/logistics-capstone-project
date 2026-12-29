@@ -153,3 +153,16 @@ and eligible service evidence, current document authority, independent approver
 and executor, bounded amount, immutable audit and original-key recovery. This
 amendment grants no IAM permission or Station scope. The read admission cannot
 authorize execution. Forward migrations are restricted to isolated TEST.
+
+The isolated V98.7 migration records one full simulated reversal per original
+DEC-11 Station cash receipt. It uses the original balanced pair with opposite
+directions. The original payment, obligation and audit trail remain immutable.
+A unique operation key recovers only the same approval, executor, amount,
+reason, cancellation and proof. DEC-19 approvals cannot serve as cash.
+
+The internal adapter has no registered issuer or HTTP route. Activation still
+needs an authorized source for locked pre-service cancellation of paid Station
+orders, independent approval and execution with verified success, plus scoped
+database access. No runtime role receives access in this migration. Absence
+of those sources or a separate adjustment prevents execution. Personal and
+Business Charges v1 never admit a WALK_IN receipt through their read scope.
