@@ -29,6 +29,7 @@ async function prepare(page: Page) {
     if (path === target + '/couriers') {
       expect(request.method()).toBe('GET');
       expect(request.headers().accept).not.toContain('station-cargo');
+      expect(request.headers().prefer).toBe('pickup-recommendation');
       if (url.searchParams.has('previousAssignmentId')) {
         expect(url.search).toBe('?stationVersion=1&requestVersion=4&limit=8&previousAssignmentId=' + other + '&previousAssignmentVersion=1');
         return reply({ stationId: site, stationVersion: 1, requestId: id, requestVersion: 4,
@@ -37,7 +38,8 @@ async function prepare(page: Page) {
       expect(url.search).toBe('?stationVersion=1&requestVersion=4&limit=8');
       if (state.directory !== 200) return reply({ code: 'AUTHORITY_REQUIRED' }, state.directory);
       return reply({ stationId: site, stationVersion: 1, requestId: id, requestVersion: 4,
-        items: state.empty ? [] : [{ id: courier, displayName: 'Nguyễn An' }], nextAfter: null });
+        items: state.empty ? [] : [{ id: courier, displayName: 'Nguyễn An' }], nextAfter: null,
+        recommendedCourierId: state.empty ? undefined : courier });
     }
     if (path.startsWith(target + '/assignments')) {
       const headers = request.headers();
@@ -225,6 +227,7 @@ if (enabled) for (const width of [390,1280]) test('choose, confirm and recover t
   state.lost = true;
   await page.getByRole('button', { name: /Phân công yêu cầu/ }).click();
   const confirm = page.getByRole('button', { name: 'Xác nhận phân công' });
+  await expect(page.getByText(/Còn nhiều lượt nhận nhất/)).toBeVisible();
   await expect(confirm).toBeDisabled();
   await page.getByRole('radio', { name: /Nguyễn An/ }).check();
   await expect(confirm).toBeEnabled();

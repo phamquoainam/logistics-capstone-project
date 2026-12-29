@@ -29,9 +29,14 @@ public final class JdbcTariffPublicationStore implements TariffPublicationStore 
         return execution.requirePhysical(TransactionSynchronizationManager.getResource(source));
     }
     @Override public void requireJoinedWriteTransaction(){facts();}
-    @Override public Catalog catalog(){
-        facts();var routes=execution.routes(TransactionSynchronizationManager.getResource(source));
-        var result=new Catalog(routes,quotes.rules(clock.instant()));facts();return result;
+    @Override public Catalog catalog(RoadService service){
+        facts();
+        var routes=execution.routes(TransactionSynchronizationManager.getResource(source),service);
+        var now=clock.instant();
+        var rules=service==RoadService.ROAD_STANDARD ? quotes.rules(now) : quotes.dropOffOffers(now).get(service);
+        if (rules==null) throw new TariffPublicationFailure(TariffPublicationFailure.Code.PILOT_DISABLED);
+        facts();
+        return new Catalog(routes,rules);
     }
     @Override public void lockService(String service){
         facts();jdbc.query("SELECT pg_advisory_xact_lock(hashtextextended(CAST(? AS text),730051))",(r,n)->0,"tariff-publication:"+service);facts();

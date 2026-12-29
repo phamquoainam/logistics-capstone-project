@@ -1,6 +1,7 @@
 package com.elogistic.backend.pricing.internal.domain;
 
 import com.elogistic.backend.pricing.api.PickupSelection;
+import com.elogistic.backend.pricing.api.RoadService;
 import com.elogistic.backend.pricing.api.PilotQuoteFailure;
 import com.elogistic.backend.pricing.api.PilotQuotes.*;
 import com.elogistic.backend.pricing.internal.domain.QuoteSnapshotPolicy.PickupRate;
@@ -13,8 +14,15 @@ import static com.elogistic.backend.pricing.api.PilotQuoteFailure.Code.*;
 public final class PickupPricing {
     private final String environment;
     private final List<PickupRate> rates;
+    private final boolean publishedRoadRates;
 
     public PickupPricing(String environment, List<PickupRate> rates) {
+        this(environment,rates,false);
+    }
+    public PickupPricing(String environment, List<PickupRate> rates, boolean publishedRoadRates) {
+        if (publishedRoadRates && (!"TEST".equals(environment) || rates.stream().anyMatch(r -> r.fee().amountVnd()!=0)))
+            throw new IllegalArgumentException("ROAD_PICKUP_TEST_REQUIRED");
+        this.publishedRoadRates=publishedRoadRates;
         if (environment == null || environment.isBlank()) throw new IllegalArgumentException("PICKUP_ENVIRONMENT");
         this.environment = environment;
         this.rates = List.copyOf(rates);
@@ -42,11 +50,17 @@ public final class PickupPricing {
     }
 
     private PickupRate resolve(String service, Rules rules, Instant instant) {
+        // Only the opted-in TEST policy follows V120 editions of its own service.
+        boolean followsPublication = publishedRoadRates && rules.local()!=null &&
+                java.util.Arrays.stream(RoadService.values()).anyMatch(s -> s.name().equals(service)
+                        && s.publishedVersion(rules.version()));
         var matches = rates.stream().filter(rate -> rate.serviceCode().equals(service)
-                && rate.tariffVersion().equals(rules.version()) && !instant.isBefore(rate.effectiveFrom())
+                && (rate.tariffVersion().equals(rules.version()) || followsPublication) && !instant.isBefore(rate.effectiveFrom())
                 && (rate.effectiveTo() == null || instant.isBefore(rate.effectiveTo()))).toList();
         if (matches.size() != 1) throw new PilotQuoteFailure(PILOT_DISABLED);
-        return matches.getFirst();
+        var match=matches.getFirst();
+        return followsPublication ? new PickupRate(service,rules.version(),match.fee(),match.effectiveFrom(),match.effectiveTo())
+                : match;
     }
 
     public boolean valid(PickupSelection.Access access, Route route, PickupSelection recorded, Rules rules, Instant now,

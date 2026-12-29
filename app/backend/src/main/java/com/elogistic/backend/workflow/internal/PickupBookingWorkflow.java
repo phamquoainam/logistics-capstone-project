@@ -84,6 +84,10 @@ public final class PickupBookingWorkflow {
         if (policy.tariffVersion().equals(rules.version())) return policy.service();
         for (var extra : List.of(RoadService.ROAD_ECO, RoadService.ROAD_EXPRESS))
             if (extra.pilotVersion().equals(rules.version())) return pickupService(extra.name());
+        if (policy.roadOptions() && rules.local()!=null) {
+            for (var service:RoadService.values())
+                if (service.publishedVersion(rules.version())) return pickupService(service.name());
+        }
         throw unavailable();
     }
 

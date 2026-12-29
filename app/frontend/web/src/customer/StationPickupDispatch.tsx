@@ -86,10 +86,13 @@ function ChooseCourier({ station, row, back, previous }: {
           <span>Đổi toàn bộ yêu cầu trước khi quét kiện đầu tiên.</span></div>
           <div>Mã phân công hiện tại<code>{previous?.receipt.assignmentId}</code></div></div>}
       <p>Mã yêu cầu <code>{row.requestId}</code></p>
+      {(page.nextAfter || history.length > 1) && <p>Danh sách chia nhiều trang nên chưa so sánh được số lượt còn nhận.</p>}
       {page.items.length ? <fieldset><legend>Nhân viên còn suất trong khung giờ này</legend>
         {page.items.map(person => <label key={person.id}>
           <input type="radio" name="pickup-courier" checked={selected === person.id} onChange={() => select(person.id)} />
-          <span><strong>{person.displayName}</strong><code>{person.id}</code></span></label>)}
+          <span><strong>{person.displayName}</strong><code>{person.id}</code>
+            {person.id === page.recommendedCourierId && <small>Đề xuất · Còn nhiều lượt nhận nhất trong khung giờ này</small>}
+          </span></label>)}
       </fieldset> : <p role="status">{history.length > 1 ? 'Không còn nhân viên ở trang này.' : 'Chưa có nhân viên phù hợp trong khung giờ này.'}</p>}
       {previous && !!page.items.length && <div className="pd-reason">
         <label htmlFor="pickup-change-reason">Lý do đổi nhân viên</label>

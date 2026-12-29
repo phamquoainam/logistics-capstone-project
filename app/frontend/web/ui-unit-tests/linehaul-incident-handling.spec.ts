@@ -179,3 +179,26 @@ test('the handling site remains a stable tab stop from its first enabled state',
   expect(await siteField.getAttribute('data-relocked')).toBeNull();
   expect(state.writes).toEqual([]);
 });
+
+test('dashboard queue links respect current site scope and never open a case or issue a command', async ({ page }) => {
+  const state = await fixture(page);
+  const reads: string[] = [];
+  page.on('request', request => {
+    if (request.url().includes('/linehaul-incident-cases?')) reads.push(request.url());
+  });
+  await page.goto('/ops/linehaul-incidents?site=INCIDENT-OTHER&view=queue');
+  const selector = page.getByLabel('Địa điểm xử lý');
+  await expect(selector).toHaveValue('INCIDENT-OTHER');
+  await expect(page.getByText('Chưa có hồ sơ trong hàng đợi đã kiểm tra.')).toBeVisible();
+  expect(reads.length).toBeGreaterThan(0);
+  expect(reads.every(path => path.includes('/' + otherSite + '/'))).toBe(true);
+  reads.length = 0;
+  await page.goto('/ops/linehaul-incidents?site=OUTSIDE&view=queue');
+  await expect(selector).toBeEnabled();
+  await expect(selector).toHaveValue('');
+  expect(reads).toEqual([]);
+  await selector.selectOption('INCIDENT-ORIGIN');
+  await expect(page.getByRole('button', { name: 'Mở hồ sơ' })).toBeEnabled();
+  expect(state.detailReads).toBe(0);
+  expect(state.writes).toEqual([]);
+});

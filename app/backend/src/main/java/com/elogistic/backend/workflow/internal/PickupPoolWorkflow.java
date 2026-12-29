@@ -72,6 +72,9 @@ public final class PickupPoolWorkflow {
             }
             if (page.nextAfter() != null && (page.items().size() != query.limit()
                     || !page.nextAfter().equals(previous))) throw unavailable();
+            if (page.recommendedCourierId() != null && (query.after() != null || page.nextAfter() != null
+                    || page.items().stream().noneMatch(item -> item.id().equals(page.recommendedCourierId()))))
+                throw unavailable();
             return page;
         });
     }

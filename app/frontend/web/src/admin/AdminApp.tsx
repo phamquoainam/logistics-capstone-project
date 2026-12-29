@@ -34,7 +34,13 @@ function Login() {
   const session = useSyncExternalStore(adminSession.subscribe, adminSession.getSnapshot, adminSession.getSnapshot);
   const [username, setUsername] = useState(''), [password, setPassword] = useState(''), [visible, setVisible] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null);
   const running = useRef(false);
-  if (session.status === 'authenticated') return <Navigate to="/admin" replace />;
+  const requested = new URLSearchParams(location.search).get('context');
+  const target = requested === 'identity' ? 'Identity' : requested === 'admin' ? 'Admin' : undefined;
+  const current = adminSession.hasIdentityManagement() ? 'Identity' : 'Admin';
+  const active = session.status === 'authenticated' ? session.subject : null;
+  if (active && (!target || target === current)) {
+    return <Navigate to={target === 'Identity' ? '/admin/security/staff?tab=workforce' : '/admin'} replace />;
+  }
   const blocked = session.error === 'HTTPS_REQUIRED' || session.error === 'UNSUPPORTED_BROWSER';
   const message = error ?? (session.error && session.error !== 'SESSION_INVALID' ? session.error : null);
   async function submit() {
@@ -56,9 +62,18 @@ function Login() {
       </aside>
       <section className="ap-login-card" aria-labelledby="admin-login-title">
         <span className="ap-auth-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6l8-3Z" /><path d="m8.5 12 2.5 2.5 4.5-5" /></svg></span>
-        <h2 id="admin-login-title">Đăng nhập quản trị</h2>
+        <h2 id="admin-login-title">{active ? 'Chuyển sang ' + target : 'Đăng nhập ' + (target ?? 'quản trị')}</h2>
         {location.state?.activated === true && <p role="status">Đã xác minh và đặt mật khẩu thành công. Hãy đăng nhập bằng tên đăng nhập trong email.</p>}
-        <p>Sử dụng tài khoản quản trị đã được kích hoạt.</p>
+        {active ? <>
+          <p>Bạn đang dùng {current} với tài khoản <strong>{active.displayName}</strong>. Đăng xuất phiên này để xác thực bằng tài khoản {target}. Các thẻ dùng chung phiên cũng sẽ đăng xuất.</p>
+          <button className="ap-primary" disabled={busy} onClick={() => {
+            if (running.current) return;
+            running.current = true; setBusy(true); setError(null);
+            void adminSession.logout().catch(() => {}).finally(() => { running.current = false; setBusy(false); });
+          }}>{busy ? 'Đang đăng xuất…' : 'Đăng xuất và tiếp tục'}</button>
+          <Link className="ap-secondary" to={current === 'Identity' ? '/admin/security/staff' : '/admin'}>Giữ phiên {current}</Link>
+        </> : <>
+        <p>{target === 'Identity' ? 'Dùng tài khoản được cấp quyền quản lý nhân sự và phân quyền.' : 'Sử dụng tài khoản quản trị đã được kích hoạt.'}</p>
         {session.status === 'loading' ? <p role="status">Đang kiểm tra phiên…</p> : <form onSubmit={event => { event.preventDefault(); void submit(); }}>
           <fieldset disabled={busy || blocked}>
             <label htmlFor="admin-username">Tên đăng nhập</label>
@@ -73,6 +88,7 @@ function Login() {
           <button className="ap-primary" type="submit" disabled={busy || blocked}>{busy ? 'Đang xác thực…' : 'Đăng nhập'}</button>
           {session.error === 'LOGOUT_UNCONFIRMED' && <button className="ap-secondary" type="button" disabled={busy} onClick={() => { if (running.current) return; running.current = true; setBusy(true); void adminSession.logout().catch(() => {}).finally(() => { setBusy(false); running.current = false; }); }}>Thử đăng xuất lại</button>}
         </form>}
+        </>}
         <p className="ap-access-help">Chưa có quyền truy cập? Liên hệ người phụ trách hệ thống để được hướng dẫn.</p>
       </section>
     </div>

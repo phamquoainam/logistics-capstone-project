@@ -65,6 +65,26 @@ class PublicComparisonTests {
         assertThrows(PilotQuoteFailure.class,()->prices.estimate("ROAD_ECO","INTRA",parcels));
     }
 
+    @Test void publishedCardsSurviveAStandardRevisionAndDoNotReuseItsPrices() {
+        env.setProperty("shipping.pilot.comparison-enabled","true");
+        env.setProperty("shipping.pilot.service-booking-enabled","true");
+        var suffix = "1A2B3C4D-1111-2222-3333-444455556666";
+        var prices = estimates("ARGO-ROAD-STANDARD-" + suffix);
+        var eco = local("ARGO-ROAD-ECO-" + suffix,17000,2100);
+        when(store.dropOffOffers(clock.instant())).thenReturn(java.util.Map.of(RoadService.ROAD_ECO,eco));
+        assertEquals(List.of("ROAD_ECO"),prices.comparisonServices(prices.rules()));
+        assertEquals(59400,prices.estimate("ROAD_ECO","LOCAL",parcels).totalVnd());
+        assertEquals(eco.version(),prices.estimate("ROAD_ECO","INTRA",parcels).tariffVersion());
+        assertThrows(PilotQuoteFailure.class,()->prices.estimate("ROAD_EXPRESS","INTRA",parcels));
+        for (var service:RoadService.values()) {
+            String version=service.publicationPrefix()+suffix;
+            assertEquals(service,RoadService.reported(version));
+            assertTrue(version.matches(service.historyPattern()));
+            assertTrue(service.pilotVersion().matches(service.historyPattern()));
+            assertFalse((version+"F").matches(service.historyPattern()));
+            assertThrows(IllegalStateException.class,()->RoadService.reported(version+"F"));
+        }
+    }
     @Test void failsClosedOutsideOptedInPilotOrWhenTariffChanges() {
         var ordinary = estimates("ARGO-ROAD-TARIFF-1");
         assertTrue(ordinary.comparisonServices(ordinary.rules()).isEmpty());

@@ -642,3 +642,27 @@ test('My Approvals cannot combine task and decision grants from separate policie
   await expect(page.getByRole('link', { name: 'My Approvals', exact: true })).toHaveCount(0);
   expect(calls.some(path => path.startsWith('/api/v1/admin/work-items'))).toBe(false);
 });
+
+test('context chooser keeps Pricing separate and requires explicit SYSTEM logout before Identity login', async ({ page, context }) => {
+  const calls = await fixture(context);
+  await page.goto(origin + '/admin');
+  await page.locator('.iw-portals>summary').click();
+  const menu = page.getByRole('navigation', { name: 'Chọn ngữ cảnh' });
+  await expect(menu).toContainText(adminUser.displayName);
+  const pricing = menu.getByRole('link', { name: /^Pricing/ });
+  await expect(pricing).toHaveAttribute('href', '/finance/pricing');
+  await expect(pricing).toHaveAttribute('target', '_blank');
+  await expect(pricing).toHaveAttribute('rel', 'noopener noreferrer');
+  await menu.getByRole('link', { name: /^Identity/ }).click();
+  await expect(page.getByRole('heading', { name: 'Chuyển sang Identity' })).toBeVisible();
+  expect(calls.some(path => path.endsWith('/logout') || path.includes('/workforce') || path.includes('/pricing-auth'))).toBe(false);
+  await page.getByRole('link', { name: 'Giữ phiên Admin' }).click();
+  await expect(page).toHaveURL(origin + '/admin');
+  await page.locator('.iw-portals>summary').click();
+  await menu.getByRole('link', { name: /^Identity/ }).click();
+  await page.route('**/api/v1/auth/logout', route => route.fulfill({ status: 204 }));
+  await page.getByRole('button', { name: 'Đăng xuất và tiếp tục' }).click();
+  await expect(page.getByRole('heading', { name: 'Đăng nhập Identity' })).toBeVisible();
+  await expect(page.locator('#admin-password')).toHaveValue('');
+  expect(calls.some(path => path.includes('/workforce'))).toBe(false);
+});

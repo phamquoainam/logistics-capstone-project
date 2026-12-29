@@ -57,8 +57,8 @@ public final class JdbcBusinessShipmentManagement implements BusinessShipmentMan
         if(f.creator()!=null){where.append(" AND s.creator_account_id=?");args.add(f.creator());}
         if(f.assignee()!=null){if(f.assignee().equals("NONE"))where.append(" AND a.assignee_account_id IS NULL");else{where.append(" AND a.assignee_account_id=?");args.add(UUID.fromString(f.assignee()));}}
         if(f.parameters().containsKey("service") && !f.parameters().get("service").isEmpty()){
-            where.append(" AND s.quote_snapshot->>'tariffVersion'=?");
-            args.add(com.elogistic.backend.pricing.api.RoadService.valueOf(f.parameters().get("service")).pilotVersion());
+            where.append(" AND (s.quote_snapshot->>'tariffVersion') ~ ?");
+            args.add(com.elogistic.backend.pricing.api.RoadService.valueOf(f.parameters().get("service")).historyPattern());
         }
         if(f.origin()!=null){where.append(" AND s.quote_snapshot#>>'{route,originCode}'=? AND s.quote_snapshot#>>'{route,destinationCode}'=?");args.add(f.origin());args.add(f.destination());}
         if(f.sourceChannel()!=null){where.append(" AND v.snapshot->>'sourceChannel'=?");args.add(f.sourceChannel());}

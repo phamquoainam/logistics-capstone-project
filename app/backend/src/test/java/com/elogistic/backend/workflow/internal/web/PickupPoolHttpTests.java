@@ -171,6 +171,21 @@ class PickupPoolHttpTests {
         assertEquals(1, lookups);
     }
 
+    @Test void recommendationIsOptInAndMustBeOnTheCompleteEligiblePage() {
+        options = new Options(station, row.request(), List.of(target), null, target.id());
+        var request = row.request().id().toString();
+        var legacy = http.candidates(site, request, directory()).getBody();
+        assertFalse(JsonMapper.builder().build().valueToTree(legacy).has("recommendedCourierId"));
+        var optedIn = directory();
+        optedIn.addHeader("Prefer", "pickup-recommendation");
+        assertEquals(target.id(), http.candidates(site, request, optedIn).getBody().recommendedCourierId());
+        options = new Options(station, row.request(), List.of(target), null, randomUUID());
+        rejectDirectory(503, optedIn);
+        options = new Options(station, row.request(), List.of(target), target.id(), target.id());
+        optedIn.addParameter("limit", "1");
+        rejectDirectory(503, optedIn);
+    }
+
     @Test void directoryRejectsUnknownOrAmbiguousSelectionAndAdmissionChanges() {
         denied = true;
         rejectDirectory(401,query());

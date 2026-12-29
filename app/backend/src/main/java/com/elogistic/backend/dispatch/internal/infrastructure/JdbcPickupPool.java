@@ -143,8 +143,10 @@ public final class JdbcPickupPool implements PickupPoolReads {
                 var result = options(query, selected.slot(), roster, actor, courier -> {
                     if (courier.equals(previous)) return Optional.empty();
                     var choice = new Choice(actor, station.id(), courier, selected);
-                    if (!schedule.hasRoom(resource, choice, orders, authorized, roster)) return Optional.empty();
-                    return stations.pickupCandidate(resource, scope, dispatcher, station.id(), station.version(), courier);
+                    int remaining = schedule.remaining(resource, choice, orders, authorized, roster);
+                    if (remaining == 0) return Optional.empty();
+                    return stations.pickupCandidate(resource, scope, dispatcher, station.id(), station.version(), courier)
+                            .map(name -> new Candidate(name, remaining));
                 });
                 view.requireCurrent(resource);
                 authorized.run();
@@ -176,8 +178,10 @@ public final class JdbcPickupPool implements PickupPoolReads {
         return JdbcPickupAssignments.predecessor(jdbc, environment, selected, query.previous());
     }
 
+    record Candidate(String name, int remaining) {}
+
     static Options options(Candidates query, Slot slot, Roster roster, UUID actor,
-                           Function<UUID,Optional<String>> resolve) {
+                           Function<UUID,Optional<Candidate>> resolve) {
         // Every reader locks Couriers in the same order. Never expose an ineligible ID as the cursor.
         var ids = roster.shifts().stream()
                 .filter(shift -> shift.covers(query.station(), slot))
@@ -185,15 +189,22 @@ public final class JdbcPickupPool implements PickupPoolReads {
                 .filter(id -> !actor.equals(id) && (query.after() == null || id.toString().compareTo(query.after().toString()) > 0))
                 .sorted(Comparator.comparing(UUID::toString)).toList();
         var items = new ArrayList<Courier>();
+        UUID recommended = null;
+        int mostRemaining = 0;
         for (var id : ids) {
-            var name = resolve.apply(id);
-            if (name == null) throw unavailable();
-            if (name.isEmpty()) continue;
+            var candidate = resolve.apply(id);
+            if (candidate == null) throw unavailable();
+            if (candidate.isEmpty()) continue;
             if (items.size() == query.limit())
                 return new Options(query.station(), query.request(), items, items.getLast().id());
-            items.add(new Courier(id, name.get()));
+            var eligible = candidate.get();
+            items.add(new Courier(id, eligible.name()));
+            if (eligible.remaining() > mostRemaining) {
+                mostRemaining = eligible.remaining();
+                recommended = id;
+            }
         }
-        return new Options(query.station(), query.request(), items, null);
+        return new Options(query.station(), query.request(), items, null, query.after() == null ? recommended : null);
     }
 
     private Optional<Row> inspect(PoolCandidate item, Object resource, Runnable authorized) {

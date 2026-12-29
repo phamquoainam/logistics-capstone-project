@@ -101,6 +101,24 @@ function opsMenu(allowed: readonly string[]) {
     .filter(group => group.entries.length > 0);
 }
 
+function ContextLinks({ current, name }: { current: 'Admin' | 'Identity' | 'Pricing'; name: string }) {
+  const contexts = [
+    ['Admin', '/admin/login?context=admin', 'Quản trị theo quyền được cấp'],
+    ['Identity', '/admin/login?context=identity', 'Tài khoản và phân quyền nhân viên'],
+    ['Pricing', '/finance/pricing', 'Bảng giá theo dịch vụ và tuyến'],
+  ] as const;
+  return <nav className="iw-contexts" aria-label="Chọn ngữ cảnh">
+    {contexts.map(([label, href, scope]) => {
+      if (current === label) return <p key={label} aria-current="true">
+        <strong>{label} · {name}</strong><small>{scope}</small></p>;
+      // Keep independent Pricing credentials and unsaved work in their original tab.
+      return label === 'Pricing' || current === 'Pricing'
+        ? <a key={label} href={href} target="_blank" rel="noopener noreferrer">{label}<small>{scope} · Mở thẻ mới</small></a>
+        : <Link key={label} to={href}>{label}<small>{scope} · Đăng nhập lại</small></Link>;
+    })}
+  </nav>;
+}
+
 export default function InternalShell({
   portal, name, environment, permissions = [], domainCapabilities = [], canApprove = false, identityManagement = false,
   authenticated = false, opsPaths = [], path, busy, logout, logoutLabel = 'Đăng xuất', contextLabel = 'SUPPORT', children,
@@ -109,6 +127,8 @@ export default function InternalShell({
   const toggle = useRef<HTMLButtonElement>(null);
   const close = useRef<HTMLButtonElement>(null);
   const consolePortal = portal !== 'finance';
+  const context = portal === 'admin' ? (identityManagement ? 'Identity' : 'Admin')
+    : portal === 'finance' && contextLabel === 'PRICING' ? 'Pricing' : undefined;
   const drawer = mobileOpen && consolePortal;
   const active = resolveAdminModule(path);
   const location = useLocation();
@@ -191,13 +211,16 @@ export default function InternalShell({
       <header className="iw-header">
         <button ref={toggle} className="iw-menu-toggle" aria-label="Mở menu nội bộ" aria-controls="internal-navigation"
           aria-expanded={mobileOpen} onClick={() => setMobileOpen(!mobileOpen)}>{consolePortal ? <Glyph name="menu" /> : '☰'}</button>
-        <details className="iw-portals" onBlur={consolePortal ? e => {
+        <details className="iw-portals" onBlur={consolePortal || context ? e => {
           if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false;
-        } : undefined} onKeyDown={consolePortal ? e => {
+        } : undefined} onKeyDown={consolePortal || context ? e => {
           if (e.key === 'Escape') { e.currentTarget.open = false; e.currentTarget.querySelector('summary')?.focus(); }
         } : undefined}>
-          <summary>{portalNames[portal]}{consolePortal && <Glyph name="expand" />}</summary>
-          <div aria-label="Phân hệ nội bộ">{(['ops', 'finance', 'admin'] as const).map(target =>
+          <summary>{context && context !== 'Admin' ? context : portalNames[portal]}{consolePortal && <Glyph name="expand" />}</summary>
+          <div aria-label="Phân hệ nội bộ">
+            {context && <ContextLinks current={context} name={authenticated ? name : 'Chưa đăng nhập'} />}
+            {(['ops', 'finance', 'admin'] as const).map(target =>
+            context && (target === portal || target === 'admin') ? null :
             consolePortal && target === portal
               ? <p key={target} aria-current="true">{portalNames[target]}<small>Đang sử dụng</small></p>
               : <button key={target} disabled={!canSwitchPortal(portal, target)} aria-current={target === portal ? 'true' : undefined}

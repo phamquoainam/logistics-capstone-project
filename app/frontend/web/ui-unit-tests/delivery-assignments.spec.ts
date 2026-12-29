@@ -76,6 +76,42 @@ async function selectTwo(page: Page) {
   await page.getByLabel('Courier đủ quyền', { exact: true }).selectOption(courier);
   await page.getByLabel('Tôi đã kiểm tra Courier và toàn bộ danh sách kiện.', { exact: true }).check();
 }
+test('a read-only supervisor can inspect eligible Couriers at the assigned station without dispatch controls', async ({ page }) => {
+  const state = await fixture(page);
+  await page.route('**/api/v1/ops/sites', route => route.fulfill({ json: { sites: [{
+    id: site, code: 'TEST-DEST', name: 'Synthetic Destination', type: 'STATION', state: 'ACTIVE', version: 1,
+    capabilities: ['SITE_READ', 'LINEHAUL_RECEIVING'], effectiveFrom: '2026-01-01T00:00:00Z', effectiveTo: null,
+    permissions: ['SITE_READ', 'DELIVERY_ASSIGNMENT_READ'], permissionsUntil: state.expiry,
+  }] } }));
+  await page.reload();
+  const open = page.getByRole('button', { name: 'Xem nhân viên giao hàng' });
+  await open.click();
+  await expect(page.getByRole('region', { name: 'Nhân viên giao hàng theo trạm' }).getByRole('listitem')).toHaveCount(2);
+  await expect(page.getByRole('button', { name: 'Phân công mới' })).toHaveCount(0);
+  await expect(page.getByLabel('Courier đủ quyền', { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Ẩn nhân viên giao hàng' }).click();
+  state.candidateStatus = 403;
+  await open.click();
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(page.getByText(/Synthetic Courier/)).toHaveCount(0);
+  expect(state.writes).toEqual([]);
+});
+
+test('eligible Courier directory and suggestion share the station load without preselecting or writing', async ({ page }) => {
+  const state = await fixture(page);
+  state.assignment = assignmentFixture().assignment;
+  await page.getByRole('button', { name: 'Tải lại', exact: true }).click();
+  await page.getByRole('button', { name: 'Xem nhân viên giao hàng' }).click();
+  const team = page.getByRole('region', { name: 'Nhân viên giao hàng theo trạm' });
+  await expect(team.getByRole('listitem').first()).toContainText('Synthetic Courier B');
+  await expect(team.getByRole('listitem').last()).toContainText('2 kiện');
+  await page.getByRole('button', { name: 'Phân công mới' }).click();
+  await expect(page.getByText('Đề xuất Synthetic Courier B')).toBeVisible();
+  await expect(page.getByLabel('Courier đủ quyền', { exact: true })).toHaveValue('');
+  await expect(page.getByRole('button', { name: 'Xác nhận phân công' })).toBeDisabled();
+  expect(state.writes).toEqual([]);
+});
+
 test('Dispatcher creates the exact selected set using actual candidate IDs and keeps UNKNOWN unselectable', async ({ page }) => {
   const state = await fixture(page); await selectTwo(page);
   await expect(page.getByLabel('Chọn AP-P-00000000000040008000000000000003', { exact: true })).toBeDisabled();

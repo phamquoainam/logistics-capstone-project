@@ -11,5 +11,5 @@ public interface TariffPublicationExecution {
     }
     <T> T execute(Permission permission, Function<Access,T> work);
     Facts requirePhysical(Object transactionResource);
-    List<Route> routes(Object transactionResource);
+    List<Route> routes(Object transactionResource, RoadService service);
 }

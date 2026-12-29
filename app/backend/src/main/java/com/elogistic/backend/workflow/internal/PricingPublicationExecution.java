@@ -45,10 +45,10 @@ public final class PricingPublicationExecution implements TariffPublicationExecu
         admission.requireCurrent(frame.context(),resource);
         return new Facts(frame.context().accountId(),frame.context().sessionId(),frame.request().requestId(),frame.context().permissionVersion());
     }
-    public List<Route> routes(Object resource) {
+    public List<Route> routes(Object resource, RoadService service) {
         requirePhysical(resource);
-        var catalog=coverage.publicationCatalog();
-        var result=catalog.routes().stream().map(r->new Route(new Scope("ROAD_STANDARD",r.datasetVersion(),r.originCode(),r.destinationCode()),r.classification())).toList();
+        var catalog=coverage.publicationCatalog(service.name());
+        var result=catalog.routes().stream().map(r->new Route(new Scope(service.name(),r.datasetVersion(),r.originCode(),r.destinationCode()),r.classification())).toList();
         requirePhysical(resource);return result;
     }
     private static PricingPublicationAdmission.Failure denied(){return new PricingPublicationAdmission.Failure(PricingPublicationAdmission.Code.SESSION_INVALID);}

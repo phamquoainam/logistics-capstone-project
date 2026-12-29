@@ -1,5 +1,11 @@
 # Traceability Matrix (living document)
 
+### Goal 1.5 · PRC-02, DSP-02, OPS and Admin
+
+- [Publication contract](../../contracts/openapi/pricing-tariff-publication.yaml). V120 is confined to the disposable road TEST fixture after V119. Exact service and all affected routes are checked on every draft/publication. V55 writer CREATE is transaction-local and revoked before commit. `tariffGenuinePublisherDraftPreviewPublishReplayAndImmutableReader` checks ACLs, 500/501 g, three services, cutover, replay and original editions. Public/Personal follow effective editions, Pickup retains the approved fee, Merchant requires its own contract or supplement, Walk-in remains STANDARD. No additional service coverage is implied by a price band.
+- Pickup candidate GET accepts `Prefer: pickup-recommendation`. Optional `recommendedCourierId` selects the greatest remaining capacity from a complete eligible page. Delivery ranks by assigned parcels on complete pages at the selected site. Neither suggestion performs assignment. The existing write commands remain authoritative. See `PickupRecommendationTests`, `PickupPoolHttpTests`, `pickup-dispatch.spec.ts` and `delivery-assignments.spec.ts`.
+- `operations-workspace.spec.ts`, `linehaul-incident-handling.spec.ts` and `admin-dashboard.spec.ts` cover permission-scoped totals, missing data, site links and separate sign-in contexts with browser fixtures. R20 has no delegated Workforce write path. No SSO or demo activation.
+
 ### PRC-02 · SERVICE-BOOKING-TEST-1 / SERVICE-DB-1
 
 [Spec005](../../specs/005-pricing-contracts-quotation/spec.md) · [Quote](../../contracts/openapi/personal-pilot-booking.yaml) · [Intake](../../contracts/m0-foundation/station-intake-history.md).

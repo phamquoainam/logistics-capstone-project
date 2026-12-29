@@ -36,9 +36,10 @@ public final class PilotQuoteApplication implements PilotQuotes {
         if(previous.isPresent()){var prior=previous.get();byte[] actual=store.fingerprint(prior.keyId(),a.accountId(),input),stored=prior.hash();try{if(!MessageDigest.isEqual(actual,stored))throw fail(IDEMPOTENCY_CONFLICT);}finally{Arrays.fill(actual,(byte)0);Arrays.fill(stored,(byte)0);}a.requireCurrent();return prior.quote();}
         if (request.serviceCode()!=null || "LOCAL".equals(r.classification()))
             Objects.requireNonNullElse(request.serviceCode(),RoadService.ROAD_STANDARD).requireOutbound(r,request.pickup()!=null);
-        Rules rules=request.serviceCode()==null ? store.rules(clock.instant()) : dropOffOffers(a).get(request.serviceCode());
+        Instant now=clock.instant().truncatedTo(ChronoUnit.MICROS);
+        Rules rules=request.serviceCode()==null ? store.rules(now) : store.dropOffOffers(now).get(request.serviceCode());
         if(rules==null) throw fail(UNSUPPORTED_ROUTE);
-        List<Line> lines;try{lines=RoadTariffCalculation.calculate(rules,r.classification(),request.parcels());}catch(IllegalArgumentException invalid){throw fail(PARCEL_NOT_ELIGIBLE);}long total=0;for(var line:lines)total=Math.addExact(total,line.feeVnd());Instant now=clock.instant().truncatedTo(ChronoUnit.MICROS);
+        List<Line> lines;try{lines=RoadTariffCalculation.calculate(rules,r.classification(),request.parcels());}catch(IllegalArgumentException invalid){throw fail(PARCEL_NOT_ELIGIBLE);}long total=0;for(var line:lines)total=Math.addExact(total,line.feeVnd());
         var selected = pickup.issue(a, r, request.pickup(), rules, now);
         if (selected != null) total = Math.addExact(total, selected.surchargeVnd());
         Quote quote=new Quote(UUID.randomUUID(),a.accountId(),request.draftId(),request.draftVersion(),rules.version(),r,request.parcels(),lines,total,rules.taxTreatment(),now,now.plusSeconds(rules.ttlSeconds()),null,selected);String kid=store.activeKey();byte[] hash=store.fingerprint(kid,a.accountId(),input);try{store.insert(quote,key,kid,hash);}finally{Arrays.fill(hash,(byte)0);}a.requireCurrent();a.meaningfulAction();return quote;

@@ -44,7 +44,9 @@ public final class PickupPoolHttp {
     public record Result(UUID stationId, long stationVersion, List<Item> items, Next next) {}
 
     public record Directory(UUID stationId, long stationVersion, UUID requestId, long requestVersion,
-                            List<Courier> items, UUID nextAfter) {
+                            List<Courier> items, UUID nextAfter,
+                            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+                            UUID recommendedCourierId) {
         @Override public String toString() { return "PickupDirectory[redacted]"; }
     }
 
@@ -84,7 +86,8 @@ public final class PickupPoolHttp {
                         prior == null ? null : PickupAssignmentHttp.station(prior, version));
             });
             return new Directory(page.station().id(), page.station().version(), page.request().id(),
-                    page.request().version(), page.items(), page.nextAfter());
+                    page.request().version(), page.items(), page.nextAfter(),
+                    "pickup-recommendation".equals(http.getHeader("Prefer")) ? page.recommendedCourierId() : null);
         });
     }
 

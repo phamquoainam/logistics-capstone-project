@@ -22,7 +22,14 @@ public interface TariffPublications {
         void require(Scope scope, Permission permission);
         void meaningfulAction();
     }
-    record Rates(long intraFirstVnd, long intraStepVnd, long interFirstVnd, long interStepVnd) {}
+    TariffPublications forService(RoadService service);
+    record Rates(long intraFirstVnd, long intraStepVnd, long interFirstVnd, long interStepVnd,
+                 @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+                 PilotQuotes.LocalRate local) {
+        public Rates(long intraFirst, long intraStep, long interFirst, long interStep) {
+            this(intraFirst, intraStep, interFirst, interStep, null);
+        }
+    }
     record Change(Instant effectiveFrom, Rates rates) {}
     record Draft(UUID id, long version, Catalog catalog, Change change, UUID createdBy,
                  Instant createdAt, Instant updatedAt, String publishedVersion) {

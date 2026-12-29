@@ -116,6 +116,6 @@ function IncidentReportHistory() {
 
 
 export default function StationLinehaulIncidents() {
-  const [handling, setHandling] = useState(false), [busy, setBusy] = useState(false);
+  const [handling, setHandling] = useState(() => new URLSearchParams(window.location.search).get('view') === 'queue'), [busy, setBusy] = useState(false);
   return <div className="st-page"><nav className="iw-tabs" aria-label="Chế độ báo cáo chuyến"><button type="button" aria-pressed={!handling} disabled={busy} onClick={() => setHandling(false)}>Lịch sử báo cáo</button><button type="button" aria-pressed={handling} disabled={busy} onClick={() => setHandling(true)}>Xử lý báo cáo</button></nav>{handling ? <LinehaulIncidentHandlingPanel onBusy={setBusy} /> : <IncidentReportHistory />}</div>;
 }

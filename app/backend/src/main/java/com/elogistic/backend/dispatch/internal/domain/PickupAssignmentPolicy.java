@@ -24,7 +24,7 @@ public final class PickupAssignmentPolicy {
     public enum AssignmentState { NONE, ACTIVE }
 
     /** Issued only for a currently eligible Courier with availability for this exact slot. */
-    public record Availability(UUID courierId, Ref station, Slot slot) {}
+    public record Availability(UUID courierId, Ref station, Slot slot, int remaining) {}
 
     public record Current(String environment, boolean verifiedNonCodPickup, RequestState state,
                           AssignmentState assignment, Snapshot selection, Coverage coverage,

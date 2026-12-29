@@ -73,7 +73,10 @@ public interface PickupPoolReads {
         @Override public String toString() { return "PickupCourier[redacted]"; }
     }
 
-    record Options(Ref station, Ref request, List<Courier> items, UUID nextAfter) {
+    record Options(Ref station, Ref request, List<Courier> items, UUID nextAfter, UUID recommendedCourierId) {
+        public Options(Ref station, Ref request, List<Courier> items, UUID nextAfter) {
+            this(station, request, items, nextAfter, null);
+        }
         public Options {
             Objects.requireNonNull(station);
             Objects.requireNonNull(request);
