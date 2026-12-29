@@ -64,6 +64,17 @@ function setup(refresh = false, durable = false) {
 }
 
 afterAll(() => mockDb.close());
+test('guards inbox, journal and confirmation by current handback authority at the original station', async () => {
+  const f = setup();
+  const allowed = { ...station, permissions: ['DELIVERY_HANDBACK_CONFIRM'] };
+  f.change({ sites: [allowed] });
+  const row = await f.select();
+  f.change({ sites: [{ ...station, permissions: ['DELIVERY_FAILURE_CONFIRM'] }, { ...allowed, id: id(88) }] });
+  await expect(f.service.pendingHandbacks(site)).rejects.toMatchObject({ status: 403 });
+  expect(() => f.service.unresolvedHandbacks(site)).toThrow();
+  await expect(f.service.confirmHandback(row, command, active)).rejects.toMatchObject({ status: 403 });
+  expect(f.fetchImpl).toHaveBeenCalledTimes(1);
+});
 test('recovers a lost confirmation after restart even when it left the live inbox', async () => {
   const original = setup(false, true);
   const row = await original.select();

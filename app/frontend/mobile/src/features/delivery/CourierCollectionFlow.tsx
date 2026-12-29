@@ -212,7 +212,7 @@ export function CourierCollectionFlow({ assignments, releases, service, load, bi
     }
   }
 
-  if (stage.kind === 'failureReceipt' || (stage.kind === 'nonCod' && assignments.routesFailures)) {
+  if (stage.kind === 'failureReceipt' || (stage.kind === 'nonCod' && assignments.canReportFailure(load.assignment.siteId))) {
     return <CourierFailureReview key={[load.assignment.id, load.assignment.version, binding.shipmentId, binding.parcelId].join('/')}
       receiptOnly={stage.kind === 'failureReceipt'} assignments={assignments} service={service} load={load} binding={binding} onClose={onClose} revealPod={revealPod} />;
   }

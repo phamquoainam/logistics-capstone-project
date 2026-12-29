@@ -39,6 +39,7 @@ export function CourierFailureReview({ receiptOnly, assignments, service, load, 
   });
   const turn = useRef(0);
   const [handback, setHandback] = useState<'idle' | 'sending' | 'unknown' | 'denied' | HandbackSelection>(() => {
+    if (!assignments.canRequestHandback(load.assignment.siteId)) return 'denied';
     try { return assignments.handbackRequestStatus(load, selected) ?? 'idle'; }
     catch { return 'denied'; }
   });
@@ -142,7 +143,7 @@ export function CourierFailureReview({ receiptOnly, assignments, service, load, 
       <Text selectable style={styles.text}>Mã lần giao {stage.attemptId}</Text>
       <Text style={styles.text}>{new Date(stage.recordedAt).toLocaleString('vi-VN')}</Text>
       <Text style={styles.text}>Bạn vẫn giữ kiện. Chờ điều phối viên hướng dẫn bước tiếp theo.</Text>
-      {assignments.routesHandbackRequests && <>
+      {assignments.canRequestHandback(load.assignment.siteId) && <>
         {handback === 'idle' && <>
           <Text style={styles.text}>Nếu không còn đủ điều kiện giao lại, yêu cầu hệ thống xác minh trạm nhận lại. Thao tác này chưa bàn giao kiện.</Text>
           <Pressable accessibilityRole="button" style={styles.primary} onPress={() => void requestHandback()}>

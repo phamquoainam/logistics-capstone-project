@@ -864,6 +864,53 @@ describe('released shipment collection mode', () => {
   const reported = { attemptId: id(95), recordedAt: collectedAt };
   const observation = { reason: 'REFUSED', outcome: 'RECIPIENT_REFUSED', site: 'NOT_VERIFIED' } as const;
   const report = { key, observation, confirmed: true } as const;
+  it('keeps normal non-COD delivery available without borrowing failure authority from another station', async () => {
+    const f = setup(true, false, true, true);
+    const site = { ...f.snapshot.sites[0], permissions: ['DELIVERY_ASSIGNMENT_READ', 'DELIVERY_CONFIRM'] };
+    f.snapshot.sites = [site, { ...site, id: id(78), permissions: [...site.permissions, 'DELIVERY_FAILURE_CONFIRM'] }];
+    f.reads.mockResolvedValue({ ...details[0], acceptedPodId: null });
+    f.fetchImpl.mockResolvedValueOnce(f.status({ ...mode, mode: 'NON_COD' }));
+    const ui = await render(f.panel);
+    await ui.findByText('Bắt đầu giao');
+    expect(ui.queryByText('Không giao được kiện')).toBeNull();
+    await expect(f.assignments.submitFailure(load, selected, report, () => true)).rejects.toMatchObject({ status: 403 });
+    expect(f.fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps an unresolved failure after revocation without offering another delivery or a receipt lookup', async () => {
+    const first = setup(true, false, true, true);
+    first.fetchImpl.mockResolvedValueOnce(first.status({ ...mode, mode: 'NON_COD' })).mockRejectedValueOnce(new Error('lost'));
+    await expect(first.assignments.submitFailure(load, selected, report, () => true)).rejects.toThrow();
+    first.assignments.dispose();
+    const next = setup(true, false, true, true);
+    next.snapshot.sites = [{ ...next.snapshot.sites[0], permissions: ['DELIVERY_ASSIGNMENT_READ', 'DELIVERY_CONFIRM'] }];
+    const ui = await render(next.panel);
+    await ui.findByText(/không còn quyền/);
+    expect(ui.queryByText('Tra biên nhận')).toBeNull();
+    expect(ui.queryByText('Bắt đầu giao')).toBeNull();
+    await expect(next.assignments.submitFailure(load, selected, 'receipt', () => true)).rejects.toMatchObject({ status: 403 });
+    expect(next.fetchImpl).not.toHaveBeenCalled();
+    const restored = setup(true, false, true, true);
+    await restored.assignments.restoreFailure(load, selected);
+    expect(restored.assignments.failureStatus(load, selected)).toBe('unknown');
+  });
+
+  it('does not infer handback authority from a confirmed failure', async () => {
+    const f = setup(true, false, true);
+    const permissions = ['DELIVERY_ASSIGNMENT_READ', 'DELIVERY_CONFIRM', 'DELIVERY_FAILURE_CONFIRM'];
+    f.snapshot.sites = [{ ...f.snapshot.sites[0], permissions }];
+    f.fetchImpl.mockResolvedValueOnce(f.status({ ...mode, mode: 'NON_COD' }))
+      .mockResolvedValueOnce({ ...f.response(200, 'no-store', reported), url: f.origin + failurePath } as Response)
+      .mockResolvedValueOnce(f.status({ ...mode, mode: 'NON_COD' }));
+    await f.assignments.submitFailure(load, selected, report, () => true);
+    const ui = await render(f.panel);
+    await ui.findByText('Mã lần giao ' + reported.attemptId);
+    expect(ui.queryByText(/Nếu không còn đủ điều kiện giao lại/)).toBeNull();
+    await expect(f.assignments.requestHandback(load, selected, { key: id(127), confirmed: true }, () => true))
+      .rejects.toMatchObject({ status: 403 });
+    expect(f.fetchImpl).toHaveBeenCalledTimes(3);
+  });
+
   async function reviewFailure(handbackRouting = false) {
     const f = setup(true, false, handbackRouting);
     f.reads.mockResolvedValue({ ...details[0], acceptedPodId: null });
