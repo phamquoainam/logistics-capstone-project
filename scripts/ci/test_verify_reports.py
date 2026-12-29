@@ -447,8 +447,9 @@ class ReportGuardTests(unittest.TestCase):
         # Shared Pickup shift coverage adds one required case in both DB modes.
         # J3 adds 12 intake review, 8 document and 2 OPS admission checks in both modes.
         # Three scoped pricing and two Pickup recommendation cases apply to both DB modes.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 2519, 17),
-                                      ('postgres', 3239, 5), ('foundation', 5, 0)]:
+        # Goal 3 adds six charge/refund cases and one PostgreSQL scoped Support inbox case.
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 2525, 17),
+                                      ('postgres', 3246, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
