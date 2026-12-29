@@ -18,7 +18,7 @@ import {
 
 import { siteAllows, type CourierSite, type CourierSubject } from '../../platform/api/courierNativeApi';
 import { courierTheme } from '../../components/courierTheme';
-import type { CourierAuthSessionManager } from '../auth/courierAuthSession';
+import { courierScopeKey, type CourierAuthSessionManager } from '../auth/courierAuthSession';
 import { formatCourierAuthError } from '../auth/courierErrorMessages';
 
 interface HomeScreenProps {
@@ -43,7 +43,7 @@ export function HomeScreen({ initial, sessionManager, subject, sites, deliveryAs
   const handbacks = deliveryAssignments?.routesHandbacks && handbackSites.length > 0;
   const canTake = pickup?.showPersonal && pickupSites.length > 0;
   const scope = subject && (canTake || selection || handbacks || (legacy && pickup?.showTeam))
-    ? JSON.stringify([subject.accountId, subject.securityVersion, sites.map(site => [site.id, site.version, site.permissions]).sort()])
+    ? courierScopeKey({ subject, sites })
     : null;
   const [taskScope, setTaskScope] = useState<string | null>(() =>
     initial === 'FUND' ? 'fund:' + scope : initial === 'RETURN' ? 'handback:' + scope : initial === 'PICKUP' || initial === 'QUEUE' ? scope : null);

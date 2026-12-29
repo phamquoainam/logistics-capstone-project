@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import type { CourierAuthSessionManager, CourierAuthSnapshot } from '../auth/courierAuthSession';
+import { courierScopeKey, type CourierAuthSessionManager, type CourierAuthSnapshot } from '../auth/courierAuthSession';
 import { ProfileScreen } from '../auth/ProfileScreen';
 import { CourierLinehaulHandoverScreen } from '../handover/CourierLinehaulHandoverScreen';
 import type { CourierLinehaulHandoverService } from '../handover/courierLinehaulHandoverService';
@@ -22,6 +22,7 @@ import { courierTheme } from '../../components/courierTheme';
 type CourierTab = 'QUEUE' | 'TASKS' | 'FUND' | 'PICKUP' | 'RETURN' | 'HOME' | 'SCAN' | 'HANDOVER' | 'TRANSPORT' | 'PROFILE';
 
 interface CourierShellProps {
+  appFocused: () => boolean;
   sessionManager: CourierAuthSessionManager;
   snapshot: CourierAuthSnapshot;
   linehaulHandoverService: CourierLinehaulHandoverService;
@@ -33,6 +34,7 @@ interface CourierShellProps {
 }
 
 export function CourierShell({
+  appFocused,
   sessionManager,
   snapshot,
   linehaulHandoverService,
@@ -90,7 +92,7 @@ export function CourierShell({
       </View>
       <View style={styles.content} onLayout={event => setContentTop(event.nativeEvent.layout.y)}>
         {activeTab === 'HOME' && !legacy ? (
-          <ShiftOverview subject={subject} sites={sites} session={sessionManager}
+          <ShiftOverview key={courierScopeKey(snapshot)} appFocused={appFocused} subject={subject} sites={sites} session={sessionManager}
             pickup={take ? pickup : undefined} assignments={deliver ? deliveryAssignments : undefined}
             take={pickupLink} deliver={deliveryLink} fund={fundLink} handback={returnLink}
             trips={tripsLink} handover={handoverLink} />
