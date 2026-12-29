@@ -9509,5 +9509,21 @@ Các thay đổi đang chờ tích hợp. Dòng task tại Task Directory giữ 
 | R23–R25 · Thu hộ và Pricing | `CashierJournal`, `CashierCountSheet`, `ReconciliationPage`, `MerchantStatement`. Chỉ xác nhận theo chứng từ được máy chủ cho phép. | `bf035b10` · 113 ca Edge gồm cả Support và Pricing với API chặn tại trình duyệt. | Cần biên nhận cùng lô cho từng bước thu, nộp, đối soát, giữ, chi và đọc sao kê. |
 | R21–R22 · Hỗ trợ | `JdbcSupportInbox`, `SupportDesk`, `StaffClaimIntakes`. Lọc quyền trước phân trang. Xử lý hồ sơ đã giao, xem xét lại từ RESOLVED, giữ CLOSED. | `9a71c01e` · 15 ca PostgreSQL, 14 ca chính sách. Staff, Customer và Claim chạy bằng HTTPS, trình duyệt và PostgreSQL. `d05547c3` · 6 ca Edge cho chọn vận đơn và khôi phục. | Chưa có hợp đồng mở ghi chú nội bộ, chuyển cấp và khiếu nại Personal. Không suy ra quyền đọc chứng cứ từ ticket. |
 
+Kiểm tra bổ sung trên PostgreSQL TEST cô lập và trình duyệt HTTPS
+
+- `47dfe854` · `nwsRealHttpsBrowserAndPostgres` đạt cho PERSONAL và BUSINESS với
+  bản Web bật riêng `VITE_PRE_INTAKE_TEST=true`. Xác nhận hủy trước tiếp nhận, từ chối hủy
+  muộn, xung đột khi hủy lại và kiểm tra ràng buộc của nghĩa vụ gốc. Cả hai đều UNPAID.
+- `6b9fb7bb` · `claimIntakeBrowserUsesRealMerchantStaffAndPostgres` đạt. Sau tiếp nhận
+  Claim, hai phiên Merchant và CSKH mở cùng ticket từ hàng đợi, phản hồi, giải quyết,
+  đề nghị xem xét, mở lại, giải quyết lần hai và đóng. Đọc lại CLOSED, đối chiếu các
+  sự kiện trong PostgreSQL. Không có hành động bồi thường.
+- `4f746cfd` · BL501-GOAL3-1 trên nhánh thử riêng kết hợp với Goal 2.5 `994874ab`
+  thất bại ở lần đăng nhập Operations cho bàn giao đầu tiên sau ba phân công Web.
+  Trình duyệt chờ `/ops-auth/me` hết 90 giây. Chưa xác định mã HTTP cho đăng nhập.
+  Đã xác minh `BL501_FIN02_FIVE_REVOKED_VERIFIED` và dọn tài nguyên riêng.
+  Không còn lượt. Chưa đến POD, thu hộ, nộp quỹ, đối soát hoặc chi mô phỏng.
+  `9fb99d3e` bổ sung phân biệt mã trạng thái ba bước đăng nhập, 10 ca kiểm thử đạt.
+
 Các ca trình duyệt dùng API giả lập chỉ chứng minh thao tác giao diện. Chưa có xác nhận
 CI, merge hoặc hậu kiểm develop cho thay đổi này.
