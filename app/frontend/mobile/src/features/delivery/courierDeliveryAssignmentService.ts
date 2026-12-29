@@ -23,9 +23,24 @@ export function canSelectCollections(site: CourierSite) {
   return canReadRemittance(site) && siteAllows(site, 'COD_REMITTANCE_SUBMIT');
 }
 
+function canReadAssignment(site: CourierSite) {
+  return site.type === 'STATION' && siteAllows(site, 'DELIVERY_ASSIGNMENT_READ');
+}
+
+export function canReceiveLoad(site: CourierSite) {
+  return canReadAssignment(site) && siteAllows(site, 'DELIVERY_LOAD_CONFIRM');
+}
+
+export function canConfirmDelivery(site: CourierSite) {
+  return canReadAssignment(site) && siteAllows(site, 'DELIVERY_CONFIRM');
+}
+
+function canReportFailure(site: CourierSite) {
+  return canReadAssignment(site) && siteAllows(site, 'DELIVERY_FAILURE_CONFIRM');
+}
+
 function canReadCollection(site: CourierSite) {
-  return site.type === 'STATION' && siteAllows(site, 'DELIVERY_ASSIGNMENT_READ')
-    && siteAllows(site, 'DELIVERY_CONFIRM') && siteAllows(site, 'COD_COLLECTION_READ');
+  return canConfirmDelivery(site) && siteAllows(site, 'COD_COLLECTION_READ');
 }
 
 export function canConfirmCollection(site: CourierSite) {
@@ -143,7 +158,7 @@ export class CourierDeliveryAssignmentService {
     const courierId = snapshot.accountId;
     const origin = this.api.origin;
     const denied = () => new CourierApiError({ status: 403, code: 'HANDBACK_CONTEXT_CHANGED' });
-    if (!this.routesHandbacks || !station || !courierId || !origin || snapshot.status !== 'AUTHENTICATED'
+    if (!this.routesHandbacks || !station || !siteAllows(station, 'DELIVERY_HANDBACK_CONFIRM') || !courierId || !origin || snapshot.status !== 'AUTHENTICATED'
       || snapshot.subject?.accountId !== courierId) throw denied();
     const initial = scope(snapshot);
     const current = () => {
@@ -554,8 +569,14 @@ export class CourierDeliveryAssignmentService {
 
   get routesHandbackRequests() { return !!this.api.courierHandbackRequest && this.routesHandbacks && this.routesFailures; }
 
+  canRequestHandback(siteId: string) {
+    return this.routesHandbackRequests && this.session.getSnapshot().sites.some(site =>
+      site.id === siteId && site.type === 'STATION' && siteAllows(site, 'DELIVERY_HANDBACK_CONFIRM'));
+  }
+
   handbackRequestStatus(load: CourierDeliveryLoad, selected: CourierCodQuery['selected']) {
-    const { slot } = this.failureScope(load, selected);
+    const { slot, siteId } = this.failureScope(load, selected);
+    this.handbackScope(siteId);
     const saved = this.handbackRequests.get(slot);
     return saved ? saved.receipt ?? 'unknown' as const : null;
   }
@@ -600,20 +621,24 @@ export class CourierDeliveryAssignmentService {
     } finally { this.requestingHandback.delete(slot); }
   }
 
-  private failureScope(load: CourierDeliveryLoad, selected: CourierCodQuery['selected']) {
+  private failureScope(load: CourierDeliveryLoad, selected: CourierCodQuery['selected'], allowed?: (site: CourierSite) => boolean) {
     const { courierId, siteId, id, version, items } = load.assignment;
     const { origin } = this.api;
     if (!this.api.courierFailure || !this.api.getCourierCollectionMode || !origin || id !== selected.assignmentId
       || version !== selected.assignmentVersion || !items.some(({ binding }) =>
         binding.shipmentId === selected.shipmentId && binding.parcelId === selected.parcelId))
       throw new CourierApiError({ status: 403, code: 'FAILURE_CONTEXT_CHANGED' });
-    const current = this.codGuard(courierId, siteId);
+    const current = this.codGuard(courierId, siteId, allowed);
     current();
     return { current, courierId, siteId, origin,
       slot: JSON.stringify([origin, courierId, siteId, id, version, selected.shipmentId, selected.parcelId]) };
   }
 
   get routesFailures() { return !!this.api.courierFailure && this.routesCollections; }
+
+  canReportFailure(siteId: string) {
+    return this.routesFailures && this.session.getSnapshot().sites.some(site => site.id === siteId && canReportFailure(site));
+  }
 
   async restoreFailure(load: CourierDeliveryLoad, selected: CourierCodQuery['selected']) {
     if (!this.journal) return;
@@ -627,9 +652,11 @@ export class CourierDeliveryAssignmentService {
         throw new Error('INVALID_DELIVERY_SCOPE');
       if (!sameCompletionReference(command.selected, selected)) continue;
       if (row.kind === 'failure') {
+        // An unresolved command still blocks a second outcome after a grant is revoked.
+        if (!this.canReportFailure(siteId)) throw new CourierApiError({ status: 403, code: 'FAILURE_CONTEXT_CHANGED' });
         failureEnvelope(row.original);
         if (!this.failures.has(slot)) this.failures.set(slot, row.original);
-      } else {
+      } else if (this.canRequestHandback(siteId)) {
         handbackRequestEnvelope(row.original);
         if (!this.handbackRequests.has(slot)) this.handbackRequests.set(slot, { original: row.original });
       }
@@ -637,14 +664,15 @@ export class CourierDeliveryAssignmentService {
   }
 
   failureStatus(load: CourierDeliveryLoad, selected: CourierCodQuery['selected']) {
-    const { slot } = this.failureScope(load, selected);
+    const { slot, siteId } = this.failureScope(load, selected);
     const saved = this.failures.get(slot);
+    if (saved && !this.canReportFailure(siteId)) throw new CourierApiError({ status: 403, code: 'FAILURE_CONTEXT_CHANGED' });
     return !saved ? null : 'attemptId' in saved ? saved : 'unknown' as const;
   }
 
   async submitFailure(load: CourierDeliveryLoad, selected: CourierCodQuery['selected'],
     input: { observation: FailureObservation; key: string; confirmed: true } | 'receipt', active: () => boolean) {
-    const { current, courierId, siteId, origin, slot } = this.failureScope(load, selected);
+    const { current, courierId, siteId, origin, slot } = this.failureScope(load, selected, canReportFailure);
     const saved = this.failures.get(slot);
     if (this.checking.has(slot) || (input === 'receipt' ? !saved || 'attemptId' in saved : !!saved))
       throw new CourierApiError({ status: 409, code: 'FAILURE_RECEIPT_REQUIRED' });

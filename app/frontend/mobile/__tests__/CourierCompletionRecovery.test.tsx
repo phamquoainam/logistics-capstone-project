@@ -42,6 +42,51 @@ function fixture(){
  return{api,store,files,fileIds,events,load,photo,build,service:build(),detail,receipt,options,set:(value:CourierAuthSnapshot)=>{snapshot=value;listeners.forEach(fn=>fn(value));},snapshot:()=>snapshot,accept:()=>{accepted=true;},delivered:()=>{accepted=true;delivered=true;}};
 }
 beforeEach(()=>{mockCameraAllowed=false;mockSecure.clear();jest.clearAllMocks();});
+it('invalidates an open camera on permission loss even if that same station returns before capture', async () => {
+  const f = fixture();
+  const allowed = { ...f.snapshot().sites[0], permissions: ['DELIVERY_ASSIGNMENT_READ', 'DELIVERY_CONFIRM'] };
+  const revoked = { ...allowed, permissions: ['DELIVERY_ASSIGNMENT_READ'] };
+  const other = { ...allowed, id: OP };
+  f.set({ ...f.snapshot(), sites: [allowed, other] });
+  const camera = f.service.captureScope(f.load, binding);
+  f.set({ ...f.snapshot(), sites: [revoked, other] });
+  await expect(f.service.sendPhoto(f.load, binding, f.photo)).rejects.toMatchObject({ status: 403 });
+  expect(await f.store.getPending()).toBeNull();
+  expect(f.events).toEqual([]);
+  f.set({ ...f.snapshot(), sites: [allowed, other] });
+  expect(() => camera.requireCurrent()).toThrow();
+  f.service.dispose();
+});
+
+it('requires the original live assignment and its own station permission before retrying a saved POD', async () => {
+  const f = fixture();
+  f.api.reserveCourierPod.mockRejectedValueOnce(new Error('lost'));
+  await expect(f.service.sendPhoto(f.load, binding, f.photo)).rejects.toThrow('lost');
+  const pending = (await f.store.getPending())!;
+  f.service.dispose();
+  const station = { ...f.snapshot().sites[0], permissions: ['DELIVERY_ASSIGNMENT_READ'] };
+  const allowed = { ...station, permissions: ['DELIVERY_ASSIGNMENT_READ', 'DELIVERY_CONFIRM'] };
+  f.set({ ...f.snapshot(), sites: [station, { ...allowed, id: OP }] });
+  const read = jest.fn(async () => f.load);
+  Object.assign(f.api, { getCourierDeliveryLoad: read });
+  const next = f.build();
+  await expect(next.retry(pending)).rejects.toMatchObject({ status: 403 });
+  f.set({ ...f.snapshot(), sites: [] });
+  await expect(next.retry(pending)).rejects.toMatchObject({ status: 403 });
+  f.set({ ...f.snapshot(), sites: [allowed] });
+  read.mockResolvedValueOnce(reassign(f.load));
+  await expect(next.retry(pending)).rejects.toMatchObject({ status: 403 });
+  expect(await f.store.getPending()).toEqual(pending);
+  expect(f.api.reserveCourierPod).toHaveBeenCalledTimes(1);
+  expect(f.api.uploadCourierPod).not.toHaveBeenCalled();
+  await next.retry(pending);
+  expect(read).toHaveBeenLastCalledWith('native', ASSIGNMENT);
+  expect(f.api.reserveCourierPod.mock.calls[1]).toEqual(f.api.reserveCourierPod.mock.calls[0]);
+  expect(f.api.uploadCourierPod).toHaveBeenCalledTimes(1);
+  expect(await f.store.getPending()).toBeNull();
+  next.dispose();
+});
+
 const successor = { ...reference, assignmentId: '99999999-9999-4999-8999-999999999999', assignmentVersion: 1 };
 function reassign(load: CourierDeliveryLoad): CourierDeliveryLoad {
   return { ...load, assignment: { ...load.assignment, id: successor.assignmentId, version: successor.assignmentVersion } };

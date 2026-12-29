@@ -3,6 +3,7 @@ import { CourierApiError, type CourierNativeApiClient } from '../../platform/api
 import { completionOrigin, validPendingCompletion, type CourierCompletionStore, type PendingCourierCompletion } from '../../platform/secure-storage/courierCompletionStorage';
 import type { CourierPodUploadFiles } from '../../platform/evidence/courierPodUploadFiles';
 import type { CourierAuthSessionManager, CourierAuthSnapshot } from '../auth/courierAuthSession';
+import { canConfirmDelivery } from './courierDeliveryAssignmentService';
 import { deliveryUuid, type CourierDeliveryLoad, type CourierDeliveryItem } from './courierDeliveryAssignments';
 import { parseCourierDestination, type CourierDestination, sameCompletionReference, parseCourierCompletionDetail, parseCourierPodReservation, parseCourierAcceptedPod, parseCourierCompletedDelivery, validPodContent, type CourierCompletionDetail, type CourierCompletionReference } from './courierDeliveryCompletion';
 import type { CapturedPodPhoto, PodPhotoScope } from './courierPodPhoto';
@@ -22,7 +23,7 @@ export class PodDraftSaveError extends Error {
 
 type Session = Pick<CourierAuthSessionManager, 'getSnapshot' | 'subscribe' | 'runAuthenticated'>;
 type Options = { store: CourierCompletionStore; files: CourierPodUploadFiles; origin: string; key?: () => string };
-const scope = (value: CourierAuthSnapshot) => JSON.stringify([value.status,value.accountId,value.subject?.securityVersion,value.sites.map(site => [site.id,site.version]).sort()]);
+const scope = (value: CourierAuthSnapshot) => JSON.stringify([value.status,value.accountId,value.subject?.securityVersion,value.sites.map(site => [site.id,site.type,site.version,site.permissions]).sort()]);
 /** Original requests survive remount/restart. Only current server facts establish
  * accepted POD or delivery; cache, journal, capture and retry do not establish it. */
 export class CourierDeliveryCompletionService {
@@ -51,7 +52,7 @@ export class CourierDeliveryCompletionService {
     // A reattempt keeps the parcel and shipment. Never let an older reference
     // supplied as a binding redirect the POD to the previous assignment.
     const { parcelId, shipmentId } = binding;
-    if (assignment.state !== 'ASSIGNED' || assignment.courierId !== value.accountId || !value.sites.some(site => site.id === assignment.siteId)
+    if (assignment.state !== 'ASSIGNED' || assignment.courierId !== value.accountId || !value.sites.some(site => site.id === assignment.siteId && canConfirmDelivery(site))
       || ('assignmentId' in binding && binding.assignmentId !== assignment.id)
       || ('assignmentVersion' in binding && binding.assignmentVersion !== assignment.version)
       || !assignment.items.some(item => item.binding.parcelId === parcelId && item.binding.shipmentId === shipmentId))
@@ -184,6 +185,18 @@ export class CourierDeliveryCompletionService {
     return this.exclusive(async () => {
       const original = this.guard();
       const pending = await this.recoveryIntent(expected, original);
+      // The original SecureStore record has no station. Rebind writes to the
+      // exact live assignment. Read-only reconciliation still works after delivery.
+      const { sites } = this.current();
+      if (pending.kind !== 'CLEANUP' && !sites.some(canConfirmDelivery))
+        throw new CourierApiError({ status: 403, code: 'DELIVERY_COMPLETION_FORBIDDEN' });
+      if (pending.kind !== 'CLEANUP' && sites.some(site => site.permissions !== undefined)) {
+        const ref = pending.reference;
+        const load = await this.authorized(token => this.api.getCourierDeliveryLoad
+          ? this.api.getCourierDeliveryLoad(token, ref.assignmentId) : Promise.reject(this.unavailable()), original);
+        this.own(load, ref);
+        await this.recoveryIntent(pending, original);
+      }
       if (draft) return this.saveDraft(pending, draft, original, true);
       return this.send(pending, original);
     });
