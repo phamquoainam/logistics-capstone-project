@@ -362,6 +362,12 @@
         ],
         "parameters": [
           {
+            "name": "balance",
+            "in": "query",
+            "description": "Opt into current freight evidence for this exact obligation. Omit for the original v1 response.",
+            "schema": { "type": "string", "const": "current" }
+          },
+          {
             "name": "id",
             "in": "path",
             "required": true,
@@ -897,6 +903,19 @@
           },
           "booking": {
             "$ref": "#/components/schemas/BookingPriceSnapshot"
+          },
+          "balance": {
+            "description": "Only for balance=current. Null when the sources cannot establish a balance. Reserved amounts remain outstanding until discharged.",
+            "type": ["object", "null"],
+            "additionalProperties": false,
+            "required": ["paidVnd", "deductedVnd", "reservedVnd", "releasedVnd", "outstandingVnd"],
+            "properties": {
+              "paidVnd": { "type": "integer", "minimum": 0 },
+              "deductedVnd": { "type": "integer", "minimum": 0 },
+              "reservedVnd": { "type": "integer", "minimum": 0 },
+              "releasedVnd": { "type": "integer", "minimum": 0 },
+              "outstandingVnd": { "type": "integer", "minimum": 0 }
+            }
           }
         },
         "description": "Quote ID, amount and exact ordered fee-line sum match the stored obligation. Personal contract fields are null; Business contract id/version are actual immutable facts. No customer contacts or actor authority are returned."

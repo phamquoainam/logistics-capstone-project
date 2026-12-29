@@ -136,3 +136,20 @@ The increment reads genuine Personal/Business obligations, immutable pricing
 snapshots and UNPAID. Payment, ledger, collection, refund, balance, COD, credit,
 settlement, providers and Production remain outside this contract. Identity
 delivers authorization; Nam owns Finance Charges and its genuine consumer acceptance.
+
+## Goal 3 · LOCAL/TEST amendment approved by Nam on 29 December 2026
+
+The existing GET detail accepts an optional `balance=current` under the same
+exact resource check. Omitting it preserves the original response. Finance may
+return amounts for that obligation only. An effective pre-service cancellation
+of a verified unpaid shipment releases the obligation without a cash movement.
+A reviewed DEC-19 balance distinguishes an allocation from a discharged
+deduction. Only the linked, verified settlement chain can discharge it. No COD
+details or cross-organization facts are exposed. Missing evidence means an
+unverified balance, never a presumed amount due.
+
+DEC-09 simulated refunds require an original collection, effective cancellation
+and eligible service evidence, current document authority, independent approver
+and executor, bounded amount, immutable audit and original-key recovery. This
+amendment grants no IAM permission or Station scope. The read admission cannot
+authorize execution. Forward migrations are restricted to isolated TEST.

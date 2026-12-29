@@ -6,7 +6,8 @@ export type FinanceCharge = {
   method: 'CASH_ON_HANDOVER'; policyVersion: string; createdAt: string;
 };
 export type FinanceChargePage = { items: FinanceCharge[]; nextCursor: string | null };
-export type FinanceChargeDetail = { charge: FinanceCharge; booking: {
+type FreightBalance = { paidVnd: number; deductedVnd: number; reservedVnd: number; releasedVnd: number; outstandingVnd: number };
+export type FinanceChargeDetail = { balance?: FreightBalance; charge: FinanceCharge; booking: {
   shipmentCode: string; quoteId: string; tariffVersion: string; contractId: string | null; contractVersion: number | null;
   feeLines: { parcelNumber: number; actualGrams: number; chargeableGrams: number; feeVnd: number }[];
   totalVnd: number; taxTreatment: 'SIMULATION_NOT_TAX_INVOICE';
@@ -39,7 +40,7 @@ export function financeChargePage(v: unknown, size: number): FinanceChargePage {
   return { items, nextCursor: v.nextCursor as string | null };
 }
 export function financeChargeDetail(v: unknown, id: string): FinanceChargeDetail {
-  if (!object(v) || !exact(v, ['charge', 'booking']) || !object(v.booking)) throw invalid();
+  if (!object(v) || !exact(v, Object.hasOwn(v, 'balance') ? ['charge', 'booking', 'balance'] : ['charge', 'booking']) || !object(v.booking)) throw invalid();
   const charge = financeCharge(v.charge), booking = v.booking;
   if (charge.id !== id || !exact(booking, ['shipmentCode', 'quoteId', 'tariffVersion', 'contractId', 'contractVersion', 'feeLines', 'totalVnd', 'taxTreatment'])
     || !text(booking.shipmentCode) || booking.quoteId !== charge.quoteId || !text(booking.tariffVersion)
@@ -54,7 +55,15 @@ export function financeChargeDetail(v: unknown, id: string): FinanceChargeDetail
     if (!Number.isSafeInteger(total)) throw invalid();
   }
   if (total !== charge.amountVnd) throw invalid();
-  return { charge, booking: booking as FinanceChargeDetail['booking'] };
+  const detail = { charge, booking: booking as FinanceChargeDetail['booking'] };
+  if (!Object.hasOwn(v, 'balance') || v.balance === null) return detail;
+  const b = v.balance;
+  if (!object(b) || !exact(b, ['paidVnd', 'deductedVnd', 'reservedVnd', 'releasedVnd', 'outstandingVnd'])
+    || !Object.values(b).every(amount => amount === 0 || positive(amount))) throw invalid();
+  const balance = b as FreightBalance;
+  if (balance.paidVnd + balance.deductedVnd + balance.releasedVnd + balance.outstandingVnd !== total
+    || balance.reservedVnd > balance.outstandingVnd || balance.releasedVnd && balance.releasedVnd !== total) throw invalid();
+  return { ...detail, balance };
 }
 /** Locators and filters only: the server always reapplies current Identity grants before paging. */
 export function financeChargeQuery(filter: FinanceChargeFilter, cursor?: string): string {

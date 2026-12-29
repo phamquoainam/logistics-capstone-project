@@ -6,7 +6,7 @@ const uuid = (prefix: string, n: number) => prefix + '0000000-0000-4000-8000-' +
 const actor = uuid('9', 1), realm = uuid('8', 1), org = uuid('7', 1);
 const charges = Array.from({ length: 21 }, (_, n) => ({ id: uuid('1', n + 1), shipmentId: uuid('2', n + 1), quoteId: uuid('3', n + 1), ownerType: 'BUSINESS', organizationId: org, facilityId: null,
   amountVnd: 59000, currency: 'VND', state: 'UNPAID', payer: 'SENDER', method: 'CASH_ON_HANDOVER', policyVersion: 'BR13-BUSINESS-LOCAL-01', createdAt: '2026-12-03T00:00:00Z' }));
-async function fixture(page: Page, options: { guest?: boolean; purpose?: string; invitationLoss?: boolean } = {}) {
+async function fixture(page: Page, options: { guest?: boolean; purpose?: string; invitationLoss?: boolean; released?: boolean } = {}) {
   const state = { denied: false, calls: [] as string[], invitations: [] as { key: string | undefined; body: unknown }[] };
   await page.route('**/api/**', async route => {
     const url = new URL(route.request().url()), path = url.pathname; state.calls.push(url.pathname + url.search);
@@ -26,7 +26,9 @@ async function fixture(page: Page, options: { guest?: boolean; purpose?: string;
       const id = path.split('/')[5];
       if (id) {
         const charge = charges.find(c => c.id === id); if (!charge) return json({ code: 'RESOURCE_NOT_FOUND' }, 404);
-        return json({ charge, booking: { shipmentCode: 'AP-UI-UNIT', quoteId: charge.quoteId, tariffVersion: 'HISTORICAL-UI-UNIT', contractId: uuid('6', 1), contractVersion: 1,
+        const balance = options.released && url.searchParams.get('balance') === 'current'
+          ? { paidVnd: 0, deductedVnd: 0, reservedVnd: 0, releasedVnd: charge.amountVnd, outstandingVnd: 0 } : null;
+        return json({ charge, ...(options.released ? { balance } : {}), booking: { shipmentCode: 'AP-UI-UNIT', quoteId: charge.quoteId, tariffVersion: 'HISTORICAL-UI-UNIT', contractId: uuid('6', 1), contractVersion: 1,
           feeLines: [{ parcelNumber: 1, actualGrams: 700, chargeableGrams: 1000, feeVnd: 28000 }, { parcelNumber: 2, actualGrams: 1100, chargeableGrams: 1500, feeVnd: 31000 }], totalVnd: 59000, taxTreatment: 'SIMULATION_NOT_TAX_INVOICE' } });
       }
       const found = charges.filter(c => !url.searchParams.get('shipmentId') || c.shipmentId === url.searchParams.get('shipmentId'));
@@ -119,4 +121,20 @@ test('Finance email proof is scrubbed before rendering and unknown activation re
   expect(state.invitations).toHaveLength(2); expect(state.invitations[0]).toEqual(state.invitations[1]);
   expect(state.invitations[0].body).toEqual({ proofId, token, password: 'Synthetic UI unit password' });
   expect(state.calls.some(path => path.endsWith('/login') || path.endsWith('/me'))).toBe(false);
+});
+
+test('select an authorized charge, inspect a release and discard it on denied reload', async ({ page }) => {
+  const state = await fixture(page, { released: true });
+  await page.goto('/finance/charges');
+  await page.getByLabel('Chọn vận đơn', { exact: true }).selectOption(charges[1].id);
+  await page.getByRole('button', { name: /Đối chiếu chứng từ/ }).click();
+  const evidence = page.getByRole('complementary', { name: 'Tình trạng cước' });
+  await expect(evidence.getByText('Đã giải phóng')).toBeVisible();
+  await expect(evidence.locator('dd').nth(2)).toHaveText(/59[.]000/);
+  await expect(evidence.locator('dd').nth(3)).toHaveText(/^0\s*₫$/);
+  expect(state.calls.at(-1)).toContain('/' + charges[1].id + '?balance=current');
+  state.denied = true;
+  await page.getByRole('button', { name: 'Tải lại chi tiết' }).click();
+  await expect(page.getByRole('alert')).toContainText('Không có quyền');
+  await expect(evidence).toHaveCount(0);
 });

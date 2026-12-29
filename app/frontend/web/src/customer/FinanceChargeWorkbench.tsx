@@ -3,6 +3,7 @@ import { CustomerApiError } from './client';
 import type { FinanceChargeDetail, FinanceChargeFilter, FinanceChargePage, FinanceChargesClient } from './finance-charges-data';
 import { financeChargeQuery } from './finance-charges-data';
 import './finance-charges.css';
+import './charge-register.css';
 
 function message(error: unknown) {
   if (error instanceof CustomerApiError) {
@@ -67,18 +68,21 @@ export default function FinanceChargeWorkbench({ client }: { client: FinanceChar
     financeChargeQuery(next); filter.current = next;
     return load(0, true);
   }
-  return <section className="fc-workbench" aria-busy={busy}>
-    <header><h1>Nghĩa vụ cước</h1><p>Cước gốc tại thời điểm đặt đơn. UNPAID chỉ cho biết lúc đó cước chưa thanh toán. Hãy đối chiếu biên nhận hủy và chứng từ thanh toán trước khi xác định số còn phải thu.</p></header>
+  const balance = detail?.balance;
+  const shipments = page?.items ?? [];
+  return <section className="fc-workbench charge-register" aria-busy={busy}>
+    <header><h1>Nghĩa vụ cước</h1><p>Cước gốc được chốt khi đặt đơn. Cần đối chiếu biên nhận hủy và chứng từ thu trước khi thu thêm.</p></header>
     {error && <p role="alert">{error}</p>}
     {busy && <p role="status">Đang kiểm tra dữ liệu và quyền hiện hành…</p>}
     {detail ? <>
       <div className="fc-actions"><button disabled={busy} onClick={() => void run(() => load(pageNumber))}>Về danh sách</button><button disabled={busy} onClick={() => void run(() => open(detail.charge.id))}>Tải lại chi tiết</button></div>
-      <h2>{detail.booking.shipmentCode}</h2><dl className="fc-facts">
+      <div className="charge-grid">
+        <article><h2>{detail.booking.shipmentCode}</h2><dl className="fc-facts">
         <dt>Shipment</dt><dd>{detail.charge.shipmentId}</dd><dt>Nghĩa vụ</dt><dd>{detail.charge.id}</dd>
         <dt>Loại khách hàng</dt><dd>{detail.charge.ownerType === 'BUSINESS' ? 'Business' : 'Personal'}</dd>
         <dt>Organization</dt><dd>{detail.charge.organizationId ?? '—'}</dd><dt>Địa điểm Merchant</dt><dd>{detail.charge.facilityId ?? '—'}</dd>
         <dt>Cước gốc</dt><dd>{money(detail.charge.amountVnd)}</dd><dt>Khi đặt đơn</dt><dd>UNPAID · Chưa thanh toán</dd>
-        <dt>Khả năng thu hiện tại</dt><dd>Chưa xác minh</dd>
+        <dt>Số dư cước</dt><dd>{balance ? money(balance.outstandingVnd) : 'Chưa xác minh'}</dd>
         <dt>Ngày ghi nhận</dt><dd>{date(detail.charge.createdAt)}</dd><dt>Quote</dt><dd>{detail.charge.quoteId}</dd>
         <dt>Phiên bản giá đã chốt</dt><dd>{detail.booking.tariffVersion}</dd><dt>Hợp đồng Business</dt><dd>{detail.booking.contractId ? `${detail.booking.contractId} · v${detail.booking.contractVersion}` : '—'}</dd>
       </dl>
@@ -90,9 +94,25 @@ export default function FinanceChargeWorkbench({ client }: { client: FinanceChar
         </table>
       </div>
       <p>Phương thức đã chọn khi đặt đơn là bên gửi trả tiền mặt lúc bàn giao. Bảng cước này không thay thế biên nhận thu tiền hoặc hóa đơn thuế.</p>
-    </> : <>
+        </article>
+        <aside aria-label="Tình trạng cước">
+          <h2>Đối chiếu chứng từ</h2>
+          <div className="charge-amount">Cước gốc<strong>{money(detail.charge.amountVnd)}</strong></div>
+          {balance ? <dl className="charge-lines">
+            <dt>Đã thu</dt><dd>{money(balance.paidVnd)}</dd>
+            <dt>Đã khấu trừ</dt><dd>{money(balance.deductedVnd)}</dd>
+            <dt>Đã giải phóng</dt><dd>{money(balance.releasedVnd)}</dd>
+            <dt>Còn phải thu</dt><dd>{money(balance.outstandingVnd)}</dd>
+            <dt>Trong đó chờ khấu trừ</dt><dd>{money(balance.reservedVnd)}</dd>
+          </dl> : <p>Chưa đủ chứng từ để xác định số dư. Không dùng cước gốc làm số phải thu.</p>}
+          {balance && balance.reservedVnd > 0 && <p>Khoản chờ khấu trừ vẫn nằm trong số dư. Không thu lại khoản này.</p>}
+        </aside>
+      </div>
+    </> : <div className="charge-grid"><article>
+      <h2>Khoản thu theo vận đơn</h2>
       <form className="fc-filters" onSubmit={e => { e.preventDefault(); void run(apply); }}>
-        <label>Shipment<input value={shipment} onChange={e => setShipment(e.target.value)} maxLength={36} autoComplete="off" placeholder="UUID chính xác" /></label>
+        <label>Shipment<input value={shipment} onChange={e => setShipment(e.target.value)} maxLength={36} autoComplete="off" placeholder="Chọn hoặc nhập mã vận đơn" list="charge-shipments" /></label>
+        <datalist id="charge-shipments">{shipments.map(item => <option key={item.id} value={item.shipmentId}>{money(item.amountVnd)} · {date(item.createdAt)}</option>)}</datalist>
         <label>Khách hàng<select value={owner} onChange={e => setOwner(e.target.value)}><option value="">Tất cả trong quyền hiện hành</option><option value="PERSONAL">Personal</option><option value="BUSINESS">Business</option></select></label>
         <label>Trạng thái gốc<select value={state} onChange={e => setState(e.target.value)}><option value="">Tất cả trạng thái được hỗ trợ</option><option value="UNPAID">UNPAID · Chưa thanh toán</option></select></label>
         <label>Từ thời điểm UTC<input type="datetime-local" value={from} onChange={e => setFrom(e.target.value)} /></label>
@@ -103,14 +123,39 @@ export default function FinanceChargeWorkbench({ client }: { client: FinanceChar
         <div className="fc-table" role="region" aria-labelledby={tableCaptionId} tabIndex={0}>
           <table>
             <caption id={tableCaptionId}>Cước trong phạm vi được cấp</caption>
-            <thead><tr><th>Shipment</th><th>Khách hàng</th><th>Khoản phí</th><th>Cước gốc</th><th>Khi đặt đơn</th><th>Ghi nhận</th><th>Chi tiết</th></tr></thead>
-            <tbody>{page.items.map(charge => <tr key={charge.id}><td><code>{charge.shipmentId}</code></td><td>{charge.ownerType === 'BUSINESS' ? 'Business' : 'Personal'}</td><td>Cước vận chuyển</td><td>{money(charge.amountVnd)}</td><td>UNPAID</td><td>{date(charge.createdAt)}</td><td><button disabled={busy} onClick={() => void run(() => open(charge.id))}>Xem chi tiết</button></td></tr>)}</tbody>
+            <thead><tr><th>Shipment</th><th>Khách hàng</th><th>Cước gốc</th><th>Khi đặt đơn</th><th>Ghi nhận</th><th>Chi tiết</th></tr></thead>
+            <tbody>{page.items.map(charge => <tr key={charge.id}><td><code>{charge.shipmentId}</code></td><td>{charge.ownerType === 'BUSINESS' ? 'Business' : 'Personal'}</td><td>{money(charge.amountVnd)}</td><td><span className="charge-unpaid">UNPAID</span></td><td>{date(charge.createdAt)}</td><td><button disabled={busy} onClick={() => void run(() => open(charge.id))}>Xem chi tiết</button></td></tr>)}</tbody>
           </table>
         </div>
         {!page.items.length && <p>Không có nghĩa vụ phù hợp với bộ lọc và quyền hiện hành.</p>}
         <nav className="fc-actions" aria-label="Phân trang nghĩa vụ cước"><button disabled={busy || pageNumber === 0} onClick={() => void run(() => load(pageNumber - 1))}>Trang trước</button><span>Trang {pageNumber + 1}</span><button disabled={busy || !page.nextCursor} onClick={() => void run(() => load(pageNumber + 1))}>Trang sau</button></nav>
       </>}
       {!page && !busy && <button onClick={() => void run(() => load(0, true))}>Tải danh sách từ đầu</button>}
-    </>}
+    </article>
+    {page && <aside aria-label="Vận đơn đang xem">
+      <h2>Vận đơn đang xem</h2>
+      {shipments.length ? <ChargePreview key={shipments[0].id} items={shipments} busy={busy} onOpen={id => void run(() => open(id))} />
+        : <p>Thay đổi bộ lọc để tìm vận đơn khác.</p>}
+    </aside>}
+    </div>}
   </section>;
+}
+
+function ChargePreview({ items, busy, onOpen }: {
+  items: FinanceChargePage['items']; busy: boolean; onOpen: (id: string) => void;
+}) {
+  const [selected, setSelected] = useState(items[0].id);
+  const row = items.find(item => item.id === selected) ?? items[0];
+  return <>
+    <label>Chọn vận đơn<select value={row.id} disabled={busy} onChange={event => setSelected(event.target.value)}>
+      {items.map(item => <option key={item.id} value={item.id}>{item.shipmentId}</option>)}
+    </select></label>
+    <div className="charge-amount">Cước gốc<strong>{money(row.amountVnd)}</strong></div>
+    <dl className="charge-lines">
+      <dt>Khách hàng</dt><dd>{row.ownerType === 'BUSINESS' ? 'Doanh nghiệp' : 'Cá nhân'}</dd>
+      <dt>Bên trả cước</dt><dd>Người gửi</dd>
+      <dt>Ghi nhận</dt><dd>{date(row.createdAt)}</dd>
+    </dl>
+    <button className="cp-primary" disabled={busy} onClick={() => onOpen(row.id)}>Đối chiếu chứng từ →</button>
+  </>;
 }

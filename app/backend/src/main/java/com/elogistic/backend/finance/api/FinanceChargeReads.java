@@ -37,6 +37,16 @@ public interface FinanceChargeReads {
                   String method, String policyVersion, Instant createdAt) {
         @Override public String toString() { return "FinanceCharge[redacted]"; }
     }
+    /** Confirmed movements for this obligation only. A reservation does not extinguish debt. */
+    record Balance(long paidVnd, long deductedVnd, long reservedVnd, long releasedVnd, long outstandingVnd) {
+        public Balance {
+            if (paidVnd < 0 || deductedVnd < 0 || reservedVnd < 0 || releasedVnd < 0 || outstandingVnd < reservedVnd
+                    || releasedVnd > 0 && (paidVnd != 0 || deductedVnd != 0 || outstandingVnd != 0))
+                throw new Failure(Code.SERVICE_UNAVAILABLE);
+        }
+        @Override public String toString() { return "FreightBalance[redacted]"; }
+    }
+    java.util.Optional<Balance> balance(Access access, UUID id, boolean cancelledBeforeService);
     record Page(List<Charge> items, String nextCursor) {
         public Page { items = List.copyOf(items); }
         @Override public String toString() { return "FinanceChargesPage[redacted]"; }

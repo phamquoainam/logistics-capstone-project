@@ -9,6 +9,6 @@ export const financeChargesClient = {
   list: (filter: FinanceChargeFilter, cursor?: string) => session.financeRequest('finance-operations/charges?' + financeChargeQuery(filter, cursor), value => financeChargePage(value, filter.size)),
   get: (id: string) => {
     if (!financeUuid(id)) throw new CustomerApiError('VALIDATION_FAILED');
-    return session.financeRequest('finance-operations/charges/' + id, value => financeChargeDetail(value, id));
+    return session.financeRequest('finance-operations/charges/' + id + '?balance=current', value => financeChargeDetail(value, id));
   },
 };

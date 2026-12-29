@@ -22,8 +22,13 @@ public final class JdbcFinanceChargeReads implements FinanceChargeReads {
     private final DataSource source;
     private final JdbcTemplate jdbc;
     private final boolean enabled;
+    private final JdbcSettlementHistory history;
 
     public JdbcFinanceChargeReads(DataSource source, boolean enabled) {
+        this(source, enabled, null);
+    }
+    public JdbcFinanceChargeReads(DataSource source, boolean enabled, JdbcSettlementHistory history) {
+        this.history = history;
         this.source = Objects.requireNonNull(source);
         this.jdbc = new JdbcTemplate(source);
         this.enabled = enabled;
@@ -93,6 +98,20 @@ public final class JdbcFinanceChargeReads implements FinanceChargeReads {
         Charge charge = rows.getFirst(); require(access, predicate.scopes(), charge);
         access.requireCurrent(physical);
         return charge;
+    }
+    @Override public Optional<Balance> balance(Access access, UUID id, boolean cancelledBeforeService) {
+        Charge charge = get(access, id);
+        Object physical = current(access);
+        // The old schema provides a booking snapshot only. Never invent a zero payment from UNPAID.
+        Optional<Balance> reviewed = history == null || charge.organizationId() == null
+            ? Optional.empty() : history.freightBalance(source, charge);
+        if (cancelledBeforeService) {
+            if (reviewed.isPresent()) throw new Failure(SERVICE_UNAVAILABLE);
+            // The accepted pre-intake cancellation writer requires complete, unpaid source coverage.
+            reviewed = Optional.of(new Balance(0, 0, 0, charge.amountVnd(), 0));
+        }
+        access.requireCurrent(physical);
+        return reviewed;
     }
     @Override public Page list(Access access, Filter filter, String cursor) {
         Object physical = current(access);

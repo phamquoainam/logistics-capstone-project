@@ -26,6 +26,19 @@ class FinanceChargesHttpTests {
         http.perform(get(path).secure(true).queryParam("size","101")).andExpect(status().isBadRequest());
         verifyNoInteractions(queries);
     }
+    @Test void explicitBalanceIsASeparateReadAndCannotAcceptClientAmounts() throws Exception {
+        UUID id=UUID.randomUUID();
+        String detail=path+"/"+id;
+        http.perform(get(detail).secure(true).queryParam("balance","current","current")).andExpect(status().isBadRequest());
+        http.perform(get(detail).secure(true).queryParam("balance","0")).andExpect(status().isBadRequest());
+        http.perform(get(detail).secure(true).queryParam("paidVnd","500")).andExpect(status().isBadRequest());
+        verifyNoInteractions(queries);
+        when(queries.current(id)).thenThrow(new FinanceChargesAdmission.Failure(FinanceChargesAdmission.Code.AUTHORITY_REQUIRED));
+        http.perform(get(detail).secure(true).queryParam("balance","current")).andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.balance").doesNotExist()).andExpect(header().string("Cache-Control","no-store"));
+        verify(queries).current(id);
+        verifyNoMoreInteractions(queries);
+    }
     @Test void minimalNoStoreResponseUsesOnlyValidatedOwnerQuery() throws Exception {
         when(queries.list(any(),isNull())).thenReturn(new FinanceChargeReads.Page(List.of(),null));
         http.perform(get(path).secure(true).queryParam("size","20").queryParam("ownerType","BUSINESS"))
