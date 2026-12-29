@@ -23,14 +23,19 @@ type State = { kind: 'stations'; epoch: number } | { kind: 'loading' | 'checking
       choice?: { collectionId: string; holder: Holder }; notice?: string }
   | { kind: 'list'; list: List; selected: string[]; selectedOnly: boolean };
 
-function Choice({ label, press, checked, collectionId }: {
-  label: string; press: () => void; checked?: boolean; collectionId?: string;
+function shiftHours(shift: RemittanceShift) {
+  return 'Từ ' + time(shift.startsAt) + '\nĐến ' + time(shift.endsAt);
+}
+
+function Choice({ label, press, checked, collectionId, shiftId }: {
+  label: string; press: () => void; checked?: boolean; collectionId?: string; shiftId?: string;
 }) {
   return <Pressable accessibilityRole={checked === undefined ? 'button' : 'checkbox'}
-    accessibilityLabel={collectionId ? label + ' · Khoản ' + collectionId : label}
+    accessibilityLabel={collectionId ? label + ' · Khoản ' + collectionId : shiftId ? label + ' · Mã ca ' + shiftId : label}
     accessibilityState={checked === undefined ? {} : { checked }}
     onPress={press} style={({ pressed }) => [styles.choice, checked && styles.selected, pressed && styles.pressed]}>
     <Text style={styles.label}>{checked === undefined ? '' : checked ? '☑  ' : '☐  '}{label}</Text>
+    {shiftId && <Text style={styles.shiftId}>{shiftId}</Text>}
   </Pressable>;
 }
 
@@ -166,14 +171,14 @@ export function CourierRemittanceSelectionPanel({ courierId, sites, service }: P
     {state.kind !== 'stations' && state.kind !== 'checking' && <Choice label="Chọn lại trạm" press={reset} />}
     {station && <Text style={styles.label}>{station.name} · {station.code}</Text>}
     {shift && <>
-      <Text style={styles.text}>Ca {time(shift.startsAt)} – {time(shift.endsAt)} · Giờ Việt Nam</Text>
+      <Text style={styles.text}>{shiftHours(shift)} · Giờ Việt Nam</Text>
       <Text style={styles.label}>Mã ca {shift.shiftId}</Text>
     </>}
     {list && state.kind === 'list' && <>
       {!list.shift ? <>
         <Text style={styles.text}>{list.shifts.length ? 'Chọn ca đang mở · Giờ Việt Nam' : 'Trạm chưa có ca đang mở.'}</Text>
         {list.shifts.map(row => <Choice key={row.shiftId}
-          label={time(row.startsAt) + ' – ' + time(row.endsAt) + ' · ' + row.shiftId}
+          label={shiftHours(row)} shiftId={row.shiftId}
           press={() => void load(list.station, row, list)} />)}
       </> : <>
         <Choice label="Chọn lại ca" press={() => void load(list.station, null)} />
@@ -271,6 +276,7 @@ const styles = StyleSheet.create({
   heading: { fontFamily: 'BeVietnamPro', fontSize: 20, fontWeight: '700', color: colors.ink },
   text: { fontFamily: 'BeVietnamPro', fontSize: 16, color: colors.ink },
   label: { fontFamily: 'BeVietnamPro', fontSize: 16, color: colors.action, fontWeight: '600' },
+  shiftId: { marginTop: 6, fontFamily: 'monospace', fontSize: 12, color: colors.muted },
   choice: { borderRadius: 8, padding: 12, borderWidth: 1, borderColor: colors.fieldBorder,
     minHeight: minimumTouchSize, justifyContent: 'center' },
   selected: { borderLeftWidth: 4, borderLeftColor: colors.accent, backgroundColor: colors.canvas },

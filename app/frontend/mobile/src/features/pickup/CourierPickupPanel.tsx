@@ -33,7 +33,7 @@ type Display = { mode: 'loading' } | { mode: 'hidden' } | { mode: 'error'; messa
 function windowText({ slot }: Pick<PickupSelection, 'slot'>) {
   const format = new Intl.DateTimeFormat('vi-VN', { timeZone: slot.zone, hour: '2-digit', minute: '2-digit',
     day: '2-digit', month: '2-digit', year: 'numeric', hourCycle: 'h23' });
-  return format.format(new Date(slot.start)) + ' – ' + format.format(new Date(slot.end));
+  return 'Từ ' + format.format(new Date(slot.start)) + '\nĐến ' + format.format(new Date(slot.end));
 }
 
 function failureMessage(error: unknown) {
@@ -539,7 +539,7 @@ const styles = StyleSheet.create({
   title: { fontFamily: 'BeVietnamPro', fontSize: 19, fontWeight: '700', color: colors.ink },
   label: { fontFamily: 'BeVietnamPro', fontSize: 16, fontWeight: '600', color: colors.ink },
   text: { fontFamily: 'BeVietnamPro', fontSize: 16, lineHeight: 23, color: colors.ink },
-  code: { fontFamily: 'BeVietnamPro', fontSize: 14, lineHeight: 20, color: '#5D6258', flexShrink: 1 },
+  code: { fontFamily: 'monospace', fontSize: 12, lineHeight: 18, color: '#5D6258', flexShrink: 1 },
   action: { justifyContent: 'center', minHeight: minimumTouchSize, paddingHorizontal: 4 },
   link: { color: colors.action, fontFamily: 'BeVietnamPro', fontSize: 14, fontWeight: '600' },
   unavailable: { color: colors.ink, fontFamily: 'BeVietnamPro', fontSize: 16, fontWeight: '600' },
