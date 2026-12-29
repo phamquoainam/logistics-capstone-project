@@ -40,8 +40,9 @@
   .da-workspace .da-actions button { flex-grow:1; }
   .ca-roster .cc-workspace > form { padding:20px; background:white; border:1px solid var(--rule); border-radius:14px; }
   .ca-roster .cc-workspace > form fieldset { min-width:0; margin:0; padding:0; border:none; }
+  .ca-roster .cc-workspace legend { float:none; }
   .ca-roster .cc-workspace :is(legend,label,select,input) { min-width:0; max-width:100%; }
-  .ca-roster .cc-workspace label:has(input[type=checkbox]) { display:flex; align-items:center; }
+  .ca-roster .cc-workspace label:has(input[type=checkbox]) { display:flex; flex-direction:row; align-items:center; }
 }
 @media(max-width:1050px) {
   .ops-task-grid, .so-return-grid { grid-template-columns:minmax(0,1fr); gap:16px; }
