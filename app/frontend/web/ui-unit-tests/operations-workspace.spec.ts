@@ -102,10 +102,13 @@ test('assignment totals and courier workload include subsequent pages and drop r
   await page.goto('/ops/dashboard');
   const summary = page.getByRole('button', { name: 'Tải giao tại SITE-1' });
   await expect(summary).toContainText('50+');
+  await expect(page.locator('.ops-kpis')).toContainText('Kiện đã phân công—');
+  await expect(page.locator('.ops-kpis')).not.toContainText('Nhân viên có phân công');
   await summary.click();
   const more = page.getByRole('button', { name: 'Tải thêm phân công' });
   await more.click();
   await expect(summary).toContainText('100+');
+  await expect(page.locator('.ops-kpis')).toContainText('Kiện đã phân công—');
   await expect(page.getByRole('meter')).toHaveAttribute('value', '100');
   await more.click();
   await expect(page.getByRole('row', { name: /Trạm thử 1/ })).toContainText('Kiểm tra lại quyền');
@@ -190,6 +193,10 @@ test('shipment list binds the selected site and clears old data on a failed chan
   await page.getByRole('button', { name: 'Làm mới', exact: true }).click();
   await expect(page.getByLabel('Điểm giữ', { exact: true })).toHaveValue('SITE-1');
   await expect(page.getByText(id(41))).toBeVisible();
+  await page.getByLabel('Mã kiện tại điểm').fill(barcode);
+  await page.getByRole('button', { name: 'Xóa bộ lọc' }).click();
+  await expect(page.getByLabel('Mã kiện tại điểm')).toHaveValue('');
+  await expect(page.getByLabel('Điểm giữ', { exact: true })).toHaveValue('SITE-1');
   await page.getByLabel('Mã kiện tại điểm').fill(barcode);
   await page.getByRole('button', { name: 'Áp dụng' }).click();
   await expect.poll(() => state.reads.some(path => path.includes('barcode=' + barcode))).toBe(true);

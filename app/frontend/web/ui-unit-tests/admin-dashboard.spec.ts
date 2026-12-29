@@ -368,6 +368,29 @@ test('responsive Dashboard shows truthful source availability without unsupporte
   await page.screenshot({ path: '../../../.demo/spec003-implementation/admin-dashboard-mobile.png', fullPage: true, animations: 'disabled' });
 });
 
+test('compact dashboard keeps date presets visible and reveals custom filters from the keyboard', async ({ page, context }) => {
+  await fixture(context);
+  await page.setViewportSize({ width: 360, height: 844 });
+  await page.goto(origin + '/admin');
+  const more = page.getByRole('button', { name: 'Bộ lọc chi tiết' });
+  const grain = page.getByLabel('Thống kê theo', { exact: true });
+  await expect(page.getByRole('button', { name: '30 ngày' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(more).toHaveAttribute('aria-expanded', 'false');
+  await expect(grain).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Vận đơn đã đặt: 3 vận đơn' })).toBeInViewport();
+  await more.press('Enter');
+  await expect(more).toHaveAttribute('aria-expanded', 'true');
+  await grain.selectOption('WEEK');
+  await page.reload();
+  await expect(grain).toHaveValue('WEEK');
+  await expect(more).toHaveAttribute('aria-expanded', 'true');
+  await more.press('Space');
+  await expect(grain).toBeHidden();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(grain).toBeVisible();
+  await expect(grain).toHaveValue('WEEK');
+});
+
 test('internal shell retains nine parent menus and distinguishes seven authorized dashboard views', async ({ page, context }) => {
   const calls = await fixture(context); await page.goto(origin + '/admin');
   await expect(page.getByRole('button', { name: 'Vận đơn đã đặt: 3 vận đơn' })).toBeVisible();
@@ -482,6 +505,10 @@ test('mobile drawer backdrop remains clickable outside the sidebar', async ({ pa
   await toggle.press('Enter');
   await expect(page.getByRole('button', { name: 'Đóng thanh điều hướng', exact: true })).toBeFocused();
   await expect(page.locator('.iw-content')).toHaveAttribute('inert', '');
+  await page.keyboard.press('Shift+Tab');
+  await expect(page.getByRole('dialog', { name: 'Điều hướng nội bộ' }).locator(':focus')).toHaveCount(1);
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Đóng thanh điều hướng', exact: true })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(toggle).toBeFocused();
   await expect(page.locator('.iw-content')).not.toHaveAttribute('inert', '');

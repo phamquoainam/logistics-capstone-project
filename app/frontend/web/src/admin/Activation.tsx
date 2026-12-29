@@ -1,3 +1,4 @@
+import ArgoBrand from '../Brand';
 import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { acceptAdminInvitation, AdminInvitationError, clearAdminInvitation, hasAdminInvitation } from './invitation';
@@ -24,7 +25,7 @@ export default function AdminActivation() {
     finally { setPassword(''); setConfirmation(''); setBusy(false); running.current = false; }
   }
   return <main className="iw-admin ap-root ap-login">
-    <header><Link className="ap-brand" to="/admin/login" onClick={clearAdminInvitation}><img src="/media/argopost-logo-primary.png" alt="ArgoPost" /><span>ADMIN PORTAL</span></Link></header>
+    <header><Link className="ap-brand" to="/admin/login" onClick={clearAdminInvitation}><ArgoBrand /><span>Quản trị nội bộ</span></Link></header>
     <section className="ap-login-card ap-activation" aria-labelledby="admin-activation-title">
       <h1 id="admin-activation-title">Kích hoạt tài khoản quản trị</h1>
       {available ? <><p>Xác minh lời mời và đặt mật khẩu của bạn. Kích hoạt tài khoản không tự tạo phiên đăng nhập hoặc mở thêm quyền.</p>

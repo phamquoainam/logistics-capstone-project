@@ -38,6 +38,19 @@ test('batch prices saved versions and resolves a lost quote before sending the n
 test('a suspended Merchant contract has no Personal tariff fallback', async ({ page, context }) => {
   const api = await businessToolsFixture(context); api.state.quoteEnabled = false; await page.goto(base + '/lookup?view=quote'); await expect(page.locator('.bst-contract')).toContainText('Chưa có khả năng báo giá'); await expect(page.getByRole('button', { name: 'Lấy báo giá đã chọn' })).toBeDisabled(); expect(api.calls.some(c => c.path.includes('/customer/'))).toBe(false);
 });
+test('keyboard navigation fully reveals the last label tool at 360px', async ({ page, context }) => {
+  await businessToolsFixture(context);
+  await page.setViewportSize({ width: 360, height: 844 });
+  await page.goto(base + '/labels');
+  const tools = page.getByRole('navigation', { name: 'Công cụ doanh nghiệp' });
+  await tools.getByRole('button', { name: 'Chuẩn bị & Bàn giao' }).focus();
+  await page.keyboard.press('Tab');
+  const last = tools.getByRole('button', { name: 'Trọng lượng & Đóng gói' });
+  await expect(last).toBeFocused();
+  await expect(last).toBeInViewport({ ratio: 0.99 });
+  await expect(tools.getByRole('button', { name: 'Nhãn vận chuyển' })).toHaveAttribute('aria-current', 'page');
+});
+
 test('labels filter actual cohorts, prepare private PDF and discard denied refresh data', async ({ page, context }) => {
   const api = await businessToolsFixture(context); await page.goto(base + '/labels'); await expect(page.locator('.om-table tbody tr')).toHaveCount(2);
   await page.getByLabel('Tìm vận đơn', { exact: true }).fill(toolsItem().record.shipment.code); await page.getByRole('button', { name: 'Áp dụng bộ lọc' }).click(); await expect(page.locator('.om-table tbody tr')).toHaveCount(1);

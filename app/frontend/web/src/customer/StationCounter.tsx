@@ -50,6 +50,10 @@ function CounterSlip({ onDenied }: { onDenied: () => void }) {
   const running = useRef(false);
   const step = receipt ? steps.length : paid ? 4 : booking ? 3 : quote ? 2 : verified ? 1 : 0;
   const locked = busy || !!pending;
+  const scanField = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!locked && scans.length > 0 && !error) scanField.current?.focus();
+  }, [scans, locked, error]);
   useEffect(() => {
     let live = true;
     void operationsClient.listCounterStations().then(items => {
@@ -125,7 +129,7 @@ function CounterSlip({ onDenied }: { onDenied: () => void }) {
         <fieldset disabled={locked}>
           <label>Trạm nhận<select required value={site} onChange={e => { resetChecks(); setSite(e.target.value); }}><option value="">Chọn trạm</option>
             {sites.map(s => <option key={s.id} value={s.id}>{s.code}</option>)}</select></label>
-          <label>Mã phiếu tại quầy<input required value={transaction} autoComplete="off" placeholder="Quét hoặc nhập mã phiếu" onChange={e => { resetChecks(); setTransaction(e.target.value.trim()); }} /></label>
+          <label>Mã phiếu tại quầy<input className="ops-scan-input" autoCapitalize="none" spellCheck={false} required value={transaction} autoComplete="off" placeholder="Quét hoặc nhập mã phiếu" onChange={e => { resetChecks(); setTransaction(e.target.value.trim()); }} /></label>
           <p>Đối chiếu phiếu đã chuẩn bị với người gửi trước khi lấy báo giá.</p>
           <label className="so-check"><input type="checkbox" required checked={checked} onChange={e => setChecked(e.target.checked)} />Tôi đã kiểm tra trực tiếp thông tin liên hệ.</label>
           <label className="so-check"><input type="checkbox" required checked={consent} onChange={e => setConsent(e.target.checked)} />Người gửi đã đồng ý sử dụng thông tin để giao hàng.</label>
@@ -159,12 +163,13 @@ function CounterSlip({ onDenied }: { onDenied: () => void }) {
           e.preventDefault();
           if (scans.some(scan => scan.barcode === barcode)) { setError('Mã này đã được quét.'); return; }
           void run({ action:'scans',key:crypto.randomUUID(),paymentKey:paid.key,barcode });
-        }}><label>Mã kiện<input required autoComplete="off" value={barcode} disabled={locked} placeholder="Quét mã Code128" onChange={e => setBarcode(e.target.value.trim())} /></label>
+        }}><label>Mã kiện<input ref={scanField} className="ops-scan-input" enterKeyHint="go" autoCapitalize="none" spellCheck={false} required autoComplete="off" value={barcode} disabled={locked} placeholder="Quét mã Code128" onChange={e => setBarcode(e.target.value.trim())} /></label>
           <button className="pw-secondary" disabled={locked || !barcode}>Ghi nhận mã</button></form>
           : <><label className="so-check"><input type="checkbox" disabled={locked} checked={matched} onChange={e => setMatched(e.target.checked)} />Tôi đã đối chiếu đủ kiện, đúng nhãn và tình trạng hàng.</label>
             <button className="pw-primary" disabled={locked || !matched} onClick={() => void run({ action:'acceptance',key:crypto.randomUUID(),paymentKey:paid.key,
               scans:scans.map(scan => scan.id),inspection:'MATCHED' })}>Nhận đủ {quote.parcels} kiện</button></>}</>}
       {receipt && <><h2>Đã nhận {receipt.parcels} kiện tại trạm</h2><p>Biên nhận tại trạm</p><strong>{receipt.receipt}</strong></>}
+      {paid && quote && <progress aria-label="Số kiện đã quét tại quầy" max={quote.parcels} value={scans.length} />}
       <div role="status">{busy ? 'Đang kiểm tra với máy chủ…' : receipt ? 'Đã ghi nhận đủ kiện.' : paid && 'Đã quét '+scans.length+' / '+quote?.parcels+' kiện.'}</div>
     </section>
     <aside className="pw-panel"><h2>Thông tin phiếu</h2>

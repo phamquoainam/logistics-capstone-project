@@ -204,14 +204,14 @@ export default function StationDeliveryReleasePanel({ site, assignment, disabled
           <thead><tr><th scope="col">Mã kiện</th><th scope="col">{workspace.completed ? 'Trạng thái bàn giao' : 'Kiểm tra tại Station'}</th></tr></thead>
           <tbody>{labels.map(label => {
             const scanStatus = scanned.has(label.parcelId) ? 'Đã quét' : 'Chưa quét';
-            return <tr key={label.parcelId}><td><code>{label.barcode}</code></td><td>{workspace.completed ? 'Đã bàn giao' : scanStatus}</td></tr>;
+            return <tr key={label.parcelId}><td><code>{label.barcode}</code></td><td><span className="ops-state" data-checked={workspace.completed || scanned.has(label.parcelId)}>{workspace.completed ? 'Đã bàn giao' : scanStatus}</span></td></tr>;
           })}</tbody>
         </table>
       </div>
       {!workspace.completed && <>
         <form className="da-release-scan" onSubmit={event => {event.preventDefault();void submit('SCAN');}}>
           <label htmlFor="delivery-release-barcode">Quét hoặc nhập mã kiện</label>
-          <input ref={barcodeInput} id="delivery-release-barcode" value={barcode} autoComplete="off" disabled={locked}
+          <input ref={barcodeInput} id="delivery-release-barcode" className="ops-scan-input" enterKeyHint="go" autoCapitalize="none" spellCheck={false} value={barcode} autoComplete="off" disabled={locked}
             aria-invalid={!!scanError} aria-describedby={scanError || (hasBarcode && workspace.canConfirm) ? 'delivery-release-feedback' : undefined}
             onChange={event => {
               setBarcode(event.target.value);

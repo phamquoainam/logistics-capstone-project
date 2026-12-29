@@ -43,7 +43,7 @@ async function request(path: 'catalog' | 'estimates', signal: AbortSignal, body?
   return response.json();
 }
 
-export default function PublicEstimate() {
+export default function PublicEstimate({ network }: { network?: 'route' | 'stations' }) {
   const [catalog, setCatalog] = useState<Catalog>(), [revision, setRevision] = useState(0);
   const [loading, setLoading] = useState(true), [busy, setBusy] = useState(false), [error, setError] = useState('');
   const [from, setFrom] = useState(''), [to, setTo] = useState(''), [ordinary, setOrdinary] = useState(false);
@@ -90,12 +90,27 @@ export default function PublicEstimate() {
     } catch (failure) { if (pending.current === controller) setError(controller.signal.aborted ? 'Kết nối quá thời gian chờ. Vui lòng tính lại.' : failure instanceof Error ? failure.message : 'Không thể tính cước lúc này.'); }
     finally { window.clearTimeout(timer); running.current = false; setBusy(false); }
   }
+  if (network) {
+    const stations = network === 'stations';
+    return <section className="ps-inner-page ps-container ps-network">
+      <span className="ps-eyebrow">Mạng lưới thử nghiệm</span>
+      <h1>{stations ? 'Tìm bưu cục' : 'Vùng phục vụ'}</h1>
+      <p className="ps-inner-lead">{stations ? 'Tra cứu địa điểm và giờ hoạt động đã công bố. Không dùng địa chỉ thử nghiệm để gửi hàng thực tế.' : 'Kiểm tra khả năng phục vụ theo nơi gửi, nơi nhận và dịch vụ.'}</p>
+      {loading ? <p role="status">Đang tải danh mục khu vực…</p> : <>
+        {!catalog && <div className="pc-card pc-illustrated"><div><h2>Chưa tải được danh mục</h2><p role="status">Chưa tải được danh mục khu vực. Bạn vẫn có thể tra cứu theo mã.</p>
+          <button className="pe-secondary" type="button" onClick={() => setRevision(n => n + 1)}>Tải lại danh mục</button></div><img alt="" src="/media/argo/parcel.png" /></div>}
+        <PublicNetworkLookup areas={catalog?.coverage.areas} mode={network} />
+      </>}
+      <nav className="ps-info-actions" aria-label="Tra cứu liên quan"><Link className="ps-text-link" to={stations ? '/coverage' : '/stations'}>{stations ? 'Kiểm tra vùng phục vụ' : 'Tìm bưu cục'}</Link><Link className="ps-text-link" to="/quote">Ước tính cước</Link></nav>
+    </section>;
+  }
   return <section className="ps-inner-page ps-container ps-estimate"><span className="ps-eyebrow">ƯỚC TÍNH CÔNG KHAI</span><h1>Ước tính cước phí</h1>
     <p className="ps-inner-lead">Đường bộ · Tuyến mô phỏng dành cho thử nghiệm. Không phải vùng phục vụ hoặc cam kết thương mại thực tế.</p>
     <p>Không nhập địa chỉ hoặc thông tin cá nhân. Kết quả chưa phải Báo giá để tạo đơn; đăng nhập để nhận Báo giá gắn với tài khoản.</p>
     {loading && <p role="status">Đang tải dịch vụ và tuyến mô phỏng…</p>}
     {error && <p className="pe-error" role="alert">{error}</p>}
     {!loading && !catalog && <button className="ps-button ps-button-dark" type="button" onClick={() => setRevision(n => n + 1)}>Tải lại bảng giá</button>}
+    <div className="pe-layout">
     {catalog && <form onSubmit={event => { void submit(event); }}><fieldset disabled={busy}><legend>Tuyến và kiện hàng</legend>
       <div className="pe-route"><label htmlFor="estimate-origin">Khu vực gửi (mô phỏng)<select id="estimate-origin" required value={from} onChange={e => { changed(); setFrom(e.target.value); setTo(''); }}><option value="">Chọn khu vực gửi</option>{catalog.coverage.areas.map(a => <option key={a.code} value={a.code}>{a.label}</option>)}</select></label>
         <label htmlFor="estimate-destination">Khu vực nhận (mô phỏng)<select id="estimate-destination" required disabled={!from} value={to} onChange={e => { changed(); setTo(e.target.value); }}><option value="">Chọn khu vực nhận</option>{destinations.map(a => <option key={a.code} value={a.code}>{a.label}</option>)}</select></label></div>
@@ -117,11 +132,20 @@ export default function PublicEstimate() {
       <label className="pe-check"><input type="checkbox" required checked={ordinary} onChange={e => { changed(); setOrdinary(e.target.checked); }} />Tôi chỉ gửi hàng thông thường, không thuộc hàng cấm/nguy hiểm/dễ hỏng hoặc cần xử lý đặc biệt.</label>
       <button className="ps-button ps-button-dark" type="submit" disabled={busy}>{busy ? 'Đang tính cước…' : 'Tính cước mô phỏng'}</button>
     </fieldset></form>}
+    {catalog && !estimate && <aside className="pe-overview" aria-label="Thông tin ước tính">
+      <h2>Thông tin ước tính</h2>
+      <dl><div><dt>Khu vực gửi</dt><dd>{catalog.coverage.areas.find(area => area.code === from)?.label ?? 'Chưa chọn'}</dd></div>
+        <div><dt>Khu vực nhận</dt><dd>{destinations.find(area => area.code === to)?.label ?? 'Chưa chọn'}</dd></div>
+        <div><dt>Dịch vụ</dt><dd>{services[service]}</dd></div>
+        <div><dt>Số kiện</dt><dd>{parcels.length}</dd></div></dl>
+      <p>{busy ? 'Đang tính cước…' : 'Nhập kích thước và khối lượng từng kiện để tính cước.'}</p>
+    </aside>}
     {estimate && <section className="pe-result" aria-label="Kết quả ước tính" aria-live="polite">
       {catalog?.comparisonServices && <strong>{services[service]}</strong>}
       <h2>{remaining > 0 ? money(estimate.totalVnd) : 'Ước tính đã hết hiệu lực'}</h2>
       {remaining > 0 ? <><p>Cước mô phỏng; không phải hóa đơn thuế, biên nhận thanh toán hoặc Báo giá dùng tạo đơn.</p><ul>{estimate.feeLines.map(line => <li key={line.parcelNumber}>Kiện {line.parcelNumber}: khối lượng tính cước {line.chargeableGrams.toLocaleString('vi-VN')}g · {money(line.feeVnd)}</li>)}</ul><p>Còn {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, '0')} · Phiên bản {estimate.tariffVersion}</p><Link className="ps-text-link" to="/login">Đăng nhập để tạo đơn bằng Báo giá của tài khoản</Link></> : <p>Chọn “Tính cước mô phỏng” để lấy kết quả mới. Giá cũ không được dùng tạo đơn.</p>}
     </section>}
+    </div>
     <PublicNetworkLookup areas={catalog?.coverage.areas} />
   </section>;
 }

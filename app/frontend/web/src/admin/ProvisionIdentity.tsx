@@ -26,15 +26,15 @@ export default function ProvisionIdentity({ scope, block }: { scope: IdentitySco
       if (code === 'OUTCOME_UNKNOWN') setUncertain(true); else { pending.current = undefined; setUncertain(false); }
     } finally { running.current = false; if (owner.active) setBusy(false); }
   }
-  return <section className="ap-panel ps-provision" aria-labelledby="iam-provision-title">
+  return <div className="ap-review-layout"><section className="ap-panel ps-provision" aria-labelledby="iam-provision-title">
     <h2 id="iam-provision-title">Cấp tài khoản quản trị IAM</h2>
-    <p>Chỉ cấp quyền quản trị Identity trong cùng SYSTEM realm. Tài khoản mới chờ người nhận xác minh email và đặt mật khẩu; chưa có phiên đăng nhập.</p>
+
     <form onSubmit={event => { event.preventDefault(); void submit(); }}>
       <fieldset disabled={busy || uncertain}>
         <label htmlFor="iam-username">Tên đăng nhập</label><input id="iam-username" autoComplete="off" autoCapitalize="none" spellCheck={false} required value={username} onChange={event => setUsername(event.target.value)} />
         <label htmlFor="iam-display-name">Tên hiển thị</label><input id="iam-display-name" autoComplete="off" required value={displayName} onChange={event => setDisplayName(event.target.value)} />
         <label htmlFor="iam-email">Email nhận lời mời</label><input id="iam-email" type="email" autoComplete="off" required maxLength={254} value={email} onChange={event => setEmail(event.target.value)} />
-        <div className="ps-scope"><strong>IDENTITY_MANAGEMENT · IDENTITY</strong><p>{scope.displayName}</p><code>{scope.id}</code></div>
+
         <label className="ps-confirm"><input type="checkbox" checked={confirmed} required onChange={event => setConfirmed(event.target.checked)} />Tôi xác nhận cấp quyền quản trị IAM trong phạm vi trên cho tài khoản này.</label>
       </fieldset>
       {error && <p role="alert" className="ap-error">{identityProblem(error)}</p>}
@@ -42,5 +42,11 @@ export default function ProvisionIdentity({ scope, block }: { scope: IdentitySco
       <button className="ap-primary" type="submit" disabled={busy || !confirmed}>{busy ? 'Đang cấp tài khoản…' : uncertain ? 'Thử lại đúng yêu cầu cấp tài khoản' : 'Xác nhận cấp tài khoản IAM'}</button>
     </form>
     {created && <div className="ps-success" role="status"><strong>Máy chủ đã xác nhận yêu cầu cấp tài khoản.</strong><p>{created.displayName} · {created.username} · {maskIdentityEmail(created.email)}</p><p>Trạng thái hiện hành: {identityStatus[created.status]}. {created.status === 'PENDING_ACTIVATION' ? 'Lời mời đã được đưa vào hàng đợi; chưa xác nhận email đã được gửi.' : 'Phản hồi này không tạo thêm phiên đăng nhập.'}</p><Link to="/admin/security/staff">Mở danh bạ IAM</Link></div>}
-  </section>;
+  </section>
+    <aside className="ap-panel ap-review-archive">
+      <h3>Quyền được cấp</h3>
+        <div className="ps-scope"><strong>IDENTITY_MANAGEMENT · IDENTITY</strong><p>{scope.displayName}</p><code>{scope.id}</code></div>
+    <p>Chỉ cấp quyền quản trị Identity trong cùng SYSTEM realm. Tài khoản mới chờ người nhận xác minh email và đặt mật khẩu; chưa có phiên đăng nhập.</p>
+    </aside>
+  </div>;
 }

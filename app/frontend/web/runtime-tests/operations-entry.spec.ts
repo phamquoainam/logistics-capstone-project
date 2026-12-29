@@ -229,7 +229,7 @@ test('verified Operations Staff accepts both real Customer parcels at its assign
     // Preserve the original UI assertion/timeout; retain only existing private
     // protocol metadata if fresh Booking fails before the Operations/native flow.
     const bookingResponse = creator.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).origin === origin && new URL(response.url()).pathname.endsWith('/bookings'));
-    await creator.getByRole('button', { name: 'Xác nhận đặt vận đơn mô phỏng', exact: true }).click();
+    await creator.getByRole('button', { name: 'Xác nhận đặt vận đơn mô phỏng', exact: true }).click(); await creator.getByRole('dialog').getByRole('button', { name: 'Xác nhận tạo đơn', exact: true }).click();
     const booking = await bookingResponse; await observe(booking); saveTrace('BOOKING_RESPONSE');
     expect([200, 201], 'GENUINE_BOOKING_HTTP_SUCCESS').toContain(booking.status());
     await expect(creator.getByRole('heading', { name: organization ? 'Chi tiết vận đơn doanh nghiệp' : 'Chi tiết vận đơn', exact: true })).toBeVisible();

@@ -76,3 +76,26 @@ test('Public estimate times out a missing catalog and enables an explicit retry'
   await page.clock.fastForward(16000); await expect(page.getByRole('alert')).toContainText('Chưa lấy được');
   await expect(page.getByRole('button', { name: 'Tải lại bảng giá' })).toBeEnabled();
 });
+
+test('Public network pages keep service selection and use the catalog without submitting a quote', async ({ page, context }) => {
+  await fixture(context);
+  let unavailable = true;
+  await context.route('**/shipping/catalog', route => unavailable
+    ? route.fulfill({ status: 503, json: { code: 'SERVICE_UNAVAILABLE' } })
+    : route.fallback());
+  const requests: string[] = [];
+  page.on('request', request => { if (request.method() === 'POST') requests.push(new URL(request.url()).pathname); });
+  await page.goto('/stations');
+  await expect(page.getByText('Chưa tải được danh mục khu vực.', { exact: false })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Lọc điểm theo khu vực' })).toBeEditable();
+  unavailable = false;
+  await page.getByRole('button', { name: 'Tải lại danh mục' }).click();
+  await page.getByLabel('Lọc điểm theo khu vực').selectOption('SIM-A2');
+  await expect(page.getByLabel('Mã dịch vụ tra cứu')).toHaveValue('ROAD_STANDARD');
+  await expect(page.getByRole('button', { name: 'Tìm điểm phục vụ' })).toBeEnabled();
+  await page.getByRole('link', { name: 'Kiểm tra vùng phục vụ' }).click();
+  await page.getByLabel('Khu vực gửi').selectOption('SIM-A1');
+  await page.getByLabel('Khu vực nhận').selectOption('SIM-A2');
+  await expect(page.getByRole('button', { name: 'Kiểm tra tuyến công khai' })).toBeEnabled();
+  expect(requests.filter(path => path.includes('/shipping/estimates'))).toEqual([]);
+});

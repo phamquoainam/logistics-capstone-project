@@ -1,11 +1,13 @@
+import DashboardFilters from './DashboardFilters';
+import Trend from './DashboardTrend';
 import CarrierSites, { NetworkOverview } from './CarrierSites';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { adminSession, AdminSessionError } from './session';
 import ShipmentOversight from './ShipmentOversight';
 import { date, daysBefore, displayDate, displayNumber, metricLabels, shipmentStatusLabels, parseContext, parseDashboard, parsePlatform, parseShipments, queryParameters, todayVietnam } from './data';
 import type { AdminContext, Dashboard as Report, Metric, MetricKey, PlatformStatus, Point, Query, Shipment, ShipmentPage } from './data';
-import { axisLabel, chartAxis, chartGeometry, chartPercent } from '../customer/chart-math';
+import { chartAxis, chartGeometry } from '../customer/chart-math';
 import InternalShell, { SourceState } from '../internal/InternalShell';
 import { adminTabs, canOpenModule, resolveAdminModule, sectionState, snapshotState } from '../internal/navigation';
 import { DependencyView, MetricMetadata, ModuleDependency } from './ConsoleViews';
@@ -24,43 +26,6 @@ const text = (error: unknown) => error instanceof AdminSessionError ? error.code
 function problem(code: string) {
   return code === 'SNAPSHOT_EXPIRED' ? 'Số liệu đã thay đổi hoặc phiên phân tích đã hết hạn. Làm mới để xem danh sách khớp với KPI.' : code === 'ACCESS_DENIED' ? 'Bạn chưa có quyền xem dữ liệu này.' : code === 'VALIDATION_FAILED' ? 'Bộ lọc chưa hợp lệ. Kiểm tra khoảng thời gian và trạng thái.' : 'Chưa tải được dữ liệu. Vui lòng thử lại.';
 }
-function Trend({ points, metric, title, color = '#0B2D5B' }: { points: Point[]; metric: MetricKey; title: string; color?: string }) {
-  const container = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(0);
-  useEffect(() => {
-    const chart = container.current;
-    if (!chart) return;
-    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
-    observer.observe(chart);
-    return () => observer.disconnect();
-  }, []);
-
-  const series = points.filter(point => point.metric === metric);
-  const axis = chartAxis(series.map(point => point.value));
-  const labels = axis.ticks.map(axisLabel);
-  const left = Math.max(36, 12 + Math.max(...labels.map(label => label.length)) * 8);
-  const plotWidth = Math.max(0, width - left - 20);
-  const bucketWidth = series.length ? plotWidth / series.length : 0;
-  const dates = [...new Set([0, Math.floor((series.length - 1) / 2), series.length - 1])];
-  return <div className="ap-chart" ref={container}><svg role="img" aria-label={title}>
-    {plotWidth > 0 && <>
-      {labels.map((label, index) => <g key={index}>
-        <line x1={left} x2={left + plotWidth} y1={15 + index * 39} y2={15 + index * 39} stroke="var(--ap-border)" strokeDasharray="3 5" />
-        <text x={left - 8} y={19 + index * 39} textAnchor="end">{label}</text>
-      </g>)}
-      {series.map((point, index) => {
-        const height = chartPercent(point.value, axis.maximum) * 1.56;
-        return <rect key={point.from} x={left + (index + .18) * bucketWidth} y={171 - height}
-          width={Math.max(1, bucketWidth * .64)} height={height} rx="3" fill={color}>
-          <title>{displayDate(point.from)}: {displayNumber(point.value)} {metric.endsWith('FEES') ? 'VND' : metric === 'PARCELS' ? 'kiện' : 'vận đơn'}</title>
-        </rect>;
-      })}
-      {series.length > 0 && dates.map(index => <text key={index} x={left + (index + .5) * bucketWidth} y="198" textAnchor="middle">
-        {displayDate(series[index].from).slice(0, 5)}
-      </text>)}
-    </>}
-  </svg></div>;
-}
 function Spark({ points, metric, color, grain }: { points: Point[]; metric: MetricKey; color: string; grain: Query['grain'] }) {
   const values = points.filter(p => p.metric === metric).map(p => p.value), axis = chartAxis(values), geometry = chartGeometry(values, axis.maximum);
   const unit = { DAY: 'ngày', WEEK: 'tuần', MONTH: 'tháng' }[grain];
@@ -69,7 +34,7 @@ function Spark({ points, metric, color, grain }: { points: Point[]; metric: Metr
 function Sources({ report }: { report: Report }) {
   const missing = report.sections.filter(s => s.availability !== 'AVAILABLE');
   const labels: Record<string, string> = { MERCHANT: 'Thẩm định Merchant', NETWORK: 'Mạng lưới Station / Hub / Partner chính thức', SLA: 'SLA và các chặng vận chuyển tiếp theo', PRIORITIES: 'Hàng đợi quyết định và escalation' };
-  return <details className="ap-sources"><summary>Nguồn dữ liệu & phạm vi thống kê</summary><p>Thống kê theo thời gian Booking, giờ Việt Nam. Trạng thái được chốt tại thời điểm tính số liệu; Parcel và vận đơn được đếm riêng.</p>{missing.length > 0 && <ul>{missing.map(s => <li key={s.key}><strong>{labels[s.key]}</strong><span>{s.availability === 'POLICY_NOT_CONFIGURED' ? 'Chưa có chính sách và nguồn dữ liệu phù hợp' : 'Nguồn nghiệp vụ chưa được triển khai'}</span></li>)}</ul>}</details>;
+  return <details className="ap-sources"><summary>Nguồn dữ liệu & phạm vi thống kê</summary><p>Phạm vi Local/Test theo quyền SYSTEM hiện hành. Chưa có bộ lọc theo vùng vận hành.</p><p>Thống kê theo thời gian Booking, giờ Việt Nam. Trạng thái được chốt tại thời điểm tính số liệu; Parcel và vận đơn được đếm riêng.</p>{missing.length > 0 && <ul>{missing.map(s => <li key={s.key}><strong>{labels[s.key]}</strong><span>{s.availability === 'POLICY_NOT_CONFIGURED' ? 'Chưa có chính sách và nguồn dữ liệu phù hợp' : 'Nguồn nghiệp vụ chưa được triển khai'}</span></li>)}</ul>}</details>;
 }
 export default function AdminDashboard({ subject, logout, busy }: { subject: { id: string; displayName: string }; logout: () => void; busy: boolean }) {
   const navigate = useNavigate(), location = useLocation(), activeModule = resolveAdminModule(location.pathname);
@@ -117,7 +82,8 @@ export default function AdminDashboard({ subject, logout, busy }: { subject: { i
   const reportKey = queryParameters(query).toString(), currentReport = !standalone && report && queryParameters(report.query).toString() === reportKey ? report : null;
   const stale = !!currentReport && snapshotState(currentReport.generatedAt, clock) === 'STALE';
   const metrics = currentReport?.sections.flatMap(s => s.metrics) ?? [], metric = metrics.find(m => m.key === (params.get('metric') ?? (activeModule?.id === 'ADM-08' ? 'BOOKINGS' : null)));
-  const visibleMetrics = metrics.filter(m => tab === 'overview' || tab === 'finance' && m.unit === 'VND');
+  const shipping = currentReport?.sections.find(s => s.key === 'SHIPMENTS' && s.availability === 'AVAILABLE'), finance = currentReport?.sections.find(s => s.key === 'FINANCE' && s.availability === 'AVAILABLE');
+  const visibleMetrics = metrics.filter(m => tab === 'overview' && (!shipping || m.unit !== 'VND') || tab === 'finance' && m.unit === 'VND');
   const page = /^(0|[1-9][0-9]{0,4})$/.test(params.get('page') ?? '0') ? Number(params.get('page') ?? '0') : -1;
   useEffect(() => {
     let active = true; setContext(null); setContextError('');
@@ -146,15 +112,15 @@ export default function AdminDashboard({ subject, logout, busy }: { subject: { i
   function filters(changes: Record<string, string | null>) { const next = new URLSearchParams(params); next.delete('metric'); next.delete('page'); for (const [key, value] of Object.entries(changes)) { if (value) next.set(key, value); else next.delete(key); } setParams(next); }
   function drill(metric: Metric) { if (!metric.drilldown || stale) return; const next = queryParameters(query); if (tab !== 'overview') next.set('tab', tab); next.set('metric', metric.key); setParams(next); }
   function back() { const next = new URLSearchParams(params); next.delete('metric'); next.delete('page'); if (activeModule?.id === 'ADM-08') navigate('/admin?' + next.toString()); else setParams(next); }
-  const shipping = currentReport?.sections.find(s => s.key === 'SHIPMENTS' && s.availability === 'AVAILABLE'), finance = currentReport?.sections.find(s => s.key === 'FINANCE' && s.availability === 'AVAILABLE');
   const count = (key: MetricKey) => metrics.find(m => m.key === key)?.value ?? '0';
   const nonCancelled = BigInt(count('WAITING_HANDOVER')) + BigInt(count('ACCEPTED'));
   const cancelled = BigInt(count('BOOKINGS')) - nonCancelled;
   const selectedSeries = shipping?.metrics.some(m => m.key === seriesMetric) ? seriesMetric : 'BOOKINGS';
   const colors: Record<MetricKey, string> = { BOOKINGS: 'var(--ap-ink)', WAITING_HANDOVER: 'var(--ap-warning)', ACCEPTED: 'var(--ap-success)', PARCELS: 'var(--ap-info)', CONFIRMED_FEES: 'var(--ap-ink)', UNPAID_FEES: 'var(--ap-warning)' };
+  const fees = tab === 'overview' && shipping ? metrics.filter(m => m.unit === 'VND') : [];
   const allPoints = currentReport?.sections.flatMap(s => s.series) ?? [];
   return <InternalShell portal="admin" name={subject.displayName} environment={context?.environment} permissions={context?.permissions} domainCapabilities={domainCapabilities} canApprove={work.canApprove} identityManagement={adminSession.hasIdentityManagement()} authenticated path={location.pathname} logout={logout} busy={busy}>
-      <section className="ap-dashboard">{!(context && moduleAllowed && ['ADM-02', 'ADM-03'].includes(activeModule?.id ?? '')) && <div className="ap-dashboard-heading"><div><h1>{activeModule?.id === 'ADM-01' ? 'Tổng quan điều hành' : activeModule?.title ?? 'Tổng quan điều hành'}</h1><p>{activeModule?.id === 'ADM-01' ? 'Số liệu theo giờ Việt Nam · UTC+7' : 'Dữ liệu theo phạm vi truy cập hiện hành.'}</p></div>{supportedSurface && !advanced && <button className="ap-secondary" disabled={!contextError && (!context || !currentReport && !error)} onClick={() => { if (contextError) setContextAttempt(n => n + 1); else setRefresh(n => n + 1); }}>Làm mới</button>}</div>}
+      <section className="ap-dashboard">{!(context && moduleAllowed && ['ADM-02', 'ADM-03'].includes(activeModule?.id ?? '')) && <div className="ap-dashboard-heading"><div><h1>{activeModule?.id === 'ADM-01' ? 'Tổng quan điều hành' : activeModule?.title ?? 'Tổng quan điều hành'}</h1></div>{supportedSurface && !advanced && <button className="ap-primary ap-refresh" disabled={!contextError && (!context || !currentReport && !error)} onClick={() => { if (contextError) setContextAttempt(n => n + 1); else setRefresh(n => n + 1); }}>Làm mới</button>}</div>}
         {!context && !contextError && <p className="ap-loading" role="status">Đang kiểm tra quyền truy cập…</p>}
         {contextError && <section className="ap-panel ap-access-boundary" role="alert"><h2>{contextError === 'ACCESS_DENIED' ? 'Chưa có quyền xem dữ liệu điều hành' : 'Chưa tải được dữ liệu điều hành'}</h2><p>{contextError === 'ACCESS_DENIED' ? 'Quyền quản trị Identity hiện tại chưa bao gồm quyền đọc dữ liệu điều hành Carrier.' : problem(contextError)}</p><p>{contextError === 'ACCESS_DENIED' ? 'Không có dữ liệu Merchant, vận đơn hoặc tài chính nào được hiển thị. Liên hệ người phụ trách cấp quyền để được hướng dẫn.' : 'Bạn có thể thử tải lại hoặc tiếp tục các chức năng đang được cấp quyền.'}</p>{contextError !== 'ACCESS_DENIED' && <button className="ap-secondary" onClick={() => setContextAttempt(value => value + 1)}>Thử lại quyền truy cập</button>}{adminSession.hasIdentityManagement() && <Link className="ap-secondary" to="/admin/security/staff">Mở Nhân sự & Bảo mật</Link>}</section>}
         {authorityPending && (sourceMode === null ? <p role="status">Đang kiểm tra thẩm quyền…</p> : <section className="ap-panel"><p role="alert">Chưa xác nhận được quyền xét duyệt hiện hành.</p><button className="ap-secondary" onClick={retryAuthority}>Đối chiếu quyền hiện hành</button></section>)}
@@ -180,20 +146,54 @@ export default function AdminDashboard({ subject, logout, busy }: { subject: { i
           {!tabAllowed && <SourceState state="FORBIDDEN" title="Tab chưa được cấp quyền">Chọn tab được phép trong context hiện hành. Thay đổi URL không mở quyền Finance hoặc Technical.</SourceState>}
           {valid && tabAllowed && tab === 'network' && <NetworkOverview />}
           {valid && tabAllowed && tab === 'platform' && <ServiceHealth />}
-          {!standalone && <form className="ap-filters" aria-label="Bộ lọc điều hành" onSubmit={e => e.preventDefault()}><div className="ap-presets">{[[1, 'Hôm nay'], [7, '7 ngày'], [30, '30 ngày'], [90, '90 ngày']].map(([days, label]) => <button type="button" key={days} className={to === today && from === daysBefore(today, Number(days) - 1) ? 'active' : ''} onClick={() => filters({ from: daysBefore(today, Number(days) - 1), to: today })}>{label}</button>)}</div><label>Từ ngày<input aria-label="Từ ngày" type="date" value={date(from) ? from : ''} max={today} onChange={e => filters({ from: e.target.value })} /></label><label>Đến ngày<input aria-label="Đến ngày" type="date" value={date(to) ? to : ''} max={today} onChange={e => filters({ to: e.target.value })} /></label><label>Trạng thái<select aria-label="Trạng thái" value={status ?? ''} onChange={e => filters({ shipmentStatus: e.target.value || null })}><option value="">Tất cả trạng thái hỗ trợ</option><option value="BOOKED">Chờ bàn giao</option><option value="AT_STATION">Đã tiếp nhận</option></select></label><label>Thống kê theo<select aria-label="Thống kê theo" value={rawGrain} onChange={e => filters({ grain: e.target.value })}><option value="DAY">Ngày</option><option value="WEEK">Tuần</option><option value="MONTH">Tháng</option></select></label></form>}
+          {!standalone && <form className="ap-filters" aria-label="Bộ lọc điều hành" onSubmit={e => e.preventDefault()}>
+        <DashboardFilters today={today} from={from} to={to}
+            custom={!!status || rawGrain !== 'DAY'} problem={!valid || !!error}
+            apply={start => filters({ from: start, to: today })}>
+          <label>Từ ngày<input aria-label="Từ ngày" type="date" value={date(from) ? from : ''} max={today} onChange={e => filters({ from: e.target.value })} /></label><label>Đến ngày<input aria-label="Đến ngày" type="date" value={date(to) ? to : ''} max={today} onChange={e => filters({ to: e.target.value })} /></label><label>Trạng thái<select aria-label="Trạng thái" value={status ?? ''} onChange={e => filters({ shipmentStatus: e.target.value || null })}><option value="">Tất cả trạng thái hỗ trợ</option><option value="BOOKED">Chờ bàn giao</option><option value="AT_STATION">Đã tiếp nhận</option></select></label><label>Thống kê theo<select aria-label="Thống kê theo" value={rawGrain} onChange={e => filters({ grain: e.target.value })}><option value="DAY">Ngày</option><option value="WEEK">Tuần</option><option value="MONTH">Tháng</option></select></label>
+        </DashboardFilters></form>}
           {!valid && <p className="ap-error" role="alert">Chọn khoảng thời gian hợp lệ, tối đa 366 ngày và không vượt quá hôm nay.</p>}
           {valid && !standalone && !currentReport && !error && <p className="ap-loading" role="status">Đang tải dữ liệu điều hành…</p>}
           {valid && !standalone && error && <SourceState state={error === 'ACCESS_DENIED' ? 'FORBIDDEN' : 'DEGRADED'} title="Chưa thể đọc số liệu điều hành">{problem(error)}</SourceState>}
           {valid && !standalone && currentReport && tabAllowed && <>
-            <p className="iw-scope-note">Phạm vi Local/Test theo quyền SYSTEM hiện hành. Bộ lọc vùng vận hành chưa khả dụng; không suy vùng từ mã SIM.</p>
-            {stale && <div className="iw-stale" role="alert"><span>DEGRADED · Snapshot đã hết thời hạn drill-through. Làm mới trước khi mở danh sách.</span><button className="ap-secondary" onClick={() => setRefresh(n => n + 1)}>Làm mới snapshot</button></div>}
+                    {stale && <div className="iw-stale" role="alert"><span>DEGRADED · Snapshot đã hết thời hạn drill-through. Làm mới trước khi mở danh sách.</span><button className="ap-secondary" onClick={() => setRefresh(n => n + 1)}>Làm mới snapshot</button></div>}
             <div className="ap-cutoff"><span>{displayDate(query.from)} – {displayDate(query.to)} · Giờ Việt Nam</span><span>Chốt lúc {new Date(currentReport.generatedAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span></div>
             {(params.has('metric') || activeModule?.id === 'ADM-08') ? <section className="ap-panel ap-drill"><div className="ap-panel-heading"><div><h2>{metric ? metricLabels[metric.key] : 'Danh sách đóng góp'}</h2><p>Vận đơn đóng góp vào chỉ số · Giữ nguyên bộ lọc và thời điểm chốt</p></div><button className="ap-secondary" onClick={back}>Về tổng quan</button></div>
-              {!metric?.drilldown || page < 0 || page > 10000 ? <p className="ap-error" role="alert">Chỉ số này không có danh sách được phép xem.</p> : rowError ? <div className="ap-error" role="alert"><p>{problem(rowError)}</p><button className="ap-secondary" onClick={() => setRefresh(n => n + 1)}>Làm mới số liệu</button></div> : !rows ? <p className="ap-loading" role="status">Đang đối chiếu danh sách với KPI…</p> : selectedShipment ? <ShipmentOversight key={currentReport.snapshotId + selectedShipment.id} row={selectedShipment} report={currentReport} metric={metric.key} close={() => setSelectedShipment(null)} /> : <><div className="ap-table-scroll"><table><thead><tr><th>Mã vận đơn</th><th>Phạm vi sở hữu</th><th>Ngày Booking</th><th>Trạng thái</th><th>Số kiện</th></tr></thead><tbody>{rows.items.map(row => <tr key={row.id}><td><button type="button" className="ap-shipment-link" onClick={() => setSelectedShipment(row)} aria-label={`Xem chi tiết ${row.code}`}>{row.code}</button></td><td>{row.ownerKind === 'BUSINESS' ? 'Doanh nghiệp' : 'Cá nhân'}</td><td>{new Date(row.bookedAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</td><td><span className={'ap-status ' + (row.status === 'AT_STATION' ? 'accepted' : '')}>{shipmentStatusLabels[row.status]}</span></td><td>{row.parcelCount}</td></tr>)}{!rows.items.length && <tr><td colSpan={5} className="ap-empty">Không có vận đơn đóng góp trong phạm vi đã chọn.</td></tr>}</tbody></table></div><div className="ap-pagination"><span>Trang {page + 1}</span><button className="ap-secondary" disabled={page === 0} onClick={() => { const next = new URLSearchParams(params); next.set('page', String(page - 1)); setParams(next); }}>Trang trước</button><button className="ap-secondary" disabled={!rows.hasNext} onClick={() => { const next = new URLSearchParams(params); next.set('page', String(page + 1)); setParams(next); }}>Trang sau</button></div></>}
+              {!metric?.drilldown || page < 0 || page > 10000 ? <p className="ap-error" role="alert">Chỉ số này không có danh sách được phép xem.</p> : rowError ? <div className="ap-error" role="alert"><p>{problem(rowError)}</p><button className="ap-secondary" onClick={() => setRefresh(n => n + 1)}>Làm mới số liệu</button></div> : !rows ? <p className="ap-loading" role="status">Đang đối chiếu danh sách với KPI…</p> : selectedShipment ? <ShipmentOversight key={currentReport.snapshotId + selectedShipment.id} row={selectedShipment} report={currentReport} metric={metric.key} close={() => setSelectedShipment(null)} /> : <><div className="ap-table-scroll"><table data-records=""><thead><tr><th>Mã vận đơn</th><th>Phạm vi sở hữu</th><th>Ngày Booking</th><th>Trạng thái</th><th>Số kiện</th></tr></thead><tbody>{rows.items.map(row => <tr key={row.id}><td data-label="Mã vận đơn"><button type="button" className="ap-shipment-link" onClick={() => setSelectedShipment(row)} aria-label={`Xem chi tiết ${row.code}`}>{row.code}</button></td><td data-label="Phạm vi sở hữu">{row.ownerKind === 'BUSINESS' ? 'Doanh nghiệp' : 'Cá nhân'}</td><td data-label="Ngày Booking">{new Date(row.bookedAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</td><td data-label="Trạng thái"><span className={'ap-status ' + (row.status === 'AT_STATION' ? 'accepted' : '')}>{shipmentStatusLabels[row.status]}</span></td><td data-label="Số kiện">{row.parcelCount}</td></tr>)}{!rows.items.length && <tr><td colSpan={5} className="ap-empty">Không có vận đơn đóng góp trong phạm vi đã chọn.</td></tr>}</tbody></table></div><div className="ap-pagination"><span>Trang {page + 1}</span><button className="ap-secondary" disabled={page === 0} onClick={() => { const next = new URLSearchParams(params); next.set('page', String(page - 1)); setParams(next); }}>Trang trước</button><button className="ap-secondary" disabled={!rows.hasNext} onClick={() => { const next = new URLSearchParams(params); next.set('page', String(page + 1)); setParams(next); }}>Trang sau</button></div></>}
             </section> : <>
               {(tab === 'merchant' || tab === 'decisions') && <DependencyView tab={tab} report={currentReport} />}
-              <div className="ap-kpis" data-state={sectionState(true, currentReport.sections.find(s => s.key === (tab === 'finance' ? 'FINANCE' : 'SHIPMENTS')), stale)}>{visibleMetrics.map(m => <button type="button" key={m.key} className={'ap-kpi ' + (m.drilldown ? 'interactive' : '')} disabled={!m.drilldown || stale} onClick={() => drill(m)} aria-label={`${metricLabels[m.key]}: ${displayNumber(m.value)}${m.unit === 'VND' ? ' VND' : m.unit === 'PARCEL' ? ' kiện' : ' vận đơn'}`}><span className="ap-kpi-label">{metricLabels[m.key]}</span><div><strong>{displayNumber(m.value)}</strong><small>{m.unit === 'VND' ? 'VND' : m.unit === 'PARCEL' ? 'kiện' : 'vận đơn'}</small></div><Spark points={allPoints} metric={m.key} color={colors[m.key]} grain={query.grain} /></button>)}</div>
-              {tab === 'overview' && shipping && <div className="ap-chart-grid"><section className="ap-panel ap-volume"><div className="ap-panel-heading"><div><h2>Sản lượng Booking</h2><p>Theo thời gian tạo · Trạng thái tại thời điểm chốt</p></div><select aria-label="Chỉ số biểu đồ sản lượng" value={selectedSeries} onChange={e => setSeriesMetric(e.target.value as MetricKey)}>{shipping.metrics.map(m => <option key={m.key} value={m.key}>{metricLabels[m.key]}</option>)}</select></div><Trend points={shipping.series} metric={selectedSeries} title={`${metricLabels[selectedSeries]} theo thời gian Booking`} color={colors[selectedSeries]} /><button className="ap-chart-action" onClick={() => drill(metrics.find(m => m.key === selectedSeries)!)}>Xem vận đơn đóng góp</button></section><section className="ap-panel"><div className="ap-panel-heading"><div><h2>Phân bố trạng thái</h2><p>Trong bộ lọc đang chọn</p></div></div><div className="ap-donut" role="img" aria-label={`Chờ bàn giao ${count('WAITING_HANDOVER')}, đã tiếp nhận ${count('ACCEPTED')}, đã hủy ${cancelled}`} style={{ background: BigInt(count('BOOKINGS')) === 0n ? 'var(--ap-border)' : `conic-gradient(var(--ap-warning) 0 ${chartPercent(count('WAITING_HANDOVER'), BigInt(count('BOOKINGS')))}%, var(--ap-success) 0 ${chartPercent(nonCancelled.toString(), BigInt(count('BOOKINGS')))}%, var(--ap-line) 0 100%)` }}><div><strong>{displayNumber(count('BOOKINGS'))}</strong><span>vận đơn</span></div></div><div className="ap-state-legend">{(['WAITING_HANDOVER', 'ACCEPTED'] as const).map(key => <button key={key} onClick={() => drill(metrics.find(m => m.key === key)!)}><span><i style={{ background: colors[key] }} />{metricLabels[key]}</span><strong>{displayNumber(count(key))}</strong></button>)}{cancelled > 0n && <span>Đã hủy · {displayNumber(cancelled.toString())}</span>}</div></section></div>}
+              <div className="ap-kpis" data-state={sectionState(true, currentReport.sections.find(s => s.key === (tab === 'finance' ? 'FINANCE' : 'SHIPMENTS')), stale)}>{visibleMetrics.map(m => <button type="button" key={m.key} className={'ap-kpi ' + (m.drilldown ? 'interactive' : '')} disabled={!m.drilldown || stale} onClick={() => drill(m)} aria-label={`${metricLabels[m.key]}: ${displayNumber(m.value)}${m.unit === 'VND' ? ' VND' : m.unit === 'PARCEL' ? ' kiện' : ' vận đơn'}`}><span className="ap-kpi-label">{metricLabels[m.key]}</span><div><strong>{displayNumber(m.value)}</strong><small>{m.unit === 'VND' ? 'VND' : m.unit === 'PARCEL' ? 'kiện' : 'vận đơn'}</small></div></button>)}</div>
+              {tab === 'overview' && shipping && <div className="ap-chart-grid"><section className="ap-panel ap-volume"><div className="ap-panel-heading"><div><h2>Sản lượng Booking</h2><p>Theo thời gian tạo · Trạng thái tại thời điểm chốt</p></div><select aria-label="Chỉ số biểu đồ sản lượng" value={selectedSeries} onChange={e => setSeriesMetric(e.target.value as MetricKey)}>{shipping.metrics.map(m => <option key={m.key} value={m.key}>{metricLabels[m.key]}</option>)}</select></div><Trend points={shipping.series} metric={selectedSeries} title={`${metricLabels[selectedSeries]} theo thời gian Booking`} color={colors[selectedSeries]} /><button className="ap-chart-action" onClick={() => drill(metrics.find(m => m.key === selectedSeries)!)}>Xem vận đơn đóng góp</button></section>
+                <section className="ap-panel ap-distribution">
+                  <h2>Phân bố trạng thái</h2>
+                  <p>{displayNumber(count('BOOKINGS'))} vận đơn trong kỳ</p>
+                  {(['WAITING_HANDOVER', 'ACCEPTED'] as const).map(key => {
+                    const item = metrics.find(m => m.key === key);
+                    return item && <button type="button" key={key} disabled={stale || !item.drilldown} onClick={() => drill(item)}>
+                      <svg width="24" height="24" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="1.7" aria-hidden="true">
+                        {key === 'WAITING_HANDOVER' ? <><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></>
+                          : <path d="m3 7 9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10"/>}
+                      </svg>
+                      <span>{metricLabels[key]}</span><strong>{displayNumber(item.value)}</strong>
+                    </button>;
+                  })}
+                  {cancelled > 0n && <p>Đã hủy · {displayNumber(cancelled.toString())}</p>}
+                </section>
+              </div>}
+              {visibleMetrics.length > 0 && <section className="ap-panel ap-indicators">
+                <h2>Xu hướng trong kỳ</h2>
+                <div className="ap-table-scroll"><table data-records="">
+                  <thead><tr><th>Chỉ số</th><th>Biến động</th><th>Tổng</th><th>Chi tiết</th></tr></thead>
+                  <tbody>{[...visibleMetrics, ...fees].map(m => <tr key={m.key}>
+                    <th data-label="Chỉ số" scope="row">{metricLabels[m.key]}</th>
+                    <td data-label="Biến động"><Spark points={allPoints} metric={m.key} color={colors[m.key]} grain={query.grain} /></td>
+                    <td data-label="Tổng">{displayNumber(m.value)} {m.unit === 'VND' ? 'VND' : m.unit === 'PARCEL' ? 'kiện' : 'vận đơn'}</td>
+                    <td data-label="Chi tiết">{m.drilldown ? <button disabled={stale} onClick={() => drill(m)}
+                      aria-label={'Xem chi tiết ' + metricLabels[m.key]}>Xem chi tiết ↗</button> : 'Chỉ đọc'}</td>
+                  </tr>)}</tbody>
+                </table></div>
+                {fees.length > 0 && <p>Cước ghi nhận khi đặt đơn, chưa phản ánh số tiền đã thu.</p>}
+              </section>}
               {tab === 'finance' && finance && <section className="ap-panel"><div className="ap-panel-heading"><div><h2>Phân bổ cước đã xác nhận</h2><p>Theo ngày Booking · VND</p></div></div><Trend points={finance.series} metric="CONFIRMED_FEES" title="Cước đã xác nhận theo thời gian Booking" color="var(--ap-ink)" /><p className="ap-finance-note">Cước gốc bao gồm cả đơn đã hủy. Cần đối chiếu biên nhận trước khi thu. Tổng này không phản ánh dư nợ hiện tại hoặc doanh thu.</p></section>}
               {['overview', 'finance'].includes(tab) && !visibleMetrics.length && <div className="ap-panel ap-empty">Chưa có nguồn chỉ số khả dụng trong các quyền đọc được cấp.</div>}
             </>}

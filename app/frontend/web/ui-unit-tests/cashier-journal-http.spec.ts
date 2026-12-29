@@ -555,8 +555,12 @@ for (const scenario of ['assign','replace','active','denied','disclosure','no-st
       if (scenario === 'active' || scenario === 'closed') await expect(page.getByText(/Không thể đổi thu ngân/)).toBeVisible();
       if (scenario === 'assign' || scenario === 'replace') {
         if (scenario === 'assign') {
-          await page.getByLabel('Bắt đầu').fill('2026-12-18T08:00');
-          await page.getByLabel('Kết thúc').fill('2026-12-18T16:00');
+          const start = page.getByLabel('Bắt đầu');
+          const end = page.getByLabel('Kết thúc');
+          await expect(start).toBeVisible();
+          expect(await start.evaluate(input => input.clientWidth)).toBe(await end.evaluate(input => input.clientWidth));
+          await start.fill('2026-12-18T08:00');
+          await end.fill('2026-12-18T16:00');
         }
         await page.getByLabel('Thu ngân phụ trách').selectOption(id(5));
         await page.getByLabel(/Tôi đã kiểm tra/).check();

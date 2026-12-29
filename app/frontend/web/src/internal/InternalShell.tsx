@@ -1,3 +1,4 @@
+import ArgoBrand from '../Brand';
 import { reconciliationTarget } from '../customer/reconciliation-target';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -68,14 +69,14 @@ type OpsEntry = [path: string, title: string, icon: Icon];
 // OperationsApp applies the same feature and site checks to routes and to this allowlist.
 function opsMenu(allowed: readonly string[]) {
   const groups: { title: string; entries: OpsEntry[] }[] = [
-    { title: '', entries: [
+    { title: 'Điều hành', entries: [
       ['/ops/dashboard', 'Tổng quan vận hành', 'dashboard'],
-      ['/ops/shipments', 'Vận đơn tại điểm', 'audit'],
+      ['/ops/shipments', 'Vận đơn tại điểm', 'parcel'],
+      ['/ops/pickup-requests', 'Điều phối lấy hàng', 'truck'],
     ] },
     { title: 'Tiếp nhận', entries: [
       ['/ops/station', 'Station Intake', 'receive'],
       ['/ops/counter', 'Gửi hàng tại quầy', 'shop'],
-      ['/ops/pickup-requests', 'Điều phối lấy hàng', 'people'],
       ['/ops/pickup-receiving', 'Nhận hàng lấy tận nơi', 'parcel'],
     ] },
     { title: 'Kho và trung chuyển', entries: [
@@ -172,15 +173,27 @@ export default function InternalShell({
     </Link>;
   }
 
+  const shortName = name.trim().split(/\s+/).slice(-2).map(word => word[0]).join('').toLocaleUpperCase('vi');
+  const signOut = logout && <button className={consolePortal ? 'iw-signout' : 'ap-secondary'} onClick={logout} disabled={busy}
+    title={logoutLabel} aria-label={busy ? 'Đang đăng xuất…' : logoutLabel}>
+    {consolePortal ? <Glyph name="logout" /> : busy ? 'Đang đăng xuất…' : logoutLabel}
+  </button>;
   return <div className={'iw-app iw-' + portal} onKeyDown={drawer ? e => {
     if (e.key === 'Escape') dismiss();
+    if (e.key !== 'Tab') return;
+    const focusable = Array.from(e.currentTarget.querySelectorAll<HTMLElement>(
+      '.iw-sidebar :is(a[href], button:enabled, summary)'
+    )).filter(element => element.getClientRects().length && !element.closest('details:not([open]) > div'));
+    const first = focusable[0], last = focusable.at(-1);
+    if (e.shiftKey && e.target === first) { e.preventDefault(); last?.focus(); }
+    if (!e.shiftKey && e.target === last) { e.preventDefault(); first?.focus(); }
   } : undefined}>
     <a className="iw-skip" inert={drawer} href="#internal-content">Đến nội dung chính</a>
     <aside id="internal-navigation" className={'iw-sidebar ' + (mobileOpen ? 'open' : '')} aria-label="Điều hướng nội bộ"
       role={drawer ? 'dialog' : undefined} aria-modal={drawer || undefined}>
       {drawer && <button ref={close} className="iw-close" aria-label="Đóng thanh điều hướng" onClick={dismiss}><Glyph name="close" /></button>}
       <Link to={home} className="iw-logo" onClick={navigate} aria-label={consolePortal ? 'ArgoPost · INTERNAL WEB APPLICATION' : undefined}>
-        <img src="/media/argopost-logo-primary.png" alt="ArgoPost" />
+        {consolePortal ? <ArgoBrand /> : <img src="/media/argopost-logo-primary.png" alt="ArgoPost" />}
         {!consolePortal && <span>INTERNAL WEB APPLICATION</span>}
       </Link>
       {!consolePortal && <p className="iw-nav-caption">{portalNames[portal]}</p>}
@@ -205,8 +218,14 @@ export default function InternalShell({
           </Link>)}
         </div>)}
       </nav>
+      {consolePortal && <div className="iw-operator">
+        <span aria-hidden="true">{shortName}</span>
+        <div><strong>{name}</strong>
+          <small>{environment ?? 'Chưa xác minh môi trường'} · <span>{authenticated ? 'Phiên đã xác thực' : 'Chưa xác thực'}</span></small>
+        </div>
+      </div>}
     </aside>
-    {mobileOpen && <button className="iw-overlay" aria-label="Đóng menu nội bộ" onClick={consolePortal ? dismiss : () => setMobileOpen(false)} />}
+    {mobileOpen && <button className="iw-overlay" tabIndex={drawer ? -1 : undefined} aria-label="Đóng menu nội bộ" onClick={consolePortal ? dismiss : () => setMobileOpen(false)} />}
     <div className="iw-content" inert={drawer}>
       <header className="iw-header">
         <button ref={toggle} className="iw-menu-toggle" aria-label="Mở menu nội bộ" aria-controls="internal-navigation"
@@ -230,20 +249,24 @@ export default function InternalShell({
                 </button>
           )}</div>
         </details>
-        <div className="iw-identity">
+        {consolePortal ? <>
+          {pageTitle && <nav className="iw-path" aria-label="Đường dẫn">
+            <span aria-hidden="true">/</span>
+            <span aria-current="page" title={pageTitle}>{path === home ? 'Tổng quan' : pageTitle}</span>
+          </nav>}
+          <div id="iw-page-tools" />
+          {signOut}
+        </> : <div className="iw-identity">
           <span className="iw-environment">{environment ?? 'Chưa xác minh môi trường'}</span>
-          <span className="iw-session">{environment || authenticated ? 'Phiên đã xác thực' : 'Chưa xác thực'}</span>
-          <strong>{name}</strong>
-          {logout && <button className="ap-secondary" onClick={logout} disabled={busy}>{consolePortal && <Glyph name="logout" />}{busy ? 'Đang đăng xuất…' : logoutLabel}</button>}
-        </div>
+          <span className="iw-session">{authenticated || environment ? 'Phiên đã xác thực' : 'Chưa xác thực'}</span>
+          <strong>{name}</strong>{signOut}
+        </div>}
       </header>
       <main id="internal-content" className="iw-main" tabIndex={-1}>
-        <nav className="iw-breadcrumbs" aria-label="Đường dẫn">
-          <span>Nội bộ</span><span>/</span><Link to={home}>{portalNames[portal]}</Link>
-          {pageTitle && <>{consolePortal ? <svg aria-hidden="true" width="32" height="12" viewBox="0 0 32 12" fill="none" stroke="currentColor" strokeWidth="1.5">
-            <path d="M5 8h8l6-4h8" /><circle cx="3" cy="8" r="2" /><circle cx="29" cy="4" r="2" fill="currentColor" />
-          </svg> : <span>/</span>}<span aria-current="page">{pageTitle}</span></>}
-        </nav>
+        {!consolePortal && <nav className="iw-breadcrumbs" aria-label="Đường dẫn">
+          <span>Nội bộ</span><span aria-hidden="true">/</span><Link to={home}>{portalNames[portal]}</Link>
+          {pageTitle && <><span>/</span><span aria-current="page">{pageTitle}</span></>}
+        </nav>}
         {children}
       </main>
       <footer className="iw-footer">

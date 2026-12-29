@@ -1,6 +1,6 @@
 .merchant-statement {display:grid;gap:16px;grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere}
 .merchant-statement h1,.merchant-statement p {margin:0}
-.merchant-statement header p {margin-top:6px;color:#495d76}
+.merchant-statement header p {margin-top:6px;color:var(--quiet)}
 .merchant-statement form,.merchant-statement .pw-panel-heading,.merchant-statement dl {display:flex;gap:16px;flex-wrap:wrap}
 .merchant-statement form {padding:18px 22px;align-items:end}
 .merchant-statement label {display:grid;gap:6px;min-width:0;font-size:14px;font-weight:600}
@@ -10,9 +10,9 @@
 .merchant-statement [role=status]:empty {display:none}
 .merchant-statement dl {margin:0;padding:18px 22px}
 .merchant-statement dl div {flex:1 1 185px;min-width:0}
-.merchant-statement dt {font-size:14px;color:#495d76}
-.merchant-statement dd {margin:5px 0 0;font-size:20px;font-weight:650;font-variant-numeric:tabular-nums}
-.merchant-statement .pw-panel>p {padding:12px 22px;font-size:14px;color:#495d76}
+.merchant-statement dt {font-size:14px;color:var(--quiet)}
+.merchant-statement dd {margin:5px 0 0;font-size:20px;font-weight:600;font-variant-numeric:tabular-nums}
+.merchant-statement .pw-panel>p {padding:12px 22px;font-size:14px;color:var(--quiet)}
 .merchant-statement table {width:100%;table-layout:fixed;border-collapse:collapse;font-size:14px}
 .merchant-statement :is(td,th) {padding:12px 22px;text-align:left;border-bottom:1px solid var(--pw-border)}
 .merchant-statement th[scope=row] {font-weight:400}

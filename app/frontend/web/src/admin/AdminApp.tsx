@@ -1,3 +1,4 @@
+import ArgoBrand from '../Brand';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import AdminActivation from './Activation';
@@ -27,9 +28,9 @@ function errorText(code: string | null) {
   }
 }
 function Brand() {
-  return <Link className="ap-brand" to="/admin/login" aria-label="ArgoPost Administration Console"><img src="/media/argopost-logo-primary.png" alt="ArgoPost" /><span>Quản trị nội bộ</span></Link>;
+  return <Link className="ap-brand" to="/admin/login" aria-label="ArgoPost Administration Console"><ArgoBrand /><span>Quản trị nội bộ</span></Link>;
 }
-function Login() {
+function Login({ sessionEnded }: { sessionEnded: boolean }) {
   const location = useLocation();
   const session = useSyncExternalStore(adminSession.subscribe, adminSession.getSnapshot, adminSession.getSnapshot);
   const [username, setUsername] = useState(''), [password, setPassword] = useState(''), [visible, setVisible] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null);
@@ -41,6 +42,7 @@ function Login() {
   if (active && (!target || target === current)) {
     return <Navigate to={target === 'Identity' ? '/admin/security/staff?tab=workforce' : '/admin'} replace />;
   }
+  const reenter = sessionEnded && session.error === 'SESSION_INVALID';
   const blocked = session.error === 'HTTPS_REQUIRED' || session.error === 'UNSUPPORTED_BROWSER';
   const message = error ?? (session.error && session.error !== 'SESSION_INVALID' ? session.error : null);
   async function submit() {
@@ -53,16 +55,8 @@ function Login() {
   return <main className="iw-admin ap-root ap-login">
     <header><Brand /><a className="ap-public-link" href="/">Website ArgoPost</a></header>
     <div className="ap-login-layout">
-      <aside className="ap-introduction">
-        <h1>Quản trị mạng lưới ArgoPost</h1>
-        <p>Theo dõi vận đơn, quản lý điểm phục vụ và kiểm tra quyền của nhân viên theo phạm vi được giao.</p>
-        <ol className="ap-login-route" aria-label="Tuyến vận chuyển">
-          <li>Điểm gửi</li><li>Trung chuyển</li><li>Điểm phát</li>
-        </ol>
-      </aside>
       <section className="ap-login-card" aria-labelledby="admin-login-title">
-        <span className="ap-auth-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6l8-3Z" /><path d="m8.5 12 2.5 2.5 4.5-5" /></svg></span>
-        <h2 id="admin-login-title">{active ? 'Chuyển sang ' + target : 'Đăng nhập ' + (target ?? 'quản trị')}</h2>
+        <h1 id="admin-login-title">{active ? 'Chuyển sang ' + target : reenter ? 'Phiên không còn hiệu lực' : 'Đăng nhập ' + (target ?? 'quản trị')}</h1>
         {location.state?.activated === true && <p role="status">Đã xác minh và đặt mật khẩu thành công. Hãy đăng nhập bằng tên đăng nhập trong email.</p>}
         {active ? <>
           <p>Bạn đang dùng {current} với tài khoản <strong>{active.displayName}</strong>. Đăng xuất phiên này để xác thực bằng tài khoản {target}. Các thẻ dùng chung phiên cũng sẽ đăng xuất.</p>
@@ -73,7 +67,7 @@ function Login() {
           }}>{busy ? 'Đang đăng xuất…' : 'Đăng xuất và tiếp tục'}</button>
           <Link className="ap-secondary" to={current === 'Identity' ? '/admin/security/staff' : '/admin'}>Giữ phiên {current}</Link>
         </> : <>
-        <p>{target === 'Identity' ? 'Dùng tài khoản được cấp quyền quản lý nhân sự và phân quyền.' : 'Sử dụng tài khoản quản trị đã được kích hoạt.'}</p>
+        <p>{reenter ? 'Đăng nhập lại để tiếp tục quản trị.' : target === 'Identity' ? 'Dùng tài khoản được cấp quyền quản lý nhân sự và phân quyền.' : 'Sử dụng tài khoản quản trị đã được kích hoạt.'}</p>
         {session.status === 'loading' ? <p role="status">Đang kiểm tra phiên…</p> : <form onSubmit={event => { event.preventDefault(); void submit(); }}>
           <fieldset disabled={busy || blocked}>
             <label htmlFor="admin-username">Tên đăng nhập</label>
@@ -85,7 +79,7 @@ function Login() {
             </div>
           </fieldset>
           {message && <p className="ap-error" role="alert" data-error-code={message}>{errorText(message)}</p>}
-          <button className="ap-primary" type="submit" disabled={busy || blocked}>{busy ? 'Đang xác thực…' : 'Đăng nhập'}</button>
+          <button className="ap-primary" type="submit" disabled={busy || blocked}>{busy ? 'Đang xác thực…' : reenter ? 'Đăng nhập lại' : 'Đăng nhập'}</button>
           {session.error === 'LOGOUT_UNCONFIRMED' && <button className="ap-secondary" type="button" disabled={busy} onClick={() => { if (running.current) return; running.current = true; setBusy(true); void adminSession.logout().catch(() => {}).finally(() => { setBusy(false); running.current = false; }); }}>Thử đăng xuất lại</button>}
         </form>}
         </>}
@@ -107,6 +101,7 @@ function AccessBoundary() {
   return <AdminDashboard key={`${session.subject.id}:${session.subject.authorizationVersion}`} subject={session.subject} busy={busy} logout={() => { if (busy) return; setBusy(true); void adminSession.logout().catch(() => {}).finally(() => setBusy(false)); }} />;
 }
 export default function AdminApp() {
+  const [sessionEnded, setSessionEnded] = useState(false);
   const activation = ['/admin/activate', '/admin/iam/activate'].includes(useLocation().pathname);
   useEffect(() => {
     const previousTitle = document.title;
@@ -119,10 +114,18 @@ export default function AdminApp() {
     const timer = window.setInterval(check, 60000);
     const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('argopost.system.session.events');
     let previous = adminSession.getSnapshot().status;
-    const unsubscribe = adminSession.subscribe(() => { const next = adminSession.getSnapshot().status; if (previous === 'authenticated' && next === 'guest') channel?.postMessage('SESSION_CLEARED'); previous = next; });
+    const unsubscribe = adminSession.subscribe(() => {
+      const next = adminSession.getSnapshot();
+      if (next.status === 'authenticated') setSessionEnded(false);
+      if (previous === 'authenticated' && next.status === 'guest') {
+        setSessionEnded(next.error === 'SESSION_INVALID');
+        channel?.postMessage('SESSION_CLEARED');
+      }
+      previous = next.status;
+    });
     if (channel) channel.onmessage = event => { if (event.data === 'SESSION_CLEARED') adminSession.discard(); };
     window.addEventListener('focus', check);
     return () => { document.title = previousTitle; window.clearInterval(timer); window.removeEventListener('focus', check); unsubscribe(); channel?.close(); };
   }, [activation]);
-  return <Routes><Route path="/admin/iam/activate" element={<IamActivation />} /><Route path="/admin/activate" element={<AdminActivation />} /><Route path="/admin/login" element={<Login />} /><Route path="/admin/*" element={<AccessBoundary />} /><Route path="*" element={<Navigate to="/admin/login" replace />} /></Routes>;
+  return <Routes><Route path="/admin/iam/activate" element={<IamActivation />} /><Route path="/admin/activate" element={<AdminActivation />} /><Route path="/admin/login" element={<Login sessionEnded={sessionEnded} />} /><Route path="/admin/*" element={<AccessBoundary />} /><Route path="*" element={<Navigate to="/admin/login" replace />} /></Routes>;
 }

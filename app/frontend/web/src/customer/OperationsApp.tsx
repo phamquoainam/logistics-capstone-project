@@ -1,3 +1,4 @@
+import ArgoBrand from '../Brand';
 import StationCounter from './StationCounter';
 import StationReturns from './StationReturns';
 import StationHandbacks from './StationHandbacks';
@@ -39,14 +40,17 @@ function errorText(error: unknown) {
   return 'Chưa thể hoàn tất. Kiểm tra cấu hình Local/Test hoặc liên hệ người quản trị.';
 }
 function Frame({ title, children }: { title: string; children: ReactNode }) {
-  return <main className="cp-app staff-page iw-ops ops-access"><header className="staff-header"><Link to="/ops/login"><img src="/media/argopost-logo-primary.png" alt="ArgoPost" /></Link><span>Không gian Operations</span></header><section className="staff-auth-card"><h1>{title}</h1>{children}</section></main>;
+  return <main className="cp-app staff-page iw-ops ops-access"><header className="staff-header"><Link to="/ops/login"><ArgoBrand /></Link><span>Không gian Operations</span></header><section className="staff-auth-card"><h1>{title}</h1>{children}</section></main>;
 }
 function StaffLogin() {
   const session = useSyncExternalStore(operationsClient.subscribe, operationsClient.getSnapshot, operationsClient.getSnapshot);
   const [email, setEmail] = useState(''), [password, setPassword] = useState(''), [error, setError] = useState(''), [busy, setBusy] = useState(false);
   const running = useRef(false);
+  const [visible, setVisible] = useState(false);
   if (session.status === 'authenticated') return <Navigate to="/ops/station" replace />;
-  return <Frame title="Đăng nhập Operations"><p>Dành cho tài khoản nhân viên đã được xác minh.</p><form onSubmit={event => { event.preventDefault(); if (running.current) return; running.current = true; setBusy(true); setError(''); void operationsClient.login(email, password).catch(e => setError(errorText(e))).finally(() => { setPassword(''); setBusy(false); running.current = false; }); }}><fieldset disabled={busy}><label htmlFor="staff-email">Email nhân viên</label><input id="staff-email" type="email" required autoComplete="username" maxLength={254} value={email} onChange={e => setEmail(e.target.value)} /><label htmlFor="staff-password">Mật khẩu</label><input id="staff-password" type="password" required autoComplete="current-password" maxLength={256} value={password} onChange={e => setPassword(e.target.value)} /></fieldset>{error && <p role="alert">{error}</p>}<button className="cp-primary" disabled={busy} type="submit">{busy ? 'Đang đăng nhập…' : 'Đăng nhập'}</button></form></Frame>;
+  return <Frame title="Đăng nhập Operations"><p>Dành cho tài khoản nhân viên đã được xác minh.</p><form onSubmit={event => { event.preventDefault(); if (running.current) return; running.current = true; setBusy(true); setError(''); void operationsClient.login(email, password).catch(e => setError(errorText(e))).finally(() => { setPassword(''); setVisible(false); setBusy(false); running.current = false; }); }}><fieldset disabled={busy}><label htmlFor="staff-email">Email nhân viên</label><input id="staff-email" type="email" required autoComplete="username" maxLength={254} value={email} onChange={e => setEmail(e.target.value)} /><label htmlFor="staff-password">Mật khẩu</label><div className="ap-password"><input id="staff-password" type={visible ? 'text' : 'password'} required autoComplete="current-password" maxLength={256} value={password} onChange={e => setPassword(e.target.value)} />
+    <button type="button" aria-label={visible ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'} aria-pressed={visible}
+      onClick={() => setVisible(current => !current)}>{visible ? 'Ẩn' : 'Hiện'}</button></div></fieldset>{error && <p role="alert">{error}</p>}<button className="cp-primary" disabled={busy} type="submit">{busy ? 'Đang đăng nhập…' : 'Đăng nhập'}</button></form></Frame>;
 }
 function StaffActivate() {
   const navigate = useNavigate(), [available] = useState(hasOperationsInvitation);

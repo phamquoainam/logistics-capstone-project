@@ -43,6 +43,7 @@ function DropOffShipmentCancellation(props: Props) {
   const [statusRead, setStatusRead] = useState<'loading' | 'ready' | 'error'>(customerClient.preIntakeEnabled ? 'loading' : 'ready');
   const [readVersion, setReadVersion] = useState(0);
   const running = useRef(false);
+  const confirmation = useRef<HTMLDialogElement>(null);
   const shipmentId = props.shipment.id;
   const organizationId = props.context?.organizationId;
   useEffect(() => {
@@ -54,8 +55,15 @@ function DropOffShipmentCancellation(props: Props) {
     }).catch(() => { if (active) setStatusRead('error'); });
     return () => { active = false; };
   }, [shipmentId, organizationId, readVersion]);
-  if (!customerClient.preIntakeEnabled) return props.children;
   const scope = cancellationScope(props);
+  const confirming = Boolean(scope) && step === 'confirm';
+  useEffect(() => {
+    const dialog = confirmation.current;
+    if (!confirming || !dialog) return;
+    dialog.showModal();
+    return () => dialog.close();
+  }, [confirming]);
+  if (!customerClient.preIntakeEnabled) return props.children;
   const { code, parcels } = props.shipment;
   async function send(operation: 'submit' | 'receipt') {
     if (running.current) return;
@@ -90,11 +98,12 @@ function DropOffShipmentCancellation(props: Props) {
     <p role="alert">Chưa xác minh được trạng thái hủy. Hãy kiểm tra lại trước khi gửi hàng.</p>
     <button type="button" className="pw-secondary" onClick={() => setReadVersion(v => v + 1)}>Kiểm tra lại trạng thái hủy</button>
   </section>;
-  if (receipt) return <section className="pw-panel sd-detail" role="status">
+  if (receipt) return <section className="pc-pair" role="status"><div className="pc-card">
     <h2>Đã hủy vận đơn {code}</h2>
     <p>Đã hủy toàn bộ {parcels.length} kiện. Không dùng nhãn cũ để gửi hàng.</p>
-    <dl className="se-facts"><div><dt>Biên nhận hủy</dt><dd className="pb-code">{receipt.id}</dd></div>
-      <div><dt>Thời điểm hủy</dt><dd>{shipmentDate(receipt.recordedAt)}</dd></div></dl>
+    <div className="pc-row"><span>Số kiện</span><strong>{parcels.length}</strong></div></div>
+    <aside className="pc-card"><h2>Lịch sử</h2><dl className="se-facts"><div><dt>Biên nhận hủy</dt><dd className="pb-code">{receipt.id}</dd></div>
+      <div><dt>Thời điểm hủy</dt><dd>{shipmentDate(receipt.recordedAt)}</dd></div></dl></aside>
   </section>;
   if (step === 'denied') return <p role="alert">Không thể xác minh quyền truy cập vận đơn này. Hãy kiểm tra tài khoản và tải lại trang.</p>;
   if (step === 'conflict') return <div className="cp-notice cp-error">
@@ -113,14 +122,17 @@ function DropOffShipmentCancellation(props: Props) {
     {step === 'submitting' ? 'Đang gửi yêu cầu hủy…' : 'Đang tra cứu biên nhận hủy…'}
   </p>;
   return <>
-    {scope && (step === 'confirm' ? <section className="pw-panel sd-detail" aria-label="Xác nhận hủy vận đơn">
-      <h2>Hủy vận đơn {code}?</h2>
-      <p>Thao tác này áp dụng cho toàn bộ {parcels.length} kiện và không thể hoàn tác. Sau khi hủy, nhãn cũ không còn dùng được.</p>
+    {scope && <><button type="button" className="pw-secondary pc-cancel-trigger" aria-haspopup="dialog" onClick={() => setStep('confirm')}>Hủy vận đơn</button>
+      <dialog ref={confirmation} className="pw-panel sd-detail pc-cancellation" aria-label="Xác nhận hủy vận đơn" aria-describedby="cancel-impact" onCancel={event => { event.preventDefault(); setStep('idle'); }}>
+      <h2>Hủy vận đơn?</h2>
+      <div className="pc-row"><span>Mã vận đơn</span><strong className="pb-code">{code}</strong></div>
+      <div className="pc-row"><span>Số kiện</span><strong>{parcels.length}</strong></div>
+      <p id="cancel-impact">Thao tác này áp dụng cho toàn bộ {parcels.length} kiện và không thể hoàn tác. Sau khi hủy, nhãn cũ không còn dùng được.</p>
       <div className="pb-shipment-heading">
         <button type="button" className="pw-secondary" onClick={() => setStep('idle')}>Giữ vận đơn</button>
-        <button type="button" className="pw-primary" onClick={() => void send('submit')}>Xác nhận hủy vận đơn</button>
+        <button type="button" className="pw-primary pc-danger" onClick={() => void send('submit')}>Xác nhận hủy vận đơn</button>
       </div>
-    </section> : <button type="button" className="pw-secondary" onClick={() => setStep('confirm')}>Hủy vận đơn</button>)}
+    </dialog></>}
     {props.children}
   </>;
 }

@@ -70,6 +70,16 @@ export function PickupTimes({ address, read, selected, onSelect }: TimeProps) {
     setRefresh(value => value + 1);
   }
 
+  const days = new Map<string, PickupSlot[]>();
+  let visibleDay = '';
+  for (const slot of schedule?.items ?? []) {
+    const day = new Date(slot.startsAt).toLocaleDateString('vi-VN', { timeZone: slot.zoneId, dateStyle: 'full' });
+    if (!visibleDay || slot.slotId === selected?.slotId) visibleDay = day;
+    const group = days.get(day);
+    if (group) group.push(slot);
+    else days.set(day, [slot]);
+  }
+
   return <div className="pb-pickup">
     {address && <p><strong>Địa chỉ lấy hàng</strong><br />{address}</p>}
     {error ? <p role="alert" className="cp-notice cp-error">{error}</p>
@@ -80,8 +90,21 @@ export function PickupTimes({ address, read, selected, onSelect }: TimeProps) {
         <select id={id} value={selected?.slotId ?? ''} aria-describedby={id + '-note'}
           onChange={event => onSelect(schedule.items.find(slot => slot.slotId === event.target.value))}>
           <option value="">Chọn ngày và giờ</option>
-          {schedule.items.map(slot => <option key={slot.slotId} value={slot.slotId}>{pickupTimeLabel(slot)}</option>)}
+          {Array.from(days, ([day, slots]) => <optgroup key={day} label={day}>
+            {slots.map(slot => <option key={slot.slotId} value={slot.slotId}>{pickupTimeLabel(slot)}</option>)}
+          </optgroup>)}
         </select>
+        {address && visibleDay && <div className="pb-slots" role="group" aria-label="Chọn nhanh giờ lấy hàng">
+          <strong>{visibleDay}</strong>
+          {days.get(visibleDay)?.map(slot => {
+            const time = new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit', timeZone: slot.zoneId });
+            return <button type="button" key={slot.slotId} aria-pressed={selected?.slotId === slot.slotId}
+              onClick={() => { if (slot.slotId !== selected?.slotId) onSelect(slot); }}>
+              {time.formatRange(new Date(slot.startsAt), new Date(slot.endsAt))}
+            </button>;
+          })}
+        </div>}
+        {address && selected && <p className="pc-new-pickup" role="status">Khung giờ đã chọn<br /><strong>{pickupTimeLabel(selected)}</strong></p>}
         <p className="pw-small" id={id + '-note'}>Giờ địa phương nơi lấy hàng. {address
           ? 'Chỗ được giữ khi bạn xác nhận đặt vận đơn.' : 'Lịch cũ chỉ được thay thế khi đổi lịch thành công.'}</p></>}
     {(schedule || error) && <div className="sl-actions">

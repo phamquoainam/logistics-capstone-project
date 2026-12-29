@@ -75,20 +75,23 @@ function ChooseCourier({ station, row, back, previous }: {
           reason: explanation,
         } } } }, 'POST', previous);
   }
-  return <div className="pd-choice">
+  return <div className="pd-choice pd-assign">
     <h2 ref={title} tabIndex={-1}>{previous ? 'Đổi nhân viên lấy hàng' : 'Chọn nhân viên lấy hàng'}</h2>
     {!result && <p role="status">Đang kiểm tra lịch và số lượt còn nhận…</p>}
     {typeof result === 'string' && <p role="alert">{result}</p>}
     {page && <>
+      <aside aria-label="Yêu cầu lấy hàng" className="pd-task">
       {'locality' in row ? <div className="pd-summary"><div><strong>{row.locality} · {row.administrativeArea}</strong>
         <span>{row.parcelCount} kiện · {station.name}</span></div><div><WindowTime row={row} /></div></div>
         : <div className="pd-summary"><div><strong>{station.name} · {row.parcelCount} kiện</strong>
           <span>Đổi toàn bộ yêu cầu trước khi quét kiện đầu tiên.</span></div>
           <div>Mã phân công hiện tại<code>{previous?.receipt.assignmentId}</code></div></div>}
       <p>Mã yêu cầu <code>{row.requestId}</code></p>
+      </aside>
+      <div className="pd-couriers">
       {(page.nextAfter || history.length > 1) && <p>Danh sách chia nhiều trang nên chưa so sánh được số lượt còn nhận.</p>}
       {page.items.length ? <fieldset><legend>Nhân viên còn suất trong khung giờ này</legend>
-        {page.items.map(person => <label key={person.id}>
+        {page.items.map(person => <label key={person.id} data-suggested={person.id === page.recommendedCourierId}>
           <input type="radio" name="pickup-courier" checked={selected === person.id} onChange={() => select(person.id)} />
           <span><strong>{person.displayName}</strong><code>{person.id}</code>
             {person.id === page.recommendedCourierId && <small>Đề xuất · Còn nhiều lượt nhận nhất trong khung giờ này</small>}
@@ -107,6 +110,7 @@ function ChooseCourier({ station, row, back, previous }: {
         <span>Trang {history.length}</span>
         <button className="ap-secondary" disabled={!page.nextAfter} onClick={() => page.nextAfter && move([...history,page.nextAfter])}>Trang sau</button>
       </nav>}
+      </div>
     </>}
     <div className="pd-actions">
       <button className="ap-secondary" onClick={back}>{previous ? 'Về biên nhận' : 'Về danh sách'}</button>

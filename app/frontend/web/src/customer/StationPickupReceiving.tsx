@@ -262,10 +262,9 @@ export default function StationPickupReceiving({ client = operationsClient }: { 
       <button disabled={locked || history.length < 2} onClick={() => void list(site, history.slice(0, -1))}>Trang trước</button>
       <button disabled={locked || !after} onClick={() => after && void list(site, [...history, after])}>Trang tiếp</button>
     </nav>}
-    {detail && <section>
+    {detail && <section className="ops-task-grid">
+      <div className="ops-task-panel">
       <h2 tabIndex={-1} ref={title}>Đã quét {detail.batch.scanned} / {detail.batch.expected} kiện</h2>
-      <progress aria-label="Tiến độ quét kiện" max={detail.batch.expected} value={detail.batch.scanned} />
-      <PickupContext batch={detail.batch} />
       {!detail.canConfirm ? <p>Bạn có quyền xem lô này. Nhân viên có quyền nhận hàng mới có thể quét và xác nhận.</p>
         : remaining > 0 ? <LinehaulScanForm field={input} kind="PARCEL" value={barcode}
           onValue={value => { setNotice(''); setBarcode(value); }}
@@ -280,6 +279,12 @@ export default function StationPickupReceiving({ client = operationsClient }: { 
           </tr>)}</tbody>
         </table>
       </div>
+      </div>
+      <aside className="ops-task-panel">
+      <h2>Thông tin lô hàng</h2>
+      <progress aria-label="Tiến độ quét kiện" max={detail.batch.expected} value={detail.batch.scanned} />
+      <PickupContext batch={detail.batch} />
+      </aside>
     </section>}
     {view && 'receipt' in view && <section>
       <h2 tabIndex={-1} ref={title}>Trạm {site} đã nhận {view.receipt.parcelCount} kiện</h2>

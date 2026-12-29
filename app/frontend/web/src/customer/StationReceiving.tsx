@@ -204,7 +204,7 @@ export default function StationReceiving() {
     {page && <>
       <p>{page.total} chuyến trong phạm vi hiện hành.</p>
       <div className="si-table st-incoming" role="region" aria-label="Bảng chuyến đến điểm tiếp nhận" tabIndex={0}>
-        <table>
+        <table className="st-comparison">
           <caption>Chuyến đến điểm tiếp nhận</caption>
           <thead><tr>
             <th>Mã chuyến và trạng thái</th>
@@ -216,16 +216,16 @@ export default function StationReceiving() {
           <tbody>
             {page.items.map(({ trip: incoming }) => (
               <tr key={incoming.id}>
-                <td>
+                <td data-label="Mã chuyến và trạng thái">
                   <div className="st-trip-summary">
                     <code>{incoming.code}</code>
                     <span>{stateName[incoming.state]}</span>
                   </div>
                 </td>
-                <td>{operationsClient.siteCode(incoming.route.originSiteId) ?? incoming.route.originSiteId}</td>
-                <td>{incoming.assignment.driverDisplayName}</td>
-                <td>{incoming.itemCount}</td>
-                <td>
+                <td data-label="Điểm đi">{operationsClient.siteCode(incoming.route.originSiteId) ?? incoming.route.originSiteId}</td>
+                <td data-label="Tài xế">{incoming.assignment.driverDisplayName}</td>
+                <td data-label="Số kiện">{incoming.itemCount}</td>
+                <td data-label="Tiếp nhận">
                   {['ARRIVED', 'RECEIVING', 'RECEIVED'].includes(incoming.state)
                     ? <button aria-label={'Mở ' + incoming.code} disabled={locked} onClick={() => void open(incoming.id)}>Mở chuyến</button>
                     : 'Chờ tài xế ghi nhận đến nơi'}
@@ -243,16 +243,18 @@ export default function StationReceiving() {
         }}>Trang sau</button>
       </nav>
     </>}
-    {workspace && trip && r && <section aria-labelledby="receiving-detail"><h2 id="receiving-detail">{trip.code}</h2><p>Điểm nhận hiện hành: <strong>{workspace.effectiveRoute.effectiveLeg.destinationCode}</strong>{workspace.effectiveRoute.routeKind === 'REROUTED' && <> · Điểm nhận ban đầu của chặng: {trip.route.destinationCode} · Sửa đổi tuyến {workspace.effectiveRoute.routeVersion}</>}</p><p>{stateName[trip.state]} · Phiên bản {trip.version} · Manifest {trip.manifestVersion}</p><p>Niêm phong: {trip.seal.id} · Tài xế đến nơi lúc {time(workspace.arrival.occurredAt)}</p><p>Niêm phong đã đối chiếu: {r.sealVerified ? 'Có' : 'Chưa'}</p>
+    {workspace && trip && r && <section aria-labelledby="receiving-detail"><h2 id="receiving-detail">{trip.code}</h2>
+      <div className="ops-task-grid"><div>
+      <p>Điểm nhận hiện hành: <strong>{workspace.effectiveRoute.effectiveLeg.destinationCode}</strong>{workspace.effectiveRoute.routeKind === 'REROUTED' && <> · Điểm nhận ban đầu của chặng: {trip.route.destinationCode} · Sửa đổi tuyến {workspace.effectiveRoute.routeVersion}</>}</p><p>{stateName[trip.state]} · Phiên bản {trip.version} · Manifest {trip.manifestVersion}</p><p>Niêm phong: {trip.seal.id} · Tài xế đến nơi lúc {time(workspace.arrival.occurredAt)}</p><p>Niêm phong đã đối chiếu: {r.sealVerified ? 'Có' : 'Chưa'}</p>
       <div role="group" aria-label="Tiến độ tiếp nhận" className="st-receiving-progress">
         <strong>Đã nhận {workspace.receivingReceipts.reduce((count, record) => count + record.items.length, 0)}/{trip.items.length} kiện</strong>
         <span>Hiện giữ tại điểm {workspace.destinationHeldParcelIds.length}</span>
         <span>Đã quét hợp lệ và chờ nhận {r.validScannedParcelIds.length}</span>
-        <span>Thiếu {r.missingParcelIds.length}</span>
-        <span>Hư hỏng {r.damagedParcelIds.length}</span>
+        <span data-exception={r.missingParcelIds.length > 0}>Thiếu {r.missingParcelIds.length}</span>
+        <span data-exception={r.damagedParcelIds.length > 0}>Hư hỏng {r.damagedParcelIds.length}</span>
       </div>
       <div className="si-table st-parcels" role="region" aria-label="Bảng kiện dự kiến và trạng thái hiện hành" tabIndex={0}>
-        <table>
+        <table data-records="">
           <caption>Kiện dự kiến và trạng thái hiện hành</caption>
           <thead><tr><th scope="col">Mã kiện</th><th scope="col">Trạng thái</th><th scope="col">Sai lệch</th></tr></thead>
           <tbody>{trip.items.map(({ parcelId, barcode }) => {
@@ -263,9 +265,9 @@ export default function StationReceiving() {
               : r.remainingParcelIds.includes(parcelId) ? 'Chưa nhận'
               : 'Có biên nhận cũ · cần đối chiếu tồn kho hiện hành';
             return <tr key={parcelId}>
-              <td>{barcode}</td>
-              <td>{status}</td>
-              <td>
+              <td data-label="Mã kiện">{barcode}</td>
+              <td data-label="Trạng thái">{status}</td>
+              <td data-label="Sai lệch">
                 {openMissing.has(parcelId) && <span className="st-open-case">Hồ sơ thiếu đang mở</span>}
                 {openDamaged.has(parcelId) && <span className="st-open-case">Hồ sơ hư hỏng đang mở</span>}
                 {scanned && operationsClient.canAct(site, 'RECEIVING_CONFIRM') && <label><input type="checkbox" disabled={locked} checked={damaged.includes(parcelId)}
@@ -279,10 +281,12 @@ export default function StationReceiving() {
           })}</tbody>
         </table>
       </div>
+      </div><aside className="ops-task-panel"><h3>Đối chiếu chuyến</h3>
       {trip.state !== 'RECEIVED' && operationsClient.canAct(site, 'RECEIVING_CONFIRM') && <><LinehaulScanForm field={scanField} kind={kind} onKind={setKind} value={value} onValue={setValue}
         locked={locked} valid={validScan} onScan={() => void send('SCAN')} maxLength={160} warning={scanWarning} />{damaged.length > 0 && <p role="status">Đã chọn {damaged.length} kiện hư hỏng. Bấm Ghi nhận đối chiếu và sai lệch để lưu.</p>}<p>Ghi nhận hư hỏng tạo hồ sơ sai lệch còn mở và chặn tiếp nhận kiện đó. Các sai lệch cũ được giữ lại.</p><button disabled={locked || !!value} onClick={() => void send('RECONCILE')}>Ghi nhận đối chiếu và sai lệch</button><p>Chỉ các kiện đã quét hợp lệ được tiếp nhận. Kiện thiếu hoặc hư hỏng chưa được xác nhận tiếp nhận.</p><button className="cp-primary" disabled={locked || !!value || !workspace.canConfirm || damaged.length > 0} onClick={() => void send('CONFIRM')}>Xác nhận nhận {r.validScannedParcelIds.length} kiện hợp lệ</button></>}
       <details><summary><span>Lịch sử quét và hồ sơ sai lệch</span>{r.discrepancies.length > 0 && <> · {r.discrepancies.length} hồ sơ còn mở</>}</summary><ul>{workspace.scans.map(s => <li key={s.id}>{s.kind === 'SEAL' ? 'Niêm phong' : 'Kiện'} {s.value} · {scanName[s.classification]} · {time(s.observedAt)}</li>)}</ul>{!r.discrepancies.length && <p>Chưa có hồ sơ sai lệch.</p>}<ul>{r.discrepancies.map(d => <li key={d.id}>{discrepancyName[d.kind]}{d.parcelId && <> · {trip.items.find(i => i.parcelId === d.parcelId)?.barcode}</>}{d.extraLocator && <> · <bdi>{d.extraLocator}</bdi></>} · Còn mở · {time(d.recordedAt)}</li>)}</ul></details>
       <details><summary>Biên nhận tiếp nhận đã lưu</summary>{workspace.receivingReceipts.map(h => <p key={h.id}>{h.id} · {h.items.length} kiện · {time(h.confirmedAt)} · Phiên bản chuyến {h.tripVersion}</p>)}</details>
+      </aside></div>
     </section>}
     {receipt && <section aria-labelledby="receiving-receipt"><h2 id="receiving-receipt">Biên nhận yêu cầu</h2>{(!trip || trip.state === 'RECEIVED') && scanWarning}<p role={warning ? undefined : 'status'}>{warning ? 'Có sai lệch khi' : 'Đã ghi nhận'} {receipt.receipt.operation === 'RECEIVING_CONFIRM' ? 'tiếp nhận' : receipt.receipt.operation === 'RECEIVING_SCAN' ? 'quét đối chiếu' : 'đối chiếu sai lệch'} · Mã yêu cầu {receipt.receipt.operationId}{receipt.receipt.replayed ? ' · Biên nhận yêu cầu trước' : ''}.</p><p>Phiên bản được lưu {receipt.receipt.committedVersion}. Biên nhận giữ kết quả tại thời điểm ghi nhận; Kiện đang giữ được tải riêng theo dữ liệu hiện hành.</p>{receipt.workspace.receivingReceipts.filter(r => receipt.receipt.operation === 'RECEIVING_CONFIRM' && r.tripVersion === receipt.receipt.committedVersion).map(r => <p key={r.id}>Đã tiếp nhận {r.items.length} kiện trong yêu cầu này · {r.id} · {time(r.confirmedAt)}</p>)}</section>}
   </section>;

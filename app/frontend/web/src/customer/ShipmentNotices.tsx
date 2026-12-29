@@ -147,17 +147,17 @@ function Center({ scope, context }: { scope: string; context?: BusinessContext }
   const pageStart = current?.data ? current.data.page * current.data.size : 0;
   return <section className="pw-panel sn-center"><div className="pw-page-heading"><div><h1 tabIndex={-1}>Thông báo vận đơn</h1><p>Cập nhật trong ứng dụng từ các mốc vận chuyển đã được xác minh.</p></div><button type="button" className="pw-secondary" ref={reloadButton} disabled={!!busy} onClick={() => { refresh(v => v + 1); syncUnread(scope); }}>Tải lại thông báo</button></div>
     {!current ? <p role="status">Đang kiểm tra nguồn và quyền nhận thông báo…</p> : current.unavailable ? <div role="status"><h2>Nguồn thông báo chưa sẵn sàng</h2><p>Chưa thể tải hộp thông báo từ nguồn vận chuyển hiện hành. Bạn có thể kiểm tra lại sau.</p></div> : current.error ? <p role="alert">{current.error}</p> : current.data && <>
-      <p className="sn-unread">Chưa đọc: <strong>{BigInt(current.unread!).toLocaleString('vi-VN')}</strong></p>
+      <div className="pc-row"><h2>Gần đây</h2><p className="sn-unread">Chưa đọc: <strong>{BigInt(current.unread!).toLocaleString('vi-VN')}</strong></p></div>
       {!current.data.items.length ? <p>Chưa có thông báo vận đơn được phép xem trên trang này.</p> : <ul className="sn-list">
         {current.data.items.map((notice, index) => {
           const ref = noticeLinkPrefix + index;
           const description = ref + '-position ' + ref + '-summary';
           return <li key={notice.id} className={notice.readAt ? '' : 'sn-unread-item'}>
             <span hidden id={ref + '-position'}>Thông báo {pageStart + index + 1}.</span>
-            <div id={ref + '-summary'}>
+            <div className="pc-notice-content" id={ref + '-summary'}>
               <h2>{titles[notice.type]}</h2>
               <p>Khả dụng trong ứng dụng từ <time dateTime={notice.publishedAt}>{shipmentDate(notice.publishedAt)}</time></p>
-              <small>{notice.readAt ? 'Đã đọc' : 'Chưa đọc'}</small>
+              <small className="sn-state">{notice.readAt ? 'Đã đọc' : 'Chưa đọc'}</small>
             </div>
             <div className="sn-actions">
               <Link id={noticeLinkPrefix + notice.id} aria-describedby={description} className="pw-secondary"

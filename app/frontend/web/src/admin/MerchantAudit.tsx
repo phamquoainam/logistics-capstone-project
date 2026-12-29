@@ -16,7 +16,7 @@ export default function MerchantAudit({ canReadApplications = false, canReadOrga
     setParams(auditLocationParameters(next));
   }
 
-  return <section className="ap-section ap-audit" aria-labelledby="audit-title">
+  return <section className="ap-section ap-panel ap-audit" aria-labelledby="audit-title">
     <header><h1 id="audit-title" ref={heading} tabIndex={-1}>Lịch sử kiểm toán Merchant</h1><p>Sự kiện đã lưu, theo phạm vi được cấp. Giờ Việt Nam.</p></header>
     <AuditResults key={params.toString()} query={query} navigate={navigate} canReadSource={query.domain === 'MERCHANT_APPLICATION' ? canReadApplications : canReadOrganizations} />
   </section>;
@@ -63,26 +63,26 @@ function AuditResults({ query, navigate, canReadSource }: { query: AuditLocation
     {formError && <p role="alert">{formError}</p>}{error && <p role="alert" className="ap-error">{error}</p>}{loading && <p role="status">Đang tải lịch sử…</p>}
     {rows && <>{query.target && canReadSource && <p><Link to={auditSourceLink(query.domain, query.target)}>Mở bản ghi nguồn</Link></p>}
       <div className="ap-table-scroll" role="region" tabIndex={0} aria-label="Sự kiện kiểm toán Merchant">
-        <table>
+        <table data-records="">
           <thead>
             <tr><th>Thời gian</th><th>Thao tác</th><th>Đối tượng</th><th>Phiên bản</th><th>Mã lý do</th><th>Mã tương quan</th>{canReadSource && <th>Nguồn</th>}</tr>
           </thead>
           <tbody>
             {rows.items.map(row => (
               <tr key={row.id}>
-                <td>{stamp(row.occurredAt)}</td>
-                <td>
+                <td data-label="Thời gian">{stamp(row.occurredAt)}</td>
+                <td data-label="Thao tác">
                   {row.operation}
                   <details className="ap-audit-actor">
                     <summary>Mã người thực hiện</summary>
                     <code>{row.actorId}</code>
                   </details>
                 </td>
-                <td><code>{row.targetId}</code></td>
-                <td>{row.priorVersion} / {row.newVersion}</td>
-                <td>{row.reasonCode}</td>
-                <td><code>{row.requestId}</code></td>
-                {canReadSource && <td><Link to={auditSourceLink(query.domain, row.targetId)} aria-label={'Mở nguồn sự kiện ' + row.id}>Mở nguồn</Link></td>}
+                <td data-label="Đối tượng"><code>{row.targetId}</code></td>
+                <td data-label="Phiên bản">{row.priorVersion} / {row.newVersion}</td>
+                <td data-label="Mã lý do">{row.reasonCode}</td>
+                <td data-label="Mã tương quan"><code>{row.requestId}</code></td>
+                {canReadSource && <td data-label="Nguồn"><Link to={auditSourceLink(query.domain, row.targetId)} aria-label={'Mở nguồn sự kiện ' + row.id}>Mở nguồn</Link></td>}
               </tr>
             ))}
           </tbody>

@@ -15,6 +15,13 @@ import { managementFixture } from './management-fixture';
 import '../../src/customer/workspace.css';
 import '../../src/customer/shipment-entry.css';
 import '../../src/customer/shipment-return.css';
+import '../../src/internal/internal.css';
+import '../../src/internal/console.css';
+import '../../src/customer/customer.css';
+import '../../src/customer/staff.css';
+import '../../src/customer/operations.css';
+import '../../src/argo.css';
+import '../../src/customer/ops-goal.css';
 
 // Isolated presentation fixture only: no installed API, authority or business evidence.
 const scenario = new URLSearchParams(location.search).get('case');
@@ -79,7 +86,11 @@ const stationId = '10000000-0000-4000-8000-000000000127';
 let stationPending: StationReturnCommand | undefined, stationWrites = 0;
 operationsClient.getSnapshot = () => ({ status: 'authenticated', error: null, subject: { accountId: shipment.creatorAccountId,
   environment: 'TEST', displayName: 'Synthetic Operations', principalType: 'STAFF', purpose: 'OPERATIONS' } });
-operationsClient.listAssignmentSites = async () => [{ id: stationId, code: 'SIM-A1' }];
+function returnStation(code: string, permissions: string[] = []): import('../../src/customer/operations-access').OperationsSite {
+  return { id: stationId, code, name: code, type: 'STATION', version: 1, until: Date.now() + 300_000,
+    capabilities: ['SITE_READ', 'LINEHAUL_RECEIVING'], permissions: ['SITE_READ', ...permissions] };
+}
+operationsClient.listReturnHandoverSites = async () => [returnStation('SIM-A1', ['RETURN_HANDOVER_CONFIRM'])];
 operationsClient.lookupStationParcel = async () => ({ policyVersion: 'BR13-BUSINESS-INTAKE-01', paymentState: 'UNPAID', simulation: true, scans: [],
   cargo: { shipmentId: shipment.id, shipmentCode: shipment.code, ownerType: 'BUSINESS', accountId: null,
     organizationId: shipment.organizationId, facilityId: shipment.facilityId, quoteId: shipment.quote.id,
@@ -113,7 +124,7 @@ let approvalPending: import('../../src/customer/return-handover').ReturnApproval
 const approvalResult = (returnId: string): import('../../src/customer/return-handover').ReturnApprovalView => ({
   returnId, returnVersion: 2, status: 'APPROVED', receiptId: '10000000-0000-4000-8000-000000000130', decidedAt: '2026-12-25T05:00:00Z' });
 const approvalClient = {
-  listAssignmentSites: operationsClient.listAssignmentSites,
+  listReturnSites: async () => [returnStation('SIM-A1')],
   returnApprovalPending: () => approvalPending && structuredClone(approvalPending),
   returnApprovalCurrent: async (_code: string, returnId: string) => {
     if (scenario === 'approval-denied') throw new CustomerApiError('RESOURCE_NOT_FOUND', 404);
@@ -165,7 +176,7 @@ function planApply(command: ReturnPlanCommand): ReturnPlanReceipt {
     targetId, targetVersion: command.version + 1, state: ({ SORT: 'SORTED', MANIFEST_CREATE: 'DRAFT', MANIFEST_SEAL: 'SEALED', TRIP_CREATE: 'ASSIGNED' })[command.command.operation] };
 }
 const planningClient = {
-  listAssignmentSites: async () => [{ id: stationId, code: 'SIM-A2' }],
+  listReturnSites: async () => [returnStation('SIM-A2')],
   returnPlanningPending: () => planPending && structuredClone(planPending),
   returnPlanning: async () => {
     if (scenario === 'planning-denied') throw new CustomerApiError('RESOURCE_NOT_FOUND', 404);
@@ -181,4 +192,5 @@ const planningClient = {
     const result = planApply(command); planPending = undefined; return result;
   },
 };
-createRoot(document.getElementById('probe')!).render(<div className="pw-shell"><section className="sd-page">{scenario === 'bundle-switch' ? <output aria-label="Return installation switch">{stationReturnsEnabled ? 'enabled' : 'disabled'}</output> : scenario?.startsWith('planning-') ? <BrowserRouter><StationReturnPlanning client={planningClient} /></BrowserRouter> : scenario?.startsWith('approval-') ? <StationReturnApproval client={approvalClient} /> : scenario?.startsWith('station-') ? <StationReturnHandover /> : personal ? <ShipmentReturn shipment={personal} /> : <ShipmentReturn shipment={shipment} context={context} />}</section></div>);
+const stationScreen = /^(approval|planning|station)-/.test(scenario ?? '');
+createRoot(document.getElementById('probe')!).render(<div className={stationScreen ? 'iw-app iw-ops' : 'pw-shell'}><section className={stationScreen ? 'ops-view' : 'sd-page'}>{scenario === 'bundle-switch' ? <output aria-label="Return installation switch">{stationReturnsEnabled ? 'enabled' : 'disabled'}</output> : scenario?.startsWith('planning-') ? <BrowserRouter><StationReturnPlanning client={planningClient} /></BrowserRouter> : scenario?.startsWith('approval-') ? <StationReturnApproval client={approvalClient} /> : scenario?.startsWith('station-') ? <StationReturnHandover /> : personal ? <ShipmentReturn shipment={personal} /> : <ShipmentReturn shipment={shipment} context={context} />}</section></div>);

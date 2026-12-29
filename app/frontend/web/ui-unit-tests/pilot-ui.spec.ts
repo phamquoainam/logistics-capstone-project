@@ -115,7 +115,7 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
   });
 }
 test('pilot UI recovers an unknown booking once and never represents UNPAID as collected', async ({ page, context }) => {
-  const calls = await pilotFixture(context); await page.goto('/personal/drafts/' + draftId); await page.getByLabel('Tôi xác nhận chỉ khai hàng thông thường', { exact: false }).check(); await page.getByRole('button', { name: 'Lấy báo giá mô phỏng', exact: true }).click(); await expect(page.locator('.pb-total')).toContainText('25.000 VND'); await page.screenshot({ path: '../../../.demo/pilot-booking-desktop.png', fullPage: true, animations: 'disabled' }); await page.getByRole('button', { name: 'Xác nhận đặt vận đơn mô phỏng', exact: true }).click(); await expect(page.getByRole('alert')).toContainText('Chưa xác định'); await expect(page.getByRole('button', { name: 'Xác nhận đặt vận đơn mô phỏng', exact: true })).toBeDisabled(); await page.getByRole('button', { name: 'Kiểm tra kết quả booking', exact: true }).click(); await expect(page.getByRole('heading', { name: 'Chi tiết vận đơn', exact: true })).toBeVisible(); await page.getByRole('tab', { name: 'Cước & COD', exact: true }).click(); await expect(page.getByRole('tabpanel')).toContainText('UNPAID'); await expect(page.getByRole('button', { name: 'Thanh toán', exact: true })).toHaveCount(0); expect(calls.filter(v => v.path.endsWith('/bookings') && v.method === 'POST')).toHaveLength(1); expect(calls.filter(v => v.path.endsWith('/quotes') || v.path.endsWith('/bookings')).every(v => !!v.key)).toBe(true); await page.setViewportSize({ width: 390, height: 844 }); await expect(page.locator('#personal-sidebar')).not.toBeVisible(); await page.screenshot({ path: '../../../.demo/pilot-shipment-mobile.png', fullPage: true, animations: 'disabled' }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  const calls = await pilotFixture(context); await page.goto('/personal/drafts/' + draftId); await page.getByLabel('Tôi xác nhận chỉ khai hàng thông thường', { exact: false }).check(); await page.getByRole('button', { name: 'Lấy báo giá mô phỏng', exact: true }).click(); await expect(page.locator('.pb-total')).toContainText('25.000 VND'); await page.screenshot({ path: '../../../.demo/pilot-booking-desktop.png', fullPage: true, animations: 'disabled' }); await page.getByRole('button', { name: 'Xác nhận đặt vận đơn mô phỏng', exact: true }).click(); await page.getByRole('dialog').getByRole('button', { name: 'Xác nhận tạo đơn', exact: true }).click(); await expect(page.getByRole('alert')).toContainText('Chưa xác định'); await expect(page.getByRole('button', { name: 'Xác nhận đặt vận đơn mô phỏng', exact: true })).toBeDisabled(); await page.getByRole('button', { name: 'Kiểm tra kết quả booking', exact: true }).click(); await expect(page.getByRole('heading', { name: 'Chi tiết vận đơn', exact: true })).toBeVisible(); await page.getByRole('tab', { name: 'Cước & COD', exact: true }).click(); await expect(page.getByRole('tabpanel')).toContainText('UNPAID'); await expect(page.getByRole('button', { name: 'Thanh toán', exact: true })).toHaveCount(0); expect(calls.filter(v => v.path.endsWith('/bookings') && v.method === 'POST')).toHaveLength(1); expect(calls.filter(v => v.path.endsWith('/quotes') || v.path.endsWith('/bookings')).every(v => !!v.key)).toBe(true); await page.setViewportSize({ width: 390, height: 844 }); await expect(page.locator('#personal-sidebar')).not.toBeVisible(); await page.screenshot({ path: '../../../.demo/pilot-shipment-mobile.png', fullPage: true, animations: 'disabled' }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 for (const serviceCode of ['ROAD_ECO', 'ROAD_EXPRESS']) {
   test('Personal confirms the selected service and invalidates the prior quote ' + serviceCode, async ({ page, context }) => {
@@ -155,12 +155,13 @@ for (const serviceCode of ['ROAD_ECO', 'ROAD_EXPRESS']) {
       requests.push(new URL(route.request().url()).searchParams.get('serviceCode'));
       await route.fulfill({ json: { items: [slot], page: 0, hasMore: false }, headers: { 'Cache-Control': 'no-store' } });
     });
-    await page.locator('#pilot-method').selectOption('pickup');
+    await page.getByRole('radio', { name: 'Lấy tại địa chỉ người gửi', exact: true }).check();
     await page.getByLabel('Khung giờ lấy hàng').selectOption(slot.slotId);
-    await service.selectOption('ROAD_STANDARD');
+    await page.locator('.pb-services button').filter({ hasText: 'STANDARD' }).click();
+    await expect(service).toHaveValue('ROAD_STANDARD');
     await expect(page.getByLabel('Khung giờ lấy hàng')).toHaveValue('');
     expect(requests).toEqual([serviceCode, null]);
-    await page.locator('#pilot-method').selectOption('drop-off');
+    await page.getByRole('radio', { name: 'Gửi tại bưu cục', exact: true }).check();
     await service.selectOption(serviceCode);
     const sent = page.waitForRequest(r => r.url().endsWith('/quotes'));
     await page.getByRole('button', { name: 'Lấy báo giá mô phỏng', exact: true }).click();
@@ -178,20 +179,44 @@ test('pilot quote countdown expires without sending a booking or extending the q
   const calls = await pilotFixture(context, true); await page.clock.install(); await page.goto('/personal/drafts/' + draftId); await page.getByLabel('Tôi xác nhận chỉ khai hàng thông thường', { exact: false }).check(); await page.getByRole('button', { name: 'Lấy báo giá mô phỏng', exact: true }).click(); await expect(page.getByRole('timer')).toBeVisible(); await page.clock.runFor(3000); await expect(page.getByRole('timer')).toContainText('không còn hiệu lực'); await expect(page.getByRole('button', { name: 'Xác nhận đặt vận đơn mô phỏng', exact: true })).toBeDisabled(); expect(calls.filter(v => v.path.endsWith('/bookings'))).toHaveLength(0); expect(calls.filter(v => v.path.endsWith('/quotes') && v.method === 'POST')).toHaveLength(1);
 });
 
+test('mobile entry explains invalid fields, keeps the key controls clear and focuses the next parcel', async ({ page, context }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  const calls = await pilotFixture(context);
+  await page.goto('/personal/create?draft=' + draftId);
+  const phone = page.locator('#sender-phone');
+  await expect(page.locator('#lengthMm0')).toHaveValue('10');
+  await phone.fill('012');
+  await expect(page.locator('.se-action-bar')).toHaveCSS('position', 'static');
+  await phone.press('Tab');
+  await expect(phone).toHaveAttribute('aria-invalid', 'true');
+  await expect(phone).toHaveAccessibleDescription(/số di động/);
+  await phone.fill('0912345678');
+  await expect(phone).not.toHaveAttribute('aria-invalid');
+  await page.locator('.se-add-parcel').click();
+  await expect(page.locator('.se-parcel input[id^="parcel-description-"]').last()).toBeFocused();
+  await page.locator('.se-parcel-heading button').last().click();
+  await expect(page.locator('.se-parcel input[id^="parcel-description-"]').last()).toBeFocused();
+  expect(calls.filter(c => c.method !== 'GET' && !c.path.endsWith('/refresh'))).toHaveLength(0);
+});
+
 test('entry reviews a saved snapshot before quote and locks editing through an unknown booking', async ({ page, context }) => {
   const calls = await pilotFixture(context); await page.goto('/personal/create?draft=' + draftId);
   await expect(page.locator('#lengthMm0')).toHaveValue('10');
+  const step = page.locator('.se-steps [aria-current=step]');
+  await expect(step).toContainText('Thông tin đơn');
   await expect(page.locator('.se-action-bar')).toContainText('Chưa có báo giá');
   await page.getByRole('button', { name: 'Tiếp tục báo giá →', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Xác nhận thông tin & báo giá', exact: true })).toBeFocused();
+  await expect(step).toContainText('Dịch vụ & cước');
   await expect(page.locator('#sender-name')).toHaveCount(0);
   expect(calls.filter(c => c.method !== 'GET' && !c.path.endsWith('/refresh'))).toHaveLength(0);
   await expect(page.getByRole('button', { name: 'Lấy báo giá mô phỏng', exact: true })).toBeDisabled();
   await page.getByLabel('Tôi xác nhận chỉ khai hàng thông thường', { exact: false }).check();
   await page.getByRole('button', { name: 'Lấy báo giá mô phỏng', exact: true }).click();
   await expect(page.locator('.pb-total')).toContainText('25.000 VND');
+  await expect(step).toContainText('Xác nhận');
   await page.screenshot({ path: '../../../.demo/argopost-create-review.png', fullPage: true, animations: 'disabled' });
-  await page.getByRole('button', { name: 'Xác nhận đặt vận đơn mô phỏng', exact: true }).click();
+  await page.getByRole('button', { name: 'Xác nhận đặt vận đơn mô phỏng', exact: true }).click(); await page.getByRole('dialog').getByRole('button', { name: 'Xác nhận tạo đơn', exact: true }).click();
   await expect(page.getByRole('button', { name: '← Chỉnh sửa thông tin', exact: true })).toBeDisabled();
   await page.getByRole('button', { name: 'Kiểm tra kết quả booking', exact: true }).click();
   await expect(page.locator('.pb-shipment-heading')).toContainText('UNPAID');
@@ -434,7 +459,7 @@ test('Pickup Personal · explicit schedule and draft binding', async ({ page, co
   await pilotFixture(context, false, undefined, true);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/personal/drafts/' + draftId);
-  await page.getByLabel('Cách gửi hàng').selectOption('pickup');
+  await page.getByRole('radio', { name: 'Lấy tại địa chỉ người gửi', exact: true }).check();
   const price = page.getByRole('button', { name: 'Lấy báo giá mô phỏng', exact: true });
   await page.getByLabel('Tôi xác nhận chỉ khai hàng thông thường', { exact: false }).check();
   await expect(price).toBeDisabled();
@@ -449,7 +474,7 @@ test('Pickup Personal · explicit schedule and draft binding', async ({ page, co
   await page.getByRole('button', { name: 'Cập nhật lịch' }).click();
   await expect(price).toBeDisabled();
   await expect(page.locator('.pb-total')).toHaveCount(0);
-  await page.getByLabel('Cách gửi hàng').selectOption('drop-off');
+  await page.getByRole('radio', { name: 'Gửi tại bưu cục', exact: true }).check();
   await expect(choices).toHaveCount(0);
   await expect(price).toBeEnabled();
 });
@@ -459,13 +484,21 @@ test('Pickup Personal · changed tariff on both Booking and first recovery keeps
   await pilotFixture(context, false, undefined, true, recovery);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/personal/drafts/' + draftId);
-  await page.getByLabel('Cách gửi hàng').selectOption('pickup');
+  await page.getByRole('radio', { name: 'Lấy tại địa chỉ người gửi', exact: true }).check();
   await page.getByLabel('Tôi xác nhận chỉ khai hàng thông thường', { exact: false }).check();
   await page.getByLabel('Khung giờ lấy hàng').selectOption(slot.slotId);
   await page.getByRole('button', { name: 'Lấy báo giá mô phỏng', exact: true }).click();
   const confirm = page.getByRole('button', { name: 'Xác nhận đặt vận đơn mô phỏng' });
   const recover = page.getByRole('button', { name: 'Kiểm tra kết quả booking', exact: true });
   await confirm.click();
+  const dialog = page.getByRole('dialog', { name: 'Xác nhận đơn gửi' });
+  await expect(dialog).toContainText('09:00');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(confirm).toBeFocused();
+  expect(recovery.writes).toHaveLength(0);
+  await confirm.click();
+  await dialog.getByRole('button', { name: 'Xác nhận tạo đơn', exact: true }).click();
   await expect(recover).toBeEnabled();
   await expect(confirm).toBeDisabled();
   await recover.click();
@@ -486,7 +519,7 @@ test('Pickup Personal · never submit a stale or unverified slot', async ({ page
   });
   await page.goto('/personal/drafts/' + draftId);
   await page.getByLabel('Tôi xác nhận chỉ khai hàng thông thường', { exact: false }).check();
-  await page.getByLabel('Cách gửi hàng').selectOption('pickup');
+  await page.getByRole('radio', { name: 'Lấy tại địa chỉ người gửi', exact: true }).check();
   const price = page.getByRole('button', { name: 'Lấy báo giá mô phỏng', exact: true });
   await expect(page.locator('.pb-pickup [role=alert]')).toContainText('Chưa tải được lịch');
   await expect(price).toBeDisabled();
@@ -496,8 +529,8 @@ test('Pickup Personal · never submit a stale or unverified slot', async ({ page
   await page.getByRole('button', { name: 'Cập nhật lịch' }).click();
   await page.getByLabel('Khung giờ lấy hàng').selectOption(slot.slotId);
   await expect(price).toBeEnabled();
-  await page.getByLabel('Cách gửi hàng').selectOption('drop-off');
-  await page.getByLabel('Cách gửi hàng').selectOption('pickup');
+  await page.getByRole('radio', { name: 'Gửi tại bưu cục', exact: true }).check();
+  await page.getByRole('radio', { name: 'Lấy tại địa chỉ người gửi', exact: true }).check();
   await expect(page.getByLabel('Khung giờ lấy hàng')).toHaveValue('');
   await expect(price).toBeDisabled();
   expect(calls.filter(call => call.path.endsWith('/quotes') || call.path.endsWith('/bookings'))).toHaveLength(0);

@@ -111,12 +111,12 @@ function Roster({ site, lock }: { site: string; lock: (busy: boolean) => void })
           <div className="cc-controls"><h2>Ca tại trạm</h2><button disabled={busy} onClick={() => refresh()}>Tải lại</button></div>
           {!data.page.rows.length ? <p>Trạm chưa có ca nào.</p>
             : <div className="ca-table" tabIndex={0} role="region" aria-label="Danh sách ca">
-              <table><thead><tr><th>Thời gian</th><th>Thu ngân</th><th>Trạng thái</th><th>Chi tiết</th></tr></thead>
+              <table data-records=""><thead><tr><th>Thời gian</th><th>Thu ngân</th><th>Trạng thái</th><th>Chi tiết</th></tr></thead>
                 <tbody>{data.page.rows.map(r => <tr key={r.shift.id} aria-current={selected?.shift.id === r.shift.id || undefined}>
-                  <th scope="row">{date(r.start)}<br />đến {date(r.end)}</th>
-                  <td>{name(r.cashierId)}<small>{r.cashierId.slice(-8)}</small></td>
-                  <td>{actions[r.action]}</td>
-                  <td><button disabled={busy} aria-label={'Lịch sử ca ' + r.shift.id.slice(-8)} onClick={() => void detail(r)}>Lịch sử</button></td>
+                  <th data-label="Thời gian" scope="row">{date(r.start)}<br />đến {date(r.end)}</th>
+                  <td data-label="Thu ngân">{name(r.cashierId)}<small>{r.cashierId.slice(-8)}</small></td>
+                  <td data-label="Trạng thái">{actions[r.action]}</td>
+                  <td data-label="Chi tiết"><button disabled={busy} aria-label={'Lịch sử ca ' + r.shift.id.slice(-8)} onClick={() => void detail(r)}>Lịch sử</button></td>
                 </tr>)}</tbody></table></div>}
           <div className="cc-controls">
             {query.after && <button disabled={busy} onClick={() => refresh()}>Trang đầu</button>}

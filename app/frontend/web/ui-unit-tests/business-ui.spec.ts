@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { operationsFixture } from './support/business-report-fixture';
 import type { BrowserContext, Route } from '@playwright/test';
 import { businessContextsFixture, businessReportFixture, organizationA, organizationB } from './support/business-fixture';
 const account = '10000000-0000-4000-8000-000000000001';
@@ -28,7 +29,13 @@ test('Business opens current Backend context with truthful source states and dis
 });
 test('real contexts switch organization and omit finance/team for a limited member', async ({ page, context }) => {
   await fixture(context); await page.goto('/merchant/' + organizationA + '/overview'); await expect(page.getByRole('heading', { name: 'Chi phí vận chuyển' })).toBeVisible();
-  await page.getByRole('button', { name: 'Synthetic Store A', exact: true }).click(); await page.getByRole('link', { name: /Synthetic Store B/ }).click();
+  await page.getByRole('button', { name: 'Synthetic Store A', exact: true }).click();
+  const choices = page.getByRole('group', { name: 'Chọn không gian làm việc' });
+  await expect(choices.locator('a[aria-current=page]')).toHaveText(/Synthetic Store A.*Chủ doanh nghiệp/);
+  await expect(choices.locator('a:not([aria-current]) > svg')).toHaveCount(0);
+  await choices.locator('.pw-workspace-context-list').dispatchEvent('scroll');
+  await expect(choices).toBeVisible();
+  await page.getByRole('link', { name: /Synthetic Store B/ }).click();
   await expect(page.getByRole('heading', { name: 'Synthetic Store B', exact: true })).toBeVisible(); await expect(page.locator('.bw-kpi')).toHaveCount(4); await expect(page.getByRole('heading', { name: 'Chi phí vận chuyển' })).toHaveCount(0); await expect(page.getByRole('heading', { name: 'Hoạt động nhân viên' })).toHaveCount(0); await expect(page.locator('.bw-metric-catalog')).not.toContainText('COD');
   await page.getByRole('button', { name: 'Synthetic Store B', exact: true }).click(); await page.getByRole('link', { name: /ArgoPost Personal/ }).click(); await expect(page).toHaveURL(/\/personal$/);
 });
@@ -56,10 +63,10 @@ for (const width of [360, 768, 1440]) test(`Business layout and workspace disclo
   await page.keyboard.press('Escape'); await expect(choice).toHaveCount(0);
   if (width === 360) await page.screenshot({ path: '../../../.demo/business-dashboard-review/business-ui-mobile.png', fullPage: true, animations: 'disabled' });
 });
-test('Business uses an accessible orange primary while returning to Personal restores navy', async ({ page, context }) => {
+test('Business uses accessible lime accents while Personal marks the active page with an underline', async ({ page, context }) => {
   await fixture(context); await page.goto('/merchant/' + organizationA + '/overview'); await expect(page.locator('.bw-kpi')).toHaveCount(4);
   const active = page.getByRole('navigation', { name: 'Điều hướng Business' }).getByRole('link', { name: 'Tổng quan', exact: true });
-  await expect(active).toHaveCSS('background-color', 'rgb(255, 122, 0)'); await expect(page.getByRole('button', { name: '30 ngày', exact: true })).toHaveCSS('background-color', 'rgb(255, 122, 0)');
+  await expect(active).toHaveCSS('background-color', 'rgb(235, 250, 189)'); await expect(page.getByRole('button', { name: '30 ngày', exact: true })).toHaveCSS('background-color', 'rgb(197, 255, 55)');
   const contrast = await active.evaluate(element => {
     const style = getComputedStyle(element), luminance = (text: string) => { const rgb = text.match(/[\d.]+/g)!.slice(0, 3).map(Number).map(n => { const s = n / 255; return s <= .04045 ? s / 12.92 : ((s + .055) / 1.055) ** 2.4; }); return rgb[0] * .2126 + rgb[1] * .7152 + rgb[2] * .0722; };
     const a = luminance(style.color), b = luminance(style.backgroundColor); return (Math.max(a, b) + .05) / (Math.min(a, b) + .05);
@@ -68,7 +75,8 @@ test('Business uses an accessible orange primary while returning to Personal res
   await page.setViewportSize({ width: 360, height: 1000 }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: '../../../.demo/business-shipping-review/business-orange-mobile.png', fullPage: true, animations: 'disabled' });
   await page.getByRole('button', { name: 'Synthetic Store A', exact: true }).click(); await page.getByRole('link', { name: /ArgoPost Personal/ }).click();
-  await page.setViewportSize({ width: 1280, height: 900 }); await expect(page.getByRole('navigation', { name: 'Điều hướng Personal' }).getByRole('link', { name: 'Tổng quan', exact: true })).toHaveCSS('background-color', 'rgb(11, 45, 91)');
+  await page.setViewportSize({ width: 1280, height: 900 }); const personal = page.getByRole('navigation', { name: 'Điều hướng Personal' }).getByRole('link', { name: 'Tổng quan', exact: true });
+  await expect(personal).toHaveAttribute('aria-current', 'page'); await expect(personal).toHaveCSS('border-bottom-color', 'rgb(144, 191, 32)'); await expect(personal).toHaveCSS('border-bottom-width', '3px');
   await expect(page.locator('.cp-business-portal')).toHaveCount(0);
 });
 
@@ -87,4 +95,24 @@ test('Business workspace header uses a visible keyboard focus indicator at 1280p
   await expect(page.getByRole('group', { name: 'Chọn không gian làm việc' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(workspace).toBeFocused();
+});
+
+test('Business dashboard reads scoped operations totals, keeps the exclusive end date and omits money', async ({ page, context }) => {
+  const member = { ...businessContextsFixture[1], permissions: ['dashboard.read', 'shipment.reports.read', 'shipment.draft.read'] };
+  const calls = await fixture(context, async (route, path) => {
+    const query = new URL(route.request().url()).searchParams;
+    if (path.endsWith('/business-contexts')) await route.fulfill({ headers: { 'Cache-Control': 'no-store' }, json: { schemaVersion: 'BUSINESS_CONTEXTS_V1', items: [member] } });
+    else if (path.endsWith('/operations-reports')) await route.fulfill({ headers: { 'Cache-Control': 'no-store' }, json: operationsFixture(query, false, organizationB) });
+    else return false;
+    return true;
+  });
+  await page.goto('/merchant/' + organizationB + '/overview');
+  await expect(page.locator('.bw-kpi strong')).toHaveText(['2', '3', '1,5 kg', '1']);
+  await expect(page.locator('.bw-dashboard')).not.toContainText('Bảng kê cước');
+  const query = new URLSearchParams(calls.find(c => c.path.endsWith('/operations-reports'))?.query);
+  await page.getByRole('link', { name: 'Vận đơn chưa phân công', exact: true }).click();
+  const drill = new URL(page.url()).searchParams;
+  expect(drill.get('from')).toBe(query.get('from'));
+  expect(drill.get('until')).toBe(query.get('until'));
+  expect(drill.get('assignee')).toBe('NONE');
 });

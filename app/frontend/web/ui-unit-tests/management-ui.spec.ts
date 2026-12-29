@@ -40,6 +40,12 @@ test('management reconciles KPI status and source pages through URL Back and For
 });
 test('advanced filters are sent together to Backend and reset page rather than hiding local rows', async ({ page, context }) => {
   const reads = await fixture(context); await page.goto('/personal/shipments?page=1'); await expect(page.locator('.pm-table tbody tr')).toHaveCount(20);
+  const filters = page.getByRole('button', { name: 'Bộ lọc', exact: true });
+  await expect(filters).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.locator('#pc-filters')).toBeHidden();
+  await filters.focus(); await page.keyboard.press('Enter');
+  await expect(filters).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('#pc-filters')).toBeVisible();
   await page.getByLabel('Người nhận', { exact: true }).fill('Synthetic contact'); await page.getByLabel('Từ ngày', { exact: true }).fill('2026-11-02'); await page.getByLabel('Đến ngày', { exact: true }).fill('2026-11-02');
   await page.getByLabel('Trạng thái', { exact: true }).selectOption('AT_STATION'); await page.getByLabel('Dịch vụ', { exact: true }).selectOption('ROAD_STANDARD'); await page.getByLabel('Tuyến gửi hàng', { exact: true }).selectOption('SIM-A1/SIM-A2'); await page.getByLabel('Nghĩa vụ cước', { exact: true }).selectOption('UNPAID'); await page.getByLabel('Sắp xếp', { exact: true }).selectOption('FEE_DESC');
   await page.getByRole('button', { name: 'Tìm vận đơn', exact: true }).click(); await expect(page.locator('.pm-table tbody tr')).toHaveCount(8);
@@ -98,6 +104,11 @@ for (const width of [1440, 768, 390]) test(`management responsive table and acti
   await fixture(context); await page.setViewportSize({ width, height: 960 }); await page.goto('/personal/shipments'); await expect(page.locator('.pm-table tbody tr')).toHaveCount(20);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   const region = page.getByRole('region', { name: 'Bảng quản lý vận đơn', exact: true }); await region.focus(); await page.keyboard.press('ArrowRight'); await expect(region).toBeVisible();
+  if (width === 390) {
+    await expect(region.locator('.pm-inline-label').first()).toBeVisible();
+    expect(await region.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+    await expect(region.getByRole('row')).toHaveCount(21);
+  }
   await page.getByText('Chọn cột', { exact: true }).click();
   const menu = page.locator('.pm-column-picker>div'), box = await menu.boundingBox();
   expect(box!.x).toBeGreaterThanOrEqual(0); expect(box!.x + box!.width).toBeLessThanOrEqual(width);
@@ -224,6 +235,7 @@ test('handling with another Parcel set fails closed before rendering foreign bar
 
 test('too-wide date filter is explained before querying and unknown sort is never applied client-side', async ({ page, context }) => {
   const reads = await fixture(context); await page.goto('/personal/shipments'); await expect(page.locator('.pm-table tbody tr')).toHaveCount(20);
+  await page.getByRole('button', { name: 'Bộ lọc', exact: true }).click();
   const before = reads.length; await page.getByLabel('Từ ngày', { exact: true }).fill('2024-01-01'); await page.getByLabel('Đến ngày', { exact: true }).fill('2026-01-01');
   await page.getByRole('button', { name: 'Tìm vận đơn', exact: true }).click(); await expect(page.getByRole('alert')).toContainText('tối đa 366 ngày'); expect(reads.length).toBe(before);
   await page.goto('/personal/shipments?sort=UPDATED'); await expect(page.getByRole('alert')).toContainText('Bộ lọc không hợp lệ'); await expect(page.locator('.pm-table')).toHaveCount(0);
