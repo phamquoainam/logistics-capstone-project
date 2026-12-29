@@ -164,7 +164,14 @@ export function WorkspaceShell({ subject, children, business, noticeContextReady
       </>}{business && showStatements(business) && <NavLink to={'/merchant/' + business.organizationId + '/statements'}><Icon name="label" /><span>Bản kê COD</span></NavLink>}
       {business && <NavLink to={'/merchant/' + business.organizationId + '/team'}><Icon name="user" /><span>Nhân sự & Phân quyền</span></NavLink>} </nav>{business && <div className="pw-member"><span className="pw-avatar" aria-hidden="true">{avatar}</span><strong>{subject.displayName}</strong></div>}<Link className="pw-sidebar-foot" to="/support"><Icon name="help" /><span>Trung tâm trợ giúp</span><Icon name="arrow" /></Link>
     </aside>
-    <div className="pw-content" inert={sidebar}><main id="main-content" key={`${subject.accountId}:${subject.securityVersion}:${location.pathname}`}>{children}</main><footer className="pw-footer"><span>© {new Date().getFullYear()} ArgoPost</span><Link to="/support">Trung tâm trợ giúp <Icon name="arrow" /></Link></footer></div>
+    <div className="pw-content" inert={sidebar}>
+      <main id="main-content" key={`${subject.accountId}:${subject.securityVersion}:${location.pathname}`} onFocus={({ target }) => {
+        const nav = target.parentElement;
+        if (nav?.tagName === 'NAV' && nav.scrollWidth > nav.clientWidth && target.matches(':focus-visible')) {
+          target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        }
+      }}>{children}</main>
+      <footer className="pw-footer"><span>© {new Date().getFullYear()} ArgoPost</span><Link to="/support">Trung tâm trợ giúp <Icon name="arrow" /></Link></footer></div>
   </div>;
 }
 
