@@ -67,13 +67,24 @@ public final class JdbcBusinessQuotes implements BusinessQuotes {
             """,Boolean.class,c.id(),c.version(),c.organizationId(),tariff,Timestamp.from(issued),Timestamp.from(now)));
     }
     @Override public Map<RoadService,PilotQuotes.Rules> dropOffOffers(Access a) {
-        var c=active(a);
-        var now=clock.instant();
-        var offers=new EnumMap<RoadService,PilotQuotes.Rules>(RoadService.class);
-        protection.dropOffOffers(now).forEach((service,rules)->{
-            if (supplemented(c,rules.version(),now,now)) offers.put(service,rules);
-        });
+        var offers=contractOffers(active(a),clock.instant());
         a.requireCurrent();
+        return offers;
+    }
+    private Map<RoadService,PilotQuotes.Rules> contractOffers(Contract c, Instant now) {
+        if (!protection.serviceBookingEnabled()) return Map.of();
+        // A later public publication must not replace or hide an effective supplement.
+        var rows=jdbc.query("""
+                SELECT service_code,tariff_version FROM pricing.organization_contract_service
+                WHERE (contract_id,contract_version,organization_id)=(?,?,?)
+                  AND effective_from<=? AND effective_to>?
+                """,(r,n)->Map.entry(RoadService.valueOf(r.getString(1)),r.getString(2)),
+                c.id(),c.version(),c.organizationId(),Timestamp.from(now),Timestamp.from(now));
+        var offers=new EnumMap<RoadService,PilotQuotes.Rules>(RoadService.class);
+        for (var row:rows) {
+            var rules=protection.issuedRules(row.getValue(),now).orElseThrow(()->fail(PILOT_DISABLED));
+            if (offers.put(row.getKey(),rules)!=null) throw fail(PILOT_DISABLED);
+        }
         return Map.copyOf(offers);
     }
     private Quote row(ResultSet r,int ignored)throws SQLException{return new Quote(r.getObject("id",UUID.class),r.getObject("organization_id",UUID.class),r.getObject("facility_id",UUID.class),r.getObject("creator_account_id",UUID.class),r.getObject("organization_preparation_id",UUID.class),r.getLong("organization_preparation_version"),r.getObject("contract_id",UUID.class),r.getLong("contract_version"),r.getString("tariff_version"),new PilotQuotes.Route(r.getString("coverage_version"),r.getString("origin_code"),r.getString("destination_code"),r.getString("classification"),r.getString("drop_off_code")),Arrays.asList(JSON.readValue(r.getString("parcel_facts"),PilotQuotes.Parcel[].class)),Arrays.asList(JSON.readValue(r.getString("fee_lines"),PilotQuotes.Line[].class)),r.getLong("total_vnd"),"SIMULATION_NOT_TAX_INVOICE",r.getTimestamp("created_at").toInstant(),r.getTimestamp("expires_at").toInstant(),r.getObject("consumed_by",UUID.class),selection(r),JdbcPilotQuoteStore.readPickup(r));}
@@ -100,11 +111,13 @@ public final class JdbcBusinessQuotes implements BusinessQuotes {
         if ("LOCAL".equals(in.route().classification()) && (in.pickup()!=null || in.codAmountVnd()!=null)) throw fail(UNSUPPORTED_ROUTE);
         if (in.serviceCode()!=null || "LOCAL".equals(in.route().classification()))
             Objects.requireNonNullElse(in.serviceCode(),RoadService.ROAD_STANDARD).requireOutbound(in.route(),in.pickup()!=null);
-        var rules=in.serviceCode()==null ? rules(a) : dropOffOffers(a).get(in.serviceCode());
+        Instant now=clock.instant().truncatedTo(ChronoUnit.MICROS);
+        var rules=in.serviceCode()==null ? protection.issuedRules(c.tariffVersion(),now).orElseThrow(()->fail(PILOT_DISABLED))
+                : contractOffers(c,now).get(in.serviceCode());
         if (rules==null) throw fail(UNSUPPORTED_ROUTE);
         List<PilotQuotes.Line> lines;
         try{lines=RoadTariffCalculation.calculate(rules,in.route().classification(),in.parcels());}catch(IllegalArgumentException invalid){throw fail(PARCEL_NOT_ELIGIBLE);}
-        long total=0;for(var l:lines)total=Math.addExact(total,l.feeVnd());Instant now=clock.instant().truncatedTo(ChronoUnit.MICROS);UUID target=UUID.randomUUID();var route=in.route();String kid=protection.activeKey();
+        long total=0;for(var l:lines)total=Math.addExact(total,l.feeVnd());UUID target=UUID.randomUUID();var route=in.route();String kid=protection.activeKey();
         var schedule = pickup.issue(a, route, in.pickup(), rules, now);
         if (schedule != null) {
             if (in.codAmountVnd() != null) throw fail(VALIDATION_FAILED);

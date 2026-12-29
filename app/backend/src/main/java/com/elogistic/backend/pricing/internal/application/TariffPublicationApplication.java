@@ -18,7 +18,16 @@ public final class TariffPublicationApplication implements TariffPublications {
     private final Clock clock;
     private final Supplier<UUID> ids;
     private final boolean enabled;
+    private final RoadService selected;
     public TariffPublicationApplication(TariffPublicationStore store, Clock clock, Supplier<UUID> ids, boolean enabled) {
+        this(store,clock,ids,enabled,RoadService.ROAD_STANDARD);
+    }
+    @Override public TariffPublications forService(RoadService service) {
+        return new TariffPublicationApplication(store,clock,ids,enabled,service);
+    }
+    private TariffPublicationApplication(TariffPublicationStore store, Clock clock, Supplier<UUID> ids,
+                                         boolean enabled, RoadService service) {
+        this.selected = Objects.requireNonNull(service);
         this.store = Objects.requireNonNull(store); this.clock = Objects.requireNonNull(clock);
         this.ids = Objects.requireNonNull(ids); this.enabled = enabled;
     }
@@ -27,6 +36,8 @@ public final class TariffPublicationApplication implements TariffPublications {
     private void authorize(Access access, Catalog catalog, Permission permission) {
         access.requireCurrent();
         if (!enabled || !("LOCAL".equals(access.environment()) || "TEST".equals(access.environment()))) throw fail(PILOT_DISABLED);
+        if (catalog.policy().local()!=null && !"TEST".equals(access.environment())) throw fail(PILOT_DISABLED);
+        if (!selected.name().equals(catalog.routes().getFirst().scope().serviceCode())) throw fail(RESOURCE_NOT_FOUND);
         // A service-wide tariff affects every canonical route: one route grant cannot publish it.
         for (var route : catalog.routes()) access.require(route.scope(), permission);
     }
@@ -35,10 +46,10 @@ public final class TariffPublicationApplication implements TariffPublications {
         if (!enabled || !("LOCAL".equals(access.environment()) || "TEST".equals(access.environment()))) throw fail(PILOT_DISABLED);
         if (access.accountId() == null) throw fail(DEPENDENCY_UNAVAILABLE);
         store.requireJoinedWriteTransaction();
-        var catalog = checked(store.catalog());
+        var catalog = checked(store.catalog(selected));
         authorize(access, catalog, permission);
         store.lockService(catalog.routes().getFirst().scope().serviceCode());
-        var locked = checked(store.catalog());
+        var locked = checked(store.catalog(selected));
         if (!locked.equals(catalog)) throw fail(PRECONDITION_STALE);
         authorize(access, locked, permission);
         return locked;
@@ -62,8 +73,10 @@ public final class TariffPublicationApplication implements TariffPublications {
                     || scope.originCode().isBlank() || scope.destinationCode().isBlank()
                     || scope.originCode().equals(scope.destinationCode()) || !scopes.add(scope)
                     || !scope.serviceCode().equals(first.serviceCode()) || !scope.datasetVersion().equals(first.datasetVersion())
-                    || route.classification() == null || !Set.of("INTRA", "INTER").contains(route.classification())) throw fail(DEPENDENCY_UNAVAILABLE);
+                    || route.classification() == null || !Set.of("INTRA", "INTER", "LOCAL").contains(route.classification())) throw fail(DEPENDENCY_UNAVAILABLE);
         }
+        if ((policy.local()!=null) != catalog.routes().stream().anyMatch(r -> "LOCAL".equals(r.classification())))
+            throw fail(DEPENDENCY_UNAVAILABLE);
         return new Catalog(catalog.routes().stream().sorted(Comparator.comparing((Route r) -> r.scope().originCode())
             .thenComparing(r -> r.scope().destinationCode())).toList(), policy);
     }
@@ -71,7 +84,7 @@ public final class TariffPublicationApplication implements TariffPublications {
         var p = catalog.policy();
         return new PilotQuotes.Rules(version, rates.intraFirstVnd(), rates.intraStepVnd(), rates.interFirstVnd(),
             rates.interStepVnd(), p.stepGrams(), p.volumetricDivisor(), p.maxParcels(), p.maxActualGrams(),
-            p.maxDimensionMm(), p.maxGirthMm(), p.ttlSeconds(), p.taxTreatment());
+            p.maxDimensionMm(), p.maxGirthMm(), p.ttlSeconds(), p.taxTreatment(), rates.local());
     }
     private void validate(Change change, Catalog catalog) {
         if (change == null || change.rates() == null || change.effectiveFrom() == null
@@ -81,12 +94,15 @@ public final class TariffPublicationApplication implements TariffPublications {
         if (r.intraFirstVnd() <= 0 || r.intraStepVnd() <= 0 || r.interFirstVnd() <= 0 || r.interStepVnd() <= 0) throw fail(VALIDATION_FAILED);
         // Technical exact-integer wire/arithmetic ceiling, not a business rate or new pricing formula.
         var p = catalog.policy();
+        if ((p.local()==null)!=(r.local()==null)) throw fail(VALIDATION_FAILED);
         BigInteger step = BigInteger.valueOf(p.stepGrams());
         BigInteger divisor = BigInteger.valueOf(p.volumetricDivisor()).multiply(step);
         BigInteger volume = BigInteger.valueOf(p.maxDimensionMm()).pow(3);
         BigInteger maximumSteps = volume.add(divisor).subtract(BigInteger.ONE).divide(divisor)
             .max(BigInteger.valueOf(p.maxActualGrams()).add(step).subtract(BigInteger.ONE).divide(step));
-        for (var amounts : List.of(new long[]{r.intraFirstVnd(), r.intraStepVnd()}, new long[]{r.interFirstVnd(), r.interStepVnd()})) {
+        var bands = new ArrayList<>(List.of(new long[]{r.intraFirstVnd(), r.intraStepVnd()}, new long[]{r.interFirstVnd(), r.interStepVnd()}));
+        if (r.local()!=null) bands.add(new long[]{r.local().firstVnd(), r.local().stepVnd()});
+        for (var amounts : bands) {
             var ceiling = BigInteger.valueOf(amounts[0]).add(maximumSteps.subtract(BigInteger.ONE).multiply(BigInteger.valueOf(amounts[1])))
                 .multiply(BigInteger.valueOf(p.maxParcels()));
             if (ceiling.compareTo(BigInteger.valueOf(9_007_199_254_740_991L)) > 0) throw fail(VALIDATION_FAILED);
@@ -98,7 +114,9 @@ public final class TariffPublicationApplication implements TariffPublications {
         if (previous.isEmpty()) return null;
         var receipt = previous.get();
         if (!receipt.actor().equals(access.accountId()) || !receipt.key().equals(key)) throw fail(DEPENDENCY_UNAVAILABLE);
-        authorize(access, checked(receipt.result().catalog()), permission);
+        var previousCatalog = checked(receipt.result().catalog());
+        if (!selected.name().equals(previousCatalog.routes().getFirst().scope().serviceCode())) throw fail(IDEMPOTENCY_CONFLICT);
+        authorize(access, previousCatalog, permission);
         if (!receipt.binding().equals(binding)) throw fail(IDEMPOTENCY_CONFLICT);
         return receipt.result();
     }
@@ -107,9 +125,11 @@ public final class TariffPublicationApplication implements TariffPublications {
         var draft = store.draftForUpdate(id).orElseThrow(() -> fail(RESOURCE_NOT_FOUND));
         var original = checked(draft.catalog());
         authorize(access, original, permission);
+        if (draft.publishedVersion() != null) throw fail(ALREADY_PUBLISHED);
+        if (catalog.policy().local()!=null && !original.policy().version().equals(catalog.policy().version()))
+            throw fail(PRECONDITION_STALE);
         if (!original.routes().equals(catalog.routes())
                 || !rules(original, draft.change().rates(), "POLICY").equals(rules(catalog, draft.change().rates(), "POLICY"))) throw fail(PRECONDITION_STALE);
-        if (draft.publishedVersion() != null) throw fail(ALREADY_PUBLISHED);
         if (draft.version() != expectedVersion) throw fail(PRECONDITION_STALE);
         return draft;
     }
@@ -150,7 +170,8 @@ public final class TariffPublicationApplication implements TariffPublications {
         validate(before.change(), catalog);
         String service = catalog.routes().getFirst().scope().serviceCode();
         if (store.publicationAt(service, before.change().effectiveFrom())) throw fail(EFFECTIVE_DATE_CONFLICT);
-        String published = "ARGO-ROAD-" + Objects.requireNonNull(ids.get()).toString().toUpperCase(Locale.ROOT);
+        String prefix = catalog.policy().local() == null ? "ARGO-ROAD-" : selected.publicationPrefix();
+        String published = prefix + Objects.requireNonNull(ids.get()).toString().toUpperCase(Locale.ROOT);
         var after = new Draft(before.id(), Math.incrementExact(before.version()), before.catalog(), before.change(),
             before.createdBy(), before.createdAt(), now(), published);
         var publication = new Publication(published, after, rules(catalog, after.change().rates(), published), access.accountId(), now());

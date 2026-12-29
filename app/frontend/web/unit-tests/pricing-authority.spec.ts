@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { createStaffClient } from '../src/customer/staff-client';
+import { bookedService } from '../src/customer/pilot-locations';
 import { pricingCatalog, pricingPreview } from '../src/customer/pricing-data';
 const actor = '10000000-0000-4000-8000-000000000001', key = '20000000-0000-4000-8000-000000000001';
 function fixture(subject: Record<string, unknown> = {}, responder?: (path: string) => Response) {
@@ -37,4 +38,38 @@ test('Pricing parser rejects incomplete catalog, unsafe money and inconsistent p
   expect(() => pricingCatalog({ routes: [], policy: {} })).toThrow();
   const preview = { feeLines: [{ parcelNumber: 1, actualGrams: 700, chargeableGrams: 1000, feeVnd: 28000 }], totalVnd: 28000, currency: 'VND', taxTreatment: 'SIMULATION_NOT_TAX_INVOICE' };
   expect(pricingPreview(preview).totalVnd).toBe(28000); expect(() => pricingPreview({ ...preview, totalVnd: 1 })).toThrow(); expect(() => pricingPreview({ ...preview, totalVnd: Number.MAX_SAFE_INTEGER + 1 })).toThrow();
+});
+
+test('Pricing binds service queries and rejects duplicate or unknown service codes', async () => {
+  const f = fixture();
+  await f.client.initialize();
+  const path = 'pricing-operations/tariffs?page=0&serviceCode=ROAD_ECO';
+  await f.client.pricingRequest(path, v => v);
+  expect(f.calls.at(-1)?.path).toBe('/api/v1/' + path);
+  const before = f.calls.length;
+  for (const suffix of ['&serviceCode=ROAD_EXPRESS', '_OTHER', '&account=external']) {
+    await expect(async () => f.client.pricingRequest(path + suffix, v => v)).rejects.toMatchObject({ code: 'AUTHORITY_REQUIRED' });
+  }
+  expect(f.calls).toHaveLength(before);
+});
+
+test('Published service labels remain bound to complete version IDs', () => {
+  const suffix = '1A2B3C4D-1111-2222-3333-444455556666';
+  for (const name of ['STANDARD', 'ECO', 'EXPRESS']) {
+    expect(bookedService('ARGO-ROAD-' + name + '-' + suffix)).toBe('ROAD_' + name);
+  }
+  expect(bookedService('ARGO-ROAD-TARIFF-1')).toBe('ROAD_STANDARD');
+  expect(bookedService('ARGO-ROAD-EXPRESS-' + suffix + 'F')).toBeUndefined();
+});
+
+test('Local prices require both exact amounts and a local route on the selected service', () => {
+  const scope = { serviceCode: 'ROAD_ECO', datasetVersion: 'DATA', originCode: 'A', destinationCode: 'B' };
+  const routes = [{ scope, classification: 'LOCAL' }];
+  const policy = { version: 'ECO-1', intraFirstVnd: 10, intraStepVnd: 2, interFirstVnd: 20, interStepVnd: 4, stepGrams: 500, volumetricDivisor: 5000, maxParcels: 5, maxActualGrams: 20000, maxDimensionMm: 1000, maxGirthMm: 2000, ttlSeconds: 900, taxTreatment: 'SIMULATION_NOT_TAX_INVOICE' };
+  const local = { firstVnd: 7, stepVnd: 1 };
+  expect(pricingCatalog({ routes, policy: { ...policy, local } }).policy.local).toEqual(local);
+  expect(() => pricingCatalog({ routes, policy })).toThrow();
+  for (const invalid of [{ firstVnd: 7 }, { ...local, stepVnd: 0 }, { ...local, firstVnd: Number.MAX_SAFE_INTEGER + 1 }]) {
+    expect(() => pricingCatalog({ routes, policy: { ...policy, local: invalid } })).toThrow();
+  }
 });

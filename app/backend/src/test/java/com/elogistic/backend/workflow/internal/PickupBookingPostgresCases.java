@@ -313,6 +313,15 @@ public final class PickupBookingPostgresCases {
                 PickupRequestLock.change(source),orders,network,eligibility);
         var pool = new JdbcPickupPool(source,"TEST",()->true,orders,eligibility,network,()->false,true);
         var operator = new PickupPoolWorkflow(ops,pool);
+        String events="SELECT kind FROM dispatch.pickup_assignment WHERE request_id=? ORDER BY kind";
+        assertEquals(List.of("BOOK"),jdbc.queryForList(events,String.class,request.id()));
+        var choices = operator.candidates(new StaffRequestContext.Request(randomUUID(),"scoped-issued-ops"),
+                () -> new com.elogistic.backend.dispatch.api.PickupPoolReads.Candidates(station,request,null,25));
+        assertNull(choices.nextAfter());
+        assertEquals(2,choices.items().size());
+        assertEquals(choices.items().getFirst().id(),choices.recommendedCourierId());
+        assertEquals(List.of("BOOK"),jdbc.queryForList(events,String.class,request.id()));
+        System.out.println("PICKUP_CANDIDATE_READ_TWO_ELIGIBLE_NO_WRITE=PASS");
         var first = ops.execute("scoped-issued-ops",randomUUID(),c->commands.assign(
                 PickupDispatchContext.dispatcher(ops,c),station,request,alternate,randomUUID())).assignment();
         var replace = new PickupAssignmentCommands.Selection(station,request,driver,randomUUID(),

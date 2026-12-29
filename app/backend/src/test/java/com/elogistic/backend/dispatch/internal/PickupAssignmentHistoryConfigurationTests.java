@@ -129,8 +129,10 @@ class PickupAssignmentHistoryConfigurationTests {
         var first = new Work(new Ref(UUID.randomUUID(), 1), station);
         var second = new Work(new Ref(UUID.randomUUID(), 1), station);
         var third = new Work(new Ref(UUID.randomUUID(), 1), station);
-        assertEquals(express, PickupCourierCapacity.available("TEST", roster, shift.courier(), second,
-                express, Set.of(first), Map.of(first, eco)).slot());
+        var availability = PickupCourierCapacity.available("TEST", roster, shift.courier(), second,
+                express, Set.of(first), Map.of(first, eco));
+        assertEquals(express, availability.slot());
+        assertEquals(1, availability.remaining());
         var full = assertThrows(IllegalStateException.class, () -> PickupCourierCapacity.available("TEST", roster,
                 shift.courier(), third, base, Set.of(first, second), Map.of(first, eco, second, express)));
         assertEquals("PICKUP_COURIER_UNAVAILABLE", full.getMessage());

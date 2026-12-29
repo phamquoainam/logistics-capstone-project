@@ -1,7 +1,24 @@
 import { test, expect } from '@playwright/test';
-import { parseAssignmentCandidates, parseAssignmentLoad, parseAssignmentPage, parseAssignmentResult, validAssignmentCommand } from '../src/customer/delivery-assignments';
+import { assignmentWorkload, deliveryOptions, parseAssignmentCandidates, parseAssignmentLoad, parseAssignmentPage, parseAssignmentResult, validAssignmentCommand } from '../src/customer/delivery-assignments';
 import { createStaffClient } from '../src/customer/staff-client';
 import { assignmentFixture, assignmentId as id, assignmentSite as site, assignmentCourier as courier, assignmentTime as time } from './fixtures/delivery-assignments';
+
+test('site workload sums only assigned parcels and ranks only a complete candidate set', () => {
+  const a = { id: courier, displayName: 'A' }, b = { id, displayName: 'B' };
+  const candidates = { items: [a, b], nextAfter: null };
+  const row = { id, siteId: site, courierId: courier, version: 1, state: 'ASSIGNED' as const, updatedAt: time, parcelCount: 3 };
+  const first = assignmentWorkload({ items: [row], nextAfter: id });
+  const counts = assignmentWorkload({ items: [
+    { ...row, id: site, parcelCount: 2 }, { ...row, id: courier, courierId: id, state: 'REVOKED', parcelCount: 7 },
+  ], nextAfter: null }, first);
+  expect(counts.get(courier)).toBe(5);
+  expect(counts.has(id)).toBe(false);
+  expect(deliveryOptions(candidates)).toEqual([a, b]);
+  expect(deliveryOptions({ ...candidates, nextAfter: id }, counts)).toEqual([a, b]);
+  expect(deliveryOptions(candidates, counts)).toEqual([b, a]);
+  expect(deliveryOptions(candidates, counts, id)).toEqual([a]);
+  expect(candidates.items).toEqual([a, b]);
+});
 
 test('assignment full load retains201 exact immutable bindings and denies incomplete foreign private or reordered projections', () => {
   const full = assignmentFixture(201); expect(parseAssignmentLoad(full, site, id).labels).toHaveLength(201);

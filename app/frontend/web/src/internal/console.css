@@ -301,3 +301,26 @@
     .iw-state { padding: 16px; }
   }
 }
+
+.iw-portals .iw-contexts {
+  display: grid;
+  border-bottom: 1px solid #d8d7ce;
+  padding-bottom: 8px;
+  margin: 0 0 4px;
+  overflow-wrap: anywhere;
+}
+.iw-portals .iw-contexts :is(a, p) {
+  display: block;
+  margin: 0;
+  padding: 12px;
+  color: #161616;
+  border-radius: 4px;
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+  line-height: 1.4;
+}
+.iw-portals .iw-contexts :is(p, a:hover) { background: #f4f2eb; }
+.iw-portals .iw-contexts small { color: #5b5c54; font-size: 12px; font-weight: 400; }
+.iw-portals .iw-contexts a:focus-visible { outline: 2px solid #161616; outline-offset: -2px; }
+.iw-portals > div:has(.iw-contexts) { max-height: 75dvh; overflow-y: auto; max-width: calc(100vw - 88px); }

@@ -446,8 +446,9 @@ class ReportGuardTests(unittest.TestCase):
         # One additional linehaul guard checks forward and unavailable return proofs.
         # Shared Pickup shift coverage adds one required case in both DB modes.
         # J3 adds 12 intake review, 8 document and 2 OPS admission checks in both modes.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 2514, 17),
-                                      ('postgres', 3234, 5), ('foundation', 5, 0)]:
+        # Three scoped pricing and two Pickup recommendation cases apply to both DB modes.
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 2519, 17),
+                                      ('postgres', 3239, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
@@ -3224,8 +3225,8 @@ class NativeHttpCredentialPrivacyTests(unittest.TestCase):
 class PickupCompositionInventoryTests(unittest.TestCase):
     def test_reviewed_pickup_cases_match_source_and_remain_required(self):
         root = Path(__file__).resolve().parents[2] / 'app/backend/src/test/java'
-        self.assertEqual(17, len(reports.PICKUP_COMPOSITION_REQUIRED))
-        self.assertEqual(143, sum(map(len, reports.PICKUP_COMPOSITION_REQUIRED.values())))
+        self.assertEqual(18, len(reports.PICKUP_COMPOSITION_REQUIRED))
+        self.assertEqual(146, sum(map(len, reports.PICKUP_COMPOSITION_REQUIRED.values())))
         for name, methods in reports.PICKUP_COMPOSITION_REQUIRED.items():
             source = (root / (name.replace('.', '/') + '.java')).read_text(encoding='utf-8')
             actual = re.findall(r'@Test\s+(?:public\s+)?void\s+(\w+)\s*\(', source)

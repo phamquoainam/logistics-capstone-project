@@ -63,7 +63,7 @@ public class PilotPricingConfiguration {
         for (var service : List.of(RoadService.ROAD_ECO, RoadService.ROAD_EXPRESS))
             rates.add(new PickupRate(service.name(),service.pilotVersion(),
                     new PickupFee(policy.version(),policy.surchargeVnd()),policy.startsAt(),policy.endsAt()));
-        return new PickupPricing(policy.environment(), rates);
+        return new PickupPricing(policy.environment(), rates,policy.roadOptions());
     }
 
     @Bean PilotQuotes pilotQuotes(JdbcPilotQuoteStore store,Environment env,

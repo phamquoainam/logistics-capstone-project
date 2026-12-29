@@ -30,7 +30,7 @@ public final class PickupCourierCapacity {
             }
         }
         if (used >= shift.capacity()) throw new IllegalStateException("PICKUP_COURIER_UNAVAILABLE");
-        return new Availability(courier, target.station(), slot);
+        return new Availability(courier, target.station(), slot, shift.capacity() - used);
     }
 
     private static IllegalStateException unavailable() {

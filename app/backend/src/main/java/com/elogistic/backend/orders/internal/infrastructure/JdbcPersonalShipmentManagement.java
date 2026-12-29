@@ -56,8 +56,8 @@ public final class JdbcPersonalShipmentManagement implements PersonalShipmentMan
         if(find!=null){where.append(" AND lower(concat_ws(' ',s.code,s.draft_snapshot->>'reference',s.draft_snapshot#>>'{sender,name}',s.draft_snapshot#>>'{sender,phone}',s.draft_snapshot#>>'{recipient,name}',s.draft_snapshot#>>'{recipient,phone}')) LIKE ? ESCAPE '!'");args.add(find);}
         if(recipient!=null){where.append(" AND lower(concat_ws(' ',s.draft_snapshot#>>'{recipient,name}',s.draft_snapshot#>>'{recipient,phone}')) LIKE ? ESCAPE '!'");args.add(recipient);}
         if(!service.isEmpty()){
-            where.append(" AND s.quote_snapshot->>'tariffVersion'=?");
-            args.add(com.elogistic.backend.pricing.api.RoadService.valueOf(service).pilotVersion());
+            where.append(" AND (s.quote_snapshot->>'tariffVersion') ~ ?");
+            args.add(com.elogistic.backend.pricing.api.RoadService.valueOf(service).historyPattern());
         }
         if(!origin.isEmpty()){where.append(" AND s.quote_snapshot#>>'{route,originCode}'=? AND s.quote_snapshot#>>'{route,destinationCode}'=?");args.add(origin);args.add(destination);}
         String selected=status.isEmpty()?"true":status.equals("AT_STATION")?"accepted":"NOT accepted";

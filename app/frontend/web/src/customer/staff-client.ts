@@ -155,6 +155,7 @@ export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING'
     const current = await currentAccess(operator);
     const headers: Record<string, string> = { Authorization: 'Bearer ' + current.token };
     if (purpose === 'OPERATIONS' && path === 'ops/sites') headers.Accept = 'application/vnd.argopost.ops-sites.v2+json';
+    else if (purpose === 'OPERATIONS' && method === 'GET' && /^ops\/sites\/[a-f0-9-]{36}\/pickup-requests\/[a-f0-9-]{36}\/couriers\?/.test(path)) headers.Prefer = 'pickup-recommendation';
     else if (purpose === 'OPERATIONS' && intake && !/^ops\/sites\/[a-f0-9-]{36}\/(?:pickup-(?:receiving|recoveries)(?:[/?]|$)|pickup-requests(?:\/[a-f0-9-]{36}\/couriers)?(?:\?|$))/.test(path)) headers.Accept = 'application/vnd.argopost.station-cargo.v2+json';
     if (assignment === 'pickup') {
       if (!Number.isSafeInteger(version) || Number(version) < 1) throw new CustomerApiError('VALIDATION_FAILED');
@@ -229,7 +230,7 @@ export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING'
       return authorized(path, parse);
     }),
     pricingRequest: <T>(path: string, parse: (v: unknown) => T, method = 'GET', body?: unknown, key?: string, version?: number) => ports.lock(() => {
-      if (purpose !== 'PRICING' || !/^pricing-operations\/(?:tariffs(?:\/[a-f0-9-]{36}(?:\/(?:publication|preview))?)?(?:\?page=\d+)?|tariff-receipts\/[a-f0-9-]{36}\?operation=(?:CREATE|UPDATE|PUBLISH))$/.test(path)) throw new CustomerApiError('AUTHORITY_REQUIRED');
+      if (purpose !== 'PRICING' || !/^pricing-operations\/(?:tariffs(?:\/[a-f0-9-]{36}(?:\/(?:publication|preview))?)?(?:\?page=\d+(?:&serviceCode=ROAD_(?:ECO|EXPRESS))?|\?serviceCode=ROAD_(?:ECO|EXPRESS))?|tariff-receipts\/[a-f0-9-]{36}\?operation=(?:CREATE|UPDATE|PUBLISH)(?:&serviceCode=ROAD_(?:ECO|EXPRESS))?)$/.test(path)) throw new CustomerApiError('AUTHORITY_REQUIRED');
       return authorized(path, parse, method, body, key, version);
     }),
     returnPlanningPending: (action: string) => {

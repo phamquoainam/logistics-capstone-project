@@ -62,6 +62,7 @@ test('Courier lookup binds both versions, the current Station, the actor and the
   expect(await read()).toEqual({ items: [option], nextAfter: option.id });
   for (const change of [{ stationVersion: 4 }, { stationId: assignmentId }, { requestVersion: 1 },
     { requestId: assignmentCourier }, { nextAfter: assignmentShipment }, { items: [] }, { items: [option, option] },
+    { recommendedCourierId: option.id }, { nextAfter: null, recommendedCourierId: option.id },
     { items: [{ ...option, phone: 'private' }] }, { items: [{ ...option, displayName: ' ' }] },
     { items: [{ ...option, id: assignmentShipment }], nextAfter: null },
     { items: [{ ...option, id: assignmentCourier }], nextAfter: null }]) {
@@ -70,6 +71,24 @@ test('Courier lookup binds both versions, the current Station, the actor and the
   }
   current = assignmentId;
   expect(read).toThrow();
+});
+
+test('Pickup only recommends a member of one complete eligible roster', async () => {
+  const search = { station, requestId: item.requestId, requestVersion: item.requestVersion, limit: 1 };
+  const result = { stationId: station.id, stationVersion: station.version, requestId: item.requestId,
+    requestVersion: item.requestVersion, items: [{ id: assignmentId, displayName: 'Nhân viên thử' }],
+    nextAfter: null as string | null, recommendedCourierId: String(assignmentId) };
+  const client = createPickupDispatch({
+    operationsRequest: async (_, parse) => parse(result),
+    pickupAssignmentRequest: async () => { throw Error('unexpected write'); },
+  }, () => station.id);
+  const read = () => client.candidates(search, assignmentShipment);
+  expect((await read()).recommendedCourierId).toBe(assignmentId);
+  result.nextAfter = assignmentId;
+  await expect(read()).rejects.toThrow();
+  result.nextAfter = null;
+  result.recommendedCourierId = assignmentCourier;
+  await expect(read()).rejects.toThrow();
 });
 
 test('exact request search refuses stale cursors, unrelated rows and incomplete responses', async () => {

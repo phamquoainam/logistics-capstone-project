@@ -297,7 +297,7 @@ final class ReturnRecipientSchemaPostgresCases {
         assertEquals(authority,jdbc.queryForObject(reader,String.class));
     }
 
-    static void roadServices(Database db,Flyway baseline)throws Exception {
+    static Flyway roadServices(Database db,Flyway baseline)throws Exception {
         var jdbc=new JdbcTemplate(new DriverManagerDataSource(db.url(),db.runtime(),db.runtimePassword()));
         var locations=new ArrayList<>(List.of("classpath:db/migration","classpath:remittance-workforce",
                 "classpath:cod-remittance-migration","classpath:persistent-admin-compatibility",
@@ -376,6 +376,7 @@ final class ReturnRecipientSchemaPostgresCases {
                         jdbc.queryForObject("SELECT has_table_privilege(?,?)",Boolean.class,table,op));
             }
         }
+        return calendar;
     }
 
     private static String ownerRead(Database db,String sql) throws java.sql.SQLException {

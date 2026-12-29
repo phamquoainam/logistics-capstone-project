@@ -24,7 +24,10 @@ export function bookedService(version: string) {
     case 'ARGO-ROAD-TARIFF-1': return 'ROAD_STANDARD';
     case 'ARGO-ROAD-ECO-1': return 'ROAD_ECO';
     case 'ARGO-ROAD-EXPRESS-1': return 'ROAD_EXPRESS';
-    default: return undefined;
+    default: {
+      const service = /^ARGO-ROAD-(STANDARD|ECO|EXPRESS)-[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}$/.exec(version);
+      return service ? ('ROAD_' + service[1]) as keyof typeof roadServices : undefined;
+    }
   }
 }
 

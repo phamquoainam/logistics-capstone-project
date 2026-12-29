@@ -10,7 +10,8 @@ import java.util.UUID;
  * The JDBC adapter verifies the owner's exact physical resource before and after access. */
 public interface TariffPublicationStore {
     void requireJoinedWriteTransaction();
-    Catalog catalog();
+    default Catalog catalog() { return catalog(com.elogistic.backend.pricing.api.RoadService.ROAD_STANDARD); }
+    Catalog catalog(com.elogistic.backend.pricing.api.RoadService service);
     void lockService(String serviceCode);
     Optional<Receipt> receipt(UUID actor, UUID operationKey);
     Optional<Draft> draftForUpdate(UUID id);

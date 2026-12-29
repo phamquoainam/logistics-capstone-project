@@ -56,6 +56,21 @@ class PickupQuoteSnapshotTests {
         assertThrows(PilotQuoteFailure.class, () -> policy.issue(access,route,slot,issued,start.plusSeconds(60)));
     }
 
+    @Test void onlyTestRoadPolicyFollowsPublicationForSameServiceAndWindow() {
+        var suffix = "1A2B3C4D-1111-2222-3333-444455556666";
+        var standard = new Rules("ARGO-ROAD-STANDARD-"+suffix,27000,3500,39000,5100,500,5000,
+                5,20000,1000,2000,900,issued.taxTreatment(),new LocalRate(17500,2100));
+        var eco = new Rules("ARGO-ROAD-ECO-"+suffix,22000,3000,33000,4100,500,5000,
+                5,20000,1000,2000,900,issued.taxTreatment(),new LocalRate(14000,1600));
+        var policy = new PickupPricing("TEST",List.of(rate),true);
+        var selection = policy.issue(access,route,slot,standard,start);
+        assertEquals(0,selection.surchargeVnd());
+        assertTrue(policy.valid(access,route,selection,standard,start.plusSeconds(1),start,start.plusSeconds(900),
+                parcels,RoadTariffCalculation.calculate(standard,"INTRA",parcels),57500,issued.taxTreatment()));
+        assertThrows(PilotQuoteFailure.class,()->policy.issue(access,route,slot,eco,start));
+        assertThrows(PilotQuoteFailure.class,()->new PickupPricing("TEST",List.of(rate)).issue(access,route,slot,standard,start));
+        assertThrows(IllegalArgumentException.class,()->new PickupPricing("LOCAL",List.of(rate),true));
+    }
     @Test void missingAmbiguousAndMismatchedPickupNeverFallBackToDropOff() {
         var off = PickupPricing.disabled();
         assertThrows(PilotQuoteFailure.class, () -> off.issue(access,route,slot,issued,start));

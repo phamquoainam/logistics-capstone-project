@@ -13,8 +13,15 @@ public enum RoadService {
     RoadService(int days,String version) { this.days = days; this.pilotVersion=version; }
     /** Fixed historical pilot editions for the scoped reporting filters, never used to issue a price. */
     public String pilotVersion() { return pilotVersion; }
+    /** V120 constrains published IDs to the same service-specific form. */
+    public String publicationPrefix() { return "ARGO-" + name().replace('_','-') + "-"; }
+    private String publishedPattern() { return publicationPrefix()+"[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}"; }
+    public boolean publishedVersion(String version) {
+        return version != null && version.matches(publishedPattern());
+    }
+    public String historyPattern() { return "^("+pilotVersion+"|"+publishedPattern()+")$"; }
     public static RoadService reported(String version) {
-        for (var service:values()) if (service.pilotVersion.equals(version)) return service;
+        for (var service:values()) if (service.pilotVersion.equals(version) || service.publishedVersion(version)) return service;
         throw new IllegalStateException("ANALYTICS_SERVICE_SOURCE_REQUIRED");
     }
     public int deliveryDays() { return days; }

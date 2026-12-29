@@ -41,42 +41,33 @@ public final class PilotEstimateApplication implements PublicPilotEstimates {
         if(!enabled||capturedAt==null||capturedAt.isAfter(clock.instant()))throw new PilotQuoteFailure(PilotQuoteFailure.Code.PILOT_DISABLED);
         return store.rules(capturedAt);
     }
-    private List<Rate> availableRates(PilotQuotes.Rules current) {
-        if (!enabled || !"ARGO-ROAD-TARIFF-1".equals(current.version())
-                || current.stepGrams() != 500 || current.volumetricDivisor() != 5000) return List.of();
-        if (!publishedCards || comparisons.isEmpty()) return comparisons;
-        var cards=store.dropOffOffers(clock.instant());
-        return comparisons.stream().filter(rate -> cards.containsKey(RoadService.valueOf(rate.service())))
-                .map(rate -> {
-                    var card=cards.get(RoadService.valueOf(rate.service()));
-                    return new Rate(rate.service(),card.version(),card.intraFirstVnd(),card.intraStepVnd(),
-                            card.interFirstVnd(),card.interStepVnd());
-                }).toList();
+    private boolean supportsComparison(PilotQuotes.Rules current) {
+        return enabled && !comparisons.isEmpty() && current.stepGrams()==500 && current.volumetricDivisor()==5000
+                && (publishedCards || "ARGO-ROAD-TARIFF-1".equals(current.version()));
     }
     @Override public List<String> comparisonServices(PilotQuotes.Rules current) {
-        return availableRates(current).stream().map(Rate::service).toList();
+        if (!supportsComparison(current)) return List.of();
+        var allowed = comparisons.stream().map(Rate::service);
+        if (!publishedCards) return allowed.toList();
+        var cards = store.dropOffOffers(clock.instant());
+        return allowed.filter(code -> cards.containsKey(RoadService.valueOf(code))).toList();
     }
     @Override public Estimate estimate(String serviceCode, String classification, List<PilotQuotes.Parcel> parcels) {
-        var issued = rules();
-        if ("LOCAL".equals(classification)) {
-            if (!publishedCards) throw new PilotQuoteFailure(PilotQuoteFailure.Code.UNSUPPORTED_ROUTE);
-            if (!"ROAD_STANDARD".equals(serviceCode)) {
-                if (comparisons.stream().noneMatch(rate -> rate.service().equals(serviceCode)))
-                    throw new PilotQuoteFailure(PilotQuoteFailure.Code.UNSUPPORTED_ROUTE);
-                issued=store.dropOffOffers(clock.instant()).get(RoadService.valueOf(serviceCode));
-            }
-            if (issued==null || issued.local()==null)
-                throw new PilotQuoteFailure(PilotQuoteFailure.Code.UNSUPPORTED_ROUTE);
-        } else if (!"ROAD_STANDARD".equals(serviceCode)) {
-            var rate = availableRates(issued).stream().filter(r -> r.service().equals(serviceCode)).findFirst()
+        if (!enabled) throw new PilotQuoteFailure(PilotQuoteFailure.Code.PILOT_DISABLED);
+        var now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        var issued = store.rules(now);
+        if (!"ROAD_STANDARD".equals(serviceCode)) {
+            if (!supportsComparison(issued)) throw new PilotQuoteFailure(PilotQuoteFailure.Code.UNSUPPORTED_ROUTE);
+            var rate = comparisons.stream().filter(r -> r.service().equals(serviceCode)).findFirst()
                 .orElseThrow(() -> new PilotQuoteFailure(PilotQuoteFailure.Code.VALIDATION_FAILED));
-            issued = rate.apply(issued);
+            issued = publishedCards ? store.dropOffOffers(now).get(RoadService.valueOf(serviceCode)) : rate.apply(issued);
         }
+        if (issued==null || "LOCAL".equals(classification) && (!publishedCards || issued.local()==null))
+            throw new PilotQuoteFailure(PilotQuoteFailure.Code.UNSUPPORTED_ROUTE);
         try {
             var lines = RoadTariffCalculation.calculate(issued, classification, parcels);
             long total = 0;
             for (var line : lines) total = Math.addExact(total, line.feeVnd());
-            var now = clock.instant().truncatedTo(ChronoUnit.MICROS);
             return new Estimate("PUBLIC_ESTIMATE", serviceCode, issued.version(), lines,
                 total, "VND", issued.taxTreatment(), now, now.plusSeconds(issued.ttlSeconds()), false);
         } catch (IllegalArgumentException | ArithmeticException invalid) {

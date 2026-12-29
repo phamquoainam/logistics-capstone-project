@@ -10,7 +10,8 @@ public interface PilotCoverage {
     default boolean published(CustomerAdmission.Context context,String service,String from,String to) { return false; }
     /** Public simulation resource predicate for a joined publication transaction.
      * Existence is never authority: the caller still needs genuine current scoped IAM admission. */
-    default Catalog publicationCatalog(){throw new IllegalStateException("PUBLICATION_COVERAGE_UNAVAILABLE");}
+    default Catalog publicationCatalog(){ return publicationCatalog("ROAD_STANDARD"); }
+    default Catalog publicationCatalog(String service){throw new IllegalStateException("PUBLICATION_COVERAGE_UNAVAILABLE");}
     default boolean publicationScopeExists(String serviceCode,String datasetVersion,String originCode,String destinationCode){throw new IllegalStateException("PUBLICATION_COVERAGE_UNAVAILABLE");}
     /** Owner-approved redacted LOCAL/TEST simulation data only; no private Operations reads. */
     default Catalog publicCatalog(){throw new IllegalStateException("PUBLIC_PILOT_COVERAGE_UNAVAILABLE");}

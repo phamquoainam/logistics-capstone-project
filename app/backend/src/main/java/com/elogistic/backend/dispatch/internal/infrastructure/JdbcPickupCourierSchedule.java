@@ -120,11 +120,11 @@ public final class JdbcPickupCourierSchedule {
     }
 
     /** Shared Orders request lock. Never project a pending assignment into the observed workload. */
-    boolean hasRoom(Object resource, Choice choice, PickupRequestReads orders, Runnable authorized, Roster listing) {
+    int remaining(Object resource, Choice choice, PickupRequestReads orders, Runnable authorized, Roster listing) {
         try {
-            return check(resource, choice, orders, authorized, Objects.requireNonNull(listing)) != null;
+            return check(resource, choice, orders, authorized, Objects.requireNonNull(listing)).remaining();
         } catch (IllegalStateException failure) {
-            if ("PICKUP_COURIER_UNAVAILABLE".equals(failure.getMessage())) return false;
+            if ("PICKUP_COURIER_UNAVAILABLE".equals(failure.getMessage())) return 0;
             throw failure;
         }
     }

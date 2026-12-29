@@ -30,9 +30,29 @@ final class TariffPublisherPostgresCases {
         final TariffPublicationCommands commands;
         final String email="publisher-"+UUID.randomUUID()+"@example.invalid";
         final UUID actor;
-        Setup()throws Exception{
+        Setup()throws Exception{this(false);}
+        Setup(boolean road)throws Exception{
+            if (road) {
+                var db=f.admin.database();
+                var calendar=ReturnRecipientSchemaPostgresCases.roadServices(db,db.flyway("latest",f.admin.realm()));
+                String security="""
+                        SELECT jsonb_agg(jsonb_build_array(oid,proowner,proacl,prosecdef,proconfig) ORDER BY oid)::text
+                        FROM pg_proc WHERE proname IN ('valid_tariff_draft_snapshot','commit_tariff_mutation')
+                        """;
+                var prior=f.jdbc.queryForObject(security,String.class);
+                String schema="SELECT nspacl::text FROM pg_namespace WHERE nspname='pricing'";
+                var acl=f.jdbc.queryForObject(schema,String.class);
+                var pricing=org.flywaydb.core.Flyway.configure().configuration(calendar.getConfiguration()).target("120").load();
+                assertEquals(1,pricing.migrate().migrationsExecuted);
+                pricing.validate();
+                assertEquals(0,pricing.migrate().migrationsExecuted);
+                assertEquals(prior,f.jdbc.queryForObject(security,String.class));
+                assertEquals(acl,f.jdbc.queryForObject(schema,String.class));
+                assertFalse(f.jdbc.queryForObject("SELECT has_schema_privilege('pricing_tariff_writer','pricing','CREATE')",Boolean.class));
+                assertFalse(f.jdbc.queryForObject("SELECT has_table_privilege('pricing.pilot_tariff_version','INSERT')",Boolean.class));
+            }
             byte[] key=new byte[32];new java.security.SecureRandom().nextBytes(key);
-            quoteStore=new JdbcPilotQuoteStore(f.source,Map.of("v1",key),"v1");Arrays.fill(key,(byte)0);
+            quoteStore=new JdbcPilotQuoteStore(f.source,Map.of("v1",key),"v1",road);Arrays.fill(key,(byte)0);
             store=new JdbcTariffPublicationStore(f.source,execution,quoteStore,clock);
             commands=new TariffPublicationCommandApplication(new TariffPublicationApplication(store,clock,UUID::randomUUID,true),execution);
             actor=f.principal(email);
@@ -45,7 +65,10 @@ final class TariffPublisherPostgresCases {
         }
         List<Route> routes(){return call(()->execution.execute(Permission.TARIFF_DRAFT,a->store.catalog().routes()));}
         void grant(boolean publish){
-            for(var r:routes())for(var p:publish?List.of(Permission.TARIFF_DRAFT,Permission.TARIFF_PUBLISH):List.of(Permission.TARIFF_DRAFT)){
+            grant(routes(),publish);
+        }
+        void grant(List<Route> routes,boolean publish){
+            for(var r:routes)for(var p:publish?List.of(Permission.TARIFF_DRAFT,Permission.TARIFF_PUBLISH):List.of(Permission.TARIFF_DRAFT)){
                 var s=r.scope();f.capabilities.grant(f.command(actor,LocalPricingCapabilityProvisioner.Profile.R28,
                     com.elogistic.backend.identity.api.pricing.PricingPublicationAdmission.Permission.valueOf(p.name()),
                     new com.elogistic.backend.identity.api.pricing.PricingPublicationAdmission.Scope(s.serviceCode(),s.datasetVersion(),s.originCode(),s.destinationCode())));
@@ -57,6 +80,7 @@ final class TariffPublisherPostgresCases {
         public void close()throws Exception{f.close();}
     }
     void genuineDraftPreviewPublishReplayAndImmutableReader()throws Exception{
+        roadPublications();
         try(var s=new Setup()){
             s.grant(true);var catalog=s.call(()->s.commands.list(0).catalog());var original=catalog.policy();var at=s.future();var key=UUID.randomUUID();
             var draft=s.call(()->s.commands.create(s.change(at,27000),key));
@@ -103,6 +127,41 @@ final class TariffPublisherPostgresCases {
             while(s.clock.instant().isBefore(at.plusMillis(100))){assertTrue(System.nanoTime()<deadline,"NETWORK_PRICING_CUTOVER_DEADLINE");Thread.sleep(50);}
             var after=available.apply("ARGO-SIM-COVERAGE-1");assertEquals(NetworkTariffAvailability.State.AVAILABLE,after.state(),clockRelation::get);assertEquals(publication.publishedVersion(),after.tariffVersion());
             assertEquals(1,s.count("tariff_publication"));assertEquals(2,s.count("tariff_command_receipt"));assertEquals(0,s.count("pilot_quote"));
+        }
+    }
+    private void roadPublications()throws Exception{
+        try(var s=new Setup(true)){
+            var at=s.future();
+            for(var service:RoadService.values()){
+                var commands=s.commands.forService(service);
+                var catalog=s.call(()->s.execution.execute(Permission.TARIFF_DRAFT,a->s.store.catalog(service)));
+                s.grant(catalog.routes(),true);
+                var original=s.call(()->commands.list(0)).catalog().policy();
+                var rate=new PilotQuotes.LocalRate(original.local().firstVnd()+1000,original.local().stepVnd()+100);
+                var change=new Change(at,new Rates(28000,3200,43000,5500,rate));
+                var draft=s.call(()->commands.create(change,UUID.randomUUID()));
+                var local=catalog.routes().stream().filter(r->r.classification().equals("LOCAL")).findFirst().orElseThrow();
+                for(int grams:List.of(500,501)){
+                    var preview=s.call(()->commands.preview(draft.id(),local.scope(),List.of(new PilotQuotes.Parcel(grams,100,100,100))));
+                    assertEquals(rate.firstVnd()+(grams==500?0:rate.stepVnd()),preview.totalVnd());
+                }
+                var key=UUID.randomUUID();
+                var published=s.call(()->commands.publish(draft.id(),1,key));
+                assertEquals(published,s.call(()->commands.publish(draft.id(),1,key)));
+                java.util.function.Function<Instant,PilotQuotes.Rules> lookup=time->s.call(()->s.execution.execute(
+                    Permission.TARIFF_DRAFT,a->service==RoadService.ROAD_STANDARD?s.quoteStore.rules(time):s.quoteStore.dropOffOffers(time).get(service)));
+                assertEquals(original,lookup.apply(at.minusNanos(1000)));
+                var current=lookup.apply(at);
+                assertEquals(published.publishedVersion(),current.version());
+                assertEquals(rate,current.local());
+                assertEquals(28000,current.intraFirstVnd());
+                assertEquals(43000,current.interFirstVnd());
+                assertEquals(original,s.call(()->s.execution.execute(Permission.TARIFF_DRAFT,a->s.quoteStore.issuedRules(original.version(),at).orElseThrow())));
+            }
+            assertEquals(3,s.count("tariff_publication"));
+            assertEquals(6,s.count("tariff_command_receipt"));
+            assertEquals(6,s.count("pilot_tariff_version"));
+            assertEquals(0,s.count("pilot_quote"));
         }
     }
     void scopeDenialAndMandatoryAuditFailureRollbackMutation()throws Exception{

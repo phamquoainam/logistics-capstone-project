@@ -105,8 +105,9 @@ export function PilotBookingPanel({ draft, onEdit, preferredRoute, business, exi
   const card = service ? offers?.[service] : catalog?.tariff;
   const selectedTariff = local && (!card?.local || pickup || collectCash) ? undefined : card;
   const issues = selectedTariff ? parcelServiceIssues(draft.input.parcels, selectedTariff) : [];
-  const quotedService = (Object.keys(offers ?? {}) as ExtraService[])
-    .find(code => quote && offers?.[code]?.version === quote.quote.tariffVersion);
+  const issuedService = quote && bookedService(quote.quote.tariffVersion);
+  const quotedService = issuedService && issuedService !== 'ROAD_STANDARD' ? issuedService :
+    (Object.keys(offers ?? {}) as ExtraService[]).find(code => quote && offers?.[code]?.version === quote.quote.tariffVersion);
   const quotedTariff = quotedService ? offers?.[quotedService] : catalog?.tariff;
   const expectedRoute = pickup && route ? { ...route, dropOffCode: null } : route;
   const quoteProblem = quote && 'creatorAccountId' in quote.quote && quote.quote.creatorAccountId !== session.subject?.accountId

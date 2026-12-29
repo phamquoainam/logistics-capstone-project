@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "ArgoPost scoped LOCAL/TEST tariff publication",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "description": "Owner-approved M0 R28 consumer. Existing PRICING Staff authentication/issuer/session/CSRF is reused; no new Identity system. Tariffs are service-wide and all canonical affected routes require current exact DRAFT/PUBLISH grants. Draft revisions, publications, receipts and audit are atomic/append-only. Preview uses the saved revision and never creates a Customer Quote. Server generates actor, policy, publication version and time. UTC future effectivity; same-instant publication conflicts; new Quotes select the new effective version while valid historical Quotes retain their snapshot. Deny-only unless explicitly enabled in isolated LOCAL/TEST. Pilot D1/D3 limits are not permanent product constraints."
   },
   "servers": [
@@ -40,6 +40,9 @@
               "type": "string",
               "format": "uri"
             }
+          },
+          {
+            "$ref": "#/components/parameters/ServiceCode"
           }
         ],
         "responses": {
@@ -228,6 +231,9 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "$ref": "#/components/parameters/ServiceCode"
           }
         ],
         "responses": {
@@ -420,6 +426,9 @@
               "type": "string",
               "format": "uri"
             }
+          },
+          {
+            "$ref": "#/components/parameters/ServiceCode"
           }
         ],
         "responses": {
@@ -626,6 +635,9 @@
               "type": "string",
               "pattern": "^\"v[1-9][0-9]{0,17}\"$"
             }
+          },
+          {
+            "$ref": "#/components/parameters/ServiceCode"
           }
         ],
         "responses": {
@@ -844,6 +856,9 @@
               "type": "string",
               "pattern": "^\"v[1-9][0-9]{0,17}\"$"
             }
+          },
+          {
+            "$ref": "#/components/parameters/ServiceCode"
           }
         ],
         "responses": {
@@ -1047,6 +1062,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/ServiceCode"
           }
         ],
         "responses": {
@@ -1251,6 +1269,9 @@
               "type": "string",
               "format": "uri"
             }
+          },
+          {
+            "$ref": "#/components/parameters/ServiceCode"
           }
         ],
         "responses": {
@@ -1450,6 +1471,9 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 9007199254740991
+          },
+          "local": {
+            "$ref": "#/components/schemas/LocalRate"
           }
         }
       },
@@ -1513,7 +1537,8 @@
           "classification": {
             "enum": [
               "INTRA",
-              "INTER"
+              "INTER",
+              "LOCAL"
             ]
           }
         }
@@ -1598,6 +1623,9 @@
           },
           "taxTreatment": {
             "const": "SIMULATION_NOT_TAX_INVOICE"
+          },
+          "local": {
+            "$ref": "#/components/schemas/LocalRate"
           }
         }
       },
@@ -1910,6 +1938,43 @@
             "format": "uuid",
             "description": "Opaque correlation identifier on Identity transport denials; owning Pricing controller errors may omit it."
           }
+        }
+      },
+      "LocalRate": {
+        "type": "object",
+        "description": "Required exactly when the effective policy includes a LOCAL band. VND per first and subsequent 500 g.",
+        "additionalProperties": false,
+        "required": [
+          "firstVnd",
+          "stepVnd"
+        ],
+        "properties": {
+          "firstVnd": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "stepVnd": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          }
+        }
+      }
+    },
+    "parameters": {
+      "ServiceCode": {
+        "name": "serviceCode",
+        "in": "query",
+        "description": "Service selector only. Non-standard service publication requires the isolated TEST road catalog and complete route grants.",
+        "schema": {
+          "type": "string",
+          "enum": [
+            "ROAD_STANDARD",
+            "ROAD_ECO",
+            "ROAD_EXPRESS"
+          ],
+          "default": "ROAD_STANDARD"
         }
       }
     }

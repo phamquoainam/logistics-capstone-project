@@ -54,7 +54,7 @@ class TariffPublicationApplicationTests {
         final Map<ReceiptKey,Receipt> receipts = new HashMap<>();
         final List<Publication> publications = new ArrayList<>();
         public void requireJoinedWriteTransaction() { if (!joined) throw new IllegalStateException("PHYSICAL_TRANSACTION_REQUIRED"); }
-        public Catalog catalog() { return catalog; }
+        public Catalog catalog(RoadService service) { return catalog; }
         public void lockService(String serviceCode) { lock.run(); }
         public Optional<Receipt> receipt(UUID actor, UUID key) { return Optional.ofNullable(receipts.get(new ReceiptKey(actor,key))); }
         public Optional<Draft> draftForUpdate(UUID id) { reads++; return Optional.ofNullable(drafts.get(id)); }
@@ -87,6 +87,44 @@ class TariffPublicationApplicationTests {
         assertEquals("VND",preview.currency()); assertEquals("SIMULATION_NOT_TAX_INVOICE",preview.taxTreatment());
         assertEquals(1,store.writes); assertEquals(1,store.audits); assertTrue(store.publications.isEmpty());
         assertEquals(1,actor.actions); assertEquals(CATALOG.policy(),draft.catalog().policy());
+    }
+    @Test void roadServicesKeepScopeAndPreviewFiveHundredGramBoundaries() {
+        var sharedKey = UUID.randomUUID();
+        for (var service : RoadService.values()) {
+            var routes = List.of("LOCAL","INTRA","INTER").stream()
+                .map(zone -> new Route(new Scope(service.name(),"DATASET","ORIGIN",zone),zone)).toList();
+            var rates = new Rates(25000,3000,38000,5000,new PilotQuotes.LocalRate(19000,2500));
+            var selected = app.forService(service);
+            store.catalog = new Catalog(routes,new PilotQuotes.Rules("baseline",25000,3000,38000,5000,
+                    500,5000,5,20000,1000,2000,900,"SIMULATION_NOT_TAX_INVOICE",rates.local()));
+            var change = new Change(START.plusSeconds(60 + service.ordinal()),rates);
+            var key = UUID.randomUUID();
+            assertThrows(SecurityException.class,()->selected.create(actor,change,key));
+            routes.forEach(row -> actor.grants.put(row.scope(),EnumSet.allOf(Permission.class)));
+            failure(VALIDATION_FAILED,()->selected.create(actor,change(),UUID.randomUUID()));
+            failure(VALIDATION_FAILED,()->selected.create(actor,new Change(change.effectiveFrom(),
+                    new Rates(1,1,1,1,new PilotQuotes.LocalRate(1,Long.MAX_VALUE))),UUID.randomUUID()));
+            if (service == RoadService.values()[0]) selected.create(actor,change,sharedKey);
+            else failure(IDEMPOTENCY_CONFLICT,()->selected.create(actor,
+                    new Change(START.plusSeconds(60),rates),sharedKey));
+            var draft = selected.create(actor,change,key);
+            assertEquals(draft,selected.create(actor,change,key));
+            var parcels = List.of(new PilotQuotes.Parcel(499,100,100,100),new PilotQuotes.Parcel(500,100,100,100),
+                    new PilotQuotes.Parcel(501,100,100,100));
+            for (var route : routes) {
+                var preview = selected.preview(actor,draft.id(),route.scope(),parcels);
+                var expected = switch(route.classification()) {
+                    case "LOCAL" -> List.of(19000L,19000L,21500L);
+                    case "INTRA" -> List.of(25000L,25000L,28000L);
+                    default -> List.of(38000L,38000L,43000L);
+                };
+                assertEquals(expected,preview.feeLines().stream().map(PilotQuotes.Line::feeVnd).toList());
+            }
+            var published = selected.publish(actor,draft.id(),1,UUID.randomUUID());
+            assertTrue(published.publishedVersion().startsWith("ARGO-" + service.name().replace('_','-') + "-"));
+            assertEquals(rates.local(),store.publications.getLast().rules().local());
+            failure(ALREADY_PUBLISHED,()->selected.update(actor,draft.id(),published.version(),change,UUID.randomUUID()));
+        }
     }
     @Test void globalTariffRequiresEveryAffectedScopeAndPublishCapability() {
         actor.grants.remove(CATALOG.routes().getLast().scope());

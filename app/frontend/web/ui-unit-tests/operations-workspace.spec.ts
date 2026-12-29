@@ -198,3 +198,28 @@ test('shipment list binds the selected site and clears old data on a failed chan
   await expect(page.getByText(id(41))).toHaveCount(0);
   await expect(page.getByLabel('Mã kiện tại điểm')).toHaveValue('');
 });
+
+test('dashboard scopes workload and excludes revoked assignments if courier names cannot load', async ({ page }) => {
+  const state = await setup(page);
+  state.sites[0].permissions.push('DELIVERY_ASSIGNMENT_WRITE');
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await page.route('**/delivery-assignments?*', route => route.fulfill({ json: {
+    nextAfter: null, items: [2, 5, 7].map((parcelCount, i) => ({
+      id: id(91 + i), siteId: id(1), courierId: id(81 + i), version: 1,
+      state: i === 2 ? 'REVOKED' : 'ASSIGNED', parcelCount, updatedAt: '2026-01-01T00:00:00Z',
+    })),
+  } }));
+  await page.goto('/ops/dashboard');
+  const chart = page.getByRole('region', { name: 'Tải giao hàng' });
+  await expect.poll(() => state.reads.some(path => path.includes('delivery-assignment-candidates'))).toBe(true);
+  await expect(chart.getByRole('listitem')).toHaveCount(2);
+  await expect(chart.getByRole('listitem').first()).toContainText('5 kiện');
+  await expect(page.getByRole('button', { name: 'Tải giao tại SITE-1' })).toContainText('7');
+  await expect(page.locator('.ops-kpis')).toContainText('Nhân viên có phân công2');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.getByLabel('Điểm vận hành', { exact: true }).selectOption('SITE-2');
+  await expect(chart).toHaveCount(0);
+  await expect(page.getByRole('row', { name: /Trạm thử 1/ })).toHaveCount(0);
+  await expect(page.getByRole('row', { name: /Trạm thử 2/ })).toContainText('Chưa tải được dữ liệu');
+  await expect(page.locator('.ops-kpis')).toContainText('Kiện đang giữ—');
+});

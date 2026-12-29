@@ -13,7 +13,7 @@ export type OpenPickup = Readonly<{
 export type PoolQuery = Readonly<{ station: PickupStation; date?: string; requestId?: string; after?: PoolCursor; limit: number }>;
 export type PickupPage = { items: OpenPickup[]; next: PoolCursor | null };
 export type Recovery = Pick<OpenPickup, 'requestId' | 'requestVersion' | 'start' | 'end' | 'zone'> & { consentId: string };
-export type CourierPage = { items: { id: string; displayName: string }[]; nextAfter: string | null };
+export type CourierPage = { items: { id: string; displayName: string }[]; nextAfter: string | null; recommendedCourierId?: string };
 type CandidateQuery = Pick<PoolQuery, 'station' | 'limit'> & Pick<OpenPickup, 'requestId' | 'requestVersion'>
   & { after?: string; previous?: Pick<PickupReceipt, 'assignmentId' | 'assignmentVersion'> & { courierId: string } };
 export type AssignmentAttempt = Readonly<{ selection: PickupAssignmentSelection; parcelCount: number; end: string }>;
@@ -74,7 +74,9 @@ export function parsePickupPage(value: unknown, query: PoolQuery): PickupPage {
 }
 
 function parseCandidates(value: unknown, query: CandidateQuery, actor: string): CourierPage {
-  const page = fields(value, ['stationId', 'stationVersion', 'requestId', 'requestVersion', 'items', 'nextAfter']);
+  const names = ['stationId', 'stationVersion', 'requestId', 'requestVersion', 'items', 'nextAfter'];
+  if (value && typeof value === 'object' && Object.hasOwn(value, 'recommendedCourierId')) names.push('recommendedCourierId');
+  const page = fields(value, names);
   if (page.stationId !== query.station.id || page.stationVersion !== query.station.version
     || page.requestId !== query.requestId || page.requestVersion !== query.requestVersion
     || !Array.isArray(page.items) || page.items.length > query.limit) return invalid();
@@ -87,6 +89,11 @@ function parseCandidates(value: unknown, query: CandidateQuery, actor: string): 
   });
   const { nextAfter } = page;
   if (nextAfter !== null && (!uuid(nextAfter) || items.length !== query.limit || nextAfter !== previous)) return invalid();
+  if (Object.hasOwn(page, 'recommendedCourierId')) {
+    const { recommendedCourierId } = page;
+    if (query.after || nextAfter || !uuid(recommendedCourierId) || !items.some(item => item.id === recommendedCourierId)) return invalid();
+    return { items, nextAfter, recommendedCourierId };
+  }
   return { items, nextAfter };
 }
 

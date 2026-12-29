@@ -10,6 +10,9 @@ public final class TariffPublicationCommandApplication implements TariffPublicat
     public TariffPublicationCommandApplication(TariffPublications pricing, TariffPublicationExecution execution) {
         this.pricing = Objects.requireNonNull(pricing); this.execution = Objects.requireNonNull(execution);
     }
+    public TariffPublicationCommands forService(RoadService service) {
+        return new TariffPublicationCommandApplication(pricing.forService(service), execution);
+    }
     public Page list(int page) { return execution.execute(Permission.TARIFF_DRAFT, a -> pricing.list(a, page)); }
     public Draft get(UUID id) { return execution.execute(Permission.TARIFF_DRAFT, a -> pricing.get(a, id)); }
     public Receipt receipt(UUID key, Operation op) {

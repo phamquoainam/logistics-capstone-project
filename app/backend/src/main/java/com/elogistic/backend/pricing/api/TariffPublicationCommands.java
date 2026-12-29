@@ -8,6 +8,7 @@ public interface TariffPublicationCommands {
     record Page(Catalog catalog, List<Draft> items, int page, boolean hasNext) {
         public Page { items = List.copyOf(items); }
     }
+    TariffPublicationCommands forService(RoadService service);
     Page list(int page);
     Draft get(UUID id);
     Receipt receipt(UUID key, Operation operation);

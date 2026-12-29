@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { initialSite } from './operations-access';
 import { operationsClient } from './operations-client';
 import { CustomerApiError } from './client';
 import { incidentTypeLabel } from './linehaul-incidents';
@@ -73,7 +74,7 @@ export default function LinehaulIncidentHandlingPanel({ onBusy }: { onBusy: (bus
       const items = await operationsClient.listIncidentSites();
       if (!alive.current || generation.current !== turn) return;
       setSites({ binding: authority, value: items });
-      setSite(old => items.some(s => s.code === old) ? old : items[0]?.code ?? '');
+      setSite(old => items.some(s => s.code === old) ? old : initialSite(items));
       // The first queue read releases the lock. Briefly enabling the site
       // selector between the two reads can drop keyboard focus on the next render.
       if (!items.length) setReading(false);
@@ -88,6 +89,7 @@ export default function LinehaulIncidentHandlingPanel({ onBusy }: { onBusy: (bus
   useEffect(() => {
     setUncertain(!![...pendingRequests.values()].find(p => p.actor === actor && p.site === site));setReceipt(undefined);setReason(undefined);setKey(undefined);
     if (actor && site && scopedSites.some(s => s.code === site)) void load(site, binding, [undefined], 0);
+    else if (scopedSites.length && !site) setReading(false);
   }, [actor, authority, site, scopedSites, binding, load]);
   // Read-only navigation may discard its own guarded read without losing a command.
   // Keep the focused mode control available; writes/unknown outcomes still lock it.

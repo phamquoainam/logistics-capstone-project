@@ -492,6 +492,7 @@ CUSTOMER_ADMISSION_UNIT_REQUIRED['pricing.internal.application.PilotQuoteSnapsho
     'tamperedMoneyLinesTaxTtlAndRouteClassificationFailHistoricalValidation',
 ]
 CUSTOMER_ADMISSION_UNIT_REQUIRED['pricing.internal.application.TariffPublicationApplicationTests'] = [
+    'roadServicesKeepScopeAndPreviewFiveHundredGramBoundaries',
     'draftAndPreviewReuseServerPolicyWithoutIssuingQuoteOrPublication',
     'globalTariffRequiresEveryAffectedScopeAndPublishCapability',
     'currentAuthorityPrecedesMalformedInputAndResourceExistence',
@@ -2758,6 +2759,9 @@ PICKUP_BOOKING_PG_REQUIRED = [
 _at = REQUIRED[IDENTITY_GRANTS].index('linehaulIncidentHandlingUsesGenuineIamImmutablePolicyQueueAndAtomicReceipts')
 REQUIRED[IDENTITY_GRANTS][_at:_at] = PICKUP_BOOKING_PG_REQUIRED
 PICKUP_COMPOSITION_REQUIRED = {
+    BASE + 'dispatch.internal.infrastructure.PickupRecommendationTests': [
+        'mostRemainingWinsOnlyOnCompletePagesAndNeverChangesLockOrCursorOrder',
+    ],
     BASE + 'dispatch.internal.PickupAssignmentHistoryConfigurationTests': [
         'missingSwitchOrRequiredProfileDoesNotRegisterHistory',
         'exactlyOneHistoryFactoryWithoutStationOrCourierCommands',
@@ -2814,6 +2818,7 @@ PICKUP_COMPOSITION_REQUIRED = {
         'missingPrerequisiteOrMixedEnvironmentCannotEnablePickup',
     ],
     BASE + 'pricing.internal.domain.PickupQuoteSnapshotTests': [
+        'onlyTestRoadPolicyFollowsPublicationForSameServiceAndWindow',
         'currentCoverageAndHistoricalFeeMustBothMatchForConsumption',
         'missingAmbiguousAndMismatchedPickupNeverFallBackToDropOff',
         'explicitZeroUsesTheOriginalTransportTariff',
@@ -2909,6 +2914,7 @@ PICKUP_COMPOSITION_REQUIRED = {
         'bothPickupAudiencesCanStartWithoutSharingEligibilityOrPublishingStationCommands',
     ],
     BASE + 'workflow.internal.web.PickupPoolHttpTests': [
+        'recommendationIsOptInAndMustBeOnTheCompleteEligiblePage',
         'recoveryUsesCurrentStationAndOriginalConsentAndNeverActsOnRead',
         'recoveryRejectsForgedAuthorityWrongScopeAndRevocation',
         'candidatesBindTheExactRequestAndOnlyExposeIdAndDisplayName',
@@ -3372,6 +3378,7 @@ REQUIRED[BASE + 'workflow.internal.web.StationReturnPlanningHttpTests'] = [
 ]
 
 REQUIRED[BASE + 'pricing.internal.PublicComparisonTests'] = [
+    'publishedCardsSurviveAStandardRevisionAndDoNotReuseItsPrices',
     'appliesEachCardPerParcelWithoutIssuingQuotes',
     'provincialCardsUseEachParcelsOwnStepsInTestOnly',
     'failsClosedOutsideOptedInPilotOrWhenTariffChanges',

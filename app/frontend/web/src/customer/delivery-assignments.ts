@@ -6,6 +6,21 @@ export type AssignmentSummary = Omit<DeliveryAssignment, 'items' | 'createdAt'> 
 export type AssignmentPage = { items: AssignmentSummary[]; nextAfter: string | null };
 export type AssignmentLoad = { assignment: DeliveryAssignment; labels: { parcelId: string; shipmentId: string; barcode: string }[] };
 export type AssignmentCandidates = { items: { id: string; displayName: string }[]; nextAfter: string | null };
+
+// Only fold pages reached through this station's nextAfter chain. Revoked assignments carry no load.
+export function assignmentWorkload(page: AssignmentPage, previous?: ReadonlyMap<string, number>) {
+  const counts = new Map(previous);
+  for (const item of page.items) if (item.state === 'ASSIGNED') {
+    counts.set(item.courierId, (counts.get(item.courierId) ?? 0) + item.parcelCount);
+  }
+  return counts;
+}
+
+export function deliveryOptions(candidates: AssignmentCandidates, counts?: ReadonlyMap<string, number>, current?: string) {
+  const items = candidates.items.filter(person => person.id !== current);
+  if (!counts || candidates.nextAfter) return items;
+  return items.sort((a, b) => (counts.get(a.id) ?? 0) - (counts.get(b.id) ?? 0));
+}
 export type AssignmentCommand = { operation: 'CREATE'; courierId: string; items: AssignmentItem[] }
   | { operation: 'REASSIGN'; previous: DeliveryAssignment; courierId: string }
   | { operation: 'REVOKE'; previous: DeliveryAssignment };
