@@ -1,6 +1,7 @@
 import { parseReturnPlan, parseReturnPlanReceipt, validReturnPlanSelection, validReturnPlanCommand, type ReturnPlanSelection, type ReturnPlanCommand } from './return-planning';
 import { parseReturnApproval, parseReturnHandover, validReturnCommand, validReturnLookup, type ReturnApprovalSelection, type ReturnApprovalCommand, type ReturnLookup, type ReturnHandoverReceipt, type StationReturnCommand } from './return-handover';
 import { settlementReceipt, settlementHistory, settlementPreview, type SettlementCommand, type Settlement, type SettlementPreview } from './settlement-history';
+import { correctionOffer, correctionReceipt, type Correction } from './cashier-corrections';
 import { reviewInstruction, reviewReceipt, type ReviewInstruction } from './finance-review-data';
 import { businessDate, previewSummary, closeReceipt, type ReconciliationPreview, historyBody, historyPage, type HistoryCursor, type HistoryQuery, type HistoryView, type Period } from './reconciliation-data';
 import { clearOperationsInvitation, withOperationsInvitation } from './operations-invitation-proof';
@@ -39,7 +40,7 @@ function staffTransport(ports: Ports, purpose: string, prefix: string, forget: (
     const physicalReturn = purpose === 'OPERATIONS' && /^ops\/sites\/[^/]+\/returns\/[^/]+\/(?:current|complete|receipt|approval-current|approve|approval-receipt|planning\/(?:current|command|receipt))$/.test(path);
     const settlement = purpose === 'FINANCE' && (path.endsWith('/settlements/history') || path.endsWith('/settlements/receipt'));
     const protectedRead = purpose === 'FINANCE' && (path.includes('/reconciliation/') || path.includes('/settlements/')
-      || path.startsWith('finance-operations/freight/'));
+      || path.startsWith('finance-operations/freight/') || path.includes('/remittances/corrections/'));
     const cashier = (purpose === 'OPERATIONS' && path.includes('/cashier-shifts/'))
       || (purpose === 'FINANCE' && path.includes('/remittances/'));
     if ((protectedRead || cashier || handback || physicalReturn) && response.ok
@@ -761,21 +762,65 @@ export function cashierSession(station: string, ports: Ports = financePorts) {
   const { request, csrf, session } = staffTransport(ports, 'FINANCE', prefix, () => { access = undefined; });
   let access: ReturnType<typeof session> | undefined;
   const path = 'finance-operations/sites/' + requireId(station) + '/remittances/';
-  function post(action: 'journal' | 'count/preview' | 'count/confirm' | 'count/receipt'
+  type Pending = { offer: Correction; key: string };
+  const corrections = new Map<string, Pending>();
+  let reviewed: Correction | undefined;
+  function post(action: 'corrections/preview' | 'corrections/confirm' | 'corrections/receipt' | 'journal' | 'count/preview' | 'count/confirm' | 'count/receipt'
       | 'opening/current' | 'opening/confirm' | 'opening/receipt'
       | 'holder' | 'holder/receipt' | 'closing/review' | 'closing/confirm' | 'closing/receipt', body: unknown, key?: string) {
     const current = access;
     return ports.lock(async () => {
       if (!current || current !== access || current.expires <= ports.now()) throw new CustomerApiError('SESSION_INVALID', 401);
+      const proof = await csrf();
+      if (current !== access || current.expires <= ports.now()) throw new CustomerApiError('SESSION_INVALID', 401);
       const result = await request(path + action, 'POST', body, { Authorization: 'Bearer ' + current.token,
-        'X-CSRF-Token': await csrf(), ...(key ? { 'Idempotency-Key': requireId(key) } : {}) });
+        'X-CSRF-Token': proof, ...(key ? { 'Idempotency-Key': requireId(key) } : {}) });
       if (access !== current || current.expires <= ports.now()) throw new CustomerApiError('SESSION_INVALID', 401);
       return result;
     });
   }
+  async function correct(actor: string, command: Pending, lookup: boolean) {
+    try {
+      const data = await post(lookup ? 'corrections/receipt' : 'corrections/confirm', command.offer, command.key);
+      if (corrections.get(actor) !== command) throw invalid();
+      const receipt = correctionReceipt(command.offer, data);
+      corrections.delete(actor);
+      return receipt;
+    } catch (error) {
+      if (!lookup && error instanceof CustomerApiError && [400,401,403,409].includes(error.status)
+          && corrections.get(actor) === command) corrections.delete(actor);
+      throw error;
+    }
+  }
+  function cashier() {
+    if (!access || access.expires <= ports.now()) throw new CustomerApiError('SESSION_INVALID', 401);
+    return access.accountId;
+  }
   return {
+    pendingCorrection: () => access && access.expires > ports.now() ? corrections.get(access.accountId)?.offer : undefined,
+    previewCorrection: async (caseId: string) => {
+      if (corrections.has(cashier())) throw invalid();
+      reviewed = undefined;
+      const item = await post('corrections/preview', { caseId: requireId(caseId), caseRevision: 1 });
+      reviewed = correctionOffer(caseId, item);
+      return reviewed;
+    },
+    confirmCorrection: (offer: Correction, key: string) => {
+      const actor = cashier();
+      if (!reviewed || reviewed !== offer || corrections.has(actor)) throw invalid();
+      const command = { offer, key: requireId(key) };
+      reviewed = undefined;
+      corrections.set(actor, command);
+      return correct(actor, command, false);
+    },
+    recoverCorrection: () => {
+      const actor = cashier(), command = corrections.get(actor);
+      if (!command) throw invalid();
+      return correct(actor, command, true);
+    },
     start: (credentials?: { email: string; password: string }) => ports.lock(async () => {
       access = undefined;
+      reviewed = undefined;
       access = session(await request(prefix + (credentials ? '/login' : '/refresh'), 'POST', credentials,
         { 'X-CSRF-Token': await csrf() }));
       return { accountId: access.accountId, expires: access.expires };

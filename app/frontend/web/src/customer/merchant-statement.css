@@ -22,3 +22,24 @@
   .merchant-statement :is(td,th) {padding:12px 10px}
   .merchant-statement form>* {width:100%}
 }
+
+.merchant-statement .statement-detail {
+  display: grid;
+  grid-template-columns: minmax(0,1.8fr) minmax(280px,1fr);
+  gap: 20px;
+  align-items: start;
+}
+.merchant-statement .statement-detail > .pw-panel { grid-area:1 / 2; }
+.merchant-statement .statement-detail > .se-column { grid-area:1 / 1; min-width:0; }
+.merchant-statement .statement-detail dl { display:grid; gap:4px; }
+.merchant-statement .statement-detail dl div { display:flex; gap:8px; justify-content:space-between; align-items:center; flex-wrap:wrap; padding:12px 0; }
+.merchant-statement .statement-detail dd { font-size:16px; margin:0 0 0 auto; }
+.merchant-statement .statement-detail dl div:last-child { padding:16px; border-radius:10px; background:#f6f6f2; }
+.merchant-statement .statement-detail dl div:last-child dd { font-size:24px; }
+.merchant-statement .statement-detail strong[data-payment] { font-size:14px; font-weight:500; padding:4px 8px; border-radius:6px; background:#fff5db; color:#774004; }
+.merchant-statement .statement-detail strong[data-payment=PAID] { background:#e5f6ea; color:#165c34; }
+.merchant-statement .statement-detail thead th { background:#f6f6f2; font-weight:500; }
+@media(max-width:1000px) {
+  .merchant-statement .statement-detail { grid-template-columns:minmax(0,1fr); gap:12px; }
+  .merchant-statement .statement-detail > :is(.pw-panel,.se-column) { grid-area:auto; }
+}

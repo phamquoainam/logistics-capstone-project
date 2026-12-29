@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useState } from 'react';
+import CashierCorrection, { type CorrectionSource } from './CashierCorrection';
 import CashierClosing, { admitted, type Closing } from './CashierClosing';
 import CashierOpening, { type Opening } from './CashierOpening';
 import CashierCountSheet, { type CashierCountActions } from './CashierCountSheet';
@@ -10,6 +11,7 @@ import './finance-charges.css';
 
 type Failure = 'denied' | 'expired' | 'unavailable';
 export type CashierJournalSource = Readonly<{
+  correction?: { session: CorrectionSource; expire: () => void };
   reviewCount?: { preview: (id: string) => Promise<CashDesk | Failure>; actions: (request: JournalRequest) => CashierCountActions };
   list: (query: JournalQuery) => Promise<JournalPage | Failure>;
   history?: (query: JournalQuery) => Promise<JournalPage | Failure>;
@@ -59,6 +61,8 @@ function Journal({ scope, source }: Props) {
   const closeCommand = source.readOnly ? source.reviewClosing : source.closing;
   const [closingKey, setClosingKey] = useState(closeCommand?.mode === 'recover' ? closeCommand.originalKey : undefined);
   const closing = closingKey !== undefined || closeCommand?.mode === 'recover';
+  const [correcting, setCorrecting] = useState(!!source.correction?.session.pendingCorrection());
+  const [receipt, inspect] = useState<string>();
   const [query, setQuery] = useState(initial);
   const [pages, setPages] = useState<(string | null)[]>([]);
   const [courier, setCourier] = useState('');
@@ -74,7 +78,7 @@ function Journal({ scope, source }: Props) {
 
   const currentAdapter = useEffectEvent(() => ({ scope, source }));
   useEffect(() => {
-    if (closing) return;
+    if (closing || correcting) return;
     if (query === initial && !selected && currentAdapter().source.readOnly) return;
     const { scope, source } = currentAdapter();
     let current = true;
@@ -99,17 +103,21 @@ function Journal({ scope, source }: Props) {
     }
     void load();
     return () => { current = false; };
-  }, [query, selected, closing]);
+  }, [query, selected, closing, correcting]);
 
   function show(next: JournalQuery, history: (string | null)[]) {
     setData(null);
     select(null);
+    inspect(undefined);
     setPages(history);
     setQuery(next);
     setFilter(next.filter);
     setCourier(next.courier ?? '');
     setInvalid(false);
   }
+  if (correcting && source.correction) return <CashierCorrection station={scope.stationName}
+    source={source.correction.session} expire={source.correction.expire}
+    exit={() => { setCorrecting(false); show({ ...query }, pages); }} />;
   if (closing) {
     const command = closeCommand;
     const valid = command && admitted(scope, command) && command.originalKey === closingKey;
@@ -141,6 +149,7 @@ function Journal({ scope, source }: Props) {
     return <CashierCountSheet view={{ status: 'ready', desk: data, actions }}
       onExit={() => show({ ...query }, pages)} />;
   }
+  const current = data?.requests.find(row => row.requestId === receipt);
   return <section className="cc-desk" aria-label="Danh sách nộp COD">
     <header>
       <div><p className="cc-context">{scope.stationName} · Thu ngân · Tiền mặt mô phỏng</p>
@@ -154,15 +163,38 @@ function Journal({ scope, source }: Props) {
         Xem trước khi đóng ca
       </button>
     </div>)}
-    {data && <ShiftTotals totals={data.totals} />}
-    <div className="cc-journal">
+    <div className="fg-columns cc-spread">
+    <aside className="fg-summary">
+      {current?.count ? <section aria-label="Biên nhận nộp quỹ" className="cc-proof">
+        <h2>Biên nhận nộp quỹ</h2>
+        <div className="fg-highlight">Thực đếm<strong>{money.format(current.count.countedVnd)}</strong></div>
+        <dl className="fg-record">
+          <div><dt>Điểm nhận</dt><dd>{scope.stationName}</dd></div>
+          <div><dt>Ca</dt><dd>{scope.desk.shift.id}</dd></div>
+          <div><dt>Đề nghị</dt><dd>{current.requestId}</dd></div>
+          <div><dt>Người nộp</dt><dd>{current.courierId}</dd></div>
+          <div><dt>Khai nộp</dt><dd>{money.format(current.declaredVnd)}</dd></div>
+          <div><dt>Đã phân bổ</dt><dd>{money.format(current.count.acceptedVnd)}</dd></div>
+          <div><dt>Biên nhận</dt><dd>{current.count.receiptId}</dd></div>
+          <div><dt>Đã đếm</dt><dd>{display.format(new Date(current.count.recordedAt))}</dd></div>
+        </dl>
+        {!!current.count.discrepancies && <p className="fg-warning">{current.count.discrepancies} khoản chênh lệch · Thiếu {money.format(current.count.outstandingVnd)} · Thừa {money.format(current.count.excessVnd)}</p>}
+        <button type="button" className="ap-secondary" onClick={() => inspect(undefined)}>Xem tổng toàn ca</button>
+      </section> : data && <ShiftTotals totals={data.totals} />}
+      {source.correction && scope.state === 'OPEN' && <button className="ap-secondary" type="button"
+        onClick={() => setCorrecting(true)}>Điều chỉnh theo hồ sơ</button>}
+    </aside>
+    <div className="cc-journal fg-lines">
+      <h2>Phiếu nộp trong ca</h2>
       <form className="fc-filters" onSubmit={event => {
         event.preventDefault();
         if (courier.trim() && !financeUuid(courier.trim())) { setInvalid(true); return; }
         show({ ...initial, courier: courier.trim() || null, filter }, []);
       }}>
-        <label>Mã người nộp<input placeholder="Tất cả người nộp" value={courier} autoComplete="off"
+        <label>Mã người nộp<input list="journal-couriers" placeholder="Tất cả người nộp" value={courier} autoComplete="off"
           onChange={event => { setCourier(event.target.value); setInvalid(false); }} aria-invalid={invalid} /></label>
+        <datalist id="journal-couriers">{Array.from(new Set(data?.requests.map(r => r.courierId))).map(id =>
+          <option key={id} value={id} />)}</datalist>
         <label>Trạng thái<select value={filter} onChange={event => setFilter(event.target.value as JournalFilter)}>
           {Object.entries(labels).map(([id, text]) => <option key={id} value={id}>{text}</option>)}
         </select></label>
@@ -180,6 +212,8 @@ function Journal({ scope, source }: Props) {
             const count = row.count;
             return <tr key={row.requestId}>
               <th scope="row">{display.format(new Date(row.recordedAt))}
+                {count && <button type="button" aria-pressed={current === row}
+                  onClick={() => inspect(row.requestId)}>Xem biên nhận</button>}
                 <details><summary>{row.collections} khoản · Chứng từ</summary>
                   <dl><dt>Đề nghị</dt><dd>{row.requestId}</dd><dt>Người nộp</dt><dd>{row.courierId}</dd>
                     {count && <><dt>Biên nhận</dt><dd>{count.receiptId}</dd>
@@ -209,6 +243,7 @@ function Journal({ scope, source }: Props) {
             onClick={() => show({ ...query, after: data.nextAfter }, [...pages, query.after])}>Trang sau</button>
         </nav>
       </>}
+    </div>
     </div>
   </section>;
 }

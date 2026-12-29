@@ -94,6 +94,10 @@ for (const width of [1280, 360]) {
     await expect(page.locator('tfoot')).toContainText('2 khoản lệch');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     await page.getByRole('button', { name: /Kiểm tra trước/ }).click();
+    await expect(page.getByRole('dialog', { name: /Đối chiếu trước/ })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await page.getByRole('button', { name: /Kiểm tra trước/ }).click();
     await page.getByRole('button', { name: 'Sửa Khoản 01' }).click();
     await expect(page.getByLabel(/^20\.000/)).toHaveValue('2');
     await page.getByRole('button', { name: /Kiểm tra trước/ }).click();
@@ -159,7 +163,9 @@ for (const status of ['expired', 'denied']) {
 test('Không chuyển bản nhập sang phiên bản ca mới', async ({ page }) => {
   await openSheet(page, 'replace');
   await review(page);
-  await page.getByRole('button', { name: /Đổi phiên/ }).click();
+  // A remote shift revision can arrive while the confirmation dialog makes the rest of the document inert.
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.getByText('Đổi phiên bản ca', { exact: true }).dispatchEvent('click');
   await expect(page.getByText(/0\/2 khoản đã nhập/)).toBeVisible();
   await expect(page.getByLabel(/^100\.000/)).toHaveValue('');
   await expect(page.getByRole('button', { name: /Xác nhận số thực/ })).toHaveCount(0);
@@ -179,6 +185,11 @@ for (const width of [1280, 360]) {
     const totals = page.getByRole('region', { name: 'Tổng toàn ca' });
     await expect(totals).toContainText('4 khoản · 2 chờ đếm · 2 chênh lệch');
     await expect(totals).toContainText('450.002');
+    await page.getByRole('button', { name: 'Xem biên nhận', exact: true }).first().click();
+    const proof = page.getByRole('region', { name: 'Biên nhận nộp quỹ' });
+    await expect(proof).toContainText('Đã phân bổ');
+    await expect(proof).toContainText('Thiếu');
+    await proof.getByRole('button', { name: 'Xem tổng toàn ca' }).click();
     await page.locator('tbody summary').first().click();
     await page.getByRole('button', { name: 'Lọc theo người nộp' }).first().click();
     await expect(page.getByLabel('Mã người nộp')).toHaveValue(/000000000005$/);
@@ -355,7 +366,7 @@ const lookupClose = (page: Page) => page.getByRole('button', { name: 'Tra cứu 
 
 test('Đóng ca đối chiếu cả sổ khi đang lọc, phân biệt khoản chờ và chênh lệch', async ({ page }) => {
   await openSheet(page, 'journal-end-ok');
-  await page.getByRole('combobox').selectOption('MATCHED');
+  await page.getByRole('combobox', { name: 'Trạng thái' }).selectOption('MATCHED');
   await page.getByRole('button', { name: 'Áp dụng' }).click();
   await expect(page.getByText('Không có đề nghị phù hợp với bộ lọc.')).toBeVisible();
   await prepareClose(page).click();
@@ -366,7 +377,7 @@ test('Đóng ca đối chiếu cả sổ khi đang lọc, phân biệt khoản c
   await page.setViewportSize({ width: 360, height: 780 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   await page.getByRole('button', { name: 'Quay lại sổ ca' }).click();
-  await expect(page.getByRole('combobox')).toHaveValue('MATCHED');
+  await expect(page.getByRole('combobox', { name: 'Trạng thái' })).toHaveValue('MATCHED');
   await prepareClose(page).click();
   await confirmClose(page).click();
   await expect(page.getByRole('status')).toContainText('Đã đóng ca');
