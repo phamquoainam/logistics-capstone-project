@@ -125,7 +125,7 @@ export function CourierHandbackPanel({ service, sites }: { service: CourierDeliv
     </>}
     {state.kind === 'review' && <>
       <Text style={styles.heading}>{state.inbox.station.name} · {state.selection.parcels.length} kiện</Text>
-      <Text style={styles.text}>Yêu cầu {state.selection.requestId}</Text>
+      <Text selectable style={styles.text}>Yêu cầu{'\n'}<Text style={styles.identifier}>{state.selection.requestId}</Text></Text>
       {state.selection.parcels.map((parcel, index) => <View key={parcel.parcelId} style={styles.parcel}>
         <Text style={styles.heading}>Kiện {index + 1}</Text>
         <Text selectable style={styles.text}>{parcel.parcelId}</Text>
@@ -155,8 +155,8 @@ export function CourierHandbackPanel({ service, sites }: { service: CourierDeliv
         ? 'Đã đối chiếu xác nhận của bạn' : 'Đã ghi nhận xác nhận của bạn'}</Text>
       <Text style={styles.text}>{state.station.name} · {new Date(state.result.confirmedAt).toLocaleString('vi-VN',
         { timeZone: 'Asia/Ho_Chi_Minh' })}</Text>
-      <Text style={styles.text}>Yêu cầu {state.selection.requestId}</Text>
-      <Text selectable style={styles.text}>Mã xác nhận {state.result.confirmationId}</Text>
+      <Text selectable style={styles.text}>Yêu cầu{'\n'}<Text style={styles.identifier}>{state.selection.requestId}</Text></Text>
+      <Text selectable style={styles.text}>Mã xác nhận{'\n'}<Text style={styles.identifier}>{state.result.confirmationId}</Text></Text>
       <Text style={styles.text}>Mã này chỉ xác nhận phần việc của bạn. Trạm ghi nhận riêng khi nhận kiện.</Text>
       <Action label="Đối chiếu lại xác nhận" press={() => void confirm(state.station, state.selection, true)} />
       <Action label="Tải lại danh sách" press={() => void load(state.station)} />
@@ -173,6 +173,7 @@ const styles = StyleSheet.create({
   title: { color: colors.ink, fontFamily: 'BeVietnamPro', fontSize: 20, fontWeight: '700' },
   heading: { color: colors.ink, fontFamily: 'BeVietnamPro', fontSize: 16, fontWeight: '700' },
   text: { color: colors.ink, fontFamily: 'BeVietnamPro', fontSize: 16, lineHeight: 23 },
+  identifier: { fontFamily: 'monospace', fontSize: 12, color: colors.ink },
   parcel: { gap: 4, padding: 12, backgroundColor: colors.canvas, borderLeftWidth: 4, borderLeftColor: colors.accent },
   button: { minHeight: minimumTouchSize, justifyContent: 'center', padding: 12, borderRadius: 8,
     borderWidth: 1, borderColor: colors.fieldBorder },

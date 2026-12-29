@@ -15,7 +15,7 @@ type List = { station: CourierSite; shift: RemittanceShift | null; shifts: reado
   ids: readonly string[]; next: string | null; read: ReadPage };
 type Quote = Awaited<ReturnType<Props['service']['reviewRemittance']>>;
 type Receipt = Awaited<ReturnType<Props['service']['remittanceReceipt']>>;
-const money = (vnd: number) => vnd.toLocaleString('vi-VN') + ' ₫';
+const money = (vnd: number) => vnd.toLocaleString('vi-VN') + '\u00a0₫';
 const holders = { COURIER: 'Tôi đang giữ', CASHIER: 'Thu ngân đang giữ', UNKNOWN: 'Chưa xác định' };
 type State = { kind: 'stations'; epoch: number } | { kind: 'loading' | 'checking' } | { kind: 'error'; message: string }
   | { kind: 'review'; station: CourierSite; quote: Quote; amounts: Record<string, string>; confirming: boolean }
@@ -35,7 +35,7 @@ function Choice({ label, press, checked, collectionId, shiftId }: {
     accessibilityState={checked === undefined ? {} : { checked }}
     onPress={press} style={({ pressed }) => [styles.choice, checked && styles.selected, pressed && styles.pressed]}>
     <Text style={styles.label}>{checked === undefined ? '' : checked ? '☑  ' : '☐  '}{label}</Text>
-    {shiftId && <Text style={styles.shiftId}>{shiftId}</Text>}
+    {shiftId && <Text style={styles.identifier}>{shiftId}</Text>}
   </Pressable>;
 }
 
@@ -232,20 +232,24 @@ export function CourierRemittanceSelectionPanel({ courierId, sites, service }: P
       </> : <Text style={styles.text}>Nhập số tiền nguyên cho từng khoản.</Text>}
     </>}
     {state.kind === 'receipt' && <>
-      <Text style={styles.label}>{state.station.name} · Đã gửi {time(state.receipt.submittedAt)}</Text>
-      <Text style={styles.text}>Mã lần nộp {state.receipt.requestId}</Text>
+      <View>
+        <Text style={styles.label}>{state.station.name}</Text>
+        <Text style={styles.text}>Đã gửi {time(state.receipt.submittedAt)}</Text>
+      </View>
+      <Text selectable style={styles.text}>Mã lần nộp{'\n'}<Text style={styles.identifier}>{state.receipt.requestId}</Text></Text>
       {state.notice && <Text accessibilityLiveRegion="polite" style={styles.label}>{state.notice}</Text>}
       {state.receipt.lines.map(({ collectionId, declaredVnd, count }) => {
         const saved = service.hasHolderCommand(state.key, collectionId);
         const context = state.receipt.lines.length > 1 ? collectionId : undefined;
         const choice = state.choice?.collectionId === collectionId ? state.choice : undefined;
         return <View key={collectionId} style={styles.group}>
-          <Text style={styles.text}>Khoản {collectionId} · Khai nộp {money(declaredVnd)}</Text>
+          <Text style={styles.label}>Khai nộp {money(declaredVnd)}</Text>
+          <Text selectable style={styles.text}>Mã khoản thu{'\n'}<Text style={styles.identifier}>{collectionId}</Text></Text>
           {count ? <>
             <Text style={styles.label}>{count.discrepancy ? 'Có chênh lệch' : 'Đã kiểm đếm'} · {time(count.countedAt)}</Text>
-            <Text style={styles.text}>Biên nhận {count.receiptId}</Text>
-            <Text style={styles.text}>Đếm {money(count.countedVnd)} · Chấp nhận {money(count.acceptedVnd)}</Text>
-            <Text style={styles.text}>Còn thiếu {money(count.outstandingVnd)} · Dư {money(count.excessVnd)}</Text>
+            <Text style={styles.text}>Biên nhận{'\n'}<Text style={styles.identifier}>{count.receiptId}</Text></Text>
+            <Text style={styles.text}>Đếm {money(count.countedVnd)}{'\n'}Chấp nhận {money(count.acceptedVnd)}</Text>
+            <Text style={styles.text}>Còn thiếu {money(count.outstandingVnd)}{'\n'}Dư {money(count.excessVnd)}</Text>
           </> : <>
             <Text style={styles.label}>Chưa có biên nhận kiểm đếm</Text>
             {canSelectCollections(state.station) && !saved && (Object.keys(holders) as Holder[]).map(holder =>
@@ -276,7 +280,7 @@ const styles = StyleSheet.create({
   heading: { fontFamily: 'BeVietnamPro', fontSize: 20, fontWeight: '700', color: colors.ink },
   text: { fontFamily: 'BeVietnamPro', fontSize: 16, color: colors.ink },
   label: { fontFamily: 'BeVietnamPro', fontSize: 16, color: colors.action, fontWeight: '600' },
-  shiftId: { marginTop: 6, fontFamily: 'monospace', fontSize: 12, color: colors.muted },
+  identifier: { marginTop: 6, fontFamily: 'monospace', fontSize: 12, color: colors.muted },
   choice: { borderRadius: 8, padding: 12, borderWidth: 1, borderColor: colors.fieldBorder,
     minHeight: minimumTouchSize, justifyContent: 'center' },
   selected: { borderLeftWidth: 4, borderLeftColor: colors.accent, backgroundColor: colors.canvas },
