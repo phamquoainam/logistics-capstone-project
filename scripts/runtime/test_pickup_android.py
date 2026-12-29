@@ -96,6 +96,20 @@ class BoundAndroid(TestCase):
         self.assertEqual(["pm", "sha256sum", "-tt", "input", "-tt"],
                          [call.args[0][6] for call in self.runner.call_args_list])
 
+    def test_button_and_its_own_android_text_are_one_pickup_action(self):
+        tree = fromstring(snapshot("Lấy hàng"))
+        button = tree[0][0]
+        button.attrib.update({"class": "android.widget.Button", "content-desc": "Lấy hàng"})
+        label = button[0]
+        label.attrib.update({"class": "android.widget.TextView", "clickable": "false"})
+        self.assertIs(self.ui.find(tree, "Lấy hàng"), button)
+        label.set("clickable", "true")
+        self.assertRaises(PickupDeviceError, self.ui.find, tree, "Lấy hàng")
+        label.set("clickable", "false")
+        button.remove(label)
+        tree[0].append(label)
+        self.assertRaises(PickupDeviceError, self.ui.find, tree, "Lấy hàng")
+
     def test_controller_cannot_bootstrap_without_ready_or_with_wrong_apk(self):
         self.live.return_value = False
         self.start_collection()

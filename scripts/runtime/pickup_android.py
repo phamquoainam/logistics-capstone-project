@@ -113,6 +113,15 @@ class _Android:
                 continue
             if key(node) == name or (not by_id and name in (node.get("text"), node.get("content-desc"))):
                 matches.append(node)
+        # React Native exposes the button description and its own title as
+        # separate nodes. Keep independent, nested interactive or ID matches ambiguous.
+        if len(matches) == 2 and name in _ACTIONS and not by_id and not include_disabled:
+            button, title = matches
+            if (button.get("class") == "android.widget.Button" and button.get("clickable") == "true"
+                    and button.get("content-desc") == name and title.get("text") == name
+                    and title.get("class") == "android.widget.TextView" and title.get("clickable") == "false"
+                    and not key(title) and title in button):
+                return button
         require(len(matches) <= 1)
         return matches[0] if matches else None
 
