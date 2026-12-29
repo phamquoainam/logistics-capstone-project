@@ -76,9 +76,29 @@ final class CancellationSchemaPostgresCases {
         var transaction=new org.springframework.transaction.support.TransactionTemplate(new org.springframework.jdbc.datasource.DataSourceTransactionManager(source));
         var shipments=jdbc.queryForList("SELECT id FROM orders.pilot_shipment ORDER BY id",java.util.UUID.class);
         assertEquals(2,shipments.size());
+        var charges=new com.elogistic.backend.orders.internal.infrastructure.JdbcBookingChargeFacts(source,true);
         for(var shipment:shipments) {
             var parcels=jdbc.queryForList("SELECT id FROM orders.pilot_parcel WHERE shipment_id=? ORDER BY id",java.util.UUID.class,shipment);
             boolean cancelled=jdbc.queryForObject("SELECT EXISTS(SELECT FROM orders.shipment_action_revision WHERE shipment_id=? AND decision='CANCELLED')",Boolean.class,shipment);
+            // Use only the original payment binding and real browser cancellation within this
+            // scoped Orders adapter test. No Finance session or disclosure is authorized here.
+            var binding=jdbc.queryForObject("""
+                    SELECT owner_type,organization_id,facility_id,quote_id,total_vnd
+                    FROM orders.pilot_shipment WHERE id=?
+                    """,(rs,n)->new com.elogistic.backend.orders.api.BookingChargeFacts.Binding(shipment,
+                            rs.getString(1),rs.getObject(2,java.util.UUID.class),rs.getObject(3,java.util.UUID.class),
+                            rs.getObject(4,java.util.UUID.class),rs.getLong(5)),shipment);
+            transaction.executeWithoutResult(status->{
+                var resource=org.springframework.transaction.support.TransactionSynchronizationManager.getResource(source);
+                var checks=new java.util.concurrent.atomic.AtomicInteger();
+                assertEquals(cancelled,charges.cancelledBeforeService(actual->{
+                    assertSame(resource,actual);
+                    checks.incrementAndGet();
+                },binding));
+                assertEquals(2,checks.get());
+                assertThrows(SecurityException.class,()->charges.cancelledBeforeService(
+                        ignored->{throw new SecurityException();},binding));
+            });
             Runnable check=()->transaction.execute(status->{
                 writer.requireNotCancelled(org.springframework.transaction.support.TransactionSynchronizationManager.getResource(source),shipment,parcels);
                 return null;

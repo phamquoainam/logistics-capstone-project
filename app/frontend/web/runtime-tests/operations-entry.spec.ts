@@ -325,7 +325,7 @@ test('verified Operations Staff accepts both real Customer parcels at its assign
       const saved = await cancellation.json();
       expect(Object.keys(saved).sort()).toEqual(['id', 'recordedAt']);
       await expect(pending.getByRole('heading', { name: /Đã hủy vận đơn/ })).toBeVisible();
-      await expect(pending.locator('.sd-detail')).toContainText(saved.id);
+      await expect(pending.getByRole('status').filter({ hasText: 'Biên nhận hủy' }).getByText(saved.id, { exact: true })).toBeVisible();
       expect(await pending.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       const cancellationUrl = cancellation.url();
       let attempts = 0;
@@ -377,7 +377,9 @@ test('verified Operations Staff accepts both real Customer parcels at its assign
           const detail = charge.getByRole('button', { name: 'Chi tiết cước', exact: true });
           await detail.click();
           const total = pending.locator('.sf-snapshot .se-facts > div').filter({ hasText: 'Tổng cước xác nhận' }).locator('dd');
-          await expect(total).toHaveText(await charge.locator('td:nth-child(4)').innerText());
+          const amount = (await charge.locator('td:nth-child(4)').innerText()).replace(/^Cước xác nhận\s*/, '').trim();
+          expect(amount).toMatch(/^[0-9]/);
+          await expect(total).toHaveText(amount);
           await detail.click();
           await expect(total).toHaveCount(0);
         }
