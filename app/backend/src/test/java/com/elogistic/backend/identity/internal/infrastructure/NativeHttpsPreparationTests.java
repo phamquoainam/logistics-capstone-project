@@ -154,6 +154,18 @@ class NativeHttpsPreparationTests {
                     try{return client.send(java.net.http.HttpRequest.newBuilder(host.origin().resolve(path)).timeout(java.time.Duration.ofSeconds(5)).header("Authorization","Bearer component-opaque").method(method,java.net.http.HttpRequest.BodyPublishers.noBody()).build(),java.net.http.HttpResponse.BodyHandlers.ofString());}
                     catch(Exception e){throw new IllegalStateException(e);}
                 };
+                // A browser may preconnect for assets before sending its first API call.
+                var sockets = p.tls().getSocketFactory();
+                try (var first = (javax.net.ssl.SSLSocket)sockets.createSocket("127.0.0.1",host.origin().getPort());
+                     var second = (javax.net.ssl.SSLSocket)sockets.createSocket("127.0.0.1",host.origin().getPort())) {
+                    for (var socket : List.of(first, second)) {
+                        socket.setSoTimeout(5000);
+                        socket.startHandshake();
+                    }
+                    var login = java.net.http.HttpRequest.newBuilder(host.origin().resolve("/ops/login"))
+                            .timeout(java.time.Duration.ofSeconds(5)).GET().build();
+                    assertEquals("<main>Owned Ops UI</main>",client.send(login,java.net.http.HttpResponse.BodyHandlers.ofString()).body());
+                }
                 assertEquals("<main>Owned Ops UI</main>",call.apply("GET","/ops/linehaul-incidents").body());assertEquals(0,hits.get());
                 assertEquals(200,call.apply("GET","/assets/app.js").statusCode());assertEquals(404,call.apply("GET","/assets/%2e%2e/%2e%2e/private.txt").statusCode());
                 var media=client.send(java.net.http.HttpRequest.newBuilder(host.origin().resolve("/media/argopost-logo-primary.png")).timeout(java.time.Duration.ofSeconds(5)).GET().build(),java.net.http.HttpResponse.BodyHandlers.ofByteArray());
