@@ -9511,6 +9511,11 @@ Các thay đổi đang chờ tích hợp. Dòng task tại Task Directory giữ 
 
 Kiểm tra bổ sung trên PostgreSQL TEST cô lập và trình duyệt HTTPS
 
+- `92b06e89` · APK debug `6d119a1c` và giao diện qua Metro trên Android 14,
+  720 × 1280. Đã mở màn khách, kiểm tra bỏ trống, điều hướng khôi phục, kích hoạt
+  và xác nhận nút đăng nhập nằm trên bàn phím. Không đăng nhập vào hệ thống.
+  Đã dừng giả lập và Metro riêng. 819 ca Jest, lint, typecheck và xuất gói Android đạt.
+- `d9c317f0` · 32 ca Edge với fixture cho Support, gồm tìm theo mã hiển thị có dấu #.
 - `47dfe854` · `nwsRealHttpsBrowserAndPostgres` đạt cho PERSONAL và BUSINESS với
   bản Web bật riêng `VITE_PRE_INTAKE_TEST=true`. Xác nhận hủy trước tiếp nhận, từ chối hủy
   muộn, xung đột khi hủy lại và kiểm tra ràng buộc của nghĩa vụ gốc. Cả hai đều UNPAID.
