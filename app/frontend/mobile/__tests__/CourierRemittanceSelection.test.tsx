@@ -127,6 +127,15 @@ it('drops a late response when the user leaves the station', async () => {
   expect(ui.getByText('Trạm Bắc · ST1')).toBeTruthy();
 });
 
+it('shows both local dates for an overnight shift and keeps its full ID separate and accessible', async () => {
+  const overnight = { ...shift, startsAt: '2026-12-17T16:30:00Z', endsAt: '2026-12-17T18:15:00Z' };
+  const { service } = fixture(jest.fn().mockResolvedValue(ok({ ...first, shifts: [overnight] })));
+  const ui = await render(<CourierRemittanceSelectionPanel courierId={actor} sites={[station]} service={service} />);
+  await fireEvent.press(ui.getByText('Trạm Bắc · ST1'));
+  expect(await ui.findByText(shift.shiftId)).toBeOnTheScreen();
+  expect(ui.getByRole('button', { name: /Từ .*23:30.*17\/12\/2026\s+Đến .*01:15.*18\/12\/2026.*Mã ca/ })).toBeOnTheScreen();
+});
+
 it('keeps the selected shift identifiable across pages when two shifts share the same hours', async () => {
   const other = { ...shift, shiftId: id(5), shiftAssignmentId: id(6) };
   const shifts = { ...first, shifts: [shift, other] };
