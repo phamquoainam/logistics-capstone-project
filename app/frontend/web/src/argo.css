@@ -1,11 +1,10 @@
-/* The five web experiences share local type and surface colours. Finance and Staff
-   keep their own shells. Back-end state, availability and severity stay distinct. */
+/* The five web experiences share local type and surface colours. Back-end state, availability and severity stay distinct. */
 @font-face {font-family:"Be Vietnam Pro"; src:url(/media/argo/Regular.woff2) format("woff2"); font-weight:400; font-display:swap}
 @font-face {font-family:"Be Vietnam Pro"; src:url(/media/argo/Medium.woff2) format("woff2"); font-weight:500; font-display:swap}
 @font-face {font-family:"Be Vietnam Pro"; src:url(/media/argo/SemiBold.woff2) format("woff2"); font-weight:600; font-display:swap}
 @font-face {font-family:"Be Vietnam Pro"; src:url(/media/argo/Bold.woff2) format("woff2"); font-weight:700; font-display:swap}
 
-:is(.public-site,.customer-portal,.iw-admin,.iw-ops,.so-portal) {
+:is(.public-site,.customer-portal,.iw-admin,.iw-ops,.iw-finance,.so-portal) {
   --paper:#f4f2eb;
   --ink:#161616;
   --lime:#c5ff37;
@@ -31,21 +30,21 @@
   color:var(--ink);
   background:var(--paper);
 }
-:is(.public-site,.customer-portal,.iw-admin,.iw-ops,.so-portal) :is(input,button,select,textarea) {font-family:inherit}
-:is(.public-site,.customer-portal,.iw-admin,.iw-ops,.so-portal) :is(input,select,textarea) {accent-color:#385720}
-:is(.public-site,.customer-portal,.iw-admin,.iw-ops,.so-portal) :is(a,button,select,input,textarea,summary):focus-visible {
+:is(.public-site,.customer-portal,.iw-admin,.iw-ops,.iw-finance,.so-portal) :is(input,button,select,textarea) {font-family:inherit}
+:is(.public-site,.customer-portal,.iw-admin,.iw-ops,.iw-finance,.so-portal) :is(input,select,textarea) {accent-color:#385720}
+:is(.public-site,.customer-portal,.iw-admin,.iw-ops,.iw-finance,.so-portal) :is(a,button,select,input,textarea,summary):focus-visible {
   outline:3px solid #0b2d5b;
   outline-offset:2px;
   box-shadow:0 0 0 2px white;
 }
-:is(.public-site,.customer-portal,.iw-admin,.iw-ops) :is(dialog,[role=dialog]) {
+:is(.public-site,.customer-portal,.iw-admin,.iw-ops,.iw-finance) :is(dialog,[role=dialog]) {
   max-width:calc(100vw - 24px);
   max-height:calc(100dvh - 24px);
   overflow:auto;
   overscroll-behavior:contain;
   border-radius:16px;
 }
-:is(.public-site,.customer-portal,.iw-admin,.iw-ops) dialog::backdrop {background:#141a1566}
+:is(.public-site,.customer-portal,.iw-admin,.iw-ops,.iw-finance) dialog::backdrop {background:#141a1566}
 .argo-wordmark {
   display:inline-flex;align-items:center;gap:6px;
   color:#161616;font:700 23px/1.2 "Be Vietnam Pro",Arial,sans-serif;
@@ -128,7 +127,7 @@
   --pw-muted:var(--quiet);--pw-shadow:none;--pw-font:var(--font);
   font-family:var(--font);background:var(--paper);color:var(--ink)
 }
-.customer-portal .pw-sidebar,.iw-app:is(.iw-admin,.iw-ops) .iw-sidebar {background:#faf9f4}
+.customer-portal .pw-sidebar,.iw-app:is(.iw-admin,.iw-ops,.iw-finance) .iw-sidebar {background:#faf9f4}
 .customer-portal .pw-sidebar-brand {height:76px;padding-block:12px}
 .customer-portal .pw-nav-label {color:var(--quiet);letter-spacing:.06em}
 .customer-portal .pw-sidebar nav>a,.customer-portal .pw-management-toggle {color:#393b34;border-radius:8px}
@@ -167,16 +166,16 @@
 .customer-portal .se-facts {background:#f7f8f3}
 .customer-portal :is(.an-kpi-value,.bw-kpi strong) {letter-spacing:-.04em;font-weight:700}
 .customer-portal .pw-shell :is(.an-header,.bw-heading,.pw-module-page,.pm-heading) h1,
-.iw-app:is(.iw-admin,.iw-ops) .iw-main h1 {
+.iw-app:is(.iw-admin,.iw-ops,.iw-finance) .iw-main h1 {
   font-size:clamp(24px,2.35vw,34px);font-weight:700;line-height:1.32;
   letter-spacing:-.04em;color:var(--ink);overflow-wrap:anywhere
 }
 
 /* Operations and Administration. Keep existing disclosures and individual table scroll regions. */
-.iw-app:is(.iw-admin,.iw-ops),.iw-admin.ap-root,.iw-ops.ops-access {font-family:var(--font)}
-.iw-app:is(.iw-admin,.iw-ops) .iw-sidebar nav a[aria-current=page] {background:var(--tint);box-shadow:none}
-.iw-app:is(.iw-admin,.iw-ops) .iw-header {background:var(--paper)}
-.iw-app:is(.iw-admin,.iw-ops) .iw-logo {border-bottom:0;margin-bottom:8px}
+.iw-app:is(.iw-admin,.iw-ops,.iw-finance),.iw-admin.ap-root,.iw-ops.ops-access {font-family:var(--font)}
+.iw-app:is(.iw-admin,.iw-ops,.iw-finance) .iw-sidebar nav a[aria-current=page] {background:var(--tint);box-shadow:none}
+.iw-app:is(.iw-admin,.iw-ops,.iw-finance) .iw-header {background:var(--paper)}
+.iw-app:is(.iw-admin,.iw-ops,.iw-finance) .iw-logo {border-bottom:0;margin-bottom:8px}
 .ap-brand .argo-wordmark {font-size:22px}
 .iw-admin :is(.ap-kpi,.ap-panel,.ap-login-card,.ap-technical,.ap-oversight),
 .iw-ops :is(.ops-kpis,.ops-block,.ops-sites-table) {
@@ -194,18 +193,18 @@
 .iw-ops .ops-kpis div:nth-child(2) dt:before {background:#c97b18}
 .iw-ops .ops-kpis div:nth-child(3) dt:before {background:#376bb4}
 .iw-admin .ap-panel-heading,.iw-ops .ops-block header {flex-wrap:wrap}
-:is(.customer-portal,.iw-admin,.iw-ops) table {font-variant-numeric:tabular-nums}
-:is(.customer-portal,.iw-admin,.iw-ops) table thead th {
+:is(.customer-portal,.iw-admin,.iw-ops,.iw-finance) table {font-variant-numeric:tabular-nums}
+:is(.customer-portal,.iw-admin,.iw-ops,.iw-finance) table thead th {
   background:#f6f6f1;color:#4b5048;font-size:12px;font-weight:600;line-height:1.5;border-color:var(--rule)
 }
-:is(.customer-portal,.iw-admin,.iw-ops) table tbody td {border-color:#eaebe4;line-height:1.55}
-:is(.customer-portal,.iw-admin,.iw-ops) table tbody tr:not([aria-selected=true]):hover {background:#fafbf6}
-:is(.customer-portal,.iw-admin,.iw-ops,.public-site) :is(input:not([type=checkbox],[type=radio],[type=range],[type=file]),textarea,select):not([aria-invalid=true]):not(:invalid) {
+:is(.customer-portal,.iw-admin,.iw-ops,.iw-finance) table tbody td {border-color:#eaebe4;line-height:1.55}
+:is(.customer-portal,.iw-admin,.iw-ops,.iw-finance) table tbody tr:not([aria-selected=true]):hover {background:#fafbf6}
+:is(.customer-portal,.iw-admin,.iw-ops,.iw-finance,.public-site) :is(input:not([type=checkbox],[type=radio],[type=range],[type=file]),textarea,select):not([aria-invalid=true]):not(:invalid) {
   border-radius:8px
 }
 @media(max-width:640px) {
-  :is(.customer-portal,.iw-admin,.iw-ops,.public-site) :is(input:not([type=checkbox],[type=radio],[type=range]),textarea,select) {font-size:16px}
-  :is(.customer-portal,.iw-admin,.iw-ops) :is(.pw-primary,.pw-secondary,.ap-primary,.ap-secondary,.cp-primary) {min-height:44px}
+  :is(.customer-portal,.iw-admin,.iw-ops,.iw-finance,.public-site) :is(input:not([type=checkbox],[type=radio],[type=range]),textarea,select) {font-size:16px}
+  :is(.customer-portal,.iw-admin,.iw-ops,.iw-finance) :is(.pw-primary,.pw-secondary,.ap-primary,.ap-secondary,.cp-primary) {min-height:44px}
   .customer-portal .pw-content>main {padding-inline:16px}
   .iw-admin .ap-panel-heading {align-items:flex-start}
   .customer-portal :is(.an-card,.bw-panel,.pw-panel) {border-radius:12px}
@@ -252,7 +251,7 @@
   .public-site .ps-estimate .pe-parcel {padding:12px}
 }
 @media(prefers-reduced-motion:reduce) {
-  :is(.public-site,.customer-portal,.iw-admin,.iw-ops) :is(a,button,article,.pw-panel,.ap-panel,.pw-sidebar,.iw-sidebar) {animation:none;transition:none}
+  :is(.public-site,.customer-portal,.iw-admin,.iw-ops,.iw-finance) :is(a,button,article,.pw-panel,.ap-panel,.pw-sidebar,.iw-sidebar) {animation:none;transition:none}
 }
 
 /* Workspace and booking controls shared by Personal and Business. */
@@ -309,7 +308,7 @@
 }
 
 /* Keep system identity, scope and context visible without styling standalone Finance. */
-.iw-app:is(.iw-admin,.iw-ops) {
+.iw-app:is(.iw-admin,.iw-ops,.iw-finance) {
   --ap-border:var(--rule); --ap-muted:var(--quiet); --ap-hover:#f4f5ef;
   --ap-edge:clamp(20px,2.5vw,40px);
   .iw-header { min-height:70px; margin-inline:var(--ap-edge); padding:8px 0; border-bottom:1px solid var(--rule); justify-content:flex-start; gap:10px }
