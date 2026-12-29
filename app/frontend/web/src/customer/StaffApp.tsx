@@ -1,3 +1,4 @@
+import ArgoBrand from '../Brand';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
@@ -20,7 +21,7 @@ function errorText(error: unknown) {
   return 'Chưa thể hoàn tất. Kiểm tra kết nối và thử lại hoặc liên hệ quản trị viên.';
 }
 function Frame({ title, children }: { title: string; children: ReactNode }) {
-  return <main className="cp-app staff-page"><header className="staff-header"><Link to="/staff/login"><img src="/media/argopost-logo-primary.png" alt="ArgoPost" /></Link><span>Không gian CSKH</span></header><section className="staff-auth-card"><h1>{title}</h1>{children}</section></main>;
+  return <main className="cp-app staff-page"><header className="staff-header"><Link to="/staff/login"><ArgoBrand /></Link><span>Không gian CSKH</span></header><section className="staff-auth-card"><h1>{title}</h1>{children}</section></main>;
 }
 function StaffLogin() {
   const session = useSyncExternalStore(staffClient.subscribe, staffClient.getSnapshot, staffClient.getSnapshot);
@@ -50,7 +51,7 @@ function StaffCases() {
   const session = useSyncExternalStore(staffClient.subscribe, staffClient.getSnapshot, staffClient.getSnapshot), [error, setError] = useState('');
   if (session.status === 'loading') return <Frame title="Kiểm tra phiên"><p role="status">Đang tải…</p></Frame>;
   if (session.status !== 'authenticated' || !session.subject) return <Navigate to="/staff/login" replace />;
-  return <InternalShell portal="finance" name={session.subject.displayName} environment={session.subject.environment} path={base} logoutLabel='Đăng xuất CSKH' logout={() => { void staffClient.logout().catch(e => setError(errorText(e))); }}>{error && <p role="alert">{error}</p>}<div className="staff-desk"><nav className="iw-tabs" aria-label="Phạm vi hồ sơ CSKH"><Link to={base} aria-current={params.get('scope') !== 'personal' ? 'page' : undefined}>Doanh nghiệp</Link><Link to={base + '?scope=personal'} aria-current={params.get('scope') === 'personal' ? 'page' : undefined}>Cá nhân</Link></nav>{params.get('scope') === 'personal' ? <PersonalSupportWorkbench subject={session.subject} /> : <OrganizationSupportDesk subject={session.subject} />}</div></InternalShell>;
+  return <InternalShell portal="finance" authenticated name={session.subject.displayName} environment={session.subject.environment} path={base} logoutLabel='Đăng xuất CSKH' logout={() => { void staffClient.logout().catch(e => setError(errorText(e))); }}>{error && <p role="alert">{error}</p>}<div className="staff-desk"><nav className="iw-tabs" aria-label="Phạm vi hồ sơ CSKH"><Link to={base} aria-current={params.get('scope') !== 'personal' ? 'page' : undefined}>Doanh nghiệp</Link><Link to={base + '?scope=personal'} aria-current={params.get('scope') === 'personal' ? 'page' : undefined}>Cá nhân</Link></nav>{params.get('scope') === 'personal' ? <PersonalSupportWorkbench subject={session.subject} /> : <OrganizationSupportDesk subject={session.subject} />}</div></InternalShell>;
 }
 export default function StaffApp() {
   useEffect(() => { void staffClient.initialize(); }, []);

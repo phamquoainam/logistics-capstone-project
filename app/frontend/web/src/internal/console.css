@@ -1,5 +1,4 @@
-/* Keep the legacy Finance shell and all public pages outside this palette. */
-:is(.iw-admin, .iw-ops) {
+:is(.iw-admin, .iw-ops, .iw-finance) {
   --ap-paper: #f4f2eb;
   --ap-ink: #161616;
   --ap-accent: #c5ff37;
