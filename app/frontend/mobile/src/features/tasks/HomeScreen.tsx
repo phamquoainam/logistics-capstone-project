@@ -33,7 +33,7 @@ interface HomeScreenProps {
 }
 
 export function HomeScreen({ initial, sessionManager, subject, sites, deliveryAssignments, pickup, deliveryRelease, deliveryCompletion }: HomeScreenProps) {
-  const legacy = !sites.some(site => site.permissions !== undefined);
+  const legacy = sites.length > 0 && sites.every(site => site.permissions === undefined);
   const stations = (permission: string) => sites.filter(site => site.type === 'STATION' && siteAllows(site, permission));
   const pickupSites = stations('PICKUP_TASK_READ');
   const fundSites = stations('COD_REMITTANCE_READ');

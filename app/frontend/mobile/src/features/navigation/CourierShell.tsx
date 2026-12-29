@@ -42,11 +42,11 @@ export function CourierShell({
   deliveryCompletion,
   incidents,
 }: CourierShellProps) {
-  const [activeTab, setActiveTab] = useState<CourierTab>('HOME');
+  const [requestedTab, setActiveTab] = useState<CourierTab>('HOME');
   const [contentTop, setContentTop] = useState(0);
 
   const { sites, subject } = snapshot;
-  const legacy = !sites.some(site => site.permissions !== undefined);
+  const legacy = sites.length > 0 && sites.every(site => site.permissions === undefined);
   const allows = (permission: string) => legacy || sites.some(site => siteAllows(site, permission));
   const station = (permission: string) => sites.some(site => site.type === 'STATION' && siteAllows(site, permission));
   const take = pickup?.showPersonal && station('PICKUP_TASK_READ');
@@ -70,6 +70,12 @@ export function CourierShell({
   if (fund) tabs.push({ id: 'FUND', label: 'Thu hộ', icon: 'money' });
   else if (linehaul) tabs.push({ id: 'HANDOVER', label: 'Bàn giao', icon: 'box' });
   tabs.push({ id: 'PROFILE', label: 'Cá nhân', icon: 'user' });
+  const available: Record<CourierTab, boolean> = {
+    HOME: true, PROFILE: true, TASKS: !!(take || deliver || returnLoad),
+    PICKUP: !!take, RETURN: !!returnLoad, FUND: !!fund, HANDOVER: linehaul,
+    SCAN: !!(take || deliver || linehaul), TRANSPORT: linehaul || report,
+  };
+  const activeTab = available[requestedTab] ? requestedTab : 'HOME';
   const currentTab = activeTab === 'PICKUP' || activeTab === 'RETURN' ? 'TASKS' : activeTab;
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.container}>

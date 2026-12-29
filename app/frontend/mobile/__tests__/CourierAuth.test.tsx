@@ -1,5 +1,6 @@
 import { act, fireEvent, render } from '@testing-library/react-native';
 import React from 'react';
+import { AppState } from 'react-native';
 
 import { syntheticLocationSession } from './fixtures/syntheticLocationSession';
 import App from '../App';
@@ -599,6 +600,27 @@ describe('CUR-01 Courier Native Authentication & Mobile Shell', () => {
     await screen.findByTestId('courier-email-input');
     expect(screen.getByText(/Quyền truy cập đã bị thu hồi/i)).toBeOnTheScreen();
     expect(peek()).toBeNull();
+  });
+
+  test('losing the last site removes shift actions instead of restoring legacy delivery access', async () => {
+    const previous = AppState.currentState;
+    AppState.currentState = 'active';
+    try {
+      const api = createMockApi();
+      const { store } = createMemoryTokenStore(VALID_SESSION.refreshToken);
+      const site = (await api.getSites('test')).items[0];
+      jest.mocked(api.getSites).mockResolvedValueOnce({ items: [{ ...site, permissions: ['LINEHAUL_TRIP_READ'] }] })
+        .mockResolvedValue({ items: [] });
+      const screen = await render(<App api={api} tokenStore={store} />);
+      expect(await screen.findByTestId('tab-handover')).toBeOnTheScreen();
+      expect(screen.queryByTestId('tab-tasks')).toBeNull();
+      await fireEvent.press(screen.getByTestId('home-refresh-button'));
+      expect(await screen.findByText(/Chưa có tác vụ khả dụng/)).toBeOnTheScreen();
+      for (const tab of ['tasks', 'scan', 'handover', 'transport', 'fund']) {
+        expect(screen.queryByTestId('tab-' + tab)).toBeNull();
+      }
+      expect(api.getCourierDeliveryAssignments).not.toHaveBeenCalled();
+    } finally { AppState.currentState = previous; }
   });
 
   test('a revoked Courier loses the private Profile before the device finishes clearing credentials', async () => {
