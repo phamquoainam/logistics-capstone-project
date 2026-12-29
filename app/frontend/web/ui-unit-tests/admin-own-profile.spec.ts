@@ -32,12 +32,15 @@ test('work and unavailable sources never inherit IAM authority; security and hel
   await page.getByRole('link', { name: 'MFA & Sessions', exact: true }).click(); await expect(page.getByRole('link', { name: 'Xem sự kiện phiên của tôi', exact: true })).toHaveAttribute('href', '/admin/security?tab=events');
   await expect(page.getByRole('heading', { name: 'MFA & danh sách phiên', exact: true })).toBeVisible(); expect(f.paths.every(path => path.startsWith('/api/v1/auth/'))).toBe(true);
   await page.getByRole('button', { name: 'Đăng xuất', exact: true }).click(); await expect(page).toHaveURL(origin + '/admin/login');
+  await expect(page.getByRole('heading', { name: 'Đăng nhập quản trị' })).toBeVisible();
 });
 test('failed own source clears profile until explicit recovery and expired session returns to login', async ({ page, context }) => {
   const f = await fixture(context); await page.goto(origin + '/admin/account'); await expect(page.getByRole('heading', { name: 'Tài khoản & Quyền hiện hành', exact: true })).toBeVisible();
   f.fail(503); await page.getByRole('button', { name: 'Làm mới tài khoản', exact: true }).click(); await expect(page.getByRole('alert')).toBeVisible(); await expect(page.getByText('p•••@example.invalid', { exact: true })).toHaveCount(0);
   f.fail(0); await page.getByRole('button', { name: 'Thử tải lại tài khoản', exact: true }).click(); await expect(page.getByText('p•••@example.invalid', { exact: true })).toBeVisible();
   f.fail(401); await page.getByRole('button', { name: 'Làm mới tài khoản', exact: true }).click(); await expect(page).toHaveURL(origin + '/admin/login'); await expect(page.getByText('p•••@example.invalid', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Phiên không còn hiệu lực' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Đăng nhập lại', exact: true })).toBeEnabled();
 });
 test('invalid or duplicate account tabs do not open an unintended private source', async ({ page, context }) => {
   const f = await fixture(context); for (const query of ['?tab=unknown', '?tab=profile&tab=queue', '?actorId=' + realm]) {

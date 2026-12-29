@@ -43,6 +43,7 @@ async function fixture(context: BrowserContext, options: { authenticated?: boole
 test('guest enters SYSTEM login directly; login does not imply Carrier data access', async ({ page, context }) => {
   const calls = await fixture(context); await page.goto(origin + '/admin');
   await expect(page).toHaveURL(origin + '/admin/login');
+  await expect(page.getByRole('heading', { name: 'Đăng nhập quản trị' })).toBeVisible();
   await page.getByLabel('Tên đăng nhập', { exact: true }).fill('synthetic-admin');
   await page.getByLabel('Mật khẩu', { exact: true }).fill('synthetic-password');
   await page.getByRole('button', { name: 'Hiện mật khẩu', exact: true }).click();
