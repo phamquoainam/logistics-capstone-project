@@ -22,6 +22,7 @@ test('Overview is one compact summary without report tabs and with source-bound 
   await fixture(context); await page.goto(overview);
   await expect(page.locator('.an-kpi')).toHaveCount(4);
   await expect(page.locator(metric('BOOKED_SHIPMENTS'))).toContainText('25');
+  await expect(page.locator('.an-kpi-booked_shipments')).toHaveCSS('background-color', 'rgb(22, 22, 22)');
   await expect(page.locator('.an-source tbody tr')).toHaveCount(5);
   await expect(page.locator('.an-status-card,.an-volume-card,.an-parcel-chart')).toHaveCount(3);
   await expect(page.locator('.an-summary-grid,.an-dimension-nav,.an-quick-actions,.an-kpi-bottom svg')).toHaveCount(0);

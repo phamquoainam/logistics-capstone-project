@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react';
 import type { CSSProperties } from 'react';
-import { Link, NavLink, useLocation } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
+import Brand from '../Brand';
+import { publicReference } from './public-tracking';
 import './public.css';
 import PublicEstimate from './PublicEstimate';
 import PublicTracking from './PublicTracking';
 
 type Utility = 'tracking' | 'quote' | 'coverage' | 'stations' | 'faq';
 const utilities: { id: Utility; title: string; description: string; path: string; icon: string }[] = [
-  { id: 'tracking', title: 'Tra cứu vận đơn', description: 'Theo dõi hành trình khi dịch vụ tra cứu công khai được kích hoạt.', path: '/tracking', icon: 'route' },
+  { id: 'tracking', title: 'Tra cứu vận đơn', description: 'Dùng mã tra cứu công khai do người gửi chia sẻ.', path: '/tracking', icon: 'route' },
   { id: 'quote', title: 'Ước tính cước', description: 'Ước tính cước đường bộ trên các tuyến mô phỏng thử nghiệm.', path: '/quote', icon: 'box' },
   { id: 'coverage', title: 'Vùng phục vụ', description: 'Danh mục địa danh và vùng phục vụ đang được chuẩn bị.', path: '/coverage', icon: 'pin' },
   { id: 'stations', title: 'Tìm bưu cục', description: 'Thông tin Station và Hub sẽ được công bố sau khi xác nhận.', path: '/stations', icon: 'station' },
@@ -30,7 +32,7 @@ function Glyph({ name }: { name: string }) {
 }
 
 export function PublicBrand({ light = false }: { light?: boolean }) {
-  return <Link className="ps-brand" to="/" aria-label="ArgoPost, về trang chủ"><img src={light ? '/media/argopost-logo-white.png' : '/media/argopost-logo-primary.png'} alt="ArgoPost" width="2172" height="724" /></Link>;
+  return <Link className="ps-brand" to="/" aria-label="ArgoPost, về trang chủ">{light ? <img src="/media/argopost-logo-white.png" alt="ArgoPost" width="2172" height="724" /> : <Brand />}</Link>;
 }
 
 const nav = [
@@ -111,8 +113,39 @@ function PublicUtilities() {
 }
 
 function Home() {
+  const navigate = useNavigate();
+  const [invalid, setInvalid] = useState(false);
   return <>
-    <section className="ps-hero" aria-labelledby="home-banner-title"><h1 id="home-banner-title" className="ps-visually-hidden">ArgoPost</h1><div className="ps-container ps-hero-grid"><div className="ps-hero-art"><div className="ps-hero-orbit" aria-hidden="true" /><img src="/media/movapost-network.svg" alt="Minh họa các kiện hàng kết nối qua mạng lưới chuyển phát ArgoPost." width="660" height="540" fetchPriority="high" /></div></div></section>
+    <section className="ps-hero" aria-labelledby="home-banner-title">
+      <div className="ps-container ps-hero-grid">
+        <div className="ps-intro">
+          <p className="ps-kicker"><b aria-hidden="true">AP</b> Chuyển phát trong nước</p>
+          <h1 id="home-banner-title">Gửi một kiện.<br />Theo từng chặng.</h1>
+          <p>Hẹn lấy hàng tận nơi hoặc mang đến bưu cục.<br />Tra cứu bằng mã công khai được chia sẻ.</p>
+          <form className="ps-lookup" role="search" aria-label="Tra cứu nhanh" onSubmit={event => {
+            event.preventDefault();
+            const field = event.currentTarget.elements.namedItem('reference') as HTMLInputElement;
+            const code = field.value.trim();
+            if (!publicReference(code)) {
+              setInvalid(true);
+              field.focus();
+              return;
+            }
+            navigate('/tracking#' + code);
+          }}>
+            <div>
+              <Glyph name="box" />
+              <input name="reference" autoCapitalize="none" maxLength={100} aria-label="Mã tra cứu công khai" autoComplete="off" spellCheck={false}
+                placeholder="Mã tra cứu công khai" aria-invalid={invalid} aria-describedby={invalid ? 'lookup-hint' : undefined}
+                onChange={() => setInvalid(false)} />
+              <button type="submit">Tra cứu <Glyph name="arrow" /></button>
+            </div>
+            {invalid && <p id="lookup-hint" role="alert">Nhập đủ mã bắt đầu bằng APT- do người gửi chia sẻ.</p>}
+          </form>
+        </div>
+        <div className="ps-hero-art"><img src="/media/argo/hero.png" alt="" width="1250" height="1147" fetchPriority="high" /></div>
+      </div>
+    </section>
     <PublicUtilities />
     <WhyArgoPost />
     <LogisticsSolutions />

@@ -27,7 +27,7 @@ export function AnalyticsTimeChart({ data, drill, chartLink: ChartLink, fees = f
       <div className="ac-y-axis" aria-hidden="true">{axis.ticks.map(tick => <span key={tick.toString()}>{axisLabel(tick)}</span>)}</div>
       <div className="an-time-chart ac-plot" aria-label={fees ? 'Cước đã xác nhận theo thời gian' : parcels ? 'Kiện thuộc vận đơn theo thời gian' : 'Số vận đơn Booking theo thời gian'} onMouseLeave={() => setActive(undefined)} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setActive(undefined); }}>
         <svg className="ac-plot-svg" viewBox="0 0 1000 180" preserveAspectRatio="none" aria-hidden="true">
-          <defs><linearGradient id={'area-' + id} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={parcels ? '#00858A' : '#2563EB'} stopOpacity=".26" /><stop offset="100%" stopColor={parcels ? '#00858A' : '#2563EB'} stopOpacity=".02" /></linearGradient></defs>
+          <defs><linearGradient id={'area-' + id} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={parcels ? '#00858A' : '#405845'} stopOpacity=".26" /><stop offset="100%" stopColor={parcels ? '#00858A' : '#405845'} stopOpacity=".02" /></linearGradient></defs>
           {[0, 45, 90, 135, 180].map(y => <line key={y} x1="0" x2="1000" y1={y} y2={y} className="ac-grid-line" vectorEffect="non-scaling-stroke" />)}
           {!fees && <><path className="ac-area" d={geometry.area} fill={`url(#area-${id})`} /><path className="ac-line" d={geometry.line} vectorEffect="non-scaling-stroke" /></>}
           {active !== undefined && geometry.points[active] && <line className="ac-crosshair" x1={geometry.points[active].x} x2={geometry.points[active].x} y1="0" y2="180" vectorEffect="non-scaling-stroke" />}

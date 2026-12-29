@@ -1,0 +1,243 @@
+/* The five web experiences share local type and surface colours. Finance and Staff
+   keep their own shells. Back-end state, availability and severity stay distinct. */
+@font-face {font-family:"Be Vietnam Pro"; src:url(/media/argo/Regular.woff2) format("woff2"); font-weight:400; font-display:swap}
+@font-face {font-family:"Be Vietnam Pro"; src:url(/media/argo/Medium.woff2) format("woff2"); font-weight:500; font-display:swap}
+@font-face {font-family:"Be Vietnam Pro"; src:url(/media/argo/SemiBold.woff2) format("woff2"); font-weight:600; font-display:swap}
+@font-face {font-family:"Be Vietnam Pro"; src:url(/media/argo/Bold.woff2) format("woff2"); font-weight:700; font-display:swap}
+
+:is(.public-site,.customer-portal,.iw-admin,.iw-ops,.so-portal) {
+  --paper:#f4f2eb;
+  --ink:#161616;
+  --lime:#c5ff37;
+  --tint:#eafac1;
+  --rule:#dedfd6;
+  --quiet:#5c6058;
+  --font:"Be Vietnam Pro",Arial,sans-serif;
+  --mp-blue:var(--ink);
+  --mp-navy:var(--ink);
+  --mp-deep:var(--ink);
+  --mp-orange:var(--lime);
+  --mp-orange-hover:#b3ed28;
+  --mp-ink:var(--ink);
+  --mp-muted:var(--quiet);
+  --mp-line:var(--rule);
+  --mp-soft:#f9f9f5;
+  font-family:var(--font);
+  font-variant-numeric:tabular-nums;
+  color:var(--ink);
+  background:var(--paper);
+}
+:is(.public-site,.customer-portal,.iw-admin,.iw-ops,.so-portal) :is(input,button,select,textarea) {font-family:inherit}
+:is(.public-site,.customer-portal,.iw-admin,.iw-ops,.so-portal) :is(input,select,textarea) {accent-color:#385720}
+:is(.public-site,.customer-portal,.iw-admin,.iw-ops,.so-portal) :is(a,button,select,input,textarea,summary):focus-visible {
+  outline:3px solid #0b2d5b;
+  outline-offset:2px;
+  box-shadow:0 0 0 2px white;
+}
+:is(.public-site,.customer-portal,.iw-admin,.iw-ops) :is(dialog,[role=dialog]) {
+  max-width:calc(100vw - 24px);
+  max-height:calc(100dvh - 24px);
+  overflow:auto;
+  overscroll-behavior:contain;
+  border-radius:16px;
+}
+:is(.public-site,.customer-portal,.iw-admin,.iw-ops) dialog::backdrop {background:#141a1566}
+.argo-wordmark {
+  display:inline-flex;align-items:center;gap:6px;
+  color:#161616;font:700 23px/1.2 "Be Vietnam Pro",Arial,sans-serif;
+  letter-spacing:-1.25px;white-space:nowrap;text-transform:none;
+}
+:is(.ps-brand,.iw-logo,.ap-brand,.staff-header,.pw-sidebar-brand) .argo-wordmark img {
+  display:block;width:46px;height:44px;max-width:none;object-fit:contain;aspect-ratio:auto
+}
+
+/* Public entry and account recovery */
+.public-site .ps-header,.cp-auth-portal .ps-header {background:var(--paper);box-shadow:none}
+.ps-header .ps-nav a {color:var(--ink);font-weight:500}
+.ps-header .ps-nav a:after {background:#6f930e}
+.ps-header .ps-signup,.cp-auth-portal .cp-primary {
+  background:var(--lime);color:var(--ink);border-radius:8px;box-shadow:none
+}
+.ps-header .ps-signup:hover,.cp-auth-portal .cp-primary:hover {background:#b3ed28;color:var(--ink)}
+.public-site .ps-hero {color:var(--ink);background:var(--paper)}
+.public-site .ps-hero-grid {
+  display:grid;grid-template-columns:1.04fr 1fr;gap:20px;
+  padding-block:clamp(32px,5vw,76px);align-items:center
+}
+.ps-intro {min-width:0}
+.ps-intro .ps-kicker {display:flex;align-items:center;gap:10px;font-size:12px;letter-spacing:.1em;text-transform:uppercase;font-weight:500}
+.ps-kicker b {background:var(--lime);padding:2px 6px;letter-spacing:0}
+.ps-intro h1 {margin:22px 0;font-size:clamp(40px,4.95vw,72px);line-height:1.14;letter-spacing:-.062em}
+.ps-intro h1+p {font-size:clamp(15px,1.24vw,18px);color:var(--quiet);line-height:1.65}
+.public-site .ps-hero-art {height:auto;width:100%;max-width:590px}
+.public-site .ps-hero-art img {height:auto;max-width:100%}
+.ps-lookup {margin-top:32px;max-width:500px}
+.ps-lookup>div {
+  background:white;border:1px solid #c9cbc0;border-radius:12px;
+  display:flex;align-items:center;gap:10px;padding:9px 9px 9px 18px
+}
+.ps-lookup svg {width:19px;height:19px;flex:none}
+.ps-lookup input {color:var(--ink);border:0;min-width:0;padding:9px 4px}
+.ps-lookup button {
+  background:var(--lime);color:var(--ink);border:0;border-radius:8px;min-height:44px;
+  padding:10px 18px;display:flex;gap:12px;align-items:center;font-weight:600;white-space:nowrap
+}
+.ps-lookup button:hover {background:#b3ed28}
+.ps-lookup [role=alert] {margin-top:10px;color:#a12c12}
+.public-site .ps-utilities {margin-top:0}
+.public-site .ps-utility-box,.public-site .ps-why-tile,.public-site .ps-start-card {border-radius:14px;box-shadow:none}
+.public-site .ps-utility-tabs .is-selected {background:var(--tint)}
+.public-site .ps-utility-tabs button:not(.is-selected) {background:#fff;color:var(--quiet)}
+.public-site .ps-utility-tabs button:hover {background:#f3f6e8}
+.public-site .ps-utility-tabs button:focus-visible {outline-offset:-4px}
+.public-site :is(.ps-section-heading,.ps-why-intro) h2 span {color:#475744}
+.public-site :is(.ps-why,.ps-start,.ps-solutions) {background:var(--paper)}
+.public-site :is(.ps-why-icon,.ps-start-icon,.ps-utility-symbol) {background:var(--tint);color:var(--ink)}
+.public-site :is(.ps-start-card,.ps-freight-card,.ps-why-tile):is(:hover,:focus-within) {box-shadow:0 6px 20px #22291112}
+.public-site :is(.ps-inner-page,.pt-page) {min-height:58vh}
+.public-site .ps-inner-page h1 {letter-spacing:-.045em;line-height:1.2}
+.public-site .ps-button,.public-site .pt-form input {border-radius:8px}
+.public-site .ps-footer {background:#161616}
+.cp-auth-portal .cp-auth-story {background:#20261e}
+.cp-auth-story h2>span {color:var(--lime)}
+.cp-auth-story>p {color:#e9ede6}
+.cp-auth-portal main {border-radius:16px;box-shadow:0 6px 25px #24261a08}
+.cp-auth-portal .cp-page input {border-radius:8px}
+@media(max-width:760px) {
+  .public-site .ps-hero-grid {grid-template-columns:1fr;gap:12px}
+  .ps-intro h1 {font-size:clamp(32px,9.9vw,54px);margin:16px 0}
+  .ps-intro h1+p {font-size:14px}
+  .ps-lookup {margin-top:20px}
+  .ps-lookup>div {padding:6px;gap:4px}
+  .ps-lookup input {font-size:16px;padding-left:8px}
+  .ps-lookup input::placeholder {font-size:13px}
+  .ps-lookup button {padding-inline:14px}
+  .ps-lookup>div>svg {display:none}
+  .public-site .ps-hero-art {max-width:280px;margin:auto}
+  .ps-header .argo-wordmark {font-size:19px;gap:2px}
+  .ps-header .ps-brand .argo-wordmark img {width:33px;height:35px}
+}
+
+/* Customer and merchant workspace, including the per-organization switcher. */
+.customer-portal .pw-shell {
+  --pw-navy:var(--ink);--pw-orange:var(--lime);--pw-border:var(--rule);
+  --pw-muted:var(--quiet);--pw-shadow:none;--pw-font:var(--font);
+  font-family:var(--font);background:var(--paper);color:var(--ink)
+}
+.customer-portal .pw-sidebar,.iw-app:is(.iw-admin,.iw-ops) .iw-sidebar {background:#faf9f4}
+.customer-portal .pw-sidebar-brand {height:76px;padding-block:12px}
+.customer-portal .pw-nav-label {color:var(--quiet);letter-spacing:.06em}
+.customer-portal .pw-sidebar nav>a,.customer-portal .pw-management-toggle {color:#393b34;border-radius:8px}
+.customer-portal .pw-sidebar nav>a.active,.customer-portal .pw-workspace-choice[aria-current=page] {
+  color:var(--ink);background:var(--tint);box-shadow:none
+}
+.cp-business-portal .pw-sidebar nav>a.active {background:var(--lime)}
+.customer-portal .pw-sidebar nav>a.active svg {color:var(--ink)}
+.customer-portal .pw-sidebar nav>a:not(.active):hover {background:#eeefe9;color:var(--ink)}
+.customer-portal .pw-header {border:1px solid var(--rule);border-radius:12px;box-shadow:none}
+.customer-portal .pw-avatar {background:var(--tint);color:var(--ink);border-radius:50%}
+.customer-portal :is(.pw-workspace-trigger,.pw-icon-button,.pw-secondary) {border-color:var(--rule);background:white;color:var(--ink)}
+.customer-portal :is(.pw-workspace-trigger,.pw-secondary,.pw-icon-button):hover {background:#f5f6f0}
+.customer-portal .pw-shell :is(.pw-primary,.cp-primary),.customer-portal .se-entry-mode a[aria-current=page],
+.customer-portal .an-calendar-grid button.is-edge {
+  background:var(--lime);color:var(--ink);border-color:transparent;border-radius:8px;box-shadow:none
+}
+.customer-portal .pw-shell :is(.pw-primary,.cp-primary):enabled:hover,.customer-portal a.pw-primary:hover {background:#b3ed28}
+.customer-portal .an-dashboard {--an-navy:var(--ink);--an-orange:#536e42;--an-muted:var(--quiet)}
+.customer-portal :is(.pw-eyebrow,.an-eyebrow,.bw-eyebrow) {color:var(--quiet);letter-spacing:.08em}
+.customer-portal :is(.an-card,.an-kpi,.pw-panel,.bw-panel,.bw-kpi,.pb-panel,.ab-card,.otm-card) {
+  background:#fff;border:1px solid var(--rule);border-radius:14px;box-shadow:none
+}
+.customer-portal :is(.bw-panel,.an-card,.se-card-heading,.pw-panel-heading) h2 {font-size:16px;color:var(--ink);line-height:1.45}
+.customer-portal :is(.se-card-heading,.se-parcel-heading,.se-parcel,.se-policy-details,.se-facts) {border-color:var(--rule)}
+.customer-portal .se-parcel {border-radius:10px;background:#fafaf7}
+.customer-portal .se-facts {background:#f7f8f3}
+.customer-portal :is(.an-kpi-value,.bw-kpi strong) {letter-spacing:-.04em;font-weight:700}
+.customer-portal .pw-shell :is(.an-header,.bw-heading,.pw-module-page,.pm-heading) h1,
+.iw-app:is(.iw-admin,.iw-ops) .iw-main h1 {
+  font-size:clamp(24px,2.35vw,34px);font-weight:700;line-height:1.32;
+  letter-spacing:-.04em;color:var(--ink);overflow-wrap:anywhere
+}
+
+/* Operations and Administration. Keep existing disclosures and individual table scroll regions. */
+.iw-app:is(.iw-admin,.iw-ops),.iw-admin.ap-root,.iw-ops.ops-access {font-family:var(--font)}
+.iw-app:is(.iw-admin,.iw-ops) .iw-sidebar nav a[aria-current=page] {background:var(--tint);box-shadow:inset 3px 0 #607838}
+.iw-app:is(.iw-admin,.iw-ops) .iw-header {background:var(--paper)}
+.iw-app:is(.iw-admin,.iw-ops) .iw-logo {border-bottom:0;margin-bottom:8px}
+.ap-brand .argo-wordmark {font-size:22px}
+.iw-admin :is(.ap-kpi,.ap-panel,.ap-login-card,.ap-technical,.ap-oversight),
+.iw-ops :is(.ops-kpis,.ops-block,.ops-sites-table) {
+  background:#fff;border:1px solid var(--rule);border-radius:14px;box-shadow:none
+}
+.iw-admin .ap-kpi.interactive:hover {border-color:#748666;box-shadow:0 3px 10px #27301a0a}
+.iw-admin .ap-kpi-label,.iw-ops .ops-kpis dt {font-size:13px;color:var(--quiet)}
+.iw-admin .ap-kpi strong,.iw-ops .ops-kpis dd {font-weight:700;letter-spacing:-.04em}
+.iw-ops .ops-loads span {background:#eaebe4;height:9px;border-radius:2px}
+.iw-ops .ops-loads i {background:#405845;border-radius:2px}
+.iw-ops .ops-kpis dt:before,.iw-admin .ap-kpi-label:before,.cp-business-portal .bw-kpi>span:first-child:before {
+  content:"";display:inline-block;width:7px;height:7px;vertical-align:middle;
+  margin-right:7px;border-radius:50%;background:#57724d
+}
+.iw-ops .ops-kpis div:nth-child(2) dt:before {background:#c97b18}
+.iw-ops .ops-kpis div:nth-child(3) dt:before {background:#376bb4}
+.iw-admin .ap-panel-heading,.iw-ops .ops-block header {flex-wrap:wrap}
+:is(.customer-portal,.iw-admin,.iw-ops) table {font-variant-numeric:tabular-nums}
+:is(.customer-portal,.iw-admin,.iw-ops) table thead th {
+  background:#f6f6f1;color:#4b5048;font-size:12px;font-weight:600;line-height:1.5;border-color:var(--rule)
+}
+:is(.customer-portal,.iw-admin,.iw-ops) table tbody td {border-color:#eaebe4;line-height:1.55}
+:is(.customer-portal,.iw-admin,.iw-ops) table tbody tr:not([aria-selected=true]):hover {background:#fafbf6}
+:is(.customer-portal,.iw-admin,.iw-ops,.public-site) :is(input:not([type=checkbox],[type=radio],[type=range],[type=file]),textarea,select):not([aria-invalid=true]):not(:invalid) {
+  border-radius:8px
+}
+@media(max-width:640px) {
+  :is(.customer-portal,.iw-admin,.iw-ops,.public-site) :is(input:not([type=checkbox],[type=radio],[type=range]),textarea,select) {font-size:16px}
+  :is(.customer-portal,.iw-admin,.iw-ops) :is(.pw-primary,.pw-secondary,.ap-primary,.ap-secondary,.cp-primary) {min-height:44px}
+  .customer-portal .pw-content>main {padding-inline:16px}
+  .iw-admin .ap-panel-heading {align-items:flex-start}
+  .customer-portal :is(.an-card,.bw-panel,.pw-panel) {border-radius:12px}
+}
+
+/* Chart keys are shared with their legends. Keep the dark KPI high contrast. */
+.customer-portal .an-kpi-booked_shipments {--kpi-accent:var(--lime);background:var(--ink);border-color:var(--ink)}
+.customer-portal .an-kpi-booked_shipments :is(.an-kpi-value small,.an-trend) {color:#e7eadd}
+.customer-portal .an-kpi-booked_shipments .an-metric-icon {color:var(--lime)}
+.customer-portal .ac-time:not(.ac-time-parcels,.ac-time-fees) {--ac-color:#405845}
+.customer-portal .an-dot-WAITING_FOR_HANDOVER {background:#314439}
+.customer-portal .ac-ring-track {stroke:#314439}
+.customer-portal .an-dot-AT_STATION {background:#8aad27}
+.customer-portal .ac-ring-accepted {stroke:#8aad27}
+.customer-portal .se-card-heading {background:#fafaf6}
+.customer-portal .se-card-heading h2 svg,.customer-portal .se-add-parcel,.customer-portal .se-parcel-totals dd {color:#3f593e}
+.customer-portal :is(.se-service-icon,.se-parcel-heading h3>span) {color:#314439;background:var(--tint)}
+.customer-portal .se-action-bar {border:1px solid var(--rule);box-shadow:0 -6px 22px #2a301515;border-radius:14px}
+.customer-portal .se-review-parcels article {border-left-color:#57724d}
+.public-site .ps-footer {font-family:var(--font)}
+.public-site .ps-utility-tabs .is-selected svg,.public-site .ps-eyebrow {color:#425b36}
+.iw-app .iw-logo .argo-wordmark {font-size:23px;letter-spacing:-1.25px;color:var(--ink)}
+@media(max-width:520px) {
+  .ps-header .ps-signup {font-size:10px;max-width:132px;text-align:center;padding:9px 10px}
+  .ps-header .ps-signup svg {display:none}
+}
+
+/* The public timeline represents only events returned by the API. */
+.public-site :is(.pt-form,.pt-result,.ps-estimate form,.pe-result) {
+  background:white;border:1px solid var(--rule);padding:clamp(16px,3vw,32px);border-radius:14px
+}
+.public-site :is(.pt-form,.ps-estimate form) button[type=submit] {background:var(--lime);color:var(--ink);border:0}
+.public-site .pt-result ol {padding:0;margin:20px 0;list-style:none}
+.public-site .pt-result li {position:relative;padding:0 0 24px 28px}
+.public-site .pt-result li:last-child {padding-bottom:0}
+.public-site .pt-result li:not(:last-child):before {content:"";position:absolute;top:10px;bottom:-10px;left:6px;width:2px;background:#8fb859}
+.public-site .pt-result li:after {content:"";position:absolute;left:0;top:5px;border-radius:50%;width:10px;height:10px;background:var(--lime);border:2px solid #435831}
+.public-site .pt-result time {color:var(--quiet);font-size:13px}
+.public-site .pt-form label {margin-top:0}
+.public-site .ps-estimate .pe-parcel {border-color:var(--rule);border-radius:10px}
+.customer-portal .se-entry :is(input,select,textarea,button,a) {scroll-margin-bottom:180px}
+@media(max-width:640px) {
+  .customer-portal .se-entry .se-action-bar {bottom:calc(8px + env(safe-area-inset-bottom))}
+  .public-site .ps-estimate .pe-parcel {padding:12px}
+}
+@media(prefers-reduced-motion:reduce) {
+  :is(.public-site,.customer-portal,.iw-admin,.iw-ops) :is(a,button,article,.pw-panel,.ap-panel) {animation:none;transition:none}
+}

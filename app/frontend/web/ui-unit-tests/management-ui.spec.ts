@@ -98,6 +98,11 @@ for (const width of [1440, 768, 390]) test(`management responsive table and acti
   await fixture(context); await page.setViewportSize({ width, height: 960 }); await page.goto('/personal/shipments'); await expect(page.locator('.pm-table tbody tr')).toHaveCount(20);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   const region = page.getByRole('region', { name: 'Bảng quản lý vận đơn', exact: true }); await region.focus(); await page.keyboard.press('ArrowRight'); await expect(region).toBeVisible();
+  if (width === 390) {
+    await expect(region.locator('.pm-inline-label').first()).toBeVisible();
+    expect(await region.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+    await expect(region.getByRole('row')).toHaveCount(21);
+  }
   await page.getByText('Chọn cột', { exact: true }).click();
   const menu = page.locator('.pm-column-picker>div'), box = await menu.boundingBox();
   expect(box!.x).toBeGreaterThanOrEqual(0); expect(box!.x + box!.width).toBeLessThanOrEqual(width);

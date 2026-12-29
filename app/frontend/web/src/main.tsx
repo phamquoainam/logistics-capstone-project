@@ -15,6 +15,7 @@ import { captureAdminInvitation } from './admin/invitation';
 import { captureIamInvitation } from './admin/iam-invitation';
 import InternalApp from './internal/InternalApp';
 import './styles.css';
+import './argo.css';
 const mode = import.meta.env.VITE_PORTAL_MODE ?? 'demo';
 if (!['demo', 'customer'].includes(mode)) throw new Error('PORTAL_MODE_INVALID');
 if (mode === 'customer') {

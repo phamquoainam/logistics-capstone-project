@@ -72,3 +72,36 @@
 .pm-downloads>div {display:flex;align-items:center;gap:10px;flex-wrap:wrap}.pm-downloads>div>span {margin-right:auto;color:var(--pw-muted)}
 .pm-downloads button {font-size:12px}.pm-downloads p {margin:10px 0 0;color:#216a55}.pm-downloads [role=alert] {color:#a13a25}
 @media(max-width:760px){.pm-results-heading {align-items:flex-start;flex-wrap:wrap}.pm-downloads>div>span {flex-basis:100%}.pm-kpi-caption {align-items:flex-start;flex-wrap:wrap}.pm-results-options {width:100%;justify-content:space-between}.pm-column-picker>div {left:0;right:auto}.sd-detail .se-facts dd {overflow-wrap:anywhere}}
+
+/* Same rows, selection, column visibility and tab order on small screens. */
+.pm-table {min-width:var(--column-width,1140px)}
+.pm-inline-label {display:none}
+.pm-workspace .pm-kpis>button[aria-pressed=true] {border-color:#617d44;box-shadow:inset 0 -3px #617d44}
+.pm-workspace .pm-kpi-symbol {background:var(--tint);color:#314439}
+.pm-workspace .pm-table {font-size:13px}
+.pm-workspace .pm-table td:last-child a {font-size:12px}
+@media(max-width:640px) {
+  .pm-workspace .pm-table-scroll {max-height:none}
+  .pm-workspace .pm-table {display:block;min-width:0}
+  .pm-table :is(thead,tbody,tr,td,th) {display:block}
+  .pm-table thead th:not(.pm-select) {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);padding:0}
+  .pm-workspace .pm-table th.pm-select {position:static;width:auto;display:flex;align-items:center;gap:10px;padding:12px}
+  .pm-table th.pm-select:after {content:"Chọn tất cả trên trang"}
+  .pm-table tbody tr {position:relative;border-top:1px solid var(--rule);padding:14px 14px 18px}
+  .pm-workspace .pm-table td {padding:7px 0;border:0;overflow-wrap:anywhere}
+  .pm-table td.pm-select {position:absolute;top:18px;right:10px}
+  .pm-table td.pm-select+td {padding-right:36px}
+  .pm-table .pm-select input {width:22px;height:22px;margin:0}
+  .pm-inline-label {display:block;color:var(--quiet);font-size:12px;font-weight:500;margin-bottom:4px}
+  .pm-table .pm-code {white-space:normal;max-width:none;font-size:15px}
+  .pm-table .pm-contact {min-width:0;max-width:none;margin-bottom:4px}
+  .pm-table .pm-contact small {font-size:12px}
+  .pm-table .pb-unpaid,.pm-table .pm-status {white-space:normal}
+  .pm-workspace .pm-table td:last-child {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .pm-table td:last-child .pm-inline-label {width:100%;margin:0}
+  .pm-workspace .pm-table td:last-child a {
+    display:inline-flex;align-items:center;min-height:44px;white-space:normal;
+    padding:8px 10px;margin:0;border-radius:8px;border:1px solid var(--rule)
+  }
+  .pm-table td:last-child a:first-of-type {background:var(--tint)}
+}

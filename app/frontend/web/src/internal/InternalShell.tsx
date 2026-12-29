@@ -1,3 +1,4 @@
+import ArgoBrand from '../Brand';
 import { reconciliationTarget } from '../customer/reconciliation-target';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -180,7 +181,7 @@ export default function InternalShell({
       role={drawer ? 'dialog' : undefined} aria-modal={drawer || undefined}>
       {drawer && <button ref={close} className="iw-close" aria-label="Đóng thanh điều hướng" onClick={dismiss}><Glyph name="close" /></button>}
       <Link to={home} className="iw-logo" onClick={navigate} aria-label={consolePortal ? 'ArgoPost · INTERNAL WEB APPLICATION' : undefined}>
-        <img src="/media/argopost-logo-primary.png" alt="ArgoPost" />
+        {consolePortal ? <ArgoBrand /> : <img src="/media/argopost-logo-primary.png" alt="ArgoPost" />}
         {!consolePortal && <span>INTERNAL WEB APPLICATION</span>}
       </Link>
       {!consolePortal && <p className="iw-nav-caption">{portalNames[portal]}</p>}

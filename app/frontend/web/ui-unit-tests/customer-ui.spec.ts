@@ -388,18 +388,18 @@ test('homepage has compact reasons and ends with neutral action rows instead of 
   const boxes = await cards.evaluateAll(elements => elements.map(element => { const box = element.getBoundingClientRect(); return { x: box.x, y: box.y, width: box.width }; }));
   expect(boxes[1].y).toBeGreaterThan(boxes[0].y); expect(boxes[2].y).toBeGreaterThan(boxes[1].y); expect(boxes[0].x).toBe(boxes[1].x); expect(boxes[0].width).toBe(boxes[1].width);
   for (const card of await cards.all()) expect(await card.evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(255, 255, 255)');
-  await cards.nth(1).hover(); expect(await cards.nth(1).evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(255, 104, 1)');
+  await cards.nth(1).hover(); expect(await cards.nth(1).evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(197, 255, 55)');
   expect(await cards.first().evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(255, 255, 255)');
-  await page.mouse.move(0, 0); await cards.first().getByRole('link').focus(); expect(await cards.first().evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(255, 104, 1)');
+  await page.mouse.move(0, 0); await cards.first().getByRole('link').focus(); expect(await cards.first().evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(197, 255, 55)');
 });
 
-test('service portraits keep gray air/sea and a navy road default', async ({ page, context }) => {
+test('service portraits keep gray air/sea and an ink road default', async ({ page, context }) => {
   await fixture(context); await page.emulateMedia({ reducedMotion: 'reduce' }); await page.goto('/');
   const cards = page.locator('.ps-freight-card'); await expect(cards).toHaveCount(3); await cards.first().scrollIntoViewIfNeeded();
   const boxes = await cards.evaluateAll(elements => elements.map(element => { const box = element.getBoundingClientRect(); return { x: box.x, y: box.y, width: box.width, height: box.height }; }));
   expect(boxes[0].y).toBe(boxes[1].y); expect(boxes[1].y).toBe(boxes[2].y); expect(boxes[1].x).toBeGreaterThan(boxes[0].x); expect(boxes[0].height).toBeGreaterThan(boxes[0].width);
   for (const card of await page.locator('.ps-freight-card.is-coming').all()) expect(await card.evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(233, 237, 241)');
-  expect(await page.locator('.ps-freight-land').evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(1, 36, 81)');
+  expect(await page.locator('.ps-freight-land').evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(22, 22, 22)');
   const art = await page.request.get('/media/argopost-freight-scenes-v2.png'); expect(art.ok()).toBe(true); expect(art.headers()['content-type']).toContain('image/png');
   await page.screenshot({ path: '../../../.demo/argopost-ui/portrait-services-desktop.png', fullPage: true, animations: 'disabled' });
   await page.setViewportSize({ width: 390, height: 844 }); await cards.first().scrollIntoViewIfNeeded();
@@ -407,25 +407,25 @@ test('service portraits keep gray air/sea and a navy road default', async ({ pag
   const mobileBoxes = await cards.evaluateAll(elements => elements.map(element => element.getBoundingClientRect().y)); expect(mobileBoxes[1]).toBeGreaterThan(mobileBoxes[0]);
 });
 
-test('service cards turn orange and scale on hover without changing unavailable service controls', async ({ page, context }) => {
+test('service cards turn lime and scale on hover without changing unavailable service controls', async ({ page, context }) => {
   await fixture(context); await page.emulateMedia({ reducedMotion: 'no-preference' }); await page.goto('/');
   await page.locator('#solutions').scrollIntoViewIfNeeded(); await expect(page.locator('#solutions')).toHaveClass(/is-visible/);
   const cards = page.locator('.ps-freight-card');
   for (const [index, card] of (await cards.all()).entries()) {
     await page.mouse.move(0, 0);
-    const background = index < 2 ? 'rgb(233, 237, 241)' : 'rgb(1, 36, 81)';
+    const background = index < 2 ? 'rgb(233, 237, 241)' : 'rgb(22, 22, 22)';
     await expect.poll(() => card.evaluate(element => getComputedStyle(element).backgroundColor)).toBe(background);
     await card.hover();
-    await expect.poll(() => card.evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(255, 104, 1)');
+    await expect.poll(() => card.evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(197, 255, 55)');
     await expect.poll(() => card.evaluate(element => new DOMMatrix(getComputedStyle(element).transform).a)).toBeGreaterThan(1.01);
     if (index < 2) { await expect(card).toContainText('CHƯA PHÁT TRIỂN'); await expect(card.getByRole('link')).toHaveCount(0); await expect(card.getByRole('button')).toHaveCount(0); }
     await page.mouse.move(0, 0);
     await expect.poll(() => card.evaluate(element => getComputedStyle(element).backgroundColor)).toBe(background);
   }
-  await cards.nth(1).hover(); await expect.poll(() => cards.nth(1).evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(255, 104, 1)');
+  await cards.nth(1).hover(); await expect.poll(() => cards.nth(1).evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(197, 255, 55)');
   await page.locator('#solutions').screenshot({ path: '../../../.demo/argopost-ui/services-hover-final.png', animations: 'disabled' });
   await page.mouse.move(0, 0); await page.locator('.ps-service-cta').focus();
-  await expect.poll(() => cards.last().evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(255, 104, 1)');
+  await expect.poll(() => cards.last().evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(197, 255, 55)');
 });
 
 test('ArgoPost supplied logos load and public/auth layouts stay within narrow and desktop viewports', async ({ page, context }) => {
@@ -434,7 +434,7 @@ test('ArgoPost supplied logos load and public/auth layouts stay within narrow an
     await page.setViewportSize({ width, height: 900 });
     for (const route of ['/', '/login', '/register', '/recover', '/about']) {
       await page.goto(route); await expect(page).toHaveTitle(/ArgoPost/);
-      const logo = page.locator('.ps-header .ps-brand img'); await expect(logo).toHaveAttribute('src', '/media/argopost-logo-primary.png');
+      const logo = page.locator('.ps-header .ps-brand img'); await expect(logo).toHaveAttribute('src', '/media/argo/mark.png');
       await expect.poll(() => logo.evaluate(element => (element as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await expect(page.getByText('Xác minh email an toàn', { exact: true })).toHaveCount(0);
@@ -604,4 +604,20 @@ test('Personal workspace header uses a visible keyboard focus indicator at 390px
   const workspace = page.getByRole('button', { name: 'ArgoPost Personal', exact: true });
   await expect(workspace).toBeFocused();
   await expect(workspace).toHaveCSS('outline-color', 'rgb(11, 45, 91)');
+});
+
+test('quick lookup accepts only public references and keeps them out of query strings', async ({ page, context }) => {
+  await fixture(context);
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto('/');
+  const code = 'APT-' + 'f'.repeat(64);
+  const field = page.getByRole('search').getByRole('textbox');
+  await field.fill('private-booking');
+  await field.press('Enter');
+  await expect(field).toBeFocused();
+  await expect(field).toHaveAttribute('aria-invalid', 'true');
+  await expect(page).toHaveURL(/\/$/);
+  await field.fill(' ' + code + ' ');
+  await field.press('Enter');
+  await expect(page).toHaveURL(new RegExp('/tracking#' + code + '$'));
 });

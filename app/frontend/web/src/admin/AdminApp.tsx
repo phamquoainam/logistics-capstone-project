@@ -1,3 +1,4 @@
+import ArgoBrand from '../Brand';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import AdminActivation from './Activation';
@@ -27,7 +28,7 @@ function errorText(code: string | null) {
   }
 }
 function Brand() {
-  return <Link className="ap-brand" to="/admin/login" aria-label="ArgoPost Administration Console"><img src="/media/argopost-logo-primary.png" alt="ArgoPost" /><span>Quản trị nội bộ</span></Link>;
+  return <Link className="ap-brand" to="/admin/login" aria-label="ArgoPost Administration Console"><ArgoBrand /><span>Quản trị nội bộ</span></Link>;
 }
 function Login() {
   const location = useLocation();

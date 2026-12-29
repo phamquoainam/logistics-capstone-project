@@ -1,3 +1,4 @@
+import ArgoBrand from '../Brand';
 import StationCounter from './StationCounter';
 import StationReturns from './StationReturns';
 import StationHandbacks from './StationHandbacks';
@@ -39,7 +40,7 @@ function errorText(error: unknown) {
   return 'Chưa thể hoàn tất. Kiểm tra cấu hình Local/Test hoặc liên hệ người quản trị.';
 }
 function Frame({ title, children }: { title: string; children: ReactNode }) {
-  return <main className="cp-app staff-page iw-ops ops-access"><header className="staff-header"><Link to="/ops/login"><img src="/media/argopost-logo-primary.png" alt="ArgoPost" /></Link><span>Không gian Operations</span></header><section className="staff-auth-card"><h1>{title}</h1>{children}</section></main>;
+  return <main className="cp-app staff-page iw-ops ops-access"><header className="staff-header"><Link to="/ops/login"><ArgoBrand /></Link><span>Không gian Operations</span></header><section className="staff-auth-card"><h1>{title}</h1>{children}</section></main>;
 }
 function StaffLogin() {
   const session = useSyncExternalStore(operationsClient.subscribe, operationsClient.getSnapshot, operationsClient.getSnapshot);

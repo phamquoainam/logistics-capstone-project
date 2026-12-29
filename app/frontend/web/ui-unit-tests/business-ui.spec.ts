@@ -56,10 +56,10 @@ for (const width of [360, 768, 1440]) test(`Business layout and workspace disclo
   await page.keyboard.press('Escape'); await expect(choice).toHaveCount(0);
   if (width === 360) await page.screenshot({ path: '../../../.demo/business-dashboard-review/business-ui-mobile.png', fullPage: true, animations: 'disabled' });
 });
-test('Business uses an accessible orange primary while returning to Personal restores navy', async ({ page, context }) => {
+test('Business uses an accessible lime primary while returning to Personal restores soft lime', async ({ page, context }) => {
   await fixture(context); await page.goto('/merchant/' + organizationA + '/overview'); await expect(page.locator('.bw-kpi')).toHaveCount(4);
   const active = page.getByRole('navigation', { name: 'Điều hướng Business' }).getByRole('link', { name: 'Tổng quan', exact: true });
-  await expect(active).toHaveCSS('background-color', 'rgb(255, 122, 0)'); await expect(page.getByRole('button', { name: '30 ngày', exact: true })).toHaveCSS('background-color', 'rgb(255, 122, 0)');
+  await expect(active).toHaveCSS('background-color', 'rgb(197, 255, 55)'); await expect(page.getByRole('button', { name: '30 ngày', exact: true })).toHaveCSS('background-color', 'rgb(197, 255, 55)');
   const contrast = await active.evaluate(element => {
     const style = getComputedStyle(element), luminance = (text: string) => { const rgb = text.match(/[\d.]+/g)!.slice(0, 3).map(Number).map(n => { const s = n / 255; return s <= .04045 ? s / 12.92 : ((s + .055) / 1.055) ** 2.4; }); return rgb[0] * .2126 + rgb[1] * .7152 + rgb[2] * .0722; };
     const a = luminance(style.color), b = luminance(style.backgroundColor); return (Math.max(a, b) + .05) / (Math.min(a, b) + .05);
@@ -68,7 +68,7 @@ test('Business uses an accessible orange primary while returning to Personal res
   await page.setViewportSize({ width: 360, height: 1000 }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: '../../../.demo/business-shipping-review/business-orange-mobile.png', fullPage: true, animations: 'disabled' });
   await page.getByRole('button', { name: 'Synthetic Store A', exact: true }).click(); await page.getByRole('link', { name: /ArgoPost Personal/ }).click();
-  await page.setViewportSize({ width: 1280, height: 900 }); await expect(page.getByRole('navigation', { name: 'Điều hướng Personal' }).getByRole('link', { name: 'Tổng quan', exact: true })).toHaveCSS('background-color', 'rgb(11, 45, 91)');
+  await page.setViewportSize({ width: 1280, height: 900 }); await expect(page.getByRole('navigation', { name: 'Điều hướng Personal' }).getByRole('link', { name: 'Tổng quan', exact: true })).toHaveCSS('background-color', 'rgb(234, 250, 193)');
   await expect(page.locator('.cp-business-portal')).toHaveCount(0);
 });
 
