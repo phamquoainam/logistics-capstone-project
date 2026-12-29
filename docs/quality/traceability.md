@@ -9532,6 +9532,22 @@ Kiểm tra bổ sung trên PostgreSQL TEST cô lập và trình duyệt HTTPS
   trên lớp xử lý nghiệp vụ và HTTP cho lấy hàng, tiếp nhận, giao thất bại, bàn giao
   và xác nhận giao. Chưa chứng minh E2E trên cùng kiện với Android.
 
+- `bc711ab4` · 3/3 ca PostgreSQL TEST trong `IdentityGrantApplicationTests` đạt.
+  Hai ca `courierCompletionNativeHttps*` kiểm tra giao không COD cho Personal và
+  Business bằng HTTPS. Ca `stationDeliveryReleaseWorkflowRetainsOriginalNativeResourceAndExpectedNewCustody`
+  kiểm tra yêu cầu trả trạm và giao lại ở hai kiện riêng. Với kiện giao lại,
+  `verifyReattemptCompletion` đối chiếu đúng một lần thất bại, một liên kết
+  phân công kế tiếp và một lần giao thành công sau khi gửi lại cùng khóa.
+  Kiểm tra POD ở cấp thành phần. Chưa nghiệm thu camera, quét an toàn tệp
+  hoặc Android xuyên portal. Backend không đổi đến `638bfcbf`.
+- `638bfcbf` · Đã tách số tiền khai nộp và mã chứng từ, kiểm tra lại bố cục
+  biên nhận trên Android 14. Jest 832/832, lint, typecheck và xuất gói đạt.
+  Ảnh C20 chỉ minh họa lịch sử quét. C21 minh họa xác nhận của Courier,
+  C22 minh họa phiếu nộp khi chỉ có quyền đọc và chưa kiểm đếm. Cả ba dùng
+  dữ liệu mẫu ngoại tuyến. Đã tắt giả lập và Metro, kiểm tra cổng đã đóng.
+  Tổng cộng 73 ảnh QA cho 49/54 mẫu, gồm các màn hình mới kiểm tra một phần.
+  C11 và C13 thiếu ảnh nghiệp vụ phù hợp. C24, S07 và S11 thiếu nguồn hoặc chính sách.
+  Edge hiển thị đủ 127 ảnh gồm cả mẫu ở khung 1280 và 390 px.
 - `2d6989d3` · 832/832 ca Jest, lint, typecheck và xuất gói Android đạt.
   Kiểm tra quyền từng trạm khi xác nhận tải, báo giao thất bại, yêu cầu trả
   và xác nhận trả trạm. Mất quyền khi đang mở camera làm hết hiệu lực phiên chụp.
@@ -9543,9 +9559,6 @@ Kiểm tra bổ sung trên PostgreSQL TEST cô lập và trình duyệt HTTPS
   đầy đủ. Jest 824/824, Python Pickup 48/48, lint, typecheck và xuất gói đạt.
   Thêm 13 ảnh thành phần ngoại tuyến, gồm kiểm tra mã ngoài tải bị từ chối
   trước khi gửi và hộp thoại xin quyền camera. Đã đóng giả lập và Metro riêng.
-  Tổng cộng 70 ảnh QA minh họa một phần hoặc toàn bộ 46/54 mẫu. C11, C13,
-  C20–C22 thiếu ảnh từ luồng phù hợp. C24, S07 và S11 thiếu nguồn hoặc chính sách.
-  Bộ đối chiếu hiển thị đủ 124 ảnh gồm cả mẫu ở khung 1280 và 390 px.
 - `f7329cb3` · 389/389 ca Java liên quan Finance đạt trên nhánh thử ghép
   với Goal 2.5 `628c466c`. Các ca này không sử dụng lượt BL501.
 - `047ed8c9` · Android 14, 720 × 1280. Kiểm tra bố cục thành phần bằng dữ liệu mẫu
