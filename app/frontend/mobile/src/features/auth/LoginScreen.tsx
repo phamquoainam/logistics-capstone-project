@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { Wordmark } from '../../components/CourierVisuals';
+import { CourierIcon, Wordmark } from '../../components/CourierVisuals';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   ActivityIndicator,
+  Keyboard,
   KeyboardAvoidingView,
   Pressable,
   ScrollView,
@@ -32,6 +33,13 @@ export function LoginScreen({ sessionManager, api, notice }: LoginScreenProps) {
   const [proofToken, setProofToken] = useState('');
   const [pending, setPending] = useState(false);
   const submitting = React.useRef(false);
+  const passwordField = React.useRef<TextInput>(null);
+  const [typing, setTyping] = useState(false);
+  React.useEffect(() => {
+    const show = Keyboard.addListener('keyboardDidShow', () => setTyping(true));
+    const hide = Keyboard.addListener('keyboardDidHide', () => setTyping(false));
+    return () => { show.remove(); hide.remove(); };
+  }, []);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
   const primaryLabel = {
@@ -43,6 +51,7 @@ export function LoginScreen({ sessionManager, api, notice }: LoginScreenProps) {
 
   function switchMode(nextMode: AuthMode) {
     if (submitting.current || pending) return;
+    Keyboard.dismiss();
     setMode(nextMode);
     setPassword('');
     setProofToken('');
@@ -53,6 +62,7 @@ export function LoginScreen({ sessionManager, api, notice }: LoginScreenProps) {
   async function handleSubmit() {
     // Android can deliver a second press before React disables the form.
     if (submitting.current || pending) return;
+    Keyboard.dismiss();
     const normalizedEmail = email.trim();
     const token = proofToken.trim();
     if (mode === 'LOGIN' && (!normalizedEmail || !password)) {
@@ -111,17 +121,19 @@ export function LoginScreen({ sessionManager, api, notice }: LoginScreenProps) {
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
       >
-        <View style={styles.header}>
-          <Text accessibilityRole="header" style={styles.brandTitle}>ArgoPost Courier</Text>
-          <Text style={styles.subtitle}>
-            {mode === 'LOGIN' && 'Đăng nhập tài khoản nhân viên giao nhận'}
-            {mode === 'ACTIVATE' && 'Kích hoạt tài khoản Courier'}
-            {mode === 'RECOVERY_REQUEST' && 'Khôi phục mật khẩu Courier'}
-            {mode === 'RECOVERY_CONFIRM' && 'Xác nhận đặt lại mật khẩu'}
-          </Text>
-
+        <View style={typing && styles.collapsed}>
+          <View style={styles.header}>
+            <Text style={styles.product}>ArgoPost Courier</Text>
+            <Text accessibilityRole="header" style={styles.brandTitle}>{primaryLabel}</Text>
+            <Text style={styles.subtitle}>
+              {mode === 'LOGIN' && 'Ứng dụng dành cho nhân viên giao nhận'}
+              {mode === 'ACTIVATE' && 'Kích hoạt tài khoản Courier'}
+              {mode === 'RECOVERY_REQUEST' && 'Khôi phục mật khẩu Courier'}
+              {mode === 'RECOVERY_CONFIRM' && 'Xác nhận đặt lại mật khẩu'}
+            </Text>
+          </View>
+          <View style={styles.wordmark}><Wordmark large /></View>
         </View>
-        <View style={styles.wordmark}><Wordmark large /></View>
         <View style={styles.card}>
           {notice ? (
             <View style={styles.noticeBox} accessibilityRole="alert">
@@ -153,6 +165,9 @@ export function LoginScreen({ sessionManager, api, notice }: LoginScreenProps) {
                 autoCapitalize="none"
                 autoCorrect={false}
                 keyboardType="email-address"
+                returnKeyType={mode === 'LOGIN' ? 'next' : 'done'}
+                submitBehavior={mode === 'LOGIN' ? 'submit' : 'blurAndSubmit'}
+                onSubmitEditing={() => mode === 'LOGIN' ? passwordField.current?.focus() : Keyboard.dismiss()}
                 editable={!pending}
                 accessibilityLabel="Email"
               />
@@ -164,6 +179,9 @@ export function LoginScreen({ sessionManager, api, notice }: LoginScreenProps) {
               <Text style={styles.label}>Mã xác thực (v1...)</Text>
               <TextInput
                 testID="courier-proof-input"
+                returnKeyType="next"
+                submitBehavior="submit"
+                onSubmitEditing={() => passwordField.current?.focus()}
                 style={styles.input}
                 value={proofToken}
                 onChangeText={setProofToken}
@@ -182,7 +200,9 @@ export function LoginScreen({ sessionManager, api, notice }: LoginScreenProps) {
                 {mode === 'LOGIN' ? 'Mật khẩu' : 'Mật khẩu mới (tối thiểu 15 ký tự)'}
               </Text>
               <TextInput
+                ref={passwordField}
                 testID="courier-password-input"
+                returnKeyType="done"
                 style={styles.input}
                 value={password}
                 onChangeText={setPassword}
@@ -208,7 +228,7 @@ export function LoginScreen({ sessionManager, api, notice }: LoginScreenProps) {
             {pending ? (
               <ActivityIndicator color={courierTheme.colors.ink} />
             ) : (
-              <Text style={styles.primaryButtonText}>{primaryLabel}</Text>
+              <><Text style={styles.primaryButtonText}>{primaryLabel}</Text><CourierIcon name="next" /></>
             )}
           </Pressable>
 
@@ -268,8 +288,10 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     width: '100%',
   },
-  header: { paddingTop: 16, gap: 4 },
-  wordmark: { paddingVertical: 32, alignItems: 'center', justifyContent: 'center', flexGrow: 1, maxHeight: 172 },
+  collapsed: { display: 'none' },
+  product: { fontFamily: 'BeVietnamPro', fontSize: 14, fontWeight: '600', color: courierTheme.colors.ink, marginBottom: 12 },
+  header: { paddingTop: 8, gap: 4 },
+  wordmark: { paddingVertical: 26, alignItems: 'center', justifyContent: 'center', flexGrow: 1, maxHeight: 172 },
   card: {
     backgroundColor: courierTheme.colors.surface,
     borderRadius: 16,
@@ -309,6 +331,7 @@ const styles = StyleSheet.create({
     backgroundColor: courierTheme.colors.surface,
   },
   primaryButton: {
+    flexDirection: 'row', gap: 6,
     backgroundColor: courierTheme.colors.accent,
     minHeight: courierTheme.minimumTouchSize,
     borderRadius: 6,
@@ -321,6 +344,7 @@ const styles = StyleSheet.create({
     opacity: 0.65,
   },
   primaryButtonText: {
+    flexShrink: 1,
     color: courierTheme.colors.ink,
     fontFamily: 'BeVietnamPro', fontSize: 15,
     fontWeight: '600',
