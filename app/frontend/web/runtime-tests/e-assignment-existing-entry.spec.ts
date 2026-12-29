@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import type { AssignmentLoad, AssignmentResult } from '../src/customer/delivery-assignments';
 import { observeAssignmentTiming } from './support/customer-facility-timing';
 
-import { checkedPair, recordOnce, exactHttps, requireOpsSubject, type EScope } from './support/e-assignment';
+import { checkedPair, recordOnce, exactHttps, verifyOpsLogin, type EScope } from './support/e-assignment';
 
 let timing: ReturnType<typeof observeAssignmentTiming> | undefined;
 test.beforeEach(({ page }) => { timing = observeAssignmentTiming(page, 'assignment'); });
@@ -29,12 +29,7 @@ test('Dispatcher creates one exact two-parcel assignment at the Final Station', 
   await page.goto('/ops/login');
   await page.getByLabel('Email nhân viên').fill(input.email);
   await page.getByLabel('Mật khẩu', { exact: true }).fill(input.password);
-  const [subject] = await Promise.all([
-    page.waitForResponse(r => r.request().method() === 'GET' && exactHttps(origin,r.url(),'/api/v1/ops-auth/me')),
-    page.getByRole('button', { name: 'Đăng nhập', exact: true }).click(),
-  ]);
-  if (subject.status() !== 200) throw Error('E_OPS_SESSION_REQUIRED');
-  requireOpsSubject(input.opsAccountId, input.courier, await subject.json());
+  await verifyOpsLogin(page, origin, input.opsAccountId, input.courier);
   await page.getByRole('link', { name: 'Phân công giao hàng', exact: true }).click();
   const station = page.getByLabel('Station', { exact: true });
   await expect(station.locator('option', { hasText: input.siteCode })).toHaveCount(1);

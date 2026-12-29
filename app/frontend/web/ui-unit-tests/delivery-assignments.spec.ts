@@ -3,6 +3,39 @@ import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { assignmentFixture, assignmentId as id, assignmentSite as site, assignmentCourier as courier, assignmentShipment as shipment, assignmentTime as time } from '../unit-tests/fixtures/delivery-assignments';
 import type { DeliveryAssignment } from '../src/customer/delivery-assignments';
+import { verifyOpsLogin } from '../runtime-tests/support/e-assignment';
+
+test('COD login observer stops on the form error before /me and never submits twice', async ({ page }) => {
+  const origin = 'https://127.0.0.1:44991';
+  let logins = 0;
+  await page.route('**/*', route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === '/ops/login') return route.fulfill({ contentType: 'text/html; charset=utf-8', body: `
+      <form><button type="button">Đăng nhập</button></form>
+      <script>
+        document.querySelector('button').onclick = async () => {
+          const form = document.querySelector('form');
+          await fetch('/api/v1/ops-auth/csrf');
+          if (!(await fetch('/api/v1/ops-auth/login', {method:'POST'})).ok) {
+            form.insertAdjacentHTML('beforeend','<p role="alert">Không thể đăng nhập</p>');
+            return;
+          }
+          await fetch('/api/v1/ops-auth/me');
+          form.outerHTML = '<a href="/ops">Phân công giao hàng</a>';
+        };
+      </script>` });
+    if (path.endsWith('/csrf')) return route.fulfill({ json: {} });
+    if (path.endsWith('/login')) return route.fulfill({ status: ++logins === 1 ? 503 : 200, json: {} });
+    if (path.endsWith('/me')) return route.fulfill({ json: { accountId: shipment, purpose: 'OPERATIONS', principalType: 'STAFF', environment: 'TEST' } });
+    return route.abort();
+  });
+  await page.goto(origin + '/ops/login');
+  await expect(verifyOpsLogin(page, origin, shipment, courier)).rejects.toThrow('E_OPS_SESSION_REQUIRED_CSRF_200_LOGIN_503_ME_0');
+  expect(logins).toBe(1);
+  await page.reload();
+  await verifyOpsLogin(page, origin, shipment, courier);
+  expect(logins).toBe(2);
+});
 
 // Intercepted presentation fixtures, never genuine producer/runtime acceptance.
 async function fixture(page: Page, multipleSites = false) {
