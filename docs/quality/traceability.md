@@ -9509,7 +9509,28 @@ Các thay đổi đang chờ tích hợp. Dòng task tại Task Directory giữ 
 | R23–R25 · Thu hộ và Pricing | `CashierJournal`, `CashierCountSheet`, `ReconciliationPage`, `MerchantStatement`. Chỉ xác nhận theo chứng từ được máy chủ cho phép. | `bf035b10` · 113 ca Edge gồm cả Support và Pricing với API chặn tại trình duyệt. | Cần biên nhận cùng lô cho từng bước thu, nộp, đối soát, giữ, chi và đọc sao kê. |
 | R21–R22 · Hỗ trợ | `JdbcSupportInbox`, `SupportDesk`, `StaffClaimIntakes`. Lọc quyền trước phân trang. Xử lý hồ sơ đã giao, xem xét lại từ RESOLVED, giữ CLOSED. | `9a71c01e` · 15 ca PostgreSQL, 14 ca chính sách. Staff, Customer và Claim chạy bằng HTTPS, trình duyệt và PostgreSQL. `d05547c3` · 6 ca Edge cho chọn vận đơn và khôi phục. | Chưa có hợp đồng mở ghi chú nội bộ, chuyển cấp và khiếu nại Personal. Không suy ra quyền đọc chứng cứ từ ticket. |
 
+Phạm vi API Support đã kiểm tra trên nhánh Goal 3
+
+- Hai GET `/api/v1/support-operations/queue` và `/api/v1/support-operations/organization-queue`
+  giữ phản hồi cũ khi bỏ `box`. Với `box=UNASSIGNED`, nhân viên cần `SUPPORT_TRIAGE`
+  và chỉ thấy NEW chưa giao. Với `box=MINE`, nhân viên cần `SUPPORT_HANDLE` và phân
+  công hiện hành. Truy vấn doanh nghiệp luôn ràng buộc `organizationId`.
+- Chế độ có `box` trả thêm `total`. Máy chủ lọc quyền trước khi tính tổng, áp dụng
+  `state`, `category`, `code`, `deadline`, `shipmentId`, `linked` và phân trang 20 dòng.
+  Liên kết SHIPMENT chỉ dành cho MINE. CLAIM còn cần phạm vi doanh nghiệp và nguồn
+  Claim đang bật. Không cấp quyền tra cứu vận đơn hoặc chứng cứ độc lập.
+- Phản hồi công khai của CSKH trong IN_PROGRESS giữ nguyên trạng thái. Personal dùng
+  `/cases/{id}/transitions` với hành động `REPLY` và biên nhận TRANSITION.
+  Merchant dùng `/organization-cases/{id}/replies` với biên nhận CARRIER_REPLY.
+  Cả hai kiểm tra phân công, quyền, phiên bản và khóa thao tác.
+
 Kiểm tra bổ sung trên PostgreSQL TEST cô lập và trình duyệt HTTPS
+
+- `dd02fbfb` · Hai ca Pickup đạt, gồm trình duyệt đặt lịch cho hai kiện, tải lại
+  biên nhận và ca PostgreSQL về giao dịch, phiên bản và rollback. 133 ca bổ sung đạt,
+  gồm ba ca PostgreSQL về phiên Courier, hết hạn và đặt dịch vụ đường bộ, cùng 130 ca
+  trên lớp xử lý nghiệp vụ và HTTP cho lấy hàng, tiếp nhận, giao thất bại, bàn giao
+  và xác nhận giao. Chưa chứng minh E2E trên cùng kiện với Android.
 
 - `92b06e89` · APK debug `6d119a1c` và giao diện qua Metro trên Android 14,
   720 × 1280. Đã mở màn khách, kiểm tra bỏ trống, điều hướng khôi phục, kích hoạt
