@@ -1,3 +1,5 @@
+import { cashierSession } from '../src/customer/staff-client';
+import { correctionOffer, correctionReceipt } from '../src/customer/cashier-corrections';
 import { matchesPage, matchesPending, type CashierScope } from '../src/customer/cashier-journal-data';
 import { expect, test } from '@playwright/test';
 import { deskBinding, matchesReadback, measure, totalVnd, usableDesk } from '../src/customer/cashier-count-data';
@@ -151,4 +153,51 @@ test('Shortage and excess remain separate even when their totals offset', () => 
     { discrepancies: 0 }, { discrepancies: 3 }, { recordedAt: scope.desk.start }]) {
     expect(matchesPage(scope, { ...reported, requests: [{ ...row, count: { ...count, ...change } }] }, query)).toBe(false);
   }
+});
+
+const offer = { caseId: id(21), caseRevision: 1, collectionId: id(22), differenceVnd: 5000, step: 'ISSUE_EXCESS' };
+const correction = { item: offer, receiptId: id(23), recordedAt: '2026-12-18T08:00:00Z' };
+
+test('Cashier correction binds the assigned step, price, collection, case and committed receipt', () => {
+  const reviewed = correctionOffer(offer.caseId, offer);
+  expect(correctionReceipt(reviewed, correction)).toEqual(correction);
+  expect(correctionOffer(offer.caseId, { ...offer, step: 'ACCEPT_SHORTAGE' }).differenceVnd).toBe(5000);
+  for (const bad of [{ caseRevision: 2 }, { caseId: id(25) }, { differenceVnd: 0 },
+    { step: 'ACK_EXCESS' }, { step: 'SUBMIT_SHORTAGE' }, { actorId: id(24) }])
+    expect(() => correctionOffer(offer.caseId, { ...offer, ...bad })).toThrow();
+  for (const bad of [{ collectionId: id(25) }, { step: 'ACCEPT_SHORTAGE' }, { differenceVnd: 10000 }])
+    expect(() => correctionReceipt(reviewed, { ...correction, item: { ...offer, ...bad } })).toThrow();
+  for (const bad of [{ receiptId: null }, { recordedAt: '2026-02-30T11:11:11Z' }, { extra: true }])
+    expect(() => correctionReceipt(reviewed, { ...correction, ...bad })).toThrow();
+});
+
+test('Cashier recovers an ambiguous correction by the same account, original key and preview only', async () => {
+  let actor = id(4);
+  const calls: string[] = [];
+  const now = Date.now();
+  const client = cashierSession(id(1), { now: () => now, lock: work => work(), fetch: async (input, init) => {
+    const path = String(input);
+    if (path.endsWith('/csrf')) return Response.json({ csrfToken: 't'.repeat(24) });
+    if (path.endsWith('/refresh')) return Response.json({ accountId: actor, accessToken: 'x'.repeat(120),
+      expiresAt: new Date(now + 300000).toISOString() });
+    const action = path.split('/').at(-1)!;
+    calls.push(action);
+    expect(path).toBe('/api/v1/finance-operations/sites/' + id(1) + '/remittances/corrections/' + action);
+    expect(JSON.parse(String(init?.body))).toEqual(action === 'preview' ? { caseId: offer.caseId, caseRevision: 1 } : offer);
+    expect(new Headers(init?.headers).get('Idempotency-Key')).toBe(action === 'preview' ? null : id(27));
+    if (action === 'confirm') throw new TypeError('connection lost');
+    return Response.json(action === 'preview' ? offer : correction, { headers: { 'Cache-Control': 'no-store' } });
+  } });
+  await client.start();
+  const selected = await client.previewCorrection(offer.caseId);
+  expect(() => client.confirmCorrection({ ...selected }, id(27))).toThrow();
+  await expect(client.confirmCorrection(selected, id(27))).rejects.toThrow('OUTCOME_UNKNOWN');
+  await expect(client.previewCorrection(offer.caseId)).rejects.toThrow();
+  expect(() => client.confirmCorrection(selected, id(28))).toThrow();
+  actor = id(26); await client.start();
+  expect(client.pendingCorrection()).toBeUndefined();
+  expect(() => client.recoverCorrection()).toThrow();
+  actor = id(4); await client.start();
+  expect(await client.recoverCorrection()).toEqual(correction);
+  expect(calls).toEqual(['preview','confirm','receipt']);
 });

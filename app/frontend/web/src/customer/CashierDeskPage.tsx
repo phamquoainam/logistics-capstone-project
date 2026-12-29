@@ -401,7 +401,9 @@ export default function CashierDeskPage({ target, loginForm }: {
       : admission?.first === null ? <CashierOpening key={scopeKey(admission.scope)} scope={admission.scope}
       command={openingSource(admission.opening, admission.expires)} />
       : admission ? <CashierJournal key={scopeKey(admission.scope)} scope={admission.scope}
-      source={{ readOnly: true, list, first: admission.first, reviewCount: countSource(admission), reviewClosing: closingSource(admission) }} />
+      source={{ readOnly: true, list, first: admission.first, reviewCount: countSource(admission), reviewClosing: closingSource(admission),
+        correction: import.meta.env.VITE_CASHIER_CORRECTIONS === 'TEST' && window.location.protocol === 'https:'
+          ? { session, expire: () => setState('expired') } : undefined }} />
       : state === 'loading' ? <p role="status">Đang xác minh ca thu ngân…</p>
       : state === 'guest' ? loginForm((email, password) => start({ email, password }))
       : <section className="staff-auth-card">

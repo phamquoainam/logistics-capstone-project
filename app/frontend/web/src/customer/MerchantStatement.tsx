@@ -28,7 +28,7 @@ function Lines({ label, items }: { label: string; items: StatementDetail['shipme
 
 function Breakdown({ data }: { data: StatementDetail }) {
   const row = data.summary;
-  return <div className="mw-split">
+  return <div className="mw-split statement-detail">
     <section className="pw-panel">
       <header className="pw-panel-heading"><h2>Kỳ {row.businessDate.split('-').reverse().join('/')}</h2>
         <strong data-payment={row.payment}>{payments[row.payment]}</strong></header>

@@ -36,7 +36,7 @@ export type JournalQuery = Readonly<{
 
 const natural = (value: number) => Number.isSafeInteger(value) && value >= 0;
 const positive = (value: number) => natural(value) && value > 0;
-const instant = (value: string) => typeof value === 'string'
+export const instant = (value: string) => typeof value === 'string'
   && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?Z$/.test(value)
   && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 19) === value.slice(0, 19);
 // Date.parse truncates PostgreSQL timestamps to milliseconds.

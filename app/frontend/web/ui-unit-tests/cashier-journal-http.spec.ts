@@ -21,6 +21,7 @@ async function compile(assets: Map<string, { body: string | Buffer; contentType:
       'import.meta.env.VITE_CASHIER_CLOSING': JSON.stringify(assets === closingAssets || assets === holderAssets ? 'TEST' : ''),
       'import.meta.env.VITE_CASHIER_HOLDER': JSON.stringify(assets === holderAssets ? 'TEST' : ''),
       'import.meta.env.VITE_CASHIER_OPENING': JSON.stringify(opening ? 'TEST' : ''),
+      'import.meta.env.VITE_CASHIER_CORRECTIONS': JSON.stringify(assets === countAssets ? 'TEST' : ''),
       'import.meta.env.VITE_CASHIER_COUNT': JSON.stringify(count ? 'TEST' : ''),
       'import.meta.env.VITE_PORTAL_MODE': JSON.stringify('customer'),
       'import.meta.env.VITE_CASHIER_JOURNAL': JSON.stringify('TEST'),
@@ -136,7 +137,8 @@ test('Thu ngân chỉ tra lời khai gốc sau mất phản hồi và từ chố
 
 test('Không nhận biên nhận người giữ tiền có thể lưu vào cache khi ghi hoặc tra lại', ({ page }) => recoverCount(page, 'attest-cache'));
 
-async function recoverCount(page: Page, mode: 'attest-cache' | 'attest' | 'lost' | 'hidden' | 'switched') {
+test('Thu ngân xác nhận tiền nộp bù đúng đề nghị, mất phản hồi chỉ tra biên nhận', ({ page }) => recoverCount(page, 'correction'));
+async function recoverCount(page: Page, mode: 'correction' | 'attest-cache' | 'attest' | 'lost' | 'hidden' | 'switched') {
   const attestation = mode === 'attest' || mode === 'attest-cache';
   const time = Date.now(), csrf = 'synthetic-cashier-challenge';
   const shift = { id: id(2), version: 3 }, assignment = { id: id(3), version: 1 };
@@ -174,6 +176,20 @@ async function recoverCount(page: Page, mode: 'attest-cache' | 'attest' | 'lost'
       return json({ desk, requests: [{ ...row, count: { receiptId: id(8), recordedAt: requested, countedVnd: 50000,
         acceptedVnd: 50000, outstandingVnd: 0, excessVnd: 0, discrepancies: 0 } }],
         totals: { ...totals, pending: 0, pendingVnd: 0, countedVnd: 50000, acceptedVnd: 50000 }, nextAfter: null });
+    }
+    if (mode === 'correction') {
+      const base = path.replace(/journal$/, 'corrections/');
+      const offer = { caseId: id(15), caseRevision: 1, collectionId: id(14), step: 'ACCEPT_SHORTAGE', differenceVnd: 30000 };
+      if (api === base + 'preview') {
+        expect(req.postDataJSON()).toEqual({ caseId: id(15), caseRevision: 1 });
+        expect(req.headers()['idempotency-key']).toBeUndefined();
+        return json(offer);
+      }
+      expect(req.postDataJSON()).toEqual(offer);
+      expect(req.headers()['idempotency-key']).toEqual(id(16));
+      if (api === base + 'confirm') { writes++; return route.abort(); }
+      expect(api).toBe(base + 'receipt'); lookups++;
+      return json({ item: offer, receiptId: id(17), recordedAt: requested });
     }
     if (api === prefix + 'preview') {
       expect(req.headers()['idempotency-key']).toBeUndefined();
@@ -224,6 +240,23 @@ async function recoverCount(page: Page, mode: 'attest-cache' | 'attest' | 'lost'
         outstandingVnd: 0, excessVnd: 0, discrepancy: false } }] });
   });
   await page.goto(origin + '/finance/cashier');
+  if (mode === 'correction') {
+    await page.getByRole('button', { name: 'Điều chỉnh theo hồ sơ' }).click();
+    await page.getByLabel('Mã hồ sơ chênh lệch').fill(id(15));
+    await page.getByRole('button', { name: 'Tra hồ sơ' }).click();
+    await expect(page.getByText(id(14))).toBeVisible();
+    await page.getByLabel('Mã thao tác được phân công').fill(id(16));
+    const confirm = page.getByRole('button', { name: 'Xác nhận điều chỉnh' });
+    await expect(confirm).toBeDisabled();
+    await page.getByRole('checkbox', { name: /Tôi đã nhận/ }).check();
+    await confirm.click();
+    await expect(page.getByRole('alert')).toContainText('Chưa rõ');
+    await expect(confirm).toHaveCount(0);
+    await page.getByRole('button', { name: 'Tra biên nhận gốc' }).click();
+    await expect(page.getByText(id(17))).toBeVisible();
+    expect([writes,lookups]).toEqual([1,1]);
+    return;
+  }
   await page.getByRole('button', { name: 'Xem phiếu đếm' }).click();
   if (attestation) {
     await page.setViewportSize({ width: 390, height: 844 });
