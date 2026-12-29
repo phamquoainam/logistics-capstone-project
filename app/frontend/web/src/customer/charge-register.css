@@ -15,11 +15,12 @@
   dt { color:var(--quiet); font-weight:400 }
   dd { text-align:right; font-weight:600 }
   .fc-facts { grid-template-columns:minmax(120px,1fr) minmax(0,2fr) }
-  .fc-filters { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)) minmax(112px,.65fr); margin:16px 0 }
+  .fc-filters { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); margin:16px 0 }
   .fc-filters :is(label,input,select) { min-width:0; width:100%; font-size:13px }
   .fc-filters label:first-child { grid-column:span 2 }
-  .fc-filters label:nth-of-type(3) { grid-column:1/-1 }
-  .fc-filters button:last-child { grid-column:3 }
+  .fc-filters label:nth-of-type(n+4) { grid-column:span 2 }
+  .fc-filters button { grid-column:span 2 }
+  .charge-ref { overflow-wrap:anywhere; font-size:12px }
   :is(button,select,input) { min-height:44px; border-radius:9px }
   button { border:1px solid var(--rule); background:white; color:var(--ink); padding:8px 12px; font-weight:500 }
   button:hover:not(:disabled) { background:#f1f4e9 }
@@ -29,9 +30,10 @@
   .fc-actions { gap:8px; margin:12px 0; flex-wrap:wrap }
   .fc-actions span { font-size:13px; margin-inline:auto }
   .fc-table caption { font-size:14px }
-  .fc-table table { min-width:600px }
+  .fc-table table { min-width:540px }
   .fc-table :is(th,td) { vertical-align:middle; padding:12px 8px }
   .fc-table button { border:0; white-space:nowrap; font-weight:600; padding-inline:4px }
+  .fc-table td:first-child { max-width:116px; white-space:normal }
   .fc-table code { font:inherit; font-size:12px; overflow-wrap:anywhere }
   .fc-table td:nth-child(3), .fc-table th:nth-child(3) { text-align:right; white-space:nowrap }
   .charge-unpaid { background:#fff3dc; color:#814502; border-radius:6px; padding:4px 8px; font-size:12px }
@@ -40,7 +42,7 @@
     .charge-grid > :is(article,aside) { padding:16px }
     .fc-filters { grid-template-columns:repeat(2,minmax(0,1fr)) }
     .fc-filters label { grid-column:1/-1 }
-    .fc-filters button:last-child { grid-column:auto }
+    .fc-filters button { grid-column:auto }
     .fc-filters :is(input,select) { font-size:16px }
     .fc-facts { grid-template-columns:1fr; gap:0 }
     .fc-facts dt { border:0; padding-bottom:0 }

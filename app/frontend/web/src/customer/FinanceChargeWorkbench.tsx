@@ -14,6 +14,7 @@ function message(error: unknown) {
   }
   return 'Chưa thể xác minh dữ liệu cước. Tải lại khi nguồn Finance khả dụng.';
 }
+const shortId = (id: string) => id.slice(0, 8) + '…' + id.slice(-8);
 const money = (value: number) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(value);
 const date = (value: string) => new Date(value).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
 
@@ -79,7 +80,7 @@ export default function FinanceChargeWorkbench({ client }: { client: FinanceChar
       <div className="charge-grid">
         <article><h2>{detail.booking.shipmentCode}</h2><dl className="fc-facts">
         <dt>Shipment</dt><dd>{detail.charge.shipmentId}</dd><dt>Nghĩa vụ</dt><dd>{detail.charge.id}</dd>
-        <dt>Loại khách hàng</dt><dd>{detail.charge.ownerType === 'BUSINESS' ? 'Business' : 'Personal'}</dd>
+        <dt>Loại khách hàng</dt><dd>{detail.charge.ownerType === 'BUSINESS' ? 'Doanh nghiệp' : 'Cá nhân'}</dd>
         <dt>Organization</dt><dd>{detail.charge.organizationId ?? '—'}</dd><dt>Địa điểm Merchant</dt><dd>{detail.charge.facilityId ?? '—'}</dd>
         <dt>Cước gốc</dt><dd>{money(detail.charge.amountVnd)}</dd><dt>Khi đặt đơn</dt><dd>UNPAID · Chưa thanh toán</dd>
         <dt>Số dư cước</dt><dd>{balance ? money(balance.outstandingVnd) : 'Chưa xác minh'}</dd>
@@ -111,10 +112,10 @@ export default function FinanceChargeWorkbench({ client }: { client: FinanceChar
     </> : <div className="charge-grid"><article>
       <h2>Khoản thu theo vận đơn</h2>
       <form className="fc-filters" onSubmit={e => { e.preventDefault(); void run(apply); }}>
-        <label>Shipment<input value={shipment} onChange={e => setShipment(e.target.value)} maxLength={36} autoComplete="off" placeholder="Chọn hoặc nhập mã vận đơn" list="charge-shipments" /></label>
+        <label>Shipment<input value={shipment} onChange={e => setShipment(e.target.value)} maxLength={36} autoComplete="off" placeholder="Chọn hoặc nhập ID vận đơn" list="charge-shipments" /></label>
         <datalist id="charge-shipments">{shipments.map(item => <option key={item.id} value={item.shipmentId}>{money(item.amountVnd)} · {date(item.createdAt)}</option>)}</datalist>
-        <label>Khách hàng<select value={owner} onChange={e => setOwner(e.target.value)}><option value="">Tất cả trong quyền hiện hành</option><option value="PERSONAL">Personal</option><option value="BUSINESS">Business</option></select></label>
-        <label>Trạng thái gốc<select value={state} onChange={e => setState(e.target.value)}><option value="">Tất cả trạng thái được hỗ trợ</option><option value="UNPAID">UNPAID · Chưa thanh toán</option></select></label>
+        <label>Khách hàng<select value={owner} onChange={e => setOwner(e.target.value)}><option value="">Tất cả</option><option value="PERSONAL">Personal</option><option value="BUSINESS">Business</option></select></label>
+        <label>Trạng thái gốc<select value={state} onChange={e => setState(e.target.value)}><option value="">Tất cả</option><option value="UNPAID">UNPAID · Chưa thanh toán</option></select></label>
         <label>Từ thời điểm UTC<input type="datetime-local" value={from} onChange={e => setFrom(e.target.value)} /></label>
         <label>Trước thời điểm UTC<input type="datetime-local" value={until} onChange={e => setUntil(e.target.value)} /></label>
         <button className="cp-primary" disabled={busy} type="submit">Lọc danh sách</button><button disabled={busy} type="button" onClick={() => void run(() => load(0, true))}>Tải lại</button>
@@ -124,7 +125,7 @@ export default function FinanceChargeWorkbench({ client }: { client: FinanceChar
           <table>
             <caption id={tableCaptionId}>Cước trong phạm vi được cấp</caption>
             <thead><tr><th>Shipment</th><th>Khách hàng</th><th>Cước gốc</th><th>Khi đặt đơn</th><th>Ghi nhận</th><th>Chi tiết</th></tr></thead>
-            <tbody>{page.items.map(charge => <tr key={charge.id}><td><code>{charge.shipmentId}</code></td><td>{charge.ownerType === 'BUSINESS' ? 'Business' : 'Personal'}</td><td>{money(charge.amountVnd)}</td><td><span className="charge-unpaid">UNPAID</span></td><td>{date(charge.createdAt)}</td><td><button disabled={busy} onClick={() => void run(() => open(charge.id))}>Xem chi tiết</button></td></tr>)}</tbody>
+            <tbody>{page.items.map(charge => <tr key={charge.id}><td><code title={charge.shipmentId}>{shortId(charge.shipmentId)}</code></td><td>{charge.ownerType === 'BUSINESS' ? 'Doanh nghiệp' : 'Cá nhân'}</td><td>{money(charge.amountVnd)}</td><td><span className="charge-unpaid">UNPAID</span></td><td>{date(charge.createdAt)}</td><td><button disabled={busy} onClick={() => void run(() => open(charge.id))}>Xem chi tiết</button></td></tr>)}</tbody>
           </table>
         </div>
         {!page.items.length && <p>Không có nghĩa vụ phù hợp với bộ lọc và quyền hiện hành.</p>}
@@ -148,8 +149,9 @@ function ChargePreview({ items, busy, onOpen }: {
   const row = items.find(item => item.id === selected) ?? items[0];
   return <>
     <label>Chọn vận đơn<select value={row.id} disabled={busy} onChange={event => setSelected(event.target.value)}>
-      {items.map(item => <option key={item.id} value={item.id}>{item.shipmentId}</option>)}
+      {items.map(item => <option key={item.id} value={item.id}>{shortId(item.shipmentId)}</option>)}
     </select></label>
+    <p className="charge-ref">{row.shipmentId}</p>
     <div className="charge-amount">Cước gốc<strong>{money(row.amountVnd)}</strong></div>
     <dl className="charge-lines">
       <dt>Khách hàng</dt><dd>{row.ownerType === 'BUSINESS' ? 'Doanh nghiệp' : 'Cá nhân'}</dd>

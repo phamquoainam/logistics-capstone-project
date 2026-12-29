@@ -15,7 +15,7 @@
 .staff-desk>.iw-tabs { margin-top:0; }
 .staff-desk>.iw-tabs a { min-height:44px;display:inline-flex;align-items:center; }
 
-.iw-app.iw-finance {
+.iw-app.iw-finance:has(.iw-content) {
   --ap-edge:clamp(16px,2.5vw,32px);
   .iw-header { min-height:66px }
   .iw-logo { min-height:84px }

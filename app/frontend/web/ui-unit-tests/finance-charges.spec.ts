@@ -126,7 +126,7 @@ test('Finance email proof is scrubbed before rendering and unknown activation re
 test('select an authorized charge, inspect a release and discard it on denied reload', async ({ page }) => {
   const state = await fixture(page, { released: true });
   await page.goto('/finance/charges');
-  await page.getByLabel('Chọn vận đơn', { exact: true }).selectOption(charges[1].id);
+  await page.getByRole('combobox', { name: 'Chọn vận đơn', exact: true }).selectOption(charges[1].id);
   await page.getByRole('button', { name: /Đối chiếu chứng từ/ }).click();
   const evidence = page.getByRole('complementary', { name: 'Tình trạng cước' });
   await expect(evidence.getByText('Đã giải phóng')).toBeVisible();

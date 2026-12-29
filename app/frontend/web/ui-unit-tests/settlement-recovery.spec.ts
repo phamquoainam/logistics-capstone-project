@@ -18,6 +18,7 @@ test.beforeAll(async () => {
       'import.meta.env.VITE_CASHIER_STATION_NAME': JSON.stringify('Trạm kiểm thử'),
       'import.meta.env.VITE_CASHIER_TIME_ZONE': '"Asia/Ho_Chi_Minh"',
       'import.meta.env.VITE_RECONCILIATION_ORGANIZATION_ID': JSON.stringify(id(1)),
+      'import.meta.env.VITE_RECONCILIATION_PREVIEW': '"TEST"',
       'import.meta.env.VITE_RECONCILIATION_READ': '"TEST"',
       'import.meta.env.VITE_SETTLEMENT_HISTORY': '"TEST"',
       'import.meta.env.VITE_SETTLEMENT_PAYOUT': '"TEST"',
@@ -337,4 +338,50 @@ test('bản kê theo tổ chức chỉ hiện số đã đối chiếu và xóa 
   await expect(page.getByRole('heading', { name: 'Bản kê COD không khả dụng' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Bản kê COD' })).toHaveCount(0);
   expect(calls).toEqual(Array(4).fill([prefix + 'list', prefix + 'detail']).flat());
+});
+
+test('COD overview keeps the business date, shows only verified rows and clears them on denial', async ({ page }) => {
+  let denied = false;
+  const businessDate = '2026-12-19';
+  const lines = ['MATCHED', 'COUNT_PENDING', 'DISCREPANCY'].map((outcome, n) => ({
+    shipmentId: id(101+n), expectedVnd: '345678', collectionId: id(201+n), collectedVnd: '345678',
+    countReceiptId: n === 1 ? null : id(301+n), acceptedVnd: n === 1 ? null : n === 2 ? '345000' : '345678', outcome,
+  }));
+  await page.route('**/*', route => {
+    const request = route.request(), url = new URL(request.url()), path = url.pathname;
+    if (url.origin !== origin) return route.abort();
+    if (!path.startsWith('/api/')) {
+      const asset = assets.get(path.startsWith('/finance/') ? '/index.html' : path);
+      return asset ? route.fulfill(asset) : route.abort();
+    }
+    if (path === '/api/v1/finance-auth/csrf') return route.fulfill({json:{csrfToken:'s'.repeat(24)}});
+    if (path === '/api/v1/finance-auth/login') return route.fulfill({json:{accountId:id(60), accessToken:'x'.repeat(120), expiresAt:new Date(Date.now()+300000).toISOString()}});
+    if (request.method() !== 'POST' || request.postDataJSON().businessDate !== businessDate) return route.abort();
+    const headers = { 'Cache-Control':'no-store' };
+    if (denied) return route.fulfill({status:403, headers, json:{code:'AUTHORITY_REQUIRED'}});
+    if (path.endsWith('/reconciliation/preview')) return route.fulfill({headers, json:{ businessDate, lineCount:3, matchedCount:1, matchedVnd:'345678', snapshotDigest:'a'.repeat(64) }});
+    if (path.endsWith('/reconciliation/history')) return route.fulfill({headers, json:{
+      period:{businessDate, periodId:id(80), matchedVnd:'345678', lineCount:3, closedAt:'2026-12-19T15:00:00Z'}, lines, nextShipment:null,
+    }});
+    return route.abort();
+  });
+  await page.goto(origin + '/finance/reconciliation?view=overview');
+  await page.getByLabel('Email nhân viên').fill('overview@example.invalid');
+  await page.getByLabel('Mật khẩu',{exact:true}).fill('Synthetic-Password-Only');
+  await page.getByRole('button',{name:'Đăng nhập',exact:true}).click();
+  await page.getByLabel('Ngày nghiệp vụ').fill(businessDate);
+  const show = page.getByRole('button',{name:'Xem tổng quan'});
+  await show.click();
+  await expect(page.getByRole('progressbar')).toHaveAttribute('value','1');
+  await page.getByLabel('Trạng thái kỳ').selectOption('closed');
+  await expect(page.getByRole('progressbar')).toHaveCount(0);
+  await show.click();
+  await expect(page.locator('tbody tr')).toHaveCount(3);
+  await expect(page.getByRole('link',{name:/Xem kỳ đối soát/})).toHaveAttribute('href', '/finance/reconciliation?view=history&day=' + businessDate);
+  await page.setViewportSize({width:390,height:844});
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  denied = true;
+  await show.click();
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(page.locator('tbody tr')).toHaveCount(0);
 });
