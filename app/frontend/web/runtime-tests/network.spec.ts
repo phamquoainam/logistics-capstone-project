@@ -64,11 +64,30 @@ if (process.env.PICKUP_SLOT_TEST_DATE) test('Station pickup capacity persists ac
   const click = (name: string) => calendar.getByRole('button', { name, exact: true }).click();
   async function load() {
     await page.getByRole('button', { name: 'Xem SIM-DROP-A1', exact: true }).click();
+    await expect(calendar, 'Build the customer portal with VITE_PICKUP_CALENDAR=1').toBeVisible();
     await calendar.getByLabel(/Ngày lấy hàng/).fill(process.env.PICKUP_SLOT_TEST_DATE!);
     await click('Xem lịch');
   }
   await login(page, f.username, f.password);
   await load();
+  const checks = page.getByRole('region', { name: 'Điều kiện vận hành' });
+  const route = checks.getByRole('combobox', { name: 'Tuyến cần kiểm tra' });
+  const capacityRow = checks.locator('dl > div').filter({ hasText: 'Lịch lấy và sức chứa' });
+  await expect(capacityRow.locator('[data-state=MISSING]')).toBeVisible();
+  const routes = await route.locator('option').evaluateAll(options => options.map(o => (o as HTMLOptionElement).value));
+  expect(new Set(routes).size).toBe(6);
+  const verified = new Set<string>();
+  for (const id of routes) {
+    await route.selectOption(id);
+    await checks.getByRole('button', { name: 'Kiểm tra tuyến' }).click();
+    await expect(checks).toContainText('Có giá công bố.');
+    const destination = await checks.getByText(/ · SIM-DROP-A[23]$/).innerText();
+    const price = await checks.getByText(/ · Có giá công bố\.$/).innerText();
+    verified.add(destination.split(' · ').at(-1) + '/' + price.split(' · ')[0]);
+  }
+  expect(verified).toEqual(new Set(['SIM-DROP-A2', 'SIM-DROP-A3'].flatMap(code =>
+    ['ROAD_STANDARD', 'ROAD_ECO', 'ROAD_EXPRESS'].map(service => code + '/' + service))));
+  await route.selectOption(routes[0]);
   for (const capacity of [4, 5]) {
     await click(capacity === 4 ? 'Thêm khung giờ' : 'Sửa khung giờ');
     if (capacity === 4) {
@@ -83,6 +102,7 @@ if (process.env.PICKUP_SLOT_TEST_DATE) test('Station pickup capacity persists ac
     await click('Lưu lịch');
     expect((await result).status()).toBe(200);
     await expect(calendar.getByRole('table')).toContainText('0 / ' + capacity);
+    await expect(capacityRow.locator('[data-state=READY]')).toBeVisible();
   }
   await reloadNetwork(page);
   await load();
@@ -92,6 +112,8 @@ if (process.env.PICKUP_SLOT_TEST_DATE) test('Station pickup capacity persists ac
   await login(page, f.readerUsername, f.readerPassword);
   await load();
   await expect(calendar.getByRole('table')).toContainText('0 / 5');
+  await expect(capacityRow.locator('[data-state=READY]')).toBeVisible();
+  await expect(checks.locator('dl > div').filter({ hasText: 'Nhân sự và quyền' })).toContainText('Chưa xác minh');
   await expect(calendar.getByRole('button', { name: /Sửa khung giờ|Thêm khung giờ/ })).toHaveCount(0);
 });
 
