@@ -15,7 +15,7 @@ function stationScope(snapshot: CourierAuthSnapshot, stationId?: string): string
   const sites = snapshot.sites.filter(site => site.type === 'STATION' && (stationId === undefined || site.id === stationId));
   if (snapshot.status !== 'AUTHENTICATED' || !snapshot.accountId || snapshot.subject?.accountId !== snapshot.accountId
     || !sites.length || new Set(snapshot.sites.map(site => site.id)).size !== snapshot.sites.length) return null;
-  return JSON.stringify([snapshot.accountId, snapshot.subject.securityVersion, sites.map(site => [site.id,site.version]).sort()]);
+  return JSON.stringify([snapshot.accountId, snapshot.subject.securityVersion, sites.map(site => [site.id,site.version,site.permissions]).sort()]);
 }
 
 /** Never persist the open detail. Bind offline scans to a successful read in this screen. */

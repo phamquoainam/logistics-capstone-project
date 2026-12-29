@@ -173,11 +173,11 @@ export function CourierFailureReview({ receiptOnly, assignments, service, load, 
 
 const styles = StyleSheet.create({
   panel: { gap: 12, paddingVertical: 12 },
-  title: { color: courierTheme.colors.action, fontWeight: '700', fontSize: 17 },
-  code: { color: courierTheme.colors.ink, fontSize: 16, borderLeftWidth: 4, borderColor: courierTheme.colors.brandOrange, paddingLeft: 8 },
-  text: { color: courierTheme.colors.ink, fontSize: 16, lineHeight: 23 },
+  title: { color: courierTheme.colors.action, fontWeight: '700', fontFamily: 'BeVietnamPro', fontSize: 17 },
+  code: { color: courierTheme.colors.ink, fontFamily: 'BeVietnamPro', fontSize: 16, borderLeftWidth: 4, borderColor: courierTheme.colors.accent, paddingLeft: 8 },
+  text: { color: courierTheme.colors.ink, fontFamily: 'BeVietnamPro', fontSize: 16, lineHeight: 23 },
   back: { minHeight: courierTheme.minimumTouchSize, justifyContent: 'center' },
-  primary: { minHeight: courierTheme.minimumTouchSize, justifyContent: 'center', backgroundColor: courierTheme.colors.action,
+  primary: { minHeight: courierTheme.minimumTouchSize, justifyContent: 'center', backgroundColor: courierTheme.colors.accent,
     alignItems: 'center', padding: 12, borderRadius: 8 },
-  submit: { color: courierTheme.colors.surface, fontWeight: '700', fontSize: 16 },
+  submit: { color: courierTheme.colors.ink, fontWeight: '700', fontFamily: 'BeVietnamPro', fontSize: 16 },
 });

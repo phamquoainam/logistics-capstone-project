@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { Wordmark } from '../../components/CourierVisuals';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -100,6 +102,7 @@ export function LoginScreen({ sessionManager, api, notice }: LoginScreenProps) {
   }
 
   return (
+    <SafeAreaView style={styles.flex}>
     <KeyboardAvoidingView
       style={styles.flex}
       behavior="padding"
@@ -108,8 +111,8 @@ export function LoginScreen({ sessionManager, api, notice }: LoginScreenProps) {
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
       >
-        <View style={styles.card}>
-          <Text style={styles.brandTitle}>ArgoPost Courier</Text>
+        <View style={styles.header}>
+          <Text accessibilityRole="header" style={styles.brandTitle}>ArgoPost Courier</Text>
           <Text style={styles.subtitle}>
             {mode === 'LOGIN' && 'Đăng nhập tài khoản nhân viên giao nhận'}
             {mode === 'ACTIVATE' && 'Kích hoạt tài khoản Courier'}
@@ -117,6 +120,9 @@ export function LoginScreen({ sessionManager, api, notice }: LoginScreenProps) {
             {mode === 'RECOVERY_CONFIRM' && 'Xác nhận đặt lại mật khẩu'}
           </Text>
 
+        </View>
+        <View style={styles.wordmark}><Wordmark large /></View>
+        <View style={styles.card}>
           {notice ? (
             <View style={styles.noticeBox} accessibilityRole="alert">
               <Text style={styles.noticeText}>{notice}</Text>
@@ -200,7 +206,7 @@ export function LoginScreen({ sessionManager, api, notice }: LoginScreenProps) {
             accessibilityState={{ disabled: pending, busy: pending }}
           >
             {pending ? (
-              <ActivityIndicator color="#ffffff" />
+              <ActivityIndicator color={courierTheme.colors.ink} />
             ) : (
               <Text style={styles.primaryButtonText}>{primaryLabel}</Text>
             )}
@@ -246,6 +252,7 @@ export function LoginScreen({ sessionManager, api, notice }: LoginScreenProps) {
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 }
 
@@ -256,34 +263,36 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     flexGrow: 1,
-    justifyContent: 'center',
-    padding: 20,
+    padding: 16,
+    maxWidth: 540,
+    alignSelf: 'center',
+    width: '100%',
   },
+  header: { paddingTop: 16, gap: 4 },
+  wordmark: { paddingVertical: 32, alignItems: 'center', justifyContent: 'center', flexGrow: 1, maxHeight: 172 },
   card: {
     backgroundColor: courierTheme.colors.surface,
-    borderRadius: 10,
-    padding: 20,
+    borderRadius: 16,
+    padding: 16,
     borderWidth: 1,
     borderColor: courierTheme.colors.border,
-    borderTopWidth: 4,
-    borderTopColor: courierTheme.colors.brandOrange,
   },
   brandTitle: {
-    fontSize: 22,
+    fontFamily: 'BeVietnamPro', fontSize: 26,
     fontWeight: '700',
     color: courierTheme.colors.ink,
     marginBottom: 4,
   },
   subtitle: {
-    fontSize: 14,
+    fontFamily: 'BeVietnamPro', fontSize: 14,
     color: courierTheme.colors.muted,
     marginBottom: 16,
   },
   fieldGroup: {
-    marginBottom: 14,
+    marginBottom: 16,
   },
   label: {
-    fontSize: 13,
+    fontFamily: 'BeVietnamPro', fontSize: 13,
     fontWeight: '600',
     color: courierTheme.colors.ink,
     marginBottom: 6,
@@ -295,12 +304,12 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    fontSize: 15,
+    fontFamily: 'BeVietnamPro', fontSize: 15,
     color: courierTheme.colors.ink,
     backgroundColor: courierTheme.colors.surface,
   },
   primaryButton: {
-    backgroundColor: courierTheme.colors.action,
+    backgroundColor: courierTheme.colors.accent,
     minHeight: courierTheme.minimumTouchSize,
     borderRadius: 6,
     paddingVertical: 13,
@@ -312,8 +321,8 @@ const styles = StyleSheet.create({
     opacity: 0.65,
   },
   primaryButtonText: {
-    color: courierTheme.colors.surface,
-    fontSize: 15,
+    color: courierTheme.colors.ink,
+    fontFamily: 'BeVietnamPro', fontSize: 15,
     fontWeight: '600',
   },
   secondaryActions: {
@@ -337,7 +346,7 @@ const styles = StyleSheet.create({
   },
   linkText: {
     color: courierTheme.colors.action,
-    fontSize: 14,
+    fontFamily: 'BeVietnamPro', fontSize: 14,
     fontWeight: '600',
   },
   errorBox: {
@@ -350,7 +359,7 @@ const styles = StyleSheet.create({
   },
   errorText: {
     color: '#8a1c17',
-    fontSize: 13,
+    fontFamily: 'BeVietnamPro', fontSize: 13,
   },
   noticeBox: {
     backgroundColor: '#fff8e1',
@@ -362,7 +371,7 @@ const styles = StyleSheet.create({
   },
   noticeText: {
     color: '#6d4c00',
-    fontSize: 13,
+    fontFamily: 'BeVietnamPro', fontSize: 13,
   },
   infoBox: {
     backgroundColor: '#e8f4fd',
@@ -374,6 +383,6 @@ const styles = StyleSheet.create({
   },
   infoText: {
     color: '#0b4f8a',
-    fontSize: 13,
+    fontFamily: 'BeVietnamPro', fontSize: 13,
   },
 });

@@ -150,14 +150,14 @@ function Review({ source, parsedRead }: { source: Current; parsedRead: ReturnTyp
 const { colors, minimumTouchSize } = courierTheme;
 const styles = StyleSheet.create({
   section: { gap: 8 },
-  due: { backgroundColor: colors.canvas, padding: 12, borderLeftWidth: 4, borderLeftColor: colors.brandOrange, gap: 4 },
-  heading: { fontSize: 20, fontWeight: '700', color: colors.ink },
-  amount: { fontSize: 26, fontWeight: '700', color: colors.ink, fontVariant: ['tabular-nums'] },
-  label: { fontSize: 16, color: colors.ink },
+  due: { backgroundColor: colors.canvas, padding: 12, borderLeftWidth: 4, borderLeftColor: colors.accent, gap: 4 },
+  heading: { fontFamily: 'BeVietnamPro', fontSize: 20, fontWeight: '700', color: colors.ink },
+  amount: { fontFamily: 'BeVietnamPro', fontSize: 26, fontWeight: '700', color: colors.ink, fontVariant: ['tabular-nums'] },
+  label: { fontFamily: 'BeVietnamPro', fontSize: 16, color: colors.ink },
   input: { minHeight: minimumTouchSize, borderRadius: 8, borderWidth: 1, borderColor: colors.fieldBorder,
-    padding: 10, color: colors.ink, fontSize: 16 },
+    padding: 10, color: colors.ink, fontFamily: 'BeVietnamPro', fontSize: 16 },
   control: { minHeight: minimumTouchSize, justifyContent: 'center', paddingVertical: 8 },
-  action: { borderRadius: 8, paddingHorizontal: 12, backgroundColor: colors.action },
-  actionText: { fontWeight: '700', fontSize: 16, textAlign: 'center', color: colors.surface },
+  action: { borderRadius: 8, paddingHorizontal: 12, backgroundColor: colors.accent },
+  actionText: { fontWeight: '700', fontFamily: 'BeVietnamPro', fontSize: 16, textAlign: 'center', color: colors.ink },
   disabled: { opacity: 0.55 },
 });

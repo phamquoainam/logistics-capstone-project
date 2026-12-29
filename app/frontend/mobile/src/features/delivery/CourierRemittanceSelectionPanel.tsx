@@ -261,11 +261,11 @@ const { colors, minimumTouchSize } = courierTheme;
 const styles = StyleSheet.create({
   group: { gap: 8, paddingVertical: 8, borderTopWidth: 1, borderColor: colors.border },
   section: { backgroundColor: colors.surface, padding: 14, gap: 10, borderRadius: 10 },
-  heading: { fontSize: 20, fontWeight: '700', color: colors.ink },
-  text: { fontSize: 16, color: colors.ink },
-  label: { fontSize: 16, color: colors.action, fontWeight: '600' },
+  heading: { fontFamily: 'BeVietnamPro', fontSize: 20, fontWeight: '700', color: colors.ink },
+  text: { fontFamily: 'BeVietnamPro', fontSize: 16, color: colors.ink },
+  label: { fontFamily: 'BeVietnamPro', fontSize: 16, color: colors.action, fontWeight: '600' },
   choice: { borderRadius: 8, padding: 12, borderWidth: 1, borderColor: colors.fieldBorder,
     minHeight: minimumTouchSize, justifyContent: 'center' },
-  selected: { borderLeftWidth: 4, borderLeftColor: colors.brandOrange, backgroundColor: colors.canvas },
+  selected: { borderLeftWidth: 4, borderLeftColor: colors.accent, backgroundColor: colors.canvas },
   pressed: { opacity: 0.7 },
 });

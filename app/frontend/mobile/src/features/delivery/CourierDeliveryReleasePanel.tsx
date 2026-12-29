@@ -2,6 +2,7 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import React, { useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { courierTheme } from '../../components/courierTheme';
+import { LoadProgress } from '../../components/CourierVisuals';
 import { CourierApiError } from '../../platform/api/courierNativeApi';
 import { bookingLabelBarcodeTypes } from '../../platform/evidence/expoPodPhotoCapture';
 import { readBookingLabels } from '../../platform/evidence/readBookingLabels';
@@ -269,6 +270,9 @@ export function CourierDeliveryReleasePanel({ selected, service, onAssignmentFai
     {opened && notice ? <Text accessibilityRole="summary" style={styles.text}>{notice}</Text> : null}
     {opened && uncertain && <Pressable accessibilityRole="button" disabled={busy} style={styles.button} onPress={() => void execute()}><Text style={styles.action}>Khôi phục đúng yêu cầu đã lưu</Text></Pressable>}
     {workspace && labels && <View testID="delivery-release-workspace">
+      <Text style={styles.heading}>Đối chiếu kiện bàn giao</Text>
+      <LoadProgress done={workspace.completed || workspace.courierConfirmed ? workspace.load.items.length
+        : workspace.scans.parcelIds.length} total={workspace.load.items.length} />
       {/* Scans belong to this session. A new login can have zero scans for an already confirmed load. */}
       <Text accessibilityLiveRegion="polite" style={styles.heading}>
         {workspace.completed ? `Đã bàn giao ${workspace.load.items.length} kiện`
@@ -314,13 +318,13 @@ export function CourierDeliveryReleasePanel({ selected, service, onAssignmentFai
 }
 const styles = StyleSheet.create({
   section: { borderTopWidth: 1, borderTopColor: courierTheme.colors.border, marginTop: 12, paddingTop: 8, gap: 8 },
-  outstanding: { borderStartColor: courierTheme.colors.brandOrange, borderStartWidth: 3, paddingStart: 10, gap: 4 },
+  outstanding: { borderStartColor: courierTheme.colors.accent, borderStartWidth: 3, paddingStart: 10, gap: 4 },
   button: { minHeight: courierTheme.minimumTouchSize, paddingVertical: 10, justifyContent: 'center' },
-  confirm: { alignItems: 'center', paddingHorizontal: 12, borderRadius: 6, backgroundColor: courierTheme.colors.action },
+  confirm: { alignItems: 'center', paddingHorizontal: 12, borderRadius: 6, backgroundColor: courierTheme.colors.accent },
   confirmDisabled: { backgroundColor: courierTheme.colors.border },
-  confirmText: { color: courierTheme.colors.surface },
-  action: { fontSize: 14, fontWeight: '600', color: courierTheme.colors.action },
-  text: { fontSize: 13, color: courierTheme.colors.ink, lineHeight: 20 }, heading: { fontSize: 14, fontWeight: '600', color: courierTheme.colors.ink },
-  error: { fontSize: 13, color: '#8a1c17', lineHeight: 20 }, input: { minHeight: courierTheme.minimumTouchSize, borderWidth: 1, borderColor: courierTheme.colors.fieldBorder, borderRadius: 6, padding: 10 },
-  camera: { height: 220, marginVertical: 8 }, disabled: { opacity: 0.5 },
+  confirmText: { color: courierTheme.colors.ink },
+  action: { fontFamily: 'BeVietnamPro', fontSize: 14, fontWeight: '600', color: courierTheme.colors.action },
+  text: { fontFamily: 'BeVietnamPro', fontSize: 13, color: courierTheme.colors.ink, lineHeight: 20 }, heading: { fontFamily: 'BeVietnamPro', fontSize: 14, fontWeight: '600', color: courierTheme.colors.ink },
+  error: { fontFamily: 'BeVietnamPro', fontSize: 13, color: '#8a1c17', lineHeight: 20 }, input: { minHeight: courierTheme.minimumTouchSize, borderWidth: 1, borderColor: courierTheme.colors.fieldBorder, borderRadius: 6, padding: 10 },
+  camera: { height: 220, marginVertical: 8, overflow: 'hidden', borderRadius: 16 }, disabled: { opacity: 0.5 },
 });

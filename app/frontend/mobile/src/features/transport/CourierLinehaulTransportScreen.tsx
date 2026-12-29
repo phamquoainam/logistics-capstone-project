@@ -366,7 +366,7 @@ function CourierLinehaulTransportState({
         ) : null}
 
         {loading && trips.length === 0 ? (
-          <ActivityIndicator testID="transport-loading" color="#0f52ba" />
+          <ActivityIndicator testID="transport-loading" color="#161616" />
         ) : trips.length === 0 ? (
           !errorMessage && !pendingRecovery && (
             <Text testID="transport-empty" style={styles.metaText}>
@@ -400,7 +400,7 @@ function CourierLinehaulTransportState({
                 accessibilityRole="button"
               >
                 {loadingMore ? (
-                  <ActivityIndicator color="#0f52ba" />
+                  <ActivityIndicator color="#161616" />
                 ) : (
                   <Text style={styles.secondaryButtonText}>Tải thêm chuyến</Text>
                 )}
@@ -452,7 +452,7 @@ function CourierLinehaulTransportState({
               disabled={busy || pendingRecovery}
               accessibilityRole="button"
             >
-              {busy ? <ActivityIndicator color="#ffffff" /> : <Text style={styles.primaryButtonText}>Ghi nhận khởi hành</Text>}
+              {busy ? <ActivityIndicator color="#161616" /> : <Text style={styles.primaryButtonText}>Ghi nhận khởi hành</Text>}
             </Pressable>
           ) : null}
           {workspace.canArrive ? (
@@ -463,7 +463,7 @@ function CourierLinehaulTransportState({
               disabled={busy || pendingRecovery}
               accessibilityRole="button"
             >
-              {busy ? <ActivityIndicator color="#ffffff" /> : <Text style={styles.primaryButtonText}>Ghi nhận đến nơi</Text>}
+              {busy ? <ActivityIndicator color="#161616" /> : <Text style={styles.primaryButtonText}>Ghi nhận đến nơi</Text>}
             </Pressable>
           ) : null}
           <View style={styles.noticeBox}>
@@ -501,12 +501,12 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     color: courierTheme.colors.ink,
-    fontSize: 17,
+    fontFamily: 'BeVietnamPro', fontSize: 17,
     fontWeight: '700',
   },
   metaText: {
     color: courierTheme.colors.muted,
-    fontSize: 13,
+    fontFamily: 'BeVietnamPro', fontSize: 13,
   },
   tripList: {
     gap: 8,
@@ -520,11 +520,11 @@ const styles = StyleSheet.create({
   },
   tripItemSelected: {
     borderColor: courierTheme.colors.action,
-    backgroundColor: '#eef5ff',
+    backgroundColor: '#EBFABD',
   },
   tripCode: {
     color: courierTheme.colors.ink,
-    fontSize: 15,
+    fontFamily: 'BeVietnamPro', fontSize: 15,
     fontWeight: '700',
   },
   secondaryButton: {
@@ -539,19 +539,19 @@ const styles = StyleSheet.create({
   },
   secondaryButtonText: {
     color: courierTheme.colors.action,
-    fontSize: 13,
+    fontFamily: 'BeVietnamPro', fontSize: 13,
     fontWeight: '700',
   },
   primaryButton: {
     alignItems: 'center',
     justifyContent: 'center',
     minHeight: courierTheme.minimumTouchSize,
-    backgroundColor: courierTheme.colors.action,
+    backgroundColor: courierTheme.colors.accent,
     borderRadius: 8,
     padding: 12,
   },
   primaryButtonText: {
-    color: '#ffffff',
+    color: '#161616',
     fontWeight: '700',
   },
   buttonDisabled: {
@@ -566,11 +566,11 @@ const styles = StyleSheet.create({
     color: '#8a1c17',
   },
   noticeBox: {
-    backgroundColor: '#eef5ff',
+    backgroundColor: '#EBFABD',
     borderRadius: 8,
     padding: 12,
   },
   noticeText: {
-    color: '#24486a',
+    color: '#255735',
   },
 });
