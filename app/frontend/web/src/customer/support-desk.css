@@ -45,8 +45,11 @@
 .sd .sd-list table { width: 100%; border-collapse: collapse; font-size: 13px; table-layout: fixed; min-width: 0; }
 .sd .sd-list :is(th,td) { padding: 12px 8px; text-align: left; border: 0; border-bottom: 1px solid var(--sd-line); white-space: normal; background: transparent; line-height: 1.55; }
 .sd .sd-list th { font-weight: 500; background: var(--sd-paper); color: var(--sd-muted); font-size: 12px; text-transform: none; letter-spacing: normal; }
-.sd .sd-list th:first-child { width: 12%; }
+.sd .sd-list th:first-child { width: 102px; }
 .sd .sd-list th:nth-child(2) { width: 25%; }
+.sd .sd-overview .sd-list th:nth-child(2) { width: 34%; }
+.sd small time { display: inline; color: inherit; white-space: nowrap; }
+.sd .sd-list .sd-shipment { display: block; text-align: left; padding: 4px 0; font-size: 12px; color: var(--sd-muted); border: 0; text-decoration: underline; text-underline-offset: 3px; }
 .sd .sd-list td small { margin-top: 4px; }
 .sd .sd-list .sd-link { border: none; padding: 4px 0; text-align: left; font-weight: 600; overflow-wrap: anywhere; }
 .sd .sd-link:hover { text-decoration: underline; }
@@ -98,7 +101,7 @@
   .sd .sd-list table,.sd .sd-list tbody { display: block; }
   .sd .sd-list thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
   .sd .sd-list tr { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 8px; padding: 16px 0; border-top: 1px solid var(--sd-line); }
-  .sd .sd-list td { display: block; padding: 0; border: 0; width: auto; }
+  .iw-finance .sd .sd-list tbody td { display: block; padding: 0; border: 0; width: auto; }
   .sd .sd-list td:nth-child(2) { grid-column: 1/-1; grid-row: 1; }
 }
 @media (max-width: 720px) {

@@ -255,7 +255,13 @@ export function SupportDesk({ account, organization }: { account: string; organi
         <tbody>{inbox.items.map(t => <tr key={t.id}>
           <td><span className="sd-code" title={t.code}>#{t.id.slice(0, 8)}</span></td>
           <td>{mine ? <button className="sd-link" disabled={locked} onClick={() => open(t.id)}>{t.subject}</button> : <strong>{t.subject}</strong>}
-            {t.shipmentId && <small>ID vận đơn · {t.shipmentId}</small>}</td>
+            {t.shipmentId && (mine
+              ? <button type="button" className="sd-shipment" title={t.shipmentId} disabled={locked}
+                  aria-label={'Lọc hồ sơ theo vận đơn ' + t.shipmentId}
+                  onClick={() => navigate({ shipmentId: t.shipmentId ?? '', code: '' })}>
+                  Vận đơn · {t.shipmentId.slice(0, 8)}…{t.shipmentId.slice(-4)}
+                </button>
+              : <small>ID vận đơn · {t.shipmentId}</small>)}</td>
           <td>{categories[t.category]}</td><td>{stateLabel(t)}</td><td><Deadline ticket={t} /></td>
           <td>{mine ? shipmentDate(t.updatedAt) : <button className="sd-primary" disabled={locked} onClick={() => act(t, 'ASSIGN')}>
             {organization ? 'Nhận xử lý doanh nghiệp' : 'Nhận xử lý'}
@@ -272,7 +278,7 @@ export function SupportDesk({ account, organization }: { account: string; organi
   return <section className="sd">
     <header>
       <div><h1>{title}</h1>
-        <p>{view === 'shipment' ? 'Tra cứu mã vận đơn trong hồ sơ được phân công. Chỉ hiển thị thông tin của hồ sơ hỗ trợ.'
+        <p>{view === 'shipment' ? 'Chọn vận đơn trong danh sách để lọc các hồ sơ đã phân công cho bạn.'
           : view === 'claims' ? 'Chọn một vận đơn có khiếu nại để xem hồ sơ và bằng chứng được cấp quyền.'
           : view === 'sla' ? 'Hồ sơ đang mở có thời hạn đã công bố, xếp theo hạn gần nhất.'
           : organization ? 'Hồ sơ thuộc doanh nghiệp đã chọn' : 'Hồ sơ khách hàng cá nhân'}</p>

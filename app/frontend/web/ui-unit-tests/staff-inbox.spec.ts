@@ -4,7 +4,8 @@ import { supportId, supportDetailFixture, supportSummaryFixture } from './suppor
 test('Support scopes the inbox before paging and keeps filters when a handler revisits a case', async ({ page }) => {
   const accountId = '10000000-0000-4000-8000-000000000001';
   let permitted = true;
-  const ticket = { ...supportSummaryFixture, state: 'IN_PROGRESS' as const, version: 3 };
+  const shipmentId = '20000000-0000-4000-8000-000000000001';
+  const ticket = { ...supportSummaryFixture, kind: 'SHIPMENT' as const, shipmentId, state: 'IN_PROGRESS' as const, version: 3 };
   const created = supportDetailFixture().publicMessages[0];
   const assigned = { ...created, id: '10000000-0000-4000-8000-000000000079', authorKind: 'SUPPORT' as const, eventType: 'ASSIGN' };
   const start = { ...assigned, id: '10000000-0000-4000-8000-000000000080', message: 'Synthetic investigation', eventType: 'START' };
@@ -45,6 +46,10 @@ test('Support scopes the inbox before paging and keeps filters when a handler re
   await page.getByRole('button', { name: 'Về hàng đợi' }).click();
   await expect(page.getByLabel('Trạng thái', { exact: true })).toHaveValue('IN_PROGRESS');
   await expect(row).toBeVisible();
+  await page.getByRole('button', { name: 'Lọc hồ sơ theo vận đơn ' + shipmentId }).click();
+  await expect(row).toBeVisible();
+  expect(reads.at(-1)).toContain('shipmentId=' + shipmentId);
+  await expect(page.getByRole('searchbox')).toHaveValue(shipmentId);
   permitted = false;
   await page.getByRole('button', { name: 'Tải lại dữ liệu hỗ trợ' }).click();
   await expect(page.getByRole('alert')).toContainText('chưa có quyền');
