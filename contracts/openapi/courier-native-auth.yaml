@@ -171,6 +171,34 @@ paths:
                         name: {type: string}
                         type: {type: string, enum: [STATION, HUB]}
                         version: {type: integer, format: int64, minimum: 1}
+            application/vnd.argopost.courier-sites.v2+json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [id, code, name, type, version, permissions]
+                      properties:
+                        id: {$ref: '#/components/schemas/Id'}
+                        code: {type: string}
+                        name: {type: string}
+                        type: {type: string, enum: [STATION, HUB]}
+                        version: {type: integer, format: int64, minimum: 1}
+                        permissions:
+                          description: Active grants for this Courier at this site for navigation only. Neither assignment nor command authorization.
+                          type: array
+                          uniqueItems: true
+                          items:
+                            type: string
+                            enum: [PICKUP_TASK_READ, PICKUP_CONFIRM, DELIVERY_ASSIGNMENT_READ, DELIVERY_LOAD_CONFIRM,
+                              DELIVERY_CONFIRM, DELIVERY_FAILURE_CONFIRM, DELIVERY_HANDBACK_CONFIRM, COD_COLLECTION_READ,
+                              COD_COLLECTION_CONFIRM, COD_REMITTANCE_READ, COD_REMITTANCE_SUBMIT, LINEHAUL_TRIP_READ,
+                              LINEHAUL_HANDOVER, LINEHAUL_TRANSPORT, LINEHAUL_INCIDENT_REPORT]
         '400': {$ref: '#/components/responses/Rejected'}
         '401': {$ref: '#/components/responses/Rejected'}
         '403': {$ref: '#/components/responses/Rejected'}
