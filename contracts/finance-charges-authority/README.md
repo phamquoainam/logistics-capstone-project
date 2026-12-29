@@ -154,6 +154,10 @@ and executor, bounded amount, immutable audit and original-key recovery. This
 amendment grants no IAM permission or Station scope. The read admission cannot
 authorize execution. Forward migrations are restricted to isolated TEST.
 
+The `refund-migration` TEST location branches from V98.6 on its own disposable
+database. It shares version V98.7 with the separate `cod-review-migration`
+TEST location. Combining the two locations would cause a Flyway version conflict.
+
 The isolated V98.7 migration records one full simulated reversal per original
 DEC-11 Station cash receipt. It uses the original balanced pair with opposite
 directions. The original payment, obligation and audit trail remain immutable.

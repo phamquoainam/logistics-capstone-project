@@ -9532,6 +9532,48 @@ Kiểm tra bổ sung trên PostgreSQL TEST cô lập và trình duyệt HTTPS
   trên lớp xử lý nghiệp vụ và HTTP cho lấy hàng, tiếp nhận, giao thất bại, bàn giao
   và xác nhận giao. Chưa chứng minh E2E trên cùng kiện với Android.
 
+- `2d6989d3` · 832/832 ca Jest, lint, typecheck và xuất gói Android đạt.
+  Kiểm tra quyền từng trạm khi xác nhận tải, báo giao thất bại, yêu cầu trả
+  và xác nhận trả trạm. Mất quyền khi đang mở camera làm hết hiệu lực phiên chụp.
+  Khi gửi lại POD trên hồ sơ v2, ứng dụng đọc lại đúng phân công và phiên bản
+  trước khi dùng khóa gốc. Biên nhận chưa rõ vẫn được giữ khi bị thu hồi quyền.
+  Đây là kiểm thử thành phần, còn thiếu xác minh trên thiết bị đã đăng nhập.
+- `bc711ab4` · Android 14, 720 × 1280. Tách giờ bắt đầu và kết thúc khỏi mã ca
+  và mã phân công lấy hàng. Kiểm tra ca qua ngày với giờ Việt Nam và nhãn đọc
+  đầy đủ. Jest 824/824, Python Pickup 48/48, lint, typecheck và xuất gói đạt.
+  Thêm 13 ảnh thành phần ngoại tuyến, gồm kiểm tra mã ngoài tải bị từ chối
+  trước khi gửi và hộp thoại xin quyền camera. Đã đóng giả lập và Metro riêng.
+  Tổng cộng 70 ảnh QA minh họa một phần hoặc toàn bộ 46/54 mẫu. C11, C13,
+  C20–C22 thiếu ảnh từ luồng phù hợp. C24, S07 và S11 thiếu nguồn hoặc chính sách.
+  Bộ đối chiếu hiển thị đủ 124 ảnh gồm cả mẫu ở khung 1280 và 390 px.
+- `f7329cb3` · 389/389 ca Java liên quan Finance đạt trên nhánh thử ghép
+  với Goal 2.5 `628c466c`. Các ca này không sử dụng lượt BL501.
+- `047ed8c9` · Android 14, 720 × 1280. Kiểm tra bố cục thành phần bằng dữ liệu mẫu
+  ngoại tuyến tại C01, C03, C05 (chọn nhiệm vụ), C12 (chọn trạm), C14, C17 và C23.
+  Ba thẻ công việc vừa một hàng. Bộ điều khiển Pickup phân biệt chữ con trong nút với
+  hai nút độc lập. 48/48 ca Python đạt, đã kiểm tra với cây giao diện thật. Jest
+  823/823, lint, typecheck và xuất gói đạt. Đã đóng G3Screen và Metro riêng.
+- `250a3495` · 823/823 ca Jest, lint, typecheck và xuất gói Android đạt. Thu hộ cần
+  quyền đọc và xác nhận tại cùng trạm. Muốn chọn ca nộp quỹ cần cả quyền đọc lẫn
+  quyền nộp tại trạm đó. Người chỉ có quyền đọc vẫn tra được phiếu nộp đã lưu.
+  Hai luồng dùng quyền khác nhau để tra biên nhận gốc.
+- `047b15c2` · 11/11 ca PostgreSQL TEST đạt. Kiểm tra quyền và công bố giá đồng thời,
+  ghi nhận sự cố và thu hồi phân công, ACL Pickup, nộp quỹ trùng, kiểm đếm muộn
+  và lưu trữ đối soát. Hai ca `courierCompletionPersistsFresh*` dùng bàn giao thật
+  và bộ kiểm tra ảnh cấp thành phần. Chưa nghiệm thu camera hoặc POD trên Android.
+- `250a3495` · `roadServiceBookingIsolated` bật riêng `ARGOPOST_PICKUP_RECOVERY_TEST`
+  và bản Web TEST điều phối. Đạt cả hai nhánh lấy hàng thất bại và lỡ lịch.
+  Đã kiểm tra đề xuất, xác nhận đổi lịch, phân công lại và chống lặp. Dữ liệu quét
+  do ca kiểm thử cung cấp, chưa nghiệm thu giao nhận từ thiết bị.
+- `797fd0dc` · 821/821 ca Jest, lint, typecheck và xuất gói Android đạt. Khi rút một
+  trạm, Trang chủ chỉ tải danh sách một lần theo quyền mới. Nếu bảng thông báo
+  Android che ứng dụng khi trạm thay đổi, danh sách chờ người dùng làm mới.
+  Hai ca hồi quy chạy trên React Native Testing Library.
+- `915fcf91` · `customerEntryBrowserUsesActualHttpsPostgresAndSmtp` đạt 22/22 ca
+  Chromium trên HTTPS với SMTP và PostgreSQL TEST. Personal khôi phục biên nhận
+  sau mất phản hồi. Hai phiên khách hàng và CSKH trả lời, giải quyết, mở lại rồi đóng.
+  PostgreSQL xác nhận hai ticket GENERAL của Personal và Merchant cùng ở CLOSED
+  phiên bản 10. Đã đối chiếu hạn SLA, lịch sử trao đổi và các hồ sơ gắn vận đơn.
 - `92b06e89` · APK debug `6d119a1c` và giao diện qua Metro trên Android 14,
   720 × 1280. Đã mở màn khách, kiểm tra bỏ trống, điều hướng khôi phục, kích hoạt
   và xác nhận nút đăng nhập nằm trên bàn phím. Không đăng nhập vào hệ thống.
@@ -9550,6 +9592,10 @@ Kiểm tra bổ sung trên PostgreSQL TEST cô lập và trình duyệt HTTPS
   Đã xác minh `BL501_FIN02_FIVE_REVOKED_VERIFIED` và dọn tài nguyên riêng.
   Không còn lượt. Chưa đến POD, thu hộ, nộp quỹ, đối soát hoặc chi mô phỏng.
   `9fb99d3e` bổ sung phân biệt mã trạng thái ba bước đăng nhập, 10 ca kiểm thử đạt.
+- `0c0bb47e` · Nhánh thử kết hợp với Goal 2.5 `628c466c` đã qua 14 kiểm thử host
+  HTTPS và ba kiểm tra danh mục CI cục bộ. Edge đạt 45 ca phân công và quyết toán.
+  Ba ca giao lại ban đầu bỏ qua đã đạt khi bật riêng `VITE_DISPATCH_REATTEMPT_ENABLED`
+  cho kiểm thử giao diện. Chưa xác định nguyên nhân lỗi đăng nhập của lô đã đóng.
 
 Các ca trình duyệt dùng API giả lập chỉ chứng minh thao tác giao diện. Chưa có xác nhận
 CI, merge hoặc hậu kiểm develop cho thay đổi này.
