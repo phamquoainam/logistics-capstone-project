@@ -23,14 +23,24 @@ export function canSelectCollections(site: CourierSite) {
   return canReadRemittance(site) && siteAllows(site, 'COD_REMITTANCE_SUBMIT');
 }
 
+function canReadAssignment(site: CourierSite) {
+  return site.type === 'STATION' && siteAllows(site, 'DELIVERY_ASSIGNMENT_READ');
+}
+
+export function canReceiveLoad(site: CourierSite) {
+  return canReadAssignment(site) && siteAllows(site, 'DELIVERY_LOAD_CONFIRM');
+}
+
+export function canConfirmDelivery(site: CourierSite) {
+  return canReadAssignment(site) && siteAllows(site, 'DELIVERY_CONFIRM');
+}
+
 function canReportFailure(site: CourierSite) {
-  return site.type === 'STATION' && siteAllows(site, 'DELIVERY_ASSIGNMENT_READ')
-    && siteAllows(site, 'DELIVERY_FAILURE_CONFIRM');
+  return canReadAssignment(site) && siteAllows(site, 'DELIVERY_FAILURE_CONFIRM');
 }
 
 function canReadCollection(site: CourierSite) {
-  return site.type === 'STATION' && siteAllows(site, 'DELIVERY_ASSIGNMENT_READ')
-    && siteAllows(site, 'DELIVERY_CONFIRM') && siteAllows(site, 'COD_COLLECTION_READ');
+  return canConfirmDelivery(site) && siteAllows(site, 'COD_COLLECTION_READ');
 }
 
 export function canConfirmCollection(site: CourierSite) {
