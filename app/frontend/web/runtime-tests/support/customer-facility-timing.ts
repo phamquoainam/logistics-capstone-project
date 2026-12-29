@@ -5,7 +5,7 @@ import type { Page, Request, Response } from '@playwright/test';
 const stages = new Set(['START', 'SITE_CREATE', 'SITE_FORM', 'SITE_CONTACT', 'SITE_METADATA', 'SITE_SAVE', 'SITE_TEAM', 'SITE_BOOKING', 'SITE_QUOTE', 'SITE_PARCELS', 'SITE_MANAGEMENT', 'SITE_FINANCE', 'MERCHANT_TOOLS_QUOTE', 'MERCHANT_TOOLS_LOOKUP', 'ORGANIZATION_SUPPORT_HUB', 'ORGANIZATION_TEAM_SELF', 'ORGANIZATION_TEAM_INVITATION', 'MERCHANT_TOOLS_LABELS', 'PREPARATION', 'HANDOVER', 'DONE', 'CLEANUP']);
 const results = new Set(['passed', 'failed', 'timedOut', 'skipped', 'interrupted']);
 const methods = new Set(['GET', 'POST', 'PATCH', 'PUT', 'DELETE']);
-const kinds = new Set(['QUOTE', 'BOOKING', 'HANDOVER', 'FACILITY', 'PREPARATION', 'PDF', 'OTHER_API', 'SITES', 'ASSIGNMENTS', 'ELIGIBILITY', 'CANDIDATES', 'INTAKE_RECEIPT', 'INTAKE_HISTORY']);
+const kinds = new Set(['QUOTE', 'BOOKING', 'HANDOVER', 'FACILITY', 'PREPARATION', 'PDF', 'OTHER_API', 'SITES', 'ASSIGNMENTS', 'ELIGIBILITY', 'CANDIDATES', 'INTAKE_RECEIPT', 'INTAKE_HISTORY', 'OPS_CHALLENGE', 'OPS_LOGIN', 'OPS_SUBJECT']);
 export function facilityRequestKind(rawUrl: string): string | undefined {
   try {
     const path = new URL(rawUrl).pathname;
@@ -111,11 +111,19 @@ function observeTiming(page: Page, origin: string, directory: string, io: Timing
   } });
   const pending = new Map<Request, { kind: string; at: number; status: number }>();
   const begin = (request: Request) => {
-    if (pending.size >= 128 || (mode !== 'facility' && request.method() !== 'GET')) return;
+    if (pending.size >= 128) return;
     let url: URL;
     try { url = new URL(request.url()); } catch { return; }
     if (url.origin !== origin) return;
-    const kind = mode === 'facility' ? facilityRequestKind(request.url()) : mode === 'intake' ? intakeRead(url.pathname) : assignmentRead(url.pathname);
+    // Distinguish a rejected login from a missing /me. Never read credentials, cookies or response bodies.
+    const method = request.method();
+    let kind: string | undefined;
+    if (mode === 'facility') kind = facilityRequestKind(request.url());
+    else if (mode === 'intake') kind = method === 'GET' ? intakeRead(url.pathname) : undefined;
+    else if (method === 'POST' && url.pathname === '/api/v1/ops-auth/login') kind = 'OPS_LOGIN';
+    else if (method === 'GET' && url.pathname === '/api/v1/ops-auth/csrf') kind = 'OPS_CHALLENGE';
+    else if (method === 'GET' && url.pathname === '/api/v1/ops-auth/me') kind = 'OPS_SUBJECT';
+    else if (method === 'GET') kind = assignmentRead(url.pathname);
     if (kind) pending.set(request, { kind, at: performance.now(), status: 0 });
   };
   // Capture status on receipt of headers. The body may still be pending when an assertion fails.
