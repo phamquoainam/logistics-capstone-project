@@ -537,6 +537,7 @@ export function reconciliationSession(organization: string, ports: Ports = finan
       const original = command.original;
       const target = original.kind === 'FREIGHT'
         ? 'finance-operations/freight/' + original.input.obligationId + '/' + (lookup ? 'receipt' : 'approve')
+        : original.kind === 'RESOLVE' ? path + '/reconciliation/exceptions/' + (lookup ? 'receipt' : 'resolve')
         : path + '/reconciliation/' + (original.kind === 'CONTROL' ? 'controls/' : 'review-evidence/') + (lookup ? 'receipt' : 'record');
       const body = original.kind === 'FREIGHT'
         ? { reviewId: original.input.reviewId, reviewRevision: original.input.reviewRevision } : original.input;
@@ -544,7 +545,7 @@ export function reconciliationSession(organization: string, ports: Ports = finan
       const result = await request(target, 'POST', body, { Authorization: 'Bearer ' + current().token,
         'X-CSRF-Token': proof, 'Idempotency-Key': command.key });
       current();
-      const receipt = reviewReceipt(result, original.kind);
+      const receipt = reviewReceipt(result, original.kind, original.kind === 'RESOLVE' ? original.input.caseId : undefined);
       references.delete(command.account);
       return receipt;
     }).catch(error => {
@@ -641,7 +642,10 @@ export function reconciliationSession(organization: string, ports: Ports = finan
       if (pending.has(access.accountId) || ownReference()) throw invalid();
       const command: Reference = { account: access.accountId, key: requireId(originalKey), original: reviewInstruction(input) };
       references.set(command.account, command);
-      return sendReference(command, true);
+      // An independent read has no uncertain write to preserve on failure.
+      return sendReference(command, true).finally(() => {
+        if (references.get(command.account) === command) references.delete(command.account);
+      });
     },
     start: (credentials?: { email: string; password: string }) => ports.lock(async () => {
       access = undefined;
