@@ -19,6 +19,7 @@ import { CourierPickupService } from './src/features/pickup/courierPickupService
 import { PickupScanQueue } from './src/features/pickup/pickupScanQueue';
 import { pickupScanJournal } from './src/platform/secure-storage/pickupScanJournal';
 import { courierCodJournal } from './src/platform/secure-storage/courierCodJournal';
+import { deliveryReceiptJournal } from './src/platform/secure-storage/deliveryReceiptJournal';
 import { CourierDeliveryCompletionService } from './src/features/delivery/courierDeliveryCompletionService';
 import { ExpoCourierCompletionStore, type CourierCompletionStore } from './src/platform/secure-storage/courierCompletionStorage';
 import { ExpoCourierPodUploadFiles, type CourierPodUploadFiles } from './src/platform/evidence/courierPodUploadFiles';
@@ -114,7 +115,8 @@ function CourierApplication({
   const deliveryAssignments = useMemo(
     () => new CourierDeliveryAssignmentService(resolvedApi, sessionManager,
       __DEV__ && Platform.OS === 'android' && process.env.EXPO_PUBLIC_COURIER_COD_RECEIPTS === '1'
-        ? courierCodJournal : undefined), [resolvedApi, sessionManager],
+        ? courierCodJournal : undefined,
+      __DEV__ && Platform.OS === 'android' ? deliveryReceiptJournal : undefined), [resolvedApi, sessionManager],
   );
   useEffect(() => () => deliveryAssignments.dispose(), [deliveryAssignments]);
   const showPickup = pickupEnabled ?? process.env.EXPO_PUBLIC_COURIER_PICKUP_READ === '1';

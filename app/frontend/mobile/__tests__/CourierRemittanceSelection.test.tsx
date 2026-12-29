@@ -1,3 +1,5 @@
+import { mockDb } from '../test-support/encryptedSqlite';
+import { deliveryReceiptJournal } from '../src/platform/secure-storage/deliveryReceiptJournal';
 import React from 'react';
 import { AppState } from 'react-native';
 import { act, fireEvent, render } from '@testing-library/react-native';
@@ -220,7 +222,7 @@ it('drops the complete listing on an overlapping page instead of selecting an it
   expect(ui.queryByLabelText('Mã khoản ' + ids[0])).toBeNull();
 });
 
-async function signedIn(fetch: jest.Mock, revoked = false, submission = false) {
+async function signedIn(fetch: jest.Mock, revoked = false, submission = false, durable = false) {
   const credentials = { accountId: actor, accessToken: 'first', refreshToken: 'initial',
     expiresAt: shift.startsAt, absoluteExpiresAt: shift.endsAt };
   const client = { ...createCourierNativeApiClient({ baseUrl: origin, fetchImpl: fetch,
@@ -238,7 +240,7 @@ async function signedIn(fetch: jest.Mock, revoked = false, submission = false) {
     setRefreshToken: async () => {}, clearRefreshToken: async () => {},
   } });
   await session.login('courier@example.invalid', 'test');
-  return { session, service: new CourierDeliveryAssignmentService(client, session) };
+  return { session, service: new CourierDeliveryAssignmentService(client, session, undefined, durable ? deliveryReceiptJournal : undefined) };
 }
 
 jest.mock('expo-crypto', () => ({ randomUUID: () => '00000000-0000-4000-a000-000000000010' }));
@@ -256,6 +258,35 @@ const verifiedCount = {
   acceptedVnd: 125000, outstandingVnd: 0, excessVnd: 0, discrepancy: true,
 };
 const counted = { ...pending, lines: [{ ...declaration, count: verifiedCount }] };
+
+afterAll(() => mockDb.close());
+it('checks encrypted original deposit and cash-holder statements after restart and releases only counted entries', async () => {
+  const fetch = jest.fn().mockResolvedValueOnce(readReview()).mockResolvedValueOnce(readReview())
+    .mockRejectedValueOnce(new Error('lost')).mockResolvedValueOnce(response('/receipt', pending))
+    .mockRejectedValueOnce(new Error('lost')).mockResolvedValueOnce(response('/receipt', pending))
+    .mockResolvedValueOnce(response('/holder/receipt', { holder: 'CASHIER', receiptId: id(15), recordedAt: pending.submittedAt }))
+    .mockResolvedValueOnce(response('/receipt', counted));
+  const { service } = await signedIn(fetch, false, true, true);
+  const quote = await service.reviewRemittance(actor, station.id, shift, [id(7)], active);
+  await expect(service.submitRemittance(quote, [declaration], id(12), active)).rejects.toThrow();
+  service.dispose();
+  const restored = (await signedIn(fetch, false, true, true)).service;
+  await expect(restored.restoreRemittances(id(29), station.id)).rejects.toThrow();
+  await restored.restoreRemittances(actor, station.id);
+  expect(restored.remittanceKeys(actor, station.id)).toEqual([id(12)]);
+  const history = await restored.remittanceReceipt(id(12), active);
+  await expect(restored.remittanceHolder(id(12), history, id(7), { holder: 'CASHIER', key: id(13) }, active)).rejects.toThrow();
+  restored.dispose();
+  const next = (await signedIn(fetch, false, true, true)).service;
+  await next.restoreRemittances(actor, station.id);
+  const latest = await next.remittanceReceipt(id(12), active);
+  expect(next.hasHolderCommand(id(12), id(7))).toBe(true);
+  await expect(next.remittanceHolder(id(12), latest, id(7), 'receipt', active)).resolves.toMatchObject({ holder: 'CASHIER' });
+  await next.remittanceReceipt(id(12), active);
+  expect(fetch.mock.calls[3]).toEqual([submitUrl + '/receipt', fetch.mock.calls[2][1]]);
+  expect(fetch.mock.calls[6]).toEqual([submitUrl + '/holder/receipt', fetch.mock.calls[4][1]]);
+  expect(await deliveryReceiptJournal({ origin, courierId: actor, siteId: station.id }, rows => rows.length, true)).toBe(0);
+});
 
 it.each([
   ['submission time', { ...counted, submittedAt: '2026-12-17T04:00:00.000000001Z' }],
