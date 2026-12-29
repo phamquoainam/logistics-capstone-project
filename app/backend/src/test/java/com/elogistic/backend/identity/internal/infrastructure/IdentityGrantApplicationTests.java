@@ -4700,6 +4700,43 @@ class IdentityGrantApplicationTests {
             assertEquals(receipts,scalar("SELECT count(*) FROM orders.support_command_receipt"));assertEquals(messages,scalar("SELECT count(*) FROM orders.personal_support_message"));assertEquals(afterRevoke,scalar("SELECT count(*) FROM orders.support_business_audit"));assertEquals(0,scalar("SELECT count(*) FROM orders.pilot_tracking_event"));assertEquals(0,scalar("SELECT count(*) FROM finance.pilot_shipping_obligation"));
         }
     }
+    @Test void supportTicketScopedInboxAndIndependentStaffReply()throws Exception{
+        liveStaffClock=true;customerFixture(true);publishSupportSla();
+        try(var inbox=new CustomerSmtpTestInbox(0,false,false,250,null);var c=customerHttpContext(PILOT_NOW,smtp(inbox,PILOT_NOW),true)){
+            var mvc=httpMvc(c);var owner=profileBrowser(mvc);var staff=staffFixtureBrowser(mvc);
+            String target=supportId(onboardingWrite(mvc,owner,"POST",SUPPORT_PATH,UUID.randomUUID(),null,supportInput()));
+            String mine=SUPPORT_STAFF+"/queue?box=MINE", triage=SUPPORT_STAFF+"/queue?box=UNASSIGNED";
+            String path=SUPPORT_STAFF+"/cases/"+target;
+            supportGrant(staffFixtureId(),"SUPPORT_TRIAGE");
+            assertEquals(403,httpRead(mvc,mine,staff.access()).getStatus());
+            assertEquals(401,httpRead(mvc,mine,owner.access()).getStatus());
+            assertEquals(1,intakeJson(httpRead(mvc,triage,staff.access())).get("total").asInt());
+            supportGrant(staffFixtureId(),"SUPPORT_HANDLE");
+            assertEquals(400,httpRead(mvc,mine+"&ownerId="+A,staff.access()).getStatus());
+            assertEquals(400,httpRead(mvc,mine+"&state=FORGED",staff.access()).getStatus());
+            assertEquals(200,supportWrite(mvc,staff,path+"/assignments",1,Map.of("assigneeAccountId",staffFixtureId())).getStatus());
+            assertEquals(0,intakeJson(httpRead(mvc,triage,staff.access())).get("total").asInt());
+            var payload=Map.of("action","REPLY","message","First progress note for customer");
+            assertEquals(409,supportWrite(mvc,staff,path+"/transitions",2,payload).getStatus());
+            assertEquals(200,supportWrite(mvc,staff,path+"/transitions",2,Map.of("action","START","message","Started")).getStatus());
+            var key=UUID.randomUUID();
+            for(int i=0;i<2;i++){
+                var reply=onboardingWrite(mvc,staff,"POST",path+"/transitions",key,"\"v3\"",payload);
+                assertEquals(200,reply.getStatus());
+                assertEquals("IN_PROGRESS",intakeJson(reply).get("state").asString());
+            }
+            assertEquals(4,scalar("SELECT count(*) FROM orders.personal_support_message"));
+            assertTrue(httpRead(mvc,SUPPORT_PATH+"/"+target,owner.access()).getContentAsString().contains(payload.get("message")));
+            var result=httpRead(mvc,mine+"&state=IN_PROGRESS&code="+target.substring(0,8)+"&deadline=PUBLISHED",staff.access());
+            assertEquals(200,result.getStatus());
+            assertEquals(target,intakeJson(result).get("items").get(0).get("id").asString());
+            assertFalse(result.getContentAsString().contains(payload.get("message")));
+            assertEquals(0,intakeJson(httpRead(mvc,mine+"&deadline=OVERDUE",staff.access())).get("total").asInt());
+            assertFalse(httpRead(mvc,SUPPORT_STAFF+"/queue",staff.access()).getContentAsString().contains(target));
+            supportOperator(staffFixtureId(),"SUPPORT_HANDLE","REVOKE");
+            assertEquals(403,httpRead(mvc,mine,staff.access()).getStatus());
+        }
+    }
     @Test void supportTicketStaffRevocationAssignmentAndHttpBoundaryDeny()throws Exception{
         liveStaffClock=true;customerFixture(true);publishSupportSla();
         try(var inbox=new CustomerSmtpTestInbox(0,false,false,250,null);var c=customerHttpContext(PILOT_NOW,smtp(inbox,PILOT_NOW),true)){
@@ -4709,11 +4746,15 @@ class IdentityGrantApplicationTests {
             UUID firstId=provisionOtherSupportStaff("SUPPORT_HANDLE");
             var first=supportStaffBrowser(mvc,"receipt-staff@example.invalid");
             assertEquals(200,supportWrite(mvc,staff,path+"/assignments",1,Map.of("assigneeAccountId",firstId)).getStatus());
+            String mine=SUPPORT_STAFF+"/queue?box=MINE";
+            assertTrue(httpRead(mvc,mine,first.access()).getContentAsString().contains(target));
+            assertFalse(httpRead(mvc,mine,staff.access()).getContentAsString().contains(target));
             var before=intakeJson(httpRead(mvc,path,first.access()));
             assertPublishedSupportSla(before,"WAITING","WAITING");
             UUID key=UUID.randomUUID();
             assertEquals(200,onboardingWrite(mvc,staff,"POST",path+"/assignments",key,"\"v2\"",Map.of("assigneeAccountId",staffFixtureId())).getStatus());
             assertEquals(403,httpRead(mvc,path,first.access()).getStatus());
+            assertEquals(0,intakeJson(httpRead(mvc,mine,first.access())).get("total").asInt());
             assertEquals(403,supportWrite(mvc,first,path+"/transitions",3,Map.of("action","START","message","Former handler")).getStatus());
             var after=intakeJson(httpRead(mvc,path,staff.access()));
             assertEquals("NEW",after.get("state").asString());
@@ -4942,6 +4983,10 @@ class IdentityGrantApplicationTests {
             assertEquals(200,supportWrite(mvc,owner,base+"/"+target+"/replies",5,Map.of("message","Merchant clarification")).getStatus());
             assertEquals(200,supportWrite(mvc,staff,path+"/transitions",6,Map.of("action","RESOLVE","message","Resolution supplied")).getStatus());
             assertEquals(200,supportWrite(mvc,owner,base+"/"+target+"/review-requests",7,Map.of("message","Review requested")).getStatus());
+            String mine=SUPPORT_STAFF+"/organization-queue?organizationId="+org+"&box=MINE";
+            assertTrue(httpRead(mvc,mine+"&state=REVIEW",staff.access()).getContentAsString().contains(target));
+            assertEquals(0,intakeJson(httpRead(mvc,mine+"&state=IN_PROGRESS",staff.access())).get("total").asInt());
+            assertEquals(403,httpRead(mvc,SUPPORT_STAFF+"/organization-queue?organizationId="+UUID.randomUUID()+"&box=MINE",staff.access()).getStatus());
             assertEquals(409,supportWrite(mvc,owner,base+"/"+target+"/acknowledgements",8,Map.of()).getStatus());
             var reopened=supportWrite(mvc,staff,path+"/transitions",8,Map.of("action","REOPEN","message","Review accepted"));
             assertEquals(200,reopened.getStatus());

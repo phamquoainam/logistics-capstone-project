@@ -27,7 +27,14 @@ public interface SupportTickets {
     Receipt receipt(Access access,String operation,UUID key);
     /** Original actor metadata only; implementations must recheck current Staff authority. */
     default Receipt staffReceipt(Access access,String operation,UUID key){throw new Failure("RESOURCE_NOT_FOUND");}
+    record Inbox(String box,String state,String category,String code,String deadline,UUID shipmentId) {
+        public boolean mine(){return "MINE".equals(box);}
+    }
+    record DeskPage<T>(List<T> items,int page,int size,boolean hasNext,long total){
+        public DeskPage{items=List.copyOf(items);}
+    }
     Page queue(Access access,int page);
+    DeskPage<Summary> inbox(Access access,int page,Inbox filters);
     Detail assigned(Access access,UUID id);
     Summary assign(Access access,UUID id,UUID assignee,long version,UUID key);
     Detail transition(Access access,UUID id,String action,String message,long version,UUID key);
