@@ -115,7 +115,7 @@ export function HomeScreen({ initial, sessionManager, subject, sites, deliveryAs
           </View>
         ) : null}
 
-        {scope && initial !== 'FUND' && <View style={[styles.tasks, (selection || handbacks) && styles.wrapTasks]}>
+        {scope && initial !== 'FUND' && <View style={styles.tasks}>
           {[...(delivery ? [{ label: 'Giao hàng', value: null }] : []),
             ...(canTake ? [{ label: 'Lấy hàng', value: scope }] : []),
             ...(handbacks ? [{ label: 'Trả về trạm', value: 'handback:' + scope }] : []),
@@ -125,7 +125,7 @@ export function HomeScreen({ initial, sessionManager, subject, sites, deliveryAs
             const selected = value === (taking ? scope : returning ? 'handback:' + scope : viewingTeam || choosing ? taskScope : null);
             return <Pressable key={label} accessibilityRole="tab" accessibilityState={{ selected }}
               onPress={() => { setTaskScope(value); scroll.current?.scrollTo({ y: 0 }); }}
-              style={[styles.task, (selection || handbacks) && styles.fundTask, selected && styles.selectedTask]}>
+              style={[styles.task, legacy && (selection || handbacks) && styles.fundTask, selected && styles.selectedTask]}>
               <Text style={[styles.refreshText, selected && styles.selectedText]}>{label}</Text>
             </Pressable>;
           })}
@@ -171,10 +171,9 @@ export function HomeScreen({ initial, sessionManager, subject, sites, deliveryAs
 }
 
 const styles = StyleSheet.create({
-  tasks: { flexDirection: 'row', backgroundColor: courierTheme.colors.surface, borderRadius: 10 },
-  wrapTasks: { flexWrap: 'wrap' },
+  tasks: { flexDirection: 'row', flexWrap: 'wrap', backgroundColor: courierTheme.colors.surface, borderRadius: 10 },
   fundTask: { flexBasis: '45%', flexGrow: 1 },
-  task: { flex: 1, minHeight: courierTheme.minimumTouchSize, justifyContent: 'center', alignItems: 'center',
+  task: { flexBasis: 'auto', flexGrow: 1, minHeight: courierTheme.minimumTouchSize, justifyContent: 'center', alignItems: 'center',
     padding: 8, borderRadius: 10, borderBottomWidth: 3, borderBottomColor: 'transparent' },
   selectedTask: { backgroundColor: courierTheme.colors.selected, borderBottomColor: courierTheme.colors.track },
   selectedText: { color: courierTheme.colors.ink },
