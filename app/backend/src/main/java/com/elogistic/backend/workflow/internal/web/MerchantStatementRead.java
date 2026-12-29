@@ -15,6 +15,28 @@ final class MerchantStatementRead {
 
     static Optional<MerchantCodStatement> lookup(Scope scope, UUID organization,
             Function<MerchantStatementReads.Access, Optional<MerchantCodStatement>> query) {
+        return read(scope, organization, query, MerchantCodStatement::organization);
+    }
+
+    static Optional<MerchantStatementReads.Progress> shipment(Scope scope, UUID organization, UUID shipment,
+            MerchantStatementReads finance) {
+        return read(scope, organization, access -> {
+            MerchantStatementReads.Access shipmentAccess = () -> {
+                var org = access.requireOrganization();
+                if (!scope.permits("shipment.draft.read", null) || !scope.permits("shipment.finance.read", null))
+                    throw denied();
+                return org;
+            };
+            shipmentAccess.requireOrganization();
+            var found = finance.shipment(shipmentAccess, shipment);
+            shipmentAccess.requireOrganization();
+            return found;
+        }, MerchantStatementReads.Progress::organization)
+                .filter(progress -> shipment.equals(progress.shipment()));
+    }
+
+    private static <T> Optional<T> read(Scope scope, UUID organization,
+            Function<MerchantStatementReads.Access, Optional<T>> query, Function<T, UUID> ownerOf) {
         if (scope == null || !valid(organization)) throw denied();
         var before = authorize(scope, organization);
         var owner = Thread.currentThread();
@@ -30,7 +52,7 @@ final class MerchantStatementRead {
         try {
             var result = query.apply(access);
             access.requireOrganization();
-            if (result == null || result.isPresent() && !organization.equals(result.get().organization())) throw denied();
+            if (result == null || result.isPresent() && !organization.equals(ownerOf.apply(result.get()))) throw denied();
             return result;
         } finally {
             access.active = false;

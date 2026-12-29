@@ -72,6 +72,132 @@ test('actual browser Worker reads and writes XLSX without losing contacts or ext
   await page.getByRole('button', { name: 'Xuất bảng hiện tại', exact: true }).click(); const exporting = page.waitForEvent('download'); await page.getByRole('button', { name: /Excel .xlsx/ }).click(); const out = await exporting, bytes = await readFile((await out.path())!); const rows = await readImportXlsx(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)); expect(rows.map(canonicalValues)).toEqual([canonicalValues(row)]);
   await page.getByRole('button', { name: 'Tải file mẫu', exact: true }).click(); const template = page.waitForEvent('download'); await page.getByRole('button', { name: /CSV UTF-8/ }).click(); expect((await template).suggestedFilename()).toBe('argopost-business-mau.csv');
 });
+test('mixed Excel import keeps drafts, retries only corrected rows and opens Booking review without creating an order', async ({ page }) => {
+  await setup(page);
+  const rows = [sample(), sample(), sample()];
+  rows[1].cells.sourceOrderReference = '002-SYNTHETIC';
+  rows[1].cells.recipientPhone = '0123';
+  rows[2].cells.sourceOrderReference = '003-SYNTHETIC';
+  const retryId = '10000000-0000-4000-8000-000000000810', retryDraft = '10000000-0000-4000-8000-000000000811';
+  const previews: string[][] = [], commits: number[][] = [];
+  const date = '2026-11-10T01:00:00Z';
+  let committed = false;
+  await page.route('**/api/v1/merchant-organizations/' + organizationA + '/shipment-imports**', route => {
+    const request = route.request(), path = new URL(request.url()).pathname;
+    if (path.endsWith('/shipment-imports')) {
+      committed = false;
+      const submitted = gridRowsFromCsv(request.postDataJSON().csv);
+      previews.push(submitted.map(row => row.cells.sourceOrderReference));
+      if (previews.length === 2) expect(submitted[0].cells.recipientPhone).toBe('0912345678');
+    } else if (path.endsWith('/commit')) {
+      committed = true;
+      commits.push(request.postDataJSON().rows);
+    }
+    const retry = previews.length === 2, version = committed ? 2 : 1;
+    const records = (retry ? [rows[1]] : rows).map(({ cells }, i) => {
+      const rowNumber = i + 1, invalid = !retry && i === 1, duplicate = committed && i === 2;
+      return { rowNumber, state: invalid ? 'INVALID' : duplicate ? 'CONFLICT' : committed ? 'CREATED' : 'VALID',
+        input: invalid ? null : { ...input, sourceOrderReference: cells.sourceOrderReference },
+        errors: invalid ? [{ rowNumber, field: 'shipment', code: 'INVALID_SHIPPING_INPUT' }]
+          : duplicate ? [{ rowNumber, field: 'source_order_reference', code: 'SOURCE_REFERENCE_CONFLICT' }] : [],
+        preparationId: committed && !invalid && !duplicate ? retry ? retryDraft : draftId : null, version: invalid ? 1 : version };
+    });
+    return route.fulfill({ headers: { 'Cache-Control': 'no-store', ETag: '"v' + version + '"' }, json: {
+      id: retry ? retryId : jobId, organizationId: organizationA, facilityId: null, creatorAccountId: account,
+      templateVersion: 'BUSINESS_CSV_V1', state: committed ? 'COMPLETED' : 'PREVIEW', version, totalRows: records.length,
+      validRows: committed ? 0 : retry ? 1 : 2, invalidRows: retry ? 0 : 1, createdRows: committed ? 1 : 0,
+      conflictRows: committed && !retry ? 1 : 0, createdAt: date, updatedAt: date, page: 0, size: 20, hasNext: false, rows: records,
+    } });
+  });
+  await page.route('**/shipment-preparations/' + retryDraft, route => route.fulfill({
+    headers: { 'Cache-Control': 'no-store', ETag: '"v1"' }, json: {
+      id: retryDraft, organizationId: organizationA, facilityId: null, creatorAccountId: account, state: 'DRAFT',
+      preparationState: 'DRAFT', version: 1, input: { sender: contact, recipient: contact, parcels: input.parcels },
+      sourceChannel: 'CSV', sourceOrderReference: '002-SYNTHETIC', createdAt: date, updatedAt: date, allowedActions: ['UPDATE'],
+    },
+  }));
+  const writes: string[] = [];
+  page.on('request', request => {
+    if (request.method() === 'POST' && /\/(bookings|quotes|shipments|shipment-preparations)(\/|$)/.test(new URL(request.url()).pathname)) writes.push(request.method());
+  });
+  await page.getByLabel('Chọn file CSV hoặc Excel', { exact: true }).setInputFiles({
+    name: 'mixed.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from(writeImportXlsx(rows)),
+  });
+  await expect(page.getByLabel('Mã đơn nguồn — dòng 3')).toHaveValue('003-SYNTHETIC');
+  const preview = page.getByRole('button', { name: 'Kiểm tra dữ liệu', exact: true });
+  const save = async (count: number) => {
+    await page.getByRole('button', { name: 'Chọn tất cả dòng hợp lệ' }).click();
+    page.once('dialog', dialog => dialog.accept());
+    await page.getByRole('button', { name: 'Lưu ' + count + ' dòng thành nháp' }).click();
+  };
+  await preview.click();
+  await save(2);
+  await expect(page.locator('.ig-totals dd')).toHaveText(['3', '0', '1', '1', '1']);
+  const review = page.getByRole('link', { name: 'Xem lại đơn', exact: true });
+  await expect(review).toHaveAttribute('target', '_blank');
+  await expect(page.getByRole('link', { name: 'Mở nháp', exact: true })).toHaveAttribute('target', '_blank');
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    if (process.env.GOAL25_SCREENSHOTS) await page.screenshot({
+      path: process.env.GOAL25_SCREENSHOTS + '/import-mixed-' + width + '.png', animations: 'disabled', fullPage: true,
+    });
+  }
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Tải 1 dòng cần sửa' }).click();
+  const file = await download;
+  const bytes = await readFile(await file.path());
+  const exported = await readImportXlsx(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+  expect(exported.map(canonicalValues)).toEqual([canonicalValues(rows[1])]);
+  await page.getByRole('button', { name: 'Xem lỗi dòng 2' }).click();
+  await page.getByRole('button', { name: 'Sửa ô Điện thoại nhận' }).click();
+  const phone = page.getByLabel('Điện thoại nhận — dòng 2', { exact: true });
+  await expect(phone).toBeFocused();
+  await phone.fill('0912345678');
+  await expect(page.getByRole('button', { name: 'Trùng nguồn đơn' })).toBeVisible();
+  await preview.click();
+  await expect(page.locator('.ig-totals dd')).toHaveText(['3', '1', '0', '1', '1']);
+  await save(1);
+  await expect(page.locator('.ig-totals dd')).toHaveText(['3', '0', '0', '2', '1']);
+  await expect(preview).toBeDisabled();
+  expect(previews).toEqual([['001-SYNTHETIC', '002-SYNTHETIC', '003-SYNTHETIC'], ['002-SYNTHETIC']]);
+  expect(commits).toEqual([[1, 3], [1]]);
+  await page.locator('.ig-grid-scroll').evaluate(sheet => { sheet.scrollLeft = 0; });
+  await review.nth(1).click();
+  await expect(page.getByRole('heading', { name: 'Xác nhận thông tin doanh nghiệp' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Dịch vụ và lịch gửi' })).toBeVisible();
+  await expect(page.getByText('002-SYNTHETIC', { exact: true })).toBeVisible();
+  expect(writes).toEqual([]);
+});
+
+test('a lost commit response checks the receipt and never resubmits the Excel row', async ({ page }) => {
+  const api = await setup(page);
+  let key = '', writes = 0;
+  await page.route('**/shipment-imports/*/commit', route => {
+    writes++;
+    key = route.request().headers()['idempotency-key'];
+    return route.fulfill({ status: 503, json: { code: 'SERVICE_UNAVAILABLE' } });
+  });
+  await page.route('**/shipping-preparation-receipts/IMPORT_COMMIT/*', route => {
+    expect(route.request().url()).toContain('/IMPORT_COMMIT/' + key);
+    return route.fulfill({ status: 404, json: { code: 'RESOURCE_NOT_FOUND' } });
+  });
+  await page.getByLabel('Chọn file CSV hoặc Excel').setInputFiles({
+    name: 'retry.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from(writeImportXlsx([sample()])),
+  });
+  await page.getByRole('button', { name: 'Kiểm tra dữ liệu', exact: true }).click();
+  await page.getByRole('button', { name: 'Chọn tất cả dòng hợp lệ' }).click();
+  page.once('dialog', dialog => dialog.accept());
+  const save = page.getByRole('button', { name: 'Lưu 1 dòng thành nháp' });
+  await save.click();
+  await page.getByRole('button', { name: 'Kiểm tra kết quả nhập' }).click();
+  await expect(page.getByRole('alert')).toContainText('Chưa xác nhận được kết quả');
+  await expect(save).toBeDisabled();
+  await expect(page.getByLabel('Mã đơn nguồn — dòng 1')).toHaveValue('001-SYNTHETIC');
+  expect(writes).toBe(1);
+  expect(api.counts().previews).toBe(1);
+});
+
 test('grid search, visible columns, keyboard paste, parcel editor and local undo work without API writes', async ({ page }) => {
   const api = await setup(page); await page.getByLabel('Mã đơn nguồn — dòng 1', { exact: true }).fill('SOURCE-ONE'); await page.getByLabel('Mã đơn nguồn — dòng 2', { exact: true }).fill('SOURCE-TWO');
   await page.getByLabel('Tìm trong bảng nhập').fill('TWO'); await expect(page.getByLabel('Mã đơn nguồn — dòng 1', { exact: true })).toHaveCount(0); await expect(page.getByLabel('Mã đơn nguồn — dòng 2', { exact: true })).toBeVisible(); await page.getByLabel('Tìm trong bảng nhập').clear();

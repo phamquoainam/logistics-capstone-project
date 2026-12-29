@@ -264,11 +264,27 @@ final class NativeCounterDesk {
                 var owner=jdbc.queryForObject("SELECT creator_account_id FROM finance.pilot_shipping_obligation WHERE id=? AND organization_id=?",
                         UUID.class,anchor.freight(),org);
                 try(var customer=new BatchMerchantHttp(org,origin,tls,until)){
-                    customer.login(owner);
                     try(var grant=MerchantStatementScopePostgresCases.openBatchStatement(db,items,settlement,until)){
-                        BatchStatementChecks.execute(org,day,history,customer);
+                        var held=files.stream().filter(file -> file.shipmentControls().held())
+                                .findFirst().orElseThrow().shipment();
+                        if(Boolean.getBoolean("test.bl501.merchant-web")){
+                            var credentials=S003CustomerBrowserRuntime.operationsCustomerControlCredentials();
+                            var operator=NativeCounterWeb.validated("BL501_MERCHANT_OPERATOR");
+                            NativeCounterWeb.runOperator(new ProcessBuilder("node",operator.toString()),
+                                Map.of("origin",origin,"limit",until.toString(),
+                                    "certificate",prepared.directory.resolve("server-cert.pem").toString(),
+                                    "owner",owner.toString(),"organization",org.toString(),
+                                    "credentials",List.of(credentials.login(),credentials.password()),
+                                    "shipments",items.stream().map(i->i.shipment().toString()).toList(),
+                                    "held",held.toString()),()->{
+                                        if(!host.isActive() || !Instant.now().isBefore(until))throw NativeCodRemittance.denied();
+                                    },"COD_SHIPMENTS_VERIFIED");
+                            trace.put("merchantShipmentBrowserReads",3);
+                        }
+                        customer.login(owner);
+                        BatchStatementChecks.execute(org,day,history,items,held,customer);
                     }
-                    customer.verifyRevoked(day,settlement);
+                    customer.verifyRevoked(day,settlement,items.stream().map(i -> i.shipment()).toList());
                 }
             }
         }

@@ -47,6 +47,11 @@ function Lookup({ initial }: { initial: string }) {
       </div>
       <div className="pc-card"><h2>Mốc công khai</h2><ol>{current.value.milestones.map(m => <li key={m.type}><strong>{activityLabels[m.type]}</strong><time dateTime={m.occurredAt}>{shipmentDate(m.occurredAt)}</time></li>)}</ol></div>
     </section>}
+    <details className="pc-card">
+      <summary>Cách lấy mã và đọc hành trình</summary>
+      <p>Người gửi đăng nhập, chọn vận đơn rồi mở thẻ Hành trình để lấy mã tra cứu. Người nhận có thể dán mã APT- vào ô trên hoặc mở liên kết người gửi chia sẻ.</p>
+      <p>Với đơn nhiều kiện, một mốc tại trạm có thể chỉ áp dụng cho một phần đơn. Chỉ xem là giao đủ khi hệ thống xác nhận giao thành công toàn bộ kiện. Nếu thiếu mốc, người gửi có thể mở mục hỗ trợ của vận đơn để kiểm tra.</p>
+    </details>
     <p className="pt-privacy">Thông tin người gửi/nhận, địa chỉ, địa điểm nội bộ, chi tiết kiện, POD và tài chính không được công bố. Người có mã tra cứu có thể xem tiến độ công khai.</p>
   </section>;
 }

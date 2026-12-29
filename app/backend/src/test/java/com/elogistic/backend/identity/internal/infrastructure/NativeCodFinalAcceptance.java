@@ -122,6 +122,7 @@ final class NativeCodFinalAcceptance {
                         Files.readString(authorization),System.getenv("E_APPROVED_PROPOSAL_SHA256"),
                         System.getenv("E_WEB_GUI_ACTIONS_SHA256"),System.getenv("ARGOPOST_NATIVE_TEST_SOURCE_SHA"));
                 if(financeRequested()) {
+                    if(Boolean.getBoolean("test.bl501.merchant-web"))NativeCounterWeb.validated("BL501_MERCHANT_OPERATOR");
                     var record=JsonMapper.builder().build().readTree(Files.readString(authorization));
                     assertEquals("BL501-END-TO-END-1",record.required("continuation").asString());
                     assertEquals(2700,record.required("jvmLimitSeconds").intValue());

@@ -41,6 +41,14 @@ public final class PilotEstimateApplication implements PublicPilotEstimates {
         if(!enabled||capturedAt==null||capturedAt.isAfter(clock.instant()))throw new PilotQuoteFailure(PilotQuoteFailure.Code.PILOT_DISABLED);
         return store.rules(capturedAt);
     }
+    @Override public PilotQuotes.Rules publishedRules(RoadService service, java.time.Instant capturedAt) {
+        var standard = rules(capturedAt);
+        if (service == RoadService.ROAD_STANDARD) return standard;
+        if (!publishedCards || !supportsComparison(standard)
+                || comparisons.stream().noneMatch(rate -> rate.service().equals(service.name())))
+            throw new PilotQuoteFailure(PilotQuoteFailure.Code.PILOT_DISABLED);
+        return store.dropOffOffers(capturedAt).get(service);
+    }
     private boolean supportsComparison(PilotQuotes.Rules current) {
         return enabled && !comparisons.isEmpty() && current.stepGrams()==500 && current.volumetricDivisor()==5000
                 && (publishedCards || "ARGO-ROAD-TARIFF-1".equals(current.version()));

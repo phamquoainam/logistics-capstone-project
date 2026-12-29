@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { statementDetail, statementList, statementOnDate } from '../src/customer/merchant-statement-data';
+import { shipmentCod, statementDetail, statementList, statementOnDate } from '../src/customer/merchant-statement-data';
 import { parseBusinessContexts, businessPermissions } from '../src/customer/business-data';
 import { createCustomerClient } from '../src/customer/client';
 
@@ -11,6 +11,20 @@ const header = { organization, settlement, businessDate, grossVnd: '53000', dedu
 const shipment = { reference: '10000000-0000-4000-8000-000000000003', amountVnd: '53000' };
 const deduction = { reference: '10000000-0000-4000-8000-000000000004', amountVnd: '3000' };
 const detail = { summary: header, shipments: [shipment], deductions: [deduction] };
+
+test('shipment COD separates remittance, hold, matching and payout and rejects private or unrelated facts', () => {
+  const base = { organization, shipment: shipment.reference, amountVnd: shipment.amountVnd, collected: true,
+    remitted: false, reconciliation: null, settlement: null, businessDate: null, payment: null };
+  const held = { ...base, reconciliation: 'HOLD' };
+  const matched = { ...base, reconciliation: 'MATCHED', remitted: true };
+  const paid = { ...matched, settlement, businessDate, payment: 'PAID' };
+  for (const row of [base, held, matched, paid]) expect(shipmentCod(row, organization, shipment.reference)).toEqual(row);
+  for (const invalid of [{ ...base, payment: 'PAID' }, { ...paid, organization: settlement }, { ...paid, shipment: settlement },
+    { ...paid, collected: false }, { ...matched, remitted: false }, { ...paid, reconciliation: 'HOLD' },
+    { ...paid, settlement: null }, { ...base, amountVnd: '1.01' }, { ...paid, actor: 'private' }]) {
+    expect(() => shipmentCod(invalid, organization, shipment.reference)).toThrow('RESPONSE_INVALID');
+  }
+});
 
 test('only accepts the selected organization, date and statement', () => {
   expect(statementList([], organization, businessDate)).toEqual([]);
@@ -130,5 +144,16 @@ test('uses same-origin authenticated POST, refuses cacheable data and never retr
     status = 404;
     await expect(load()).rejects.toThrow('RESOURCE_NOT_FOUND');
     expect(calls).toHaveLength(4);
+    const selector = { shipment: shipment.reference };
+    const required = ['cod.statement.read', 'shipment.draft.read', 'shipment.finance.read'];
+    for (const missing of required) {
+      await expect(client.readStatement(business(required.filter(p => p !== missing)), selector)).rejects.toThrow('RESOURCE_NOT_FOUND');
+    }
+    expect(calls).toHaveLength(4);
+    const authorized = business(required);
+    await expect(client.readStatement(authorized, selector)).rejects.toThrow('RESOURCE_NOT_FOUND');
+    expect(calls).toHaveLength(5);
+    expect(calls[4].path).toBe('/api/v1/customer/organizations/' + organization + '/cod-statements/shipment');
+    expect(calls[4].init).toMatchObject({ method: 'POST', cache: 'no-store', body: JSON.stringify(selector) });
   } finally { client.dispose(); }
 });

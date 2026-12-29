@@ -1,6 +1,7 @@
 package com.elogistic.backend.identity.internal.infrastructure;
 
 import com.elogistic.backend.merchant.api.customer.BusinessWorkspaces;
+import com.elogistic.backend.finance.internal.infrastructure.JdbcShipmentFreightReads;
 import com.elogistic.backend.merchant.internal.infrastructure.JdbcBusinessWorkspaces;
 import com.elogistic.backend.testsupport.PostgresTestcontainersSupport.Database;
 import java.sql.*;
@@ -141,6 +142,10 @@ final class MerchantStatementScopePostgresCases {
     }
 
     private static long read(DataSource source, Subject target, UUID org, boolean expected) {
+        return read(source,target,org,expected,null);
+    }
+
+    private static long read(DataSource source, Subject target, UUID org, boolean expected, UUID shipment) {
         var workspaces=new JdbcBusinessWorkspaces(source,true,"TEST");
         var access=new BusinessWorkspaces.Access(){
             public UUID accountId(){return target.account();}
@@ -155,12 +160,34 @@ final class MerchantStatementScopePostgresCases {
                 assertEquals(expected,scope.context().permissions().contains(READ));
                 assertFalse(scope.permits(READ,UUID.randomUUID()));
                 assertFalse(scope.permits("cod.statement.write",null));
+                if (shipment != null) {
+                    var freight = new JdbcShipmentFreightReads(source);
+                    Runnable authorized = () -> {
+                        scope.requireCurrent();
+                        assertEquals(target.org(),scope.context().organizationId());
+                        assertTrue(scope.permits("shipment.finance.read",null));
+                    };
+                    assertEquals("UNPAID",freight.status(authorized,shipment));
+                    var checks = new java.util.concurrent.atomic.AtomicInteger();
+                    assertThrows(SecurityException.class, () -> freight.status(() -> {
+                        authorized.run();
+                        if (checks.incrementAndGet() == 2) throw new SecurityException();
+                    },shipment));
+                    assertEquals(2,checks.get());
+                    var finance = new com.elogistic.backend.finance.internal.infrastructure.JdbcMerchantStatementReads(
+                            source,"TEST",java.time.ZoneId.of("Asia/Ho_Chi_Minh"),
+                            (o,a,r) -> fail("An uncollected booking has no payout"));
+                    com.elogistic.backend.workflow.internal.web.MerchantStatementReadTests
+                            .verifyBooking(scope,org,shipment,finance,expected);
+                }
                 return scope.context().authorityVersion();
             }));
     }
 
     static void verify(Database db, DataSource source, UUID shipment) throws Exception {
-        verify(db, source, existingMember(db, shipment), () -> {});
+        var member = existingMember(db,shipment);
+        verify(db,source,member,() -> read(source,member,member.org(),true,shipment));
+        read(source,member,member.org(),false,shipment);
     }
 
     static void verifyWorkspace(Database db, DataSource source, UUID realm, UUID org, UUID account,

@@ -162,6 +162,8 @@ function Center({ scope, context }: { scope: string; context?: BusinessContext }
             <div className="sn-actions">
               <Link id={noticeLinkPrefix + notice.id} aria-describedby={description} className="pw-secondary"
                 to={path(context) + '/shipments/' + notice.shipmentId + '?tab=tracking'}>Xem hành trình</Link>
+              <Link className="pw-text-link" aria-describedby={description}
+                to={path(context) + '/shipments/' + notice.shipmentId + '?tab=support'}>Hỗ trợ vận đơn</Link>
               {!notice.readAt && <button type="button" className="pw-secondary" aria-describedby={description}
                 disabled={!!busy && busy !== notice.id} aria-disabled={busy === notice.id}
                 onClick={event => { void mark(notice, event.currentTarget); }}>

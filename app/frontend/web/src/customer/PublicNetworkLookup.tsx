@@ -4,8 +4,8 @@ import type { PublicDecision, PublicStations } from './public-network';
 import './public-network.css';
 
 const days: Record<string, string> = { MON: 'Thứ hai', TUE: 'Thứ ba', WED: 'Thứ tư', THU: 'Thứ năm', FRI: 'Thứ sáu', SAT: 'Thứ bảy', SUN: 'Chủ nhật' };
-export default function PublicNetworkLookup({ areas, mode }: { mode?: 'route' | 'stations'; areas?: { code: string; label: string }[] }) {
-  const [from, setFrom] = useState(''), [to, setTo] = useState(''), [service, setService] = useState('ROAD_STANDARD'), [area, setArea] = useState('');
+export default function PublicNetworkLookup({ areas, mode, initialService = 'ROAD_STANDARD' }: { mode?: 'route' | 'stations'; areas?: { code: string; label: string }[]; initialService?: string }) {
+  const [from, setFrom] = useState(''), [to, setTo] = useState(''), [service, setService] = useState(initialService), [area, setArea] = useState('');
   const [decision, setDecision] = useState<PublicDecision>(), [stations, setStations] = useState<PublicStations>(), [error, setError] = useState(''), [busy, setBusy] = useState(false);
   const [applied, setApplied] = useState<{ area: string; service: string }>(), [cursors, setCursors] = useState<(string | undefined)[]>([undefined]), [index, setIndex] = useState(0);
   const [route, setRoute] = useState<{ from: string; to: string; service: string }>();

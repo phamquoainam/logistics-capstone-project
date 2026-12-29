@@ -1,6 +1,7 @@
 package com.elogistic.backend.workflow.internal.web;
 
 import com.elogistic.backend.finance.api.MerchantCodStatement;
+import com.elogistic.backend.finance.api.MerchantStatementReads;
 import com.elogistic.backend.merchant.api.customer.BusinessWorkspaces.Context;
 import com.elogistic.backend.merchant.api.customer.BusinessWorkspaces.Scope;
 import java.time.LocalDate;
@@ -12,9 +13,21 @@ import org.junit.jupiter.api.Test;
 import static java.util.UUID.randomUUID;
 import static org.junit.jupiter.api.Assertions.*;
 
-class MerchantStatementReadTests {
+public class MerchantStatementReadTests {
     private final UUID org = randomUUID(), id = randomUUID(), membership = randomUUID();
     private static final String READ = "cod.statement.read";
+
+    /** Called inside the existing PostgreSQL booking owner's workspace before and after revocation. */
+    public static void verifyBooking(Scope scope, UUID org, UUID shipment, MerchantStatementReads finance, boolean granted) {
+        if (!granted) {
+            assertThrows(SecurityException.class, () -> MerchantStatementRead.shipment(scope,org,shipment,finance));
+            return;
+        }
+        assertEquals(new MerchantStatementReads.Progress(org,shipment,"345678",false,false,null,null,null,null),
+                MerchantStatementRead.shipment(scope,org,shipment,finance).orElseThrow());
+        assertTrue(MerchantStatementRead.shipment(scope,org,randomUUID(),finance).isEmpty());
+        assertThrows(SecurityException.class, () -> MerchantStatementRead.shipment(scope,randomUUID(),shipment,finance));
+    }
 
     private final class Workspace implements Scope {
         boolean active = true, global = true;

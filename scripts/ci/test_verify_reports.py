@@ -447,8 +447,9 @@ class ReportGuardTests(unittest.TestCase):
         # Shared Pickup shift coverage adds one required case in both DB modes.
         # J3 adds 12 intake review, 8 document and 2 OPS admission checks in both modes.
         # Three scoped pricing and two Pickup recommendation cases apply to both DB modes.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 2519, 17),
-                                      ('postgres', 3239, 5), ('foundation', 5, 0)]:
+        # Journey (3), tracking (2), dashboard (3), Pickup (1) and COD statement (1) in both modes.
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 2529, 17),
+                                      ('postgres', 3249, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
@@ -2405,7 +2406,7 @@ class CustomerTrackingBoundaryInventoryTests(unittest.TestCase):
         path = Path(__file__).resolve().parents[2] / 'app/backend/src/test/java' / (name.replace('.', '/') + '.java')
         source = path.read_text(encoding='utf-8')
         methods = re.findall(r'@Test\s+void\s+(\w+)\s*\(', source)
-        self.assertEqual(9, len(methods)); self.assertNotIn('@Disabled', source)
+        self.assertEqual(11, len(methods)); self.assertNotIn('@Disabled', source)
         self.assertEqual(methods, reports.REQUIRED[name])
         for mode in ('h2', 'postgres'):
             self.assertEqual(methods, reports.expected_suites(mode)[name])

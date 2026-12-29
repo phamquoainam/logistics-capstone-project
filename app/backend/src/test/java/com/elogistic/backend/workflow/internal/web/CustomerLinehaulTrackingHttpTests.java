@@ -5,6 +5,8 @@ import com.elogistic.backend.merchant.api.customer.BusinessWorkspaces;
 import com.elogistic.backend.orders.api.*;
 import com.elogistic.backend.workflow.internal.CustomerLinehaulTracking;
 import com.elogistic.backend.workflow.internal.CustomerDeliveryTracking;
+import com.elogistic.backend.workflow.internal.ShipmentJourney;
+import com.elogistic.backend.finance.api.ShipmentFreightReads;
 import java.lang.reflect.Proxy;
 import java.time.Instant;
 import java.util.*;
@@ -36,6 +38,9 @@ class CustomerLinehaulTrackingHttpTests {
     final Admission admission=new Admission();final PilotHandling handling=mock(PilotHandling.class);
     final CustomerLinehaulTracking tracking=mock(CustomerLinehaulTracking.class);
     final CustomerDeliveryTracking delivery=mock(CustomerDeliveryTracking.class);
+    final ShipmentJourney journey=mock(ShipmentJourney.class);
+    final ShipmentFreightReads freight=mock(ShipmentFreightReads.class);
+    boolean allowFreight=true;
     DefaultListableBeanFactory factory;MockMvc mvc;boolean denied;int resourceReads;
     @BeforeEach @SuppressWarnings("unchecked") void setup(){
         var workspaces=(BusinessWorkspaces)Proxy.newProxyInstance(BusinessWorkspaces.class.getClassLoader(),new Class<?>[]{BusinessWorkspaces.class},(p,m,args)->switch(m.getName()){
@@ -47,7 +52,7 @@ class CustomerLinehaulTrackingHttpTests {
                     public BusinessWorkspaces.Context context(){requireCurrent();return new BusinessWorkspaces.Context(ORG,"Synthetic",UUID.randomUUID(),"OWNER",List.of("shipment.draft.read"),1);}
                     public void requireCurrent(){access.requireCurrent();}
                     public void requireInitialOwner(){requireCurrent();}
-                    public boolean permits(String permission,UUID site){requireCurrent();return true;}
+                    public boolean permits(String permission,UUID site){requireCurrent();return allowFreight || !"shipment.finance.read".equals(permission);}
                     public void requireActiveFacility(UUID site){requireCurrent();}
                     public Set<UUID> facilities(String permission){requireCurrent();return Set.of();}
                 };
@@ -69,7 +74,52 @@ class CustomerLinehaulTrackingHttpTests {
     void build(BusinessWorkspaces workspaces){
         CustomerRequestContext requests=()->new CustomerRequestContext.Request(UUID.randomUUID(),"explicit-admission-fixture");
         var business=new BusinessPreparationHttp(admission,requests,workspaces,null,null);
-        mvc=MockMvcBuilders.standaloneSetup(new CustomerLinehaulTrackingHttp(admission,requests,business,handling,factory.getBeanProvider(CustomerLinehaulTracking.class),factory.getBeanProvider(CustomerDeliveryTracking.class),ORIGIN)).setControllerAdvice(new OnboardingHttpErrors()).build();
+        mvc=MockMvcBuilders.standaloneSetup(
+                new CustomerAfterSalesHttp(admission,requests,business,handling,journey,freight,ORIGIN),
+                new CustomerLinehaulTrackingHttp(admission,requests,business,handling,factory.getBeanProvider(CustomerLinehaulTracking.class),factory.getBeanProvider(CustomerDeliveryTracking.class),ORIGIN))
+                .setControllerAdvice(new OnboardingHttpErrors()).build();
+    }
+    private void ownShipment(){
+        var cargo=new PilotHandling.Handling(SHIPMENT,"BOOKED",1,
+                List.of(new PilotHandling.ParcelState(PARCEL,1,"internal-barcode","BOOKED")),List.of(),true,true);
+        doReturn(cargo).when(handling).self(any(),eq(SHIPMENT));
+        doReturn(cargo).when(handling).businessSelf(any(),eq(SHIPMENT));
+    }
+    @Test void afterSalesExposesOnlyOwnedEventsAndScopedFreight() throws Exception {
+        ownShipment();
+        when(journey.afterSales(any(),eq(SHIPMENT),eq(List.of(PARCEL)))).thenReturn(
+                List.of(new ShipmentJourney.Milestone(PARCEL,"HANDBACK",Instant.parse("2026-12-04T02:00:00Z"))));
+        when(freight.status(any(),eq(SHIPMENT))).thenReturn("UNPAID");
+        for(String path:List.of(PERSONAL,BUSINESS)) {
+            var response=read(path.replace("/tracking","/after-sales"));
+            assertEquals(200,response.getStatus());
+            assertEquals("no-store",response.getHeader("Cache-Control"));
+            var json=new tools.jackson.databind.ObjectMapper().readTree(response.getContentAsString());
+            assertEquals(Set.of("shipmentId","events","freightStatus"),json.propertyNames());
+            var event=json.get("events").get(0);
+            assertEquals(Set.of("parcelId","status","occurredAt"),event.propertyNames());
+            assertEquals("HANDBACK",event.get("status").asString());
+            assertEquals("UNPAID",json.get("freightStatus").asString());
+        }
+        allowFreight=false;
+        var restricted=read(BUSINESS.replace("/tracking","/after-sales"));
+        assertEquals(200,restricted.getStatus());
+        assertTrue(restricted.getContentAsString().contains("\"freightStatus\":null"));
+        verify(freight,times(2)).status(any(),eq(SHIPMENT));
+    }
+    @Test void afterSalesDeniesBeforeReadingSourcesAndOnLateRevocation() throws Exception {
+        denied=true;
+        String personal=PERSONAL.replace("/tracking","/after-sales");
+        assertEquals(400,read(personal+"?extra=1").getStatus());
+        assertEquals(404,read(personal).getStatus());
+        assertEquals(404,read(BUSINESS.replace("/tracking","/after-sales")).getStatus());
+        verifyNoInteractions(journey,freight);
+        denied=false;
+        ownShipment();
+        when(journey.afterSales(any(),any(),any())).thenThrow(new CustomerDeliveryTracking.Unavailable())
+                .thenAnswer(i->{admission.revoked=true;return List.of();});
+        assertEquals(503,read(personal).getStatus());
+        assertEquals(401,read(personal).getStatus());
     }
     org.springframework.mock.web.MockHttpServletResponse read(String path)throws Exception{return mvc.perform(get(path).secure(true)).andReturn().getResponse();}
     @Test void personalAndBusinessProjectionUsesEventCursorAndNeverDisclosesGlobalPositionOrOperationalMetadata()throws Exception{

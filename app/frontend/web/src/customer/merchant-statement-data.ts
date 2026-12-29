@@ -11,6 +11,10 @@ type Item = Readonly<{ reference: string; amountVnd: string }>;
 export type StatementDetail = Readonly<{
   summary: StatementSummary; shipments: readonly Item[]; deductions: readonly Item[];
 }>;
+export type ShipmentCod = Readonly<{
+  organization: string; shipment: string; amountVnd: string; collected: boolean; remitted: boolean;
+  reconciliation: 'MATCHED' | 'HOLD' | null; settlement: string | null; businessDate: string | null; payment: Payment | null;
+}>;
 
 function malformed(): never { throw new CustomerApiError('RESPONSE_INVALID'); }
 function fields(value: unknown, keys: string[]): value is Record<string, unknown> {
@@ -24,6 +28,19 @@ function day(value: unknown): value is string {
   if (typeof value !== 'string' || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value) || value.startsWith('0000')) return false;
   const date = new Date(value + 'T00:00:00Z');
   return Number.isFinite(date.valueOf()) && date.toISOString().slice(0, 10) === value;
+}
+
+export function shipmentCod(value: unknown, organization: string, shipment: string): ShipmentCod {
+  if (!fields(value, ['organization', 'shipment', 'amountVnd', 'collected', 'remitted', 'reconciliation', 'settlement', 'businessDate', 'payment'])
+      || !financeUuid(organization) || value.organization !== organization || !financeUuid(shipment) || value.shipment !== shipment
+      || !vnd(value.amountVnd) || value.amountVnd === '0'
+      || typeof value.collected !== 'boolean' || typeof value.remitted !== 'boolean' || value.remitted && !value.collected
+      || (value.reconciliation !== null && value.reconciliation !== 'MATCHED' && value.reconciliation !== 'HOLD')
+      || value.reconciliation === 'MATCHED' && !value.remitted
+      || (value.settlement === null ? value.businessDate !== null || value.payment !== null
+        : !financeUuid(value.settlement) || !day(value.businessDate) || !payments.includes(value.payment as Payment)
+          || value.reconciliation !== 'MATCHED')) malformed();
+  return value as ShipmentCod;
 }
 
 function summary(value: unknown, organization: string): StatementSummary {

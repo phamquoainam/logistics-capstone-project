@@ -1063,6 +1063,24 @@ public final class JdbcDeliveryAssignments implements DeliveryAssignments {
         catch (DataAccessException failure) { throw translate(failure); }
     }
 
+    @Override public long assignedParcelCount(OpsAccess access, UUID site) {
+        id(site);
+        try {
+            var scope = new Scope(access, site, READ);
+            scope.stabilize();
+            if (!permittedSites(scope.captured, READ).contains(site)) throw fail(AUTHORITY_REQUIRED);
+            siteLock(site, true);
+            long count = jdbc.queryForObject("""
+                    SELECT count(DISTINCT i.parcel_id) FROM dispatch.delivery_assignment h
+                    JOIN dispatch.delivery_assignment_item i ON i.assignment_id=h.id AND i.assignment_version=h.version
+                    WHERE h.environment=? AND h.site_id=? AND h.state='ASSIGNED'
+                      AND NOT EXISTS (SELECT FROM dispatch.delivery_assignment v WHERE v.id=h.id AND v.version>h.version)
+                    """, Long.class, environment, site);
+            scope.current();
+            return count;
+        } catch (DataAccessException failure) { throw translate(failure); }
+    }
+
     @Override public Page courierList(CourierAccess access, UUID after, int limit) {
         try { return page(new Scope(access, null, READ), after, limit, true); }
         catch (DataAccessException failure) { throw translate(failure); }

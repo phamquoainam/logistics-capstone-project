@@ -27,6 +27,7 @@ class PublicComparisonTests {
     @Test void appliesEachCardPerParcelWithoutIssuingQuotes() {
         env.setProperty("shipping.pilot.comparison-enabled", "true");
         var service = estimates("ARGO-ROAD-TARIFF-1");
+        assertThrows(PilotQuoteFailure.class, () -> service.publishedRules(RoadService.ROAD_ECO,clock.instant()));
         assertEquals(List.of("ROAD_ECO", "ROAD_EXPRESS"), service.comparisonServices(service.rules()));
         var eco = service.estimate("ROAD_ECO", "INTRA", parcels);
         assertEquals(70000, eco.totalVnd());
@@ -58,10 +59,14 @@ class PublicComparisonTests {
                 com.elogistic.backend.pricing.api.RoadService.ROAD_ECO,local("ARGO-ROAD-ECO-1",15000,2000),
                 com.elogistic.backend.pricing.api.RoadService.ROAD_EXPRESS,local("ARGO-ROAD-EXPRESS-1",26000,3500)));
         assertEquals(53000,prices.estimate("ROAD_ECO","LOCAL",parcels).totalVnd());
+        assertEquals("ARGO-ROAD-ECO-1",prices.publishedRules(RoadService.ROAD_ECO,clock.instant()).version());
+        assertEquals("ARGO-ROAD-EXPRESS-1",prices.publishedRules(RoadService.ROAD_EXPRESS,clock.instant()).version());
+        assertThrows(PilotQuoteFailure.class,()->prices.publishedRules(RoadService.ROAD_EXPRESS,clock.instant().plusSeconds(1)));
         assertEquals(67000,prices.estimate("ROAD_STANDARD","LOCAL",parcels).totalVnd());
         assertEquals(92000,prices.estimate("ROAD_EXPRESS","LOCAL",parcels).totalVnd());
         assertFalse(prices.estimate("ROAD_EXPRESS","LOCAL",parcels).bookingAllowed());
         when(store.dropOffOffers(clock.instant())).thenReturn(java.util.Map.of());
+        assertNull(prices.publishedRules(RoadService.ROAD_ECO,clock.instant()));
         assertThrows(PilotQuoteFailure.class,()->prices.estimate("ROAD_ECO","INTRA",parcels));
     }
 

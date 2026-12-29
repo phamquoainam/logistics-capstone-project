@@ -1,4 +1,5 @@
 import { hasOperationsAccess, parseOperationsSites, type OperationsScreen, type OperationsSite } from './operations-access';
+import { canReadRegister, dashboardMetrics, registerDetail, registerPage, validRegisterFilter, validRegisterQuery, type ShipmentFilter } from './operations-overview';
 import { stationReturnsEnabled, type ReturnLookup } from './return-handover';
 import { createPickupDispatch } from './pickup-dispatch';
 import { createPickupClient } from './pickup-receiving';
@@ -99,6 +100,24 @@ session.subscribe(() => {
 });
 export const operationsClient = {
   loadWorkspace: readDirectory,
+  dashboard: (site: OperationsSite) => {
+    if (sites.get(site.code) !== site.id || !canAct(site.code, 'SITE_READ')) throw new CustomerApiError('AUTHORITY_REQUIRED');
+    return session.operationsRequest(path(site.code, '/dashboard'), v => dashboardMetrics(v, site.id));
+  },
+  shipmentRegister: (site: OperationsSite, query: string, status: ShipmentFilter, after?: string) => {
+    if (sites.get(site.code) !== site.id || !canReadRegister(site)) throw new CustomerApiError('AUTHORITY_REQUIRED');
+    if (!validRegisterQuery(query) || !validRegisterFilter(status) || after !== undefined && !uuid(after)) throw new CustomerApiError('VALIDATION_FAILED');
+    const params = new URLSearchParams({ limit: '25' });
+    if (after) params.set('after', after);
+    if (query) params.set('query', query);
+    if (status) params.set('status', status);
+    return session.operationsRequest(path(site.code, '/shipment-register?' + params), v => registerPage(v, site.id, 25, status, query, after));
+  },
+  shipmentDetail: (site: OperationsSite, shipmentId: string) => {
+    if (sites.get(site.code) !== site.id || !canReadRegister(site)) throw new CustomerApiError('AUTHORITY_REQUIRED');
+    if (!uuid(shipmentId)) throw new CustomerApiError('VALIDATION_FAILED');
+    return session.operationsRequest(path(site.code, '/shipment-register/' + shipmentId), v => registerDetail(v, site.id, shipmentId));
+  },
   observeSites: (notify: () => void) => { listeners.add(notify); return () => { listeners.delete(notify); }; },
   currentSites: () => currentSites,
   canAct,

@@ -15,6 +15,10 @@ public interface PilotCoverage {
     default boolean publicationScopeExists(String serviceCode,String datasetVersion,String originCode,String destinationCode){throw new IllegalStateException("PUBLICATION_COVERAGE_UNAVAILABLE");}
     /** Owner-approved redacted LOCAL/TEST simulation data only; no private Operations reads. */
     default Catalog publicCatalog(){throw new IllegalStateException("PUBLIC_PILOT_COVERAGE_UNAVAILABLE");}
+    default Catalog publicCatalog(String service){
+        if (!"ROAD_STANDARD".equals(service)) throw new IllegalStateException("PUBLIC_PILOT_COVERAGE_UNAVAILABLE");
+        return publicCatalog();
+    }
     default Catalog catalog(com.elogistic.backend.identity.api.staff.OperationalStaffAdmission.Context context){throw new IllegalStateException("OPS_CONTEXT_REQUIRED");}
     Route eligible(CustomerAdmission.Context context,String origin,String destination);
     default <T>T withIntakeOrganizationLock(com.elogistic.backend.identity.api.staff.OperationalStaffAdmission.Context actor,java.util.function.Supplier<T> work){throw new IllegalStateException("BUSINESS_INTAKE_UNAVAILABLE");}

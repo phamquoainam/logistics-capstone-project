@@ -1,9 +1,22 @@
 import { test, expect } from '@playwright/test';
-import { appendDeliveryPage, decodeLinehaulTimeline, trackingQuery, decodeDeliveryTimeline, deliveryTrackingQuery } from '../src/customer/shipment-tracking';
+import { appendDeliveryPage, decodeAfterSales, decodeLinehaulTimeline, trackingQuery, decodeDeliveryTimeline, deliveryTrackingQuery } from '../src/customer/shipment-tracking';
 import { createCustomerClient } from '../src/customer/client';
 import { businessContextsFixture } from '../ui-unit-tests/support/business-fixture';
 const id = (n: number) => '10000000-0000-4000-8000-' + String(n).padStart(12, '0');
 const shipment = id(2), parcel = id(3), account = id(1);
+test('private after-sales preserves repeated attempts and rejects unsupported, foreign or out-of-order facts', () => {
+  const events = ['DELIVERY_FAILED', 'REATTEMPT', 'DELIVERY_FAILED', 'HANDBACK', 'RETURNING', 'RETURNED'].map((status, n) =>
+    ({ status, parcelId: parcel, occurredAt: '2026-12-04T0' + n + ':00:00Z' }));
+  const response = { shipmentId: shipment, events, freightStatus: null };
+  expect(decodeAfterSales(response, shipment, [parcel, id(4)])).toEqual(response);
+  const cancelled = { ...response, events: [{ ...events[0], status: 'CANCELLED', parcelId: null }], freightStatus: 'CANCELLED' };
+  expect(decodeAfterSales(cancelled, shipment, [parcel])).toEqual(cancelled);
+  for (const invalid of [{ ...response, shipmentId: id(6) }, { ...response, freightStatus: 'PENDING' },
+    { ...response, events: events.slice().reverse() }, { ...response, events: [{ ...events[0], parcelId: id(4) }] },
+    { ...response, events: [{ ...events[0], actorId: id(5) }] }, { ...response, events: [{ ...events[0], status: 'UNKNOWN' }] }]) {
+    expect(() => decodeAfterSales(invalid, shipment, [parcel])).toThrow('TRACKING_RESPONSE_INVALID');
+  }
+});
 const event = (n = 4) => ({ id: id(n), type: 'HANDOVER_CONFIRMED', occurredAt: '2026-12-04T01:00:00Z', siteCode: 'STATION-A', parcelIds: [parcel] });
 const page = () => ({ schemaVersion: 'PRIVATE_LINEHAUL_TRACKING_1', shipmentId: shipment, events: [event()], nextEventId: null });
 test('private projection preserves causal order and exact Parcel subsets without whole-Shipment state inference', () => {

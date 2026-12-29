@@ -178,6 +178,8 @@ public final class ProductionOperationalGuard extends OncePerRequestFilter {
                 default -> false;
             };
         }
+        if ("TEST".equals(environment) && method.equals("GET")
+                && path.matches(SITE_PATH + "/(?:dashboard|shipment-register(?:/" + PATH_UUID + ")?)")) return true;
         if (method.equals("GET") && path.matches("/api/v1/ops/sites/[0-9a-f-]{36}/delivery-eligibility(?:/[0-9a-f-]{36})?")) return true;
         if (method.equals("GET") && (path.matches(SITE_PATH + "/delivery-assignment-candidates")
             || path.matches(ASSIGNMENTS + "(?:/" + PATH_UUID + "(?:/release)?)?"))) return true;

@@ -53,6 +53,33 @@ class MerchantStatementHttpTests {
         return post(path + action).contentType("application/json").secure(true).header("Origin", ORIGIN).content(body);
     }
 
+    @Test void shipmentRequiresBothCurrentScopesAndExactDocument() throws Exception {
+        var http = servlet();
+        var body = "{\"shipment\":\"" + id + "\"}";
+        http.perform(request("shipment", body)).andExpect(status().isNotFound());
+        verifyNoInteractions(finance);
+        when(scope.permits("shipment.draft.read", null)).thenReturn(true);
+        http.perform(request("shipment", body)).andExpect(status().isNotFound());
+        verifyNoInteractions(finance);
+        when(scope.permits("shipment.finance.read", null)).thenReturn(true);
+        var held = new MerchantStatementReads.Progress(org, id, "345678", true, true,
+                MerchantStatementReads.Reconciliation.HOLD, null, null, null);
+        when(finance.shipment(any(), any())).thenReturn(Optional.of(held));
+        http.perform(request("shipment", body)).andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control","no-store"))
+                .andExpect(jsonPath("$.reconciliation").value("HOLD"))
+                .andExpect(jsonPath("$.amountVnd").value("345678"))
+                .andExpect(jsonPath("$.settlement").doesNotExist())
+                .andExpect(jsonPath("$.sourceDigest").doesNotExist());
+        http.perform(request("shipment", body.replace(id.toString(),randomUUID().toString())))
+                .andExpect(status().isNotFound());
+        when(scope.permits("shipment.finance.read", null)).thenReturn(true,false);
+        http.perform(request("shipment", body)).andExpect(status().isNotFound());
+        when(scope.permits("shipment.finance.read", null)).thenReturn(true);
+        when(scope.permits("cod.statement.read", null)).thenReturn(false);
+        http.perform(request("shipment", body)).andExpect(status().isNotFound());
+    }
+
     @Test void limitsRegistrationToExplicitTestAndSandbox() {
         var property = MerchantStatementHttp.class.getAnnotation(ConditionalOnProperty.class);
         assertArrayEquals(new String[]{"finance.merchant-statements.enabled"}, property.name());

@@ -12,10 +12,21 @@ import org.springframework.context.annotation.*;
 public class NetworkCoverageComposition {
     @Bean NetworkTariffAvailability networkTariffAvailability(ObjectProvider<PilotCoverage> coverage,ObjectProvider<PublicPilotEstimates> prices,@Qualifier("identityHttpClock")Clock clock){return request->{
         var unavailable=new NetworkTariffAvailability.Result(NetworkTariffAvailability.State.UNAVAILABLE,null);
-        if(request==null||request.asOf()==null||request.asOf().isAfter(clock.instant())||!"ROAD_STANDARD".equals(request.serviceCode()))return unavailable;
+        if(request==null||request.asOf()==null||request.asOf().isAfter(clock.instant()))return unavailable;
         var catalog=coverage.getIfAvailable();var reader=prices.getIfAvailable();if(catalog==null||reader==null)return unavailable;
-        try{var data=catalog.publicCatalog();if(!data.datasetVersion().equals(request.datasetVersion())||data.effectiveFrom().isAfter(request.asOf())||data.routes().stream().noneMatch(route->route.datasetVersion().equals(request.datasetVersion())&&route.originCode().equals(request.fromAreaCode())&&route.destinationCode().equals(request.toAreaCode())))return unavailable;
-            var rules=reader.rules(request.asOf());return new NetworkTariffAvailability.Result(NetworkTariffAvailability.State.AVAILABLE,rules.version());
+        try {
+            var service = RoadService.valueOf(request.serviceCode());
+            var data = catalog.publicCatalog(service.name());
+            if (!data.datasetVersion().equals(request.datasetVersion()) || data.effectiveFrom().isAfter(request.asOf())) return unavailable;
+            var route = data.routes().stream().filter(r -> r.datasetVersion().equals(request.datasetVersion())
+                    && r.originCode().equals(request.fromAreaCode()) && r.destinationCode().equals(request.toAreaCode()))
+                    .findFirst().orElseThrow();
+            service.requireOutbound(new PilotQuotes.Route(route.datasetVersion(), route.originCode(),
+                    route.destinationCode(), route.classification(), route.dropOffCode()));
+            var rules = reader.publishedRules(service,request.asOf());
+            if (rules == null || "LOCAL".equals(route.classification()) && rules.local() == null)
+                return new NetworkTariffAvailability.Result(NetworkTariffAvailability.State.NOT_PUBLISHED,null);
+            return new NetworkTariffAvailability.Result(NetworkTariffAvailability.State.AVAILABLE,rules.version());
         }catch(RuntimeException sourceUnavailable){return unavailable;}
     };}
 }
