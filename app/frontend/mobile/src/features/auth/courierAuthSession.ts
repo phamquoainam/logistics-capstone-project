@@ -15,6 +15,11 @@ export interface CourierAuthSnapshot {
   notice: string | null;
 }
 
+export function courierScopeKey({ subject, sites }: Pick<CourierAuthSnapshot, 'subject' | 'sites'>) {
+  return JSON.stringify([subject?.accountId, subject?.securityVersion,
+    sites.map(site => [site.id, site.type, site.version, site.permissions]).sort()]);
+}
+
 class SecureStorageWriteFailure extends Error { constructor(){super('SECURE_STORAGE_WRITE_FAILED');} }
 
 class SecureStorageReadFailure extends Error {

@@ -1,3 +1,4 @@
+import { useCourierFocus } from './src/platform/useCourierFocus';
 import { courierOrigin } from './src/platform/api/courierOrigin';
 import { courierTheme } from './src/components/courierTheme';
 import { StatusBar } from 'expo-status-bar';
@@ -142,6 +143,8 @@ function CourierApplication({
   useEffect(() => () => incidents.dispose(), [incidents]);
 
 
+  // Android can keep AppState active while a new shell mounts behind the notification shade.
+  const appFocused = useCourierFocus();
   const [snapshot, setSnapshot] = useState<CourierAuthSnapshot>(() =>
     sessionManager.getSnapshot(),
   );
@@ -164,7 +167,8 @@ function CourierApplication({
         </View>
       ) : snapshot.status === 'AUTHENTICATED' ? (
         <CourierShell
-          key={JSON.stringify([baseUrl, snapshot.accountId, snapshot.sites.map(s => [s.id, s.permissions])])}
+          key={JSON.stringify([baseUrl, snapshot.accountId, snapshot.sites.map(s => [s.id, s.permissions]).sort()])}
+          appFocused={appFocused}
           sessionManager={sessionManager}
           snapshot={snapshot}
           linehaulHandoverService={linehaulHandoverService}

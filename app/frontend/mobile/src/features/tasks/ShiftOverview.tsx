@@ -4,11 +4,12 @@ import { CourierIcon, type CourierIconName } from '../../components/CourierVisua
 import { courierTheme } from '../../components/courierTheme';
 import type { CourierSite, CourierSubject } from '../../platform/api/courierNativeApi';
 import { useCourierFocus } from '../../platform/useCourierFocus';
-import type { CourierAuthSessionManager } from '../auth/courierAuthSession';
+import { courierScopeKey, type CourierAuthSessionManager } from '../auth/courierAuthSession';
 import type { CourierPickupService } from '../pickup/courierPickupService';
 import type { CourierDeliveryAssignmentService } from '../delivery/courierDeliveryAssignmentService';
 
 type Props = {
+  appFocused: () => boolean;
   subject: CourierSubject | null; sites: CourierSite[]; session: CourierAuthSessionManager;
   pickup?: CourierPickupService; assignments?: CourierDeliveryAssignmentService;
   take?: () => void; deliver?: () => void; handback?: () => void; fund?: () => void;
@@ -20,23 +21,25 @@ function summary(page: Page) {
   return page.items.length + suffix + ' nhiệm vụ · ' + page.items.reduce((n, item) => n + item.parcelCount, 0) + suffix + ' kiện';
 }
 
-export function ShiftOverview({ subject, sites, session, pickup, assignments, take, deliver, handback, fund, trips, handover }: Props) {
+export function ShiftOverview({ appFocused, subject, sites, session, pickup, assignments, take, deliver, handback, fund, trips, handover }: Props) {
   const [counts, setCounts] = useState<{ pickup?: string; delivery?: string }>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const scope = courierScopeKey({ subject, sites });
   const turn = useRef(0);
   const invalidate = useCallback(() => { turn.current++; }, []);
   const hide = useCallback(() => { invalidate(); setCounts({}); setBusy(false); }, [invalidate]);
   const focused = useCourierFocus(hide);
   const refresh = useCallback(async (context = false) => {
-    if (!focused()) return;
+    if (!appFocused() || !focused()) return;
     const current = ++turn.current;
     setBusy(true);
     setError('');
     setCounts({});
     try {
       if (context) await session.reloadContext();
-      if (turn.current !== current || !focused()) return;
+      // A scope change mounts a new overview which owns the next read.
+      if (turn.current !== current || !focused() || courierScopeKey(session.getSnapshot()) !== scope) return;
       const unavailable = () => 'Chưa tải được danh sách';
       const [takeSummary, deliveries] = await Promise.all([
         pickup?.list().then(summary, unavailable), assignments?.list({ limit: 25 }).then(summary, unavailable),
@@ -47,7 +50,7 @@ export function ShiftOverview({ subject, sites, session, pickup, assignments, ta
     } finally {
       if (turn.current === current) setBusy(false);
     }
-  }, [session, pickup, assignments, focused]);
+  }, [session, pickup, assignments, focused, appFocused, scope]);
   useEffect(() => {
     void Promise.resolve().then(() => refresh());
     return invalidate;
@@ -76,6 +79,7 @@ export function ShiftOverview({ subject, sites, session, pickup, assignments, ta
       {!actions.some(row => row[3]) && <Text style={styles.caption}>Chưa có tác vụ khả dụng tại điểm được phân công.</Text>}
       {actions.map(([icon, title, subtitle, onPress]) => onPress &&
         <Pressable key={title} onPress={onPress} accessibilityRole="button"
+          accessibilityLabel={title} accessibilityHint={subtitle}
           style={({ pressed }) => [styles.card, pressed && styles.pressed]}>
           <View style={styles.glyph}><CourierIcon name={icon} /></View>
           <View style={styles.main}>

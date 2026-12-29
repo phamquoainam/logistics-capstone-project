@@ -602,6 +602,64 @@ describe('CUR-01 Courier Native Authentication & Mobile Shell', () => {
     expect(peek()).toBeNull();
   });
 
+  test('pickup remains accessible by name after a site change and only reads the new scope once', async () => {
+    const previous = AppState.currentState;
+    AppState.currentState = 'active';
+    try {
+      const read = jest.fn(async () => ({ items: [], nextAfter: null }));
+      const api = createMockApi({ getCourierPickupAssignments: read });
+      const { store } = createMemoryTokenStore(VALID_SESSION.refreshToken);
+      const site = { ...(await api.getSites('test')).items[0], permissions: ['PICKUP_TASK_READ'] };
+      jest.mocked(api.getSites).mockResolvedValueOnce({ items: [site, {
+        ...site, id: '33333333-3333-4333-8333-333333333333', name: 'Trạm Quận 3', code: 'STA-HCM-03',
+      }] }).mockResolvedValue({ items: [site] });
+      const screen = await render(<App api={api} tokenStore={store} pickupEnabled />);
+      await screen.findByText('0 nhiệm vụ · 0 kiện');
+      expect(read).toHaveBeenCalledTimes(1);
+      await fireEvent.press(screen.getByTestId('home-refresh-button'));
+      await screen.findByText('Trạm Quận 1');
+      await screen.findByText('0 nhiệm vụ · 0 kiện');
+      expect(read).toHaveBeenCalledTimes(2);
+      await fireEvent.press(screen.getByRole('button', { name: 'Lấy hàng' }));
+      expect(await screen.findByText('Bạn chưa có nhiệm vụ lấy hàng đang mở.')).toBeOnTheScreen();
+      expect(api.getCourierDeliveryAssignments).not.toHaveBeenCalled();
+    } finally { AppState.currentState = previous; }
+  });
+
+  test('a site change under the Android notification shade waits for explicit refresh', async () => {
+    const previous = AppState.currentState;
+    AppState.currentState = 'active';
+    const existingMock = jest.isMockFunction(AppState.addEventListener);
+    const listeners = jest.spyOn(AppState, 'addEventListener');
+    const start = listeners.mock.calls.length;
+    function emit(event: 'blur' | 'focus') {
+      for (const [name, callback] of listeners.mock.calls.slice(start)) if (name === event) callback('active');
+    }
+    try {
+      const read = jest.fn(async () => ({ items: [], nextAfter: null }));
+      const api = createMockApi({ getCourierPickupAssignments: read });
+      const { store } = createMemoryTokenStore(VALID_SESSION.refreshToken);
+      const site = { ...(await api.getSites('test')).items[0], permissions: ['PICKUP_TASK_READ'] };
+      const next = { items: [{ ...site, version: 2, name: 'Trạm mới' }] };
+      jest.mocked(api.getSites).mockResolvedValueOnce({ items: [site] })
+        .mockImplementationOnce(async () => { emit('blur'); return next; })
+        .mockResolvedValue(next);
+      const screen = await render(<App api={api} tokenStore={store} pickupEnabled />);
+      await screen.findByText('0 nhiệm vụ · 0 kiện');
+      await fireEvent.press(screen.getByTestId('home-refresh-button'));
+      await screen.findByText('Trạm mới');
+      await act(async () => emit('focus'));
+      expect(read).toHaveBeenCalledTimes(1);
+      expect(screen.queryByText('0 nhiệm vụ · 0 kiện')).toBeNull();
+      await fireEvent.press(screen.getByTestId('home-refresh-button'));
+      await screen.findByText('0 nhiệm vụ · 0 kiện');
+      expect(read).toHaveBeenCalledTimes(2);
+    } finally {
+      if (!existingMock) listeners.mockRestore();
+      AppState.currentState = previous;
+    }
+  });
+
   test('losing the last site removes shift actions instead of restoring legacy delivery access', async () => {
     const previous = AppState.currentState;
     AppState.currentState = 'active';
