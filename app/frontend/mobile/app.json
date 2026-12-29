@@ -35,6 +35,21 @@
       "expo-asset",
       "expo-sqlite",
       [
+        "expo-font",
+        {
+          "android": {
+            "fonts": [{
+              "fontFamily": "BeVietnamPro",
+              "fontDefinitions": [
+                { "path": "./assets/fonts/BeVietnamPro-Regular.ttf", "weight": 400 },
+                { "path": "./assets/fonts/BeVietnamPro-SemiBold.ttf", "weight": 600 },
+                { "path": "./assets/fonts/BeVietnamPro-Bold.ttf", "weight": 700 }
+              ]
+            }]
+          }
+        }
+      ],
+      [
         "expo-camera",
         {
           "cameraPermission": "Cho phép ArgoPost Courier quét mã bàn giao.",

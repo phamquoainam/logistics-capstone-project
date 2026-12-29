@@ -553,7 +553,7 @@ function CourierLinehaulHandoverState({
         ) : null}
 
         {loading && trips.length === 0 ? (
-          <ActivityIndicator testID="handover-loading" color="#0f52ba" />
+          <ActivityIndicator testID="handover-loading" color="#161616" />
         ) : trips.length === 0 && !nextAfter ? (
           !errorMessage && !pendingRecovery && (
             <Text testID="handover-empty" style={styles.metaText}>
@@ -593,7 +593,7 @@ function CourierLinehaulHandoverState({
                 accessibilityRole="button"
               >
                 {loadingMore ? (
-                  <ActivityIndicator color="#0f52ba" />
+                  <ActivityIndicator color="#161616" />
                 ) : (
                   <Text style={styles.secondaryButtonText}>Tải thêm chuyến</Text>
                 )}
@@ -755,7 +755,7 @@ function CourierLinehaulHandoverState({
                     accessibilityRole="button"
                   >
                     {busy ? (
-                      <ActivityIndicator color="#ffffff" />
+                      <ActivityIndicator color="#161616" />
                     ) : (
                       <Text style={styles.primaryButtonText}>
                         Gửi xác nhận Courier
@@ -810,16 +810,16 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     color: courierTheme.colors.ink,
-    fontSize: 16,
+    fontFamily: 'BeVietnamPro', fontSize: 16,
     fontWeight: '700',
   },
   metaText: {
     color: courierTheme.colors.muted,
-    fontSize: 13,
+    fontFamily: 'BeVietnamPro', fontSize: 13,
   },
   subheading: {
     color: '#223548',
-    fontSize: 14,
+    fontFamily: 'BeVietnamPro', fontSize: 14,
     fontWeight: '700',
   },
   tripList: {
@@ -827,18 +827,18 @@ const styles = StyleSheet.create({
   },
   tripItem: {
     borderWidth: 1,
-    borderColor: '#d9e0e6',
+    borderColor: '#DCDED5',
     borderRadius: 6,
     padding: 10,
     gap: 3,
   },
   tripItemSelected: {
-    borderColor: '#0f52ba',
+    borderColor: '#161616',
     backgroundColor: '#f2f7ff',
   },
   tripCode: {
-    color: '#12263a',
-    fontSize: 14,
+    color: '#161616',
+    fontFamily: 'BeVietnamPro', fontSize: 14,
     fontWeight: '700',
   },
   parcelRow: {
@@ -847,17 +847,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
     borderTopWidth: 1,
-    borderTopColor: '#edf1f5',
+    borderTopColor: '#DCDED5',
     paddingVertical: 8,
   },
   parcelBarcode: {
     flex: 1,
-    color: '#12263a',
-    fontSize: 13,
+    color: '#161616',
+    fontFamily: 'BeVietnamPro', fontSize: 13,
   },
   successText: {
     color: '#1b5e20',
-    fontSize: 12,
+    fontFamily: 'BeVietnamPro', fontSize: 12,
   },
   cameraSection: {
     gap: 8,
@@ -866,7 +866,7 @@ const styles = StyleSheet.create({
     height: 230,
     borderRadius: 8,
     overflow: 'hidden',
-    backgroundColor: '#12263a',
+    backgroundColor: '#161616',
   },
   cameraUnavailable: {
     backgroundColor: '#f4f6f8',
@@ -886,7 +886,7 @@ const styles = StyleSheet.create({
   checklist: {
     gap: 10,
     borderTopWidth: 1,
-    borderTopColor: '#edf1f5',
+    borderTopColor: '#DCDED5',
     paddingTop: 12,
   },
   checkRow: {
@@ -896,13 +896,13 @@ const styles = StyleSheet.create({
     minHeight: courierTheme.minimumTouchSize,
   },
   checkMark: {
-    color: '#0f52ba',
-    fontSize: 22,
+    color: '#161616',
+    fontFamily: 'BeVietnamPro', fontSize: 22,
   },
   primaryButton: {
     minHeight: courierTheme.minimumTouchSize,
     justifyContent: 'center',
-    backgroundColor: courierTheme.colors.action,
+    backgroundColor: courierTheme.colors.accent,
     borderRadius: 6,
     paddingVertical: 12,
     alignItems: 'center',
@@ -911,8 +911,8 @@ const styles = StyleSheet.create({
     opacity: 0.55,
   },
   primaryButtonText: {
-    color: courierTheme.colors.surface,
-    fontSize: 14,
+    color: courierTheme.colors.ink,
+    fontFamily: 'BeVietnamPro', fontSize: 14,
     fontWeight: '600',
   },
   secondaryButton: {
@@ -927,7 +927,7 @@ const styles = StyleSheet.create({
   },
   secondaryButtonText: {
     color: courierTheme.colors.action,
-    fontSize: 13,
+    fontFamily: 'BeVietnamPro', fontSize: 13,
     fontWeight: '600',
   },
   errorBox: {
@@ -939,10 +939,10 @@ const styles = StyleSheet.create({
   },
   errorText: {
     color: '#8a1c17',
-    fontSize: 13,
+    fontFamily: 'BeVietnamPro', fontSize: 13,
   },
   noticeBox: {
-    backgroundColor: '#eaf2ff',
+    backgroundColor: '#EBFABD',
     borderColor: '#b7cff5',
     borderWidth: 1,
     borderRadius: 6,
@@ -950,6 +950,6 @@ const styles = StyleSheet.create({
   },
   noticeText: {
     color: '#153c75',
-    fontSize: 13,
+    fontFamily: 'BeVietnamPro', fontSize: 13,
   },
 });

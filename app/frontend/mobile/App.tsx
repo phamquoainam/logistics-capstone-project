@@ -154,7 +154,7 @@ function CourierApplication({
 
   return (
     <SafeAreaProvider style={styles.container}>
-      <StatusBar style={snapshot.status === 'AUTHENTICATED' ? 'light' : 'dark'} />
+      <StatusBar style="dark" />
       {snapshot.status === 'RESTORING' || snapshot.status === 'SIGNING_OUT' ? (
         <View style={styles.restoringContainer}>
           <ActivityIndicator size="large" color={courierTheme.colors.action} />
@@ -164,7 +164,7 @@ function CourierApplication({
         </View>
       ) : snapshot.status === 'AUTHENTICATED' ? (
         <CourierShell
-          key={baseUrl ?? DEFAULT_BASE_URL}
+          key={JSON.stringify([baseUrl, snapshot.accountId, snapshot.sites.map(s => [s.id, s.permissions])])}
           sessionManager={sessionManager}
           snapshot={snapshot}
           linehaulHandoverService={linehaulHandoverService}
@@ -197,7 +197,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   restoringText: {
-    fontSize: 14,
+    fontFamily: 'BeVietnamPro', fontSize: 14,
     color: courierTheme.colors.ink,
   },
 });

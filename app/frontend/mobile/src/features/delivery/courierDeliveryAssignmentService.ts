@@ -46,7 +46,7 @@ type CodReceiptBatch = {
 
 function scope(snapshot: CourierAuthSnapshot): string {
   return JSON.stringify([snapshot.status, snapshot.accountId, snapshot.subject?.accountId, snapshot.subject?.securityVersion,
-    snapshot.sites.map(site => [site.id, site.type, site.version]).sort((a, b) => String(a[0]).localeCompare(String(b[0])))]);
+    snapshot.sites.map(site => [site.id, site.type, site.version, site.permissions]).sort((a, b) => String(a[0]).localeCompare(String(b[0])))]);
 }
 
 /** Original native session only. Late results cannot restore a prior account/scope. */

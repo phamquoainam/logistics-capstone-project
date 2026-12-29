@@ -63,6 +63,12 @@ export interface CourierSite {
   name: string;
   type: 'STATION' | 'HUB';
   version: number;
+  /** Absent only on legacy hosts. Navigation hints never replace command authorization. */
+  permissions?: readonly string[];
+}
+
+export function siteAllows(site: CourierSite, permission: string) {
+  return site.permissions === undefined || site.permissions.includes(permission);
 }
 
 export interface CourierSitesResponse {
@@ -540,7 +546,7 @@ export function createCourierNativeApiClient(config: {
     const response = await fetchFn(`${baseUrl}${path}`, {
       method: 'GET',
       headers: {
-        Accept: 'application/json',
+        Accept: path === '/api/v1/courier/sites' ? 'application/vnd.argopost.courier-sites.v2+json' : 'application/json',
         Authorization: `Bearer ${accessToken}`,
         'Cache-Control': 'no-store',
       },

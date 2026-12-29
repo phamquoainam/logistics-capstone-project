@@ -1,14 +1,16 @@
 /** Native mapping of the existing ArgoPost workspace foundations. */
 export const courierTheme = {
   colors: {
-    brandOrange: '#ff7a00',
-    action: '#0b2d5b',
-    ink: '#0b2d5b',
-    muted: '#65758b',
-    canvas: '#f4f6fa',
+    accent: '#C5FF37',
+    selected: '#EBFABD',
+    action: '#161616',
+    ink: '#161616',
+    muted: '#5D6258',
+    canvas: '#F4F2EB',
     surface: '#ffffff',
-    border: '#e5e9f0',
-    fieldBorder: '#b9c4cf',
+    border: '#DCDED5',
+    fieldBorder: '#A5A99E',
+    track: '#405344',
   },
   minimumTouchSize: 48,
 } as const;

@@ -257,9 +257,9 @@ export function CourierCollectionFlow({ assignments, releases, service, load, bi
 const styles = StyleSheet.create({
   section: { gap: 8, paddingVertical: 8 },
   button: { minHeight: courierTheme.minimumTouchSize, justifyContent: 'center', paddingVertical: 8 },
-  action: { color: courierTheme.colors.action, fontWeight: '700', fontSize: 16 },
-  text: { color: courierTheme.colors.ink, fontSize: 15, lineHeight: 22 },
-  amount: { color: courierTheme.colors.ink, fontWeight: '800', fontSize: 24 },
-  primary: { backgroundColor: courierTheme.colors.action, borderRadius: 8, paddingHorizontal: 12 },
-  primaryText: { color: courierTheme.colors.surface, fontWeight: '700', fontSize: 16, textAlign: 'center' },
+  action: { color: courierTheme.colors.action, fontWeight: '700', fontFamily: 'BeVietnamPro', fontSize: 16 },
+  text: { color: courierTheme.colors.ink, fontFamily: 'BeVietnamPro', fontSize: 15, lineHeight: 22 },
+  amount: { color: courierTheme.colors.ink, fontWeight: '700', fontFamily: 'BeVietnamPro', fontSize: 24 },
+  primary: { backgroundColor: courierTheme.colors.accent, borderRadius: 8, paddingHorizontal: 12 },
+  primaryText: { color: courierTheme.colors.ink, fontWeight: '700', fontFamily: 'BeVietnamPro', fontSize: 16, textAlign: 'center' },
 });

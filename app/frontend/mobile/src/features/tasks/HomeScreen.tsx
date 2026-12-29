@@ -16,12 +16,13 @@ import {
   View,
 } from 'react-native';
 
-import type { CourierSite, CourierSubject } from '../../platform/api/courierNativeApi';
+import { siteAllows, type CourierSite, type CourierSubject } from '../../platform/api/courierNativeApi';
 import { courierTheme } from '../../components/courierTheme';
 import type { CourierAuthSessionManager } from '../auth/courierAuthSession';
 import { formatCourierAuthError } from '../auth/courierErrorMessages';
 
 interface HomeScreenProps {
+  initial?: 'HOME' | 'PICKUP' | 'TASKS' | 'FUND' | 'RETURN';
   sessionManager: CourierAuthSessionManager;
   subject: CourierSubject | null;
   sites: CourierSite[];
@@ -31,17 +32,25 @@ interface HomeScreenProps {
   deliveryCompletion?: CourierDeliveryCompletionService;
 }
 
-export function HomeScreen({ sessionManager, subject, sites, deliveryAssignments, pickup, deliveryRelease, deliveryCompletion }: HomeScreenProps) {
-  const [taskScope, setTaskScope] = useState<string | null>(null);
-  const selection = deliveryAssignments?.canSelectRemittance;
-  const handbacks = deliveryAssignments?.routesHandbacks;
-  const scope = (pickup || selection || handbacks) && subject && sites.some(site => site.type === 'STATION')
-    ? JSON.stringify([subject.accountId, subject.securityVersion, sites.map(site => [site.id, site.version]).sort()])
+export function HomeScreen({ initial, sessionManager, subject, sites, deliveryAssignments, pickup, deliveryRelease, deliveryCompletion }: HomeScreenProps) {
+  const legacy = !sites.some(site => site.permissions !== undefined);
+  const stations = (permission: string) => sites.filter(site => site.type === 'STATION' && siteAllows(site, permission));
+  const pickupSites = stations('PICKUP_TASK_READ');
+  const fundSites = stations('COD_REMITTANCE_READ');
+  const handbackSites = stations('DELIVERY_HANDBACK_CONFIRM');
+  const delivery = legacy || sites.some(site => siteAllows(site, 'DELIVERY_ASSIGNMENT_READ'));
+  const selection = deliveryAssignments?.canSelectRemittance && fundSites.length > 0;
+  const handbacks = deliveryAssignments?.routesHandbacks && handbackSites.length > 0;
+  const canTake = pickup?.showPersonal && pickupSites.length > 0;
+  const scope = subject && (canTake || selection || handbacks || (legacy && pickup?.showTeam))
+    ? JSON.stringify([subject.accountId, subject.securityVersion, sites.map(site => [site.id, site.version, site.permissions]).sort()])
     : null;
-  const returning = scope !== null && handbacks && taskScope === 'handback:' + scope;
+  const [taskScope, setTaskScope] = useState<string | null>(() =>
+    initial === 'FUND' ? 'fund:' + scope : initial === 'RETURN' ? 'handback:' + scope : initial === 'PICKUP' ? scope : null);
+  const returning = scope !== null && handbacks && (taskScope === 'handback:' + scope || (!delivery && !canTake && !taskScope));
   const choosing = scope !== null && selection && taskScope === 'fund:' + scope;
-  const taking = scope !== null && pickup?.showPersonal && taskScope === scope;
-  const viewingTeam = scope !== null && pickup?.showTeam && taskScope === 'team:' + scope;
+  const viewingTeam = legacy && scope !== null && pickup?.showTeam && taskScope === 'team:' + scope;
+  const taking = scope !== null && canTake && !returning && !choosing && !viewingTeam && (!delivery || taskScope === scope);
   const [refreshSequence, setRefreshSequence] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -75,12 +84,12 @@ export function HomeScreen({ sessionManager, subject, sites, deliveryAssignments
   }
 
   return (
-    <ScrollView ref={scroll}>
+    <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
       <View ref={content} collapsable={false} style={styles.container}>
         <View style={styles.headerRow}>
           <View style={styles.identity}>
             <Text accessibilityRole="header" style={styles.greeting}>
-              {subject ? subject.displayName : 'Courier'}
+              {initial === 'FUND' ? 'Thu hộ của tôi' : legacy ? subject?.displayName ?? 'Courier' : 'Nhiệm vụ'}
             </Text>
           </View>
           <Pressable
@@ -106,32 +115,32 @@ export function HomeScreen({ sessionManager, subject, sites, deliveryAssignments
           </View>
         ) : null}
 
-        {scope && <View style={[styles.tasks, (selection || handbacks) && styles.wrapTasks]}>
-          {[{ label: 'Giao hàng', value: null },
-            ...(pickup?.showPersonal ? [{ label: 'Lấy hàng', value: scope }] : []),
+        {scope && initial !== 'FUND' && <View style={[styles.tasks, (selection || handbacks) && styles.wrapTasks]}>
+          {[...(delivery ? [{ label: 'Giao hàng', value: null }] : []),
+            ...(canTake ? [{ label: 'Lấy hàng', value: scope }] : []),
             ...(handbacks ? [{ label: 'Trả về trạm', value: 'handback:' + scope }] : []),
-            ...(selection ? [{ label: 'Nộp quỹ', value: 'fund:' + scope }] : []),
-            ...(pickup?.showTeam ? [{ label: 'Đội lấy hàng', value: 'team:' + scope }] : []),
+            ...(legacy && selection ? [{ label: 'Nộp quỹ', value: 'fund:' + scope }] : []),
+            ...(legacy && pickup?.showTeam ? [{ label: 'Đội lấy hàng', value: 'team:' + scope }] : []),
           ].map(({ label, value }) => {
-            const selected = value === (taking || viewingTeam || choosing || returning ? taskScope : null);
+            const selected = value === (taking ? scope : returning ? 'handback:' + scope : viewingTeam || choosing ? taskScope : null);
             return <Pressable key={label} accessibilityRole="tab" accessibilityState={{ selected }}
-              onPress={() => setTaskScope(value)}
+              onPress={() => { setTaskScope(value); scroll.current?.scrollTo({ y: 0 }); }}
               style={[styles.task, (selection || handbacks) && styles.fundTask, selected && styles.selectedTask]}>
               <Text style={[styles.refreshText, selected && styles.selectedText]}>{label}</Text>
             </Pressable>;
           })}
         </View>}
         {returning && subject && deliveryAssignments && scope ? (
-          !refreshing && !errorMessage && <CourierHandbackPanel key={scope} sites={sites} service={deliveryAssignments} />
+          !refreshing && !errorMessage && <CourierHandbackPanel key={scope} sites={handbackSites} service={deliveryAssignments} />
         ) : choosing && subject && deliveryAssignments ? (
-          !refreshing && !errorMessage && <CourierRemittanceSelectionPanel key={scope} sites={sites}
+          !refreshing && !errorMessage && <CourierRemittanceSelectionPanel key={scope} sites={fundSites}
             service={deliveryAssignments} courierId={subject.accountId} />
         ) : viewingTeam && pickup ? (
           !refreshing && !errorMessage && <PickupTeamPanel key={scope} service={pickup} sites={sites} />
         ) : taking && pickup ? (
-          !refreshing && !errorMessage && <CourierPickupPanel key={scope} service={pickup} sites={sites} />
+          !refreshing && !errorMessage && <CourierPickupPanel key={scope} service={pickup} sites={pickupSites} />
         ) : (
-          !refreshing && !errorMessage && <CourierDeliveryAssignmentsPanel service={deliveryAssignments} releaseService={deliveryRelease} completionService={deliveryCompletion} accountId={subject?.accountId ?? null}
+          delivery && !refreshing && !errorMessage && <CourierDeliveryAssignmentsPanel service={deliveryAssignments} releaseService={deliveryRelease} completionService={deliveryCompletion} accountId={subject?.accountId ?? null}
             securityVersion={subject?.securityVersion ?? null} sites={sites} refreshSequence={refreshSequence} revealPod={revealPod} />
         )}
 
@@ -167,11 +176,11 @@ const styles = StyleSheet.create({
   fundTask: { flexBasis: '45%', flexGrow: 1 },
   task: { flex: 1, minHeight: courierTheme.minimumTouchSize, justifyContent: 'center', alignItems: 'center',
     padding: 8, borderRadius: 10, borderBottomWidth: 3, borderBottomColor: 'transparent' },
-  selectedTask: { backgroundColor: courierTheme.colors.action, borderBottomColor: courierTheme.colors.brandOrange },
-  selectedText: { color: courierTheme.colors.surface },
+  selectedTask: { backgroundColor: courierTheme.colors.selected, borderBottomColor: courierTheme.colors.track },
+  selectedText: { color: courierTheme.colors.ink },
   container: {
     padding: 16,
-    gap: 14,
+    gap: 16,
   },
   headerRow: {
     flexDirection: 'row',
@@ -183,7 +192,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   greeting: {
-    fontSize: 17,
+    fontFamily: 'BeVietnamPro', fontSize: 26,
     fontWeight: '700',
     color: courierTheme.colors.ink,
   },
@@ -203,7 +212,7 @@ const styles = StyleSheet.create({
   },
   refreshText: {
     color: courierTheme.colors.action,
-    fontSize: 13,
+    fontFamily: 'BeVietnamPro', fontSize: 13,
     fontWeight: '600',
   },
   section: {
@@ -223,12 +232,12 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     flex: 1,
-    fontSize: 15,
+    fontFamily: 'BeVietnamPro', fontSize: 15,
     fontWeight: '700',
     color: courierTheme.colors.ink,
   },
   emptyText: {
-    fontSize: 14,
+    fontFamily: 'BeVietnamPro', fontSize: 14,
     color: courierTheme.colors.muted,
     paddingBottom: 10,
   },
@@ -238,12 +247,12 @@ const styles = StyleSheet.create({
     borderTopColor: courierTheme.colors.border,
   },
   siteName: {
-    fontSize: 14,
+    fontFamily: 'BeVietnamPro', fontSize: 14,
     fontWeight: '600',
     color: courierTheme.colors.ink,
   },
   siteMeta: {
-    fontSize: 12,
+    fontFamily: 'BeVietnamPro', fontSize: 12,
     color: courierTheme.colors.muted,
     marginTop: 2,
   },
@@ -256,6 +265,6 @@ const styles = StyleSheet.create({
   },
   errorText: {
     color: '#8a1c17',
-    fontSize: 13,
+    fontFamily: 'BeVietnamPro', fontSize: 13,
   },
 });

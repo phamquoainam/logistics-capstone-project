@@ -170,14 +170,14 @@ export function CourierHandbackPanel({ service, sites }: { service: CourierDeliv
 const { colors, minimumTouchSize } = courierTheme;
 const styles = StyleSheet.create({
   section: { backgroundColor: colors.surface, gap: 12, padding: 14, borderRadius: 10 },
-  title: { color: colors.ink, fontSize: 20, fontWeight: '700' },
-  heading: { color: colors.ink, fontSize: 16, fontWeight: '700' },
-  text: { color: colors.ink, fontSize: 16, lineHeight: 23 },
-  parcel: { gap: 4, padding: 12, backgroundColor: colors.canvas, borderLeftWidth: 4, borderLeftColor: colors.brandOrange },
+  title: { color: colors.ink, fontFamily: 'BeVietnamPro', fontSize: 20, fontWeight: '700' },
+  heading: { color: colors.ink, fontFamily: 'BeVietnamPro', fontSize: 16, fontWeight: '700' },
+  text: { color: colors.ink, fontFamily: 'BeVietnamPro', fontSize: 16, lineHeight: 23 },
+  parcel: { gap: 4, padding: 12, backgroundColor: colors.canvas, borderLeftWidth: 4, borderLeftColor: colors.accent },
   button: { minHeight: minimumTouchSize, justifyContent: 'center', padding: 12, borderRadius: 8,
     borderWidth: 1, borderColor: colors.fieldBorder },
-  action: { color: colors.action, fontSize: 16, fontWeight: '600' },
-  primary: { backgroundColor: colors.action, borderColor: colors.action },
-  inverse: { color: colors.surface },
+  action: { color: colors.action, fontFamily: 'BeVietnamPro', fontSize: 16, fontWeight: '600' },
+  primary: { backgroundColor: colors.accent, borderColor: colors.action },
+  inverse: { color: colors.ink },
   pressed: { opacity: 0.72 },
 });
