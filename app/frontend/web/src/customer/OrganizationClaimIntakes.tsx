@@ -37,7 +37,7 @@ export function OrganizationClaimIntakes({ context, ticketId, writable, initialI
       {detail ? <ol className="os-conversation">{detail.events.map(e => <li key={e.id}>
         <header><strong>{e.authorKind === 'SUPPORT' ? 'CSKH ArgoPost' : 'Doanh nghiệp'}</strong><time>{shipmentDate(e.occurredAt)}</time></header>
         <p>{e.message}</p></li>)}</ol> : <dl><div><dt>Doanh nghiệp</dt><dd>{context.displayName}</dd></div></dl>}
-      <p>Tiếp nhận hồ sơ chưa xác nhận mất hàng hay quyền được bồi thường.</p>
+      <p>Hồ sơ này không phải quyết định bồi thường hoặc xác nhận mất hàng.</p>
     </aside>
   </section>;
 }
