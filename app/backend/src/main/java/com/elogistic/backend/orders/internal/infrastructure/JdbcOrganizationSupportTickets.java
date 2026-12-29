@@ -19,7 +19,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 /** Orders owns Support. All methods join the current Identity transaction and Merchant scope. */
 public final class JdbcOrganizationSupportTickets implements OrganizationSupportTickets {
     private final DataSource source;private final JdbcTemplate jdbc;private final BusinessShipments shipments;private final Clock clock;private final boolean enabled;
-    private final boolean slaEnabled;
+    private final boolean slaEnabled,claimsEnabled;
     private final Map<String,SecretKeySpec> keys;private final String activeKey;
     private static final Set<String> MERCHANT_OPS=Set.of("CREATE","REPLY","REQUEST_REVIEW","ACKNOWLEDGE","ASSIGN","PREFERENCES","READ_NOTICE");
     private static final Set<String> STAFF_OPS=Set.of("CARRIER_ASSIGN","CARRIER_REPLY","CARRIER_TRANSITION");
@@ -27,7 +27,8 @@ public final class JdbcOrganizationSupportTickets implements OrganizationSupport
     private record Ticket(Summary summary,Long resolution,boolean review){}
     private record Stored(UUID id,UUID organization,UUID actor,String operation,UUID key,String kind,UUID target,long original,long result,String kid,byte[] fingerprint){}
     private record Query(String sql,List<Object> args){}
-    public JdbcOrganizationSupportTickets(DataSource source,BusinessShipments shipments,Clock clock,boolean enabled,Map<String,byte[]> supplied,String current,boolean slaEnabled){
+    public JdbcOrganizationSupportTickets(DataSource source,BusinessShipments shipments,Clock clock,boolean enabled,Map<String,byte[]> supplied,String current,boolean slaEnabled,boolean claimsEnabled){
+        this.claimsEnabled=enabled&&claimsEnabled;
         this.slaEnabled=enabled&&slaEnabled;
         this.source=Objects.requireNonNull(source);jdbc=new JdbcTemplate(source);this.shipments=Objects.requireNonNull(shipments);this.clock=Objects.requireNonNull(clock);this.enabled=enabled;
         if(supplied==null||supplied.isEmpty()||!supplied.containsKey(current))throw new IllegalArgumentException("SUPPORT_RECEIPT_KEYS_REQUIRED");
@@ -154,7 +155,9 @@ public final class JdbcOrganizationSupportTickets implements OrganizationSupport
     @Override public SupportTickets.DeskPage<Summary> inbox(StaffAccess a,UUID organization,int page,SupportTickets.Inbox filters){
         admit(a::requireCurrent);id(organization);page(page);
         if(!JdbcSupportInbox.valid(filters,true))throw fail("VALIDATION_FAILED");
+        if("CLAIM".equals(filters.linked())&&!claimsEnabled)throw fail("CLAIM_INTAKE_DISABLED");
         staff(a,organization,filters.mine()?"SUPPORT_HANDLE":"SUPPORT_TRIAGE",null);
+        if(filters.deadline()!=null&&!slaEnabled)throw fail("SUPPORT_SLA_UNAVAILABLE");
         return JdbcSupportInbox.read(jdbc,organization,a.accountId(),page,filters,slaEnabled,now(),this::row,t->summary(t,true));
     }
     @Override public Detail assigned(StaffAccess a,UUID target){admit(a::requireCurrent);var t=ticket(target,null);staff(a,t.summary.organizationId(),"SUPPORT_HANDLE",target);return detail(t,null,true);}

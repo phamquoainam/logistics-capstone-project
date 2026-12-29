@@ -82,7 +82,7 @@ public final class OrganizationSupportHttp {
     @PostMapping(BASE+"/support-notices/{id}/read") public ResponseEntity<Notice> read(@PathVariable String organizationId,@PathVariable String id,HttpServletRequest r)throws IOException{body(r,Set.of(),Set.of());UUID target=uuid(id),key=key(r);long expected=version(r,"v",false);var n=execute(organizationId,a->tickets.read(a,target,expected,key));return ResponseEntity.ok().eTag("\"v"+n.version()+"\"").body(n);}
     @GetMapping(STAFF+"/organization-queue") public Object queue(HttpServletRequest r){
         boolean inbox=r.getParameter("box")!=null;
-        query(r,inbox?Set.of("organizationId","page","size","box","state","category","code","deadline","shipmentId"):Set.of("organizationId","page","size"));
+        query(r,inbox?Set.of("organizationId","page","size","box","state","category","code","deadline","shipmentId","linked"):Set.of("organizationId","page","size"));
         if(number(r.getParameter("size"),20)!=20)throw problem(400,"VALIDATION_FAILED");
         UUID org=uuid(r.getParameter("organizationId"));int page=number(r.getParameter("page"),0);
         if(!inbox)return staff(Set.of(),a->tickets.queue(a,org,page));

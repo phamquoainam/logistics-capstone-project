@@ -110,3 +110,22 @@
   .sd .sd-filters :is(input,select) { flex: 1 1 100%; }
   .sd :is(button,input,select) { min-height: 44px; }
 }
+
+.sd .sd-overview { display: grid; grid-template-columns: minmax(0,1fr) minmax(204px,26%); gap: 20px; align-items: start; }
+.sd .sd-priority { display: grid; gap: 16px; }
+.sd .sd-priority a:not(.sd-primary) { padding-block: 12px; border-bottom: 1px solid var(--sd-line); }
+.sd .sd-priority .sd-primary { text-align: center; }
+.sd .sd-overview .sd-list :is(th,td):nth-child(3), .sd .sd-overview .sd-list :is(th,td):nth-child(6) { display: none; }
+@media (max-width: 1200px) { .sd .sd-overview { grid-template-columns: minmax(0,1fr); } }
+
+.sd .sd-claims { list-style: none; padding: 0; }
+.sd .sd-claims button { display: grid; grid-template-columns: 1fr 2fr 2fr 1fr; width: 100%; text-align: left; gap: 12px; padding: 16px; }
+.sd .sd-claims button[aria-pressed=true] { background: #f3fadd; }
+.sd .sd-claim { display: grid; align-items: start; grid-template-columns: minmax(0,2fr) minmax(240px,1fr); gap: 24px; }
+.sd .sd-claim article { display: grid; gap: 16px; }
+.sd .sd-claim .os-conversation { margin-top: 16px; }
+.sd .sd-claim .os-conversation li { border: none; border-left: 2px solid var(--sd-line); border-radius: 0; padding: 4px 12px; }
+@media (max-width: 860px) {
+  .sd .sd-claims button { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .sd .sd-claim { grid-template-columns: minmax(0,1fr); }
+}

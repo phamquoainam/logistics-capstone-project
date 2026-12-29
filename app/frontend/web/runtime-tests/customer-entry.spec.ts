@@ -339,6 +339,9 @@ test('personal support ticket uses real staff assignment conversation review and
     expect(staffWrites).toHaveLength(2);
     expect(staffReceiptReads).toEqual(['/api/v1/support-operations/receipts/ASSIGN/' + staffWrites[0].key, '/api/v1/support-operations/receipts/TRANSITION/' + staffWrites[1].key]);
     await staffPage.unroute('**' + transitionPath);
+    await staffPage.goto('/staff/cases?scope=personal&view=mine');
+    await staffPage.getByRole('button', { name: 'Synthetic browser support', exact: true }).click();
+    await expect(staffPage.locator('.su-conversation')).toContainText('Synthetic investigation started');
     await staffPage.getByLabel('Nội dung công khai cho khách hàng').fill('Synthetic information requested'); await staffPage.getByRole('button', { name: 'Yêu cầu bổ sung', exact: true }).click(); await expect(staffPage.locator('.su-metadata')).toContainText('Cần bổ sung');
     await page.getByRole('button', { name: 'Cập nhật hội thoại', exact: true }).click(); await expect(page.locator('.su-metadata')).toContainText('Cần bổ sung'); await page.getByLabel('Nội dung phản hồi').fill('Synthetic customer clarification'); await page.getByRole('button', { name: 'Gửi phản hồi', exact: true }).click(); await expect(page.locator('.su-metadata')).toContainText('Đang xử lý');
     await staffPage.getByRole('button', { name: 'Tải lại dữ liệu hỗ trợ', exact: true }).click(); await expect(staffPage.locator('.su-conversation')).toContainText('Synthetic customer clarification'); await staffPage.getByLabel('Nội dung công khai cho khách hàng').fill('Synthetic first resolution'); await staffPage.getByRole('button', { name: 'Gửi kết quả giải quyết', exact: true }).click(); await staffPage.getByRole('dialog').getByRole('button', { name: 'Gửi kết quả' }).click(); await expect(staffPage.locator('.su-metadata')).toContainText('Đã giải quyết');

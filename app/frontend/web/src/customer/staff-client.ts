@@ -485,14 +485,14 @@ export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING'
     claimIntake: (org: string, id: string) => ports.lock(() => authorized('support-operations/organization-claim-intakes/' + requireId(id), v => claimDetail(v, requireId(org), id))),
     commandClaim: (org: string, id: string, action: string, message: string, version: number, key: string) => ports.lock(() => { if (!['BEGIN_REVIEW', 'REQUEST_INFORMATION', 'CLOSE_WITHOUT_DECISION'].includes(action)) throw new CustomerApiError('VALIDATION_FAILED'); return authorized('support-operations/organization-claim-intakes/' + requireId(id) + '/commands', v => claimDetail(v, requireId(org), id), 'POST', { action, message }, key, version); }),
     supportInbox: (organization: string | null, page: number, filters: {
-      box: 'MINE' | 'UNASSIGNED'; state?: string; category?: string; code?: string; shipmentId?: string; deadline?: string;
+      box: 'MINE' | 'UNASSIGNED'; state?: string; category?: string; code?: string; shipmentId?: string; deadline?: string; linked?: 'CLAIM' | 'SHIPMENT';
     }) => ports.lock(() => {
       if (purpose !== 'SUPPORT') throw new CustomerApiError('AUTHORITY_REQUIRED');
       if (!Number.isSafeInteger(page) || page < 0 || page > 100000 || !['MINE', 'UNASSIGNED'].includes(filters.box)
         || (filters.code && !/^(?:AP-(?:OS)?T-)?[0-9a-f]{4,32}$/i.test(filters.code))) throw new CustomerApiError('VALIDATION_FAILED');
       const query = new URLSearchParams({ page: String(page), size: '20', box: filters.box });
       if (organization !== null) query.set('organizationId', requireId(organization));
-      for (const key of ['category', 'state', 'deadline', 'code'] as const) if (filters[key]) query.set(key, filters[key]);
+      for (const key of ['category', 'state', 'deadline', 'code', 'linked'] as const) if (filters[key]) query.set(key, filters[key]);
       if (filters.shipmentId) query.set('shipmentId', requireId(filters.shipmentId));
       return authorized('support-operations/' + (organization ? 'organization-queue?' : 'queue?') + query, value => {
         if (!value || typeof value !== 'object' || !('total' in value) || typeof value.total !== 'number' || !Number.isSafeInteger(value.total) || value.total < 0) throw invalid();

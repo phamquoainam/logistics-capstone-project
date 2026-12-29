@@ -24,6 +24,8 @@ final class JdbcSupportInbox {
                     || Set.of("OPEN", "REVIEW").contains(filters.state()))
                 && (filters.category() == null || categories.contains(filters.category()))
                 && (filters.code() == null || filters.code().matches("(?i)(?:AP-(?:OS)?T-)?[0-9a-f]{4,32}"))
+                && (filters.linked() == null || filters.mine() && ("SHIPMENT".equals(filters.linked())
+                    || business && "CLAIM".equals(filters.linked())))
                 && (filters.deadline() == null || Set.of("PUBLISHED", "OVERDUE").contains(filters.deadline()));
     }
 
@@ -47,6 +49,11 @@ final class JdbcSupportInbox {
         if (filters.code() != null) { sql += " AND strpos(lower(t.code),lower(?))>0"; args.add(filters.code()); }
         if (filters.shipmentId() != null) { sql += " AND t.shipment_id=?"; args.add(filters.shipmentId()); }
 
+        if (filters.linked() != null) sql += " AND t.kind='SHIPMENT'";
+        if ("CLAIM".equals(filters.linked())) {
+            sql += " AND EXISTS (SELECT 1 FROM orders.organization_claim_intake c WHERE c.ticket_id=t.id"
+                    + " AND c.organization_id=t.organization_id AND c.shipment_id=t.shipment_id)";
+        }
         String order = "t.updated_at DESC,t.id";
         if (filters.deadline() != null) {
             if (!slaEnabled) return new DeskPage<>(java.util.List.of(),page,20,false,0);
