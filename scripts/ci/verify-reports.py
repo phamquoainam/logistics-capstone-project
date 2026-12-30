@@ -1036,6 +1036,8 @@ SHIPMENT_NOTICE_CONSUMER_UNIT_REQUIRED = {
 }
 REQUIRED.update(SHIPMENT_NOTICE_CONSUMER_UNIT_REQUIRED)
 REQUIRED[BASE + 'workflow.internal.web.CustomerLinehaulTrackingHttpTests'] = [
+    'afterSalesExposesOnlyOwnedEventsAndScopedFreight',
+    'afterSalesDeniesBeforeReadingSourcesAndOnLateRevocation',
     'personalAndBusinessProjectionUsesEventCursorAndNeverDisclosesGlobalPositionOrOperationalMetadata',
     'owningResourceDenialPrecedesSourceAvailabilityAndCursorLookupAndRevocationCannotReturnStaleData',
     'queryIdentifiersBodyAndOriginAreClosedBeforeAnySourceRead',
@@ -2700,7 +2702,21 @@ REQUIRED[BASE + 'workflow.internal.web.CourierRemittanceReceiptHttpTests'] = [
     'submissionRequiresBothFlagsAndIsolatedNativeProfile',
     'submitAdmissionProtectsPreviewAndReplayEvenWithOriginalKey',
 ]
+REQUIRED[BASE + 'dispatch.internal.infrastructure.OperationsPickupSummaryTests'] = [
+    'countsCurrentUnassignedSlotsAcrossFilteredWindows',
+]
+REQUIRED[BASE + 'workflow.internal.ShipmentJourneyTests'] = [
+    'mixedParcelQueuesMatchListAndRespectLocalRights',
+    'onlyPhysicalReceiptConcludesReturnAndCustomerCannotSeeOperationalFields',
+    'rechecksCurrentAuthorityAndRejectsMissingOrInconsistentSources',
+]
+REQUIRED[BASE + 'workflow.internal.OperationsDashboardTests'] = [
+    'countsAcrossAllPagesAtTheirNativeGrain',
+    'missingPermissionsAndUnavailableSourcesNeverBecomeZero',
+    'siteReadRejectsForeignChangedAndExpiredScope',
+]
 REQUIRED[BASE + 'workflow.internal.web.MerchantStatementHttpTests'] = [
+    'shipmentRequiresBothCurrentScopesAndExactDocument',
     'distinguishesAbsenceFromUnavailableAndExpiresScopedReader',
     'hidesSubstitutedDocumentAndDoesNotLeakFailureDetails',
     'limitsRegistrationToExplicitTestAndSandbox',

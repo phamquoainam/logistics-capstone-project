@@ -22,13 +22,56 @@ import static org.junit.jupiter.api.Assertions.*;
 public final class PickupCalendarPostgresCases {
     private PickupCalendarPostgresCases() {}
 
-    public static void verify(DataSource source, AdminCommandAdmission authority, UUID request, UUID station) {
+    private static JdbcPickupCalendar calendar(DataSource source, AdminCommandAdmission authority) {
         var env = new MockEnvironment().withProperty("shipping.pilot.environment","TEST")
                 .withProperty("identity.admin-dashboard.environment","TEST")
                 .withProperty("customer.rollout","SANDBOX").withProperty("dispatch.network-write.enabled","true")
                 .withProperty("merchant.network-coverage-write.enabled","true")
                 .withProperty("shipping.pilot.pickup-calendar-enabled","true");
-        var calendar = new JdbcPickupCalendar(source,null,authority,env);
+        return new JdbcPickupCalendar(source,null,authority,env);
+    }
+
+    private static Day readDay(DataSource source, AdminCommandAdmission authority, UUID request, UUID station, LocalDate day) {
+        var json = JsonMapper.builder().build();
+        return authority.executeNetwork(request,actor -> json.readValue(new JdbcTemplate(source).queryForObject(
+                "SELECT merchant.read_pickup_calendar(?,?,?,?,?,?,?)",String.class,actor.accountId(),actor.sessionId(),
+                actor.authVersion(),actor.realmId(),"TEST",station,day),Day.class));
+    }
+
+    /** First shared window at a newly created station, through the existing guarded calendar writer. */
+    public static void openRoadSlots(DataSource source, AdminCommandAdmission authority, UUID request,
+                                     UUID station, LocalDate date, int startHour) {
+        var calendar = calendar(source,authority);
+        var before = readDay(source,authority,request,station,date);
+        assertTrue(before.slots().isEmpty());
+        assertFalse(before.closed());
+        var zone = ZoneId.of(before.zoneId());
+        var start = date.atTime(startHour,0).atZone(zone).toInstant();
+        var end = date.atTime(10,0).atZone(zone).toInstant();
+        var ids = new java.util.HashMap<String, UUID>();
+        for (var service : java.util.List.of("ROAD_STANDARD","ROAD_ECO","ROAD_EXPRESS")) {
+            var change = new Window(before.stationVersion(),date,0,"Open scheduled pickup",null,
+                    "ARGO-SIM-COVERAGE-1","SIM-A1",service,start,end,10);
+            var receipt = authority.executeNetwork(request,actor -> calendar.write(actor,station,randomUUID(),change));
+            assertFalse(receipt.replayed());
+            assertEquals(1,receipt.committedVersion());
+            ids.put(service,receipt.targetId());
+        }
+        var after = readDay(source,authority,request,station,date);
+        assertEquals(before.stationVersion(),after.stationVersion());
+        assertEquals(3,after.slots().size());
+        for (var slot : after.slots()) {
+            assertEquals(ids.remove(slot.serviceCode()),slot.id());
+            assertEquals(10,slot.capacity());
+            assertEquals(0,slot.booked());
+            assertEquals(start,slot.startsAt());
+            assertEquals(end,slot.endsAt());
+        }
+        assertTrue(ids.isEmpty());
+    }
+
+    public static void verify(DataSource source, AdminCommandAdmission authority, UUID request, UUID station) {
+        var calendar = calendar(source,authority);
         var jdbc = new JdbcTemplate(source);
         assertFalse(jdbc.queryForObject("""
                 SELECT has_table_privilege(current_user,'merchant.pickup_slot_revision','INSERT,UPDATE,DELETE')
@@ -38,10 +81,7 @@ public final class PickupCalendarPostgresCases {
         var day = LocalDate.now(zone).plusDays(12);
         var start = day.atTime(11,0).atZone(zone).toInstant();
         var end = start.plusSeconds(3600);
-        var json = JsonMapper.builder().build();
-        Supplier<Day> read = () -> authority.executeNetwork(request,actor -> json.readValue(jdbc.queryForObject(
-                "SELECT merchant.read_pickup_calendar(?,?,?,?,?,?,?)",String.class,actor.accountId(),actor.sessionId(),
-                actor.authVersion(),actor.realmId(),"TEST",station,day),Day.class));
+        Supplier<Day> read = () -> readDay(source,authority,request,station,day);
         BiFunction<UUID,Change,Receipt> write = (key,change) -> authority.executeNetwork(request,
                 actor -> calendar.write(actor,station,key,change));
         var site = read.get().stationVersion();

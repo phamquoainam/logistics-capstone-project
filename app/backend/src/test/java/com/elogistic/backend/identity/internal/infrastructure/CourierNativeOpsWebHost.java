@@ -23,7 +23,9 @@ final class CourierNativeOpsWebHost implements AutoCloseable {
     private final Map<Path, String> boundBundle;
     private final Set<String> stationWritePaths;
     private final PickupNativeHttpsRuntime.WebSteps pickup;
-    private final URI backend;private final HttpsServer server;private final ExecutorService executor=Executors.newFixedThreadPool(2);
+    private final URI backend;private final HttpsServer server;
+    // Idle browser TLS preconnects must not occupy every worker in this loopback-only test host.
+    private final ExecutorService executor=Executors.newVirtualThreadPerTaskExecutor();
     private final HttpClient client;private BooleanSupplier alive=()->false;private volatile boolean started,closed;
     CourierNativeOpsWebHost(CourierNativeHttpsPreparation prepared,Path web,Instant originalUntil)throws Exception{
         this(prepared,web,originalUntil,false);

@@ -42,6 +42,12 @@ public interface PickupPoolReads {
 
     Page list(PickupDispatcher dispatcher, Query query);
 
+    /** Overdue requests are unassigned but no longer in the assignable pool. */
+    record Summary(long open, long due, long overdue) {}
+    default Summary summary(PickupDispatcher dispatcher, Ref station) {
+        throw new IllegalStateException("PICKUP_POOL_UNAVAILABLE");
+    }
+
     record Recovery(UUID consentId, UUID requestId, long requestVersion, java.time.Instant start,
                     java.time.Instant end, String zone) {}
 

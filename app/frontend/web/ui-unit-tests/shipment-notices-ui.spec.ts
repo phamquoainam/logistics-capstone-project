@@ -38,6 +38,7 @@ for(const business of [false,true])for(const width of [1280,390]){
     const api=await setup(context,business);await page.setViewportSize({width,height:900});await page.goto(api.path);
     const center=page.locator('.sn-center');await expect(center.getByRole('heading',{name:'Đã ghi nhận bàn giao vận chuyển',exact:true})).toBeVisible();
     await expect(center.locator('.sn-unread')).toHaveText('Chưa đọc: 1');await expect(center.getByRole('link',{name:'Xem hành trình',exact:true})).toHaveAttribute('href',api.shipmentPath);
+    await expect(center.getByRole('link',{name:'Hỗ trợ vận đơn',exact:true})).toHaveAttribute('href',api.shipmentPath.replace('tab=tracking', 'tab=support'));
     await center.getByRole('button',{name:'Đánh dấu đã đọc',exact:true}).click();await expect(center.locator('.sn-unread')).toHaveText('Chưa đọc: 0');
     await expect(center.getByRole('button',{name:'Đánh dấu đã đọc',exact:true})).toHaveCount(0);await expect(center.getByText('Đã đọc',{exact:true})).toBeVisible();
     await page.reload();await expect(center.locator('.sn-unread')).toHaveText('Chưa đọc: 0');

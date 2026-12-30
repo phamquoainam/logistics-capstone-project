@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -22,7 +23,9 @@ public final class BatchStatementChecks {
         JsonNode post(String path, Map<String,Object> body) throws Exception;
     }
 
-    public static void execute(UUID organization, LocalDate day, JsonNode history, CustomerPost customer) throws Exception {
+    public static void execute(UUID organization, LocalDate day, JsonNode history,
+                               List<FreshCodReviewCoverage.CommittedRemittance> counted, UUID held,
+                               CustomerPost customer) throws Exception {
         var paid = readFinance(organization, history);
         assertEquals(day, paid.businessDate());
         assertEquals(CodSettlementHistory.Stage.SUCCEEDED, paid.events().getLast().stage());
@@ -54,6 +57,30 @@ public final class BatchStatementChecks {
         var deductions = new HashMap<UUID,Long>();
         paid.shipments().forEach(s -> shipments.put(s.shipment(), s.amountVnd()));
         paid.deductions().forEach(d -> deductions.put(d.charge(), d.amountVnd()));
+        assertEquals(3, counted.size());
+        assertEquals(3, counted.stream().map(item -> item.shipment()).distinct().count());
+        assertFalse(shipments.containsKey(held));
+        for (var item : counted) {
+            assertEquals(organization, item.organization());
+            var shipment = item.shipment();
+            var progress = customer.post(path + "shipment", Map.of("shipment", shipment.toString()));
+            assertEquals(Set.of("organization","shipment","amountVnd","collected","remitted",
+                    "reconciliation","settlement","businessDate","payment"), progress.propertyNames());
+            assertEquals(organization, id(progress,"organization"));
+            assertEquals(shipment, id(progress,"shipment"));
+            assertEquals(Long.toString(item.collectedVnd()), progress.get("amountVnd").stringValue());
+            assertTrue(progress.get("collected").booleanValue());
+            assertTrue(progress.get("remitted").booleanValue());
+            if (shipment.equals(held)) {
+                assertEquals("HOLD", progress.get("reconciliation").stringValue());
+                for (var field : Set.of("settlement","businessDate","payment")) assertTrue(progress.get(field).isNull());
+            } else {
+                assertEquals(item.collectedVnd(), shipments.get(shipment));
+                assertEquals("MATCHED", progress.get("reconciliation").stringValue());
+                for (var field : Set.of("settlement","businessDate","payment"))
+                    assertEquals(summary.get(field), progress.get(field));
+            }
+        }
         checkItems(detail.get("shipments"), shipments);
         checkItems(detail.get("deductions"), deductions);
     }

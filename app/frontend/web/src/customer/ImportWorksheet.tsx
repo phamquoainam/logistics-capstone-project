@@ -5,6 +5,10 @@ import { importColumns, localCellIssues, hasImportData, parcelColumns, blankParc
 import type { ImportColumn, ImportGridRow, ParcelCell, RawParcel } from './business-import-grid';
 
 export type RowOutcome = BusinessImportRow & { jobId: string };
+export function duplicateSource(row: ImportGridRow, result?: RowOutcome) {
+  return result?.state === 'CONFLICT' && result.input?.sourceChannel === row.cells.sourceChannel.trim()
+    && result.input.sourceOrderReference === row.cells.sourceOrderReference.trim();
+}
 export function ImportIcon({ name }: { name: string }) {
   const path: Record<string, string> = { file: 'M14 2H5v20h14V7ZM14 2v6h5M8 12h8M8 16h8', down: 'M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4', history: 'M3 11a9 9 0 1 1 2 7M3 3v8h8M12 7v5l3 2', undo: 'm8 4-5 5 5 5M3 9h11a6 6 0 0 1 0 12', redo: 'm16 4 5 5-5 5M21 9H10a6 6 0 0 0 0 12', refresh: 'M20 7a9 9 0 0 0-15-2L2 8M2 2v6h6M4 17a9 9 0 0 0 15 2l3-3m0 6v-6h-6', columns: 'M3 4h18v16H3ZM9 4v16M15 4v16', plus: 'M12 4v16M4 12h16', trash: 'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7', expand: 'M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6', search: 'M16 16l5 5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0', check: 'm4 12 5 5L20 6', box: 'm3 7 9-5 9 5v10l-9 5-9-5ZM3 7l9 5 9-5M12 12v10', close: 'm5 5 14 14M5 19 19 5' };
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={path[name] ?? path.file} /></svg>;
@@ -21,8 +25,8 @@ export function outcomeText(row: ImportGridRow, outcome: RowOutcome | undefined,
   if (!checked) return 'Chưa kiểm tra'; return outcome ? { VALID: 'Hợp lệ', INVALID: 'Cần sửa', CONFLICT: 'Trùng nguồn đơn', CREATED: 'Đã lưu nháp' }[outcome.state] : 'Chưa kiểm tra';
 }
 const folded = (value: string) => value.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
-export function WorksheetGrid({ rows, outcomes, checked, selected, visible, search, busy, base, select, selectVisible, edit, paste, active, parcels, errors }: {
-  rows: ImportGridRow[]; outcomes: Record<string, RowOutcome>; checked: boolean; selected: Set<string>; visible: ImportColumn[]; search: string; busy: boolean; base: string;
+export function WorksheetGrid({ rows, outcomes, checked, selected, visible, search, busy, base, keepSheet, select, selectVisible, edit, paste, active, parcels, errors }: {
+  rows: ImportGridRow[]; outcomes: Record<string, RowOutcome>; checked: boolean; selected: Set<string>; visible: ImportColumn[]; search: string; busy: boolean; base: string; keepSheet: boolean;
   select: (id: string, selected: boolean) => void; selectVisible: (ids: string[], selected: boolean) => void; edit: (id: string, field: ImportColumn, value: string) => void;
   paste: (id: string, field: ImportColumn, value: string) => void; active: (id: string, field: ImportColumn) => void; parcels: (id: string) => void; errors: (id: string) => void;
 }) {
@@ -32,7 +36,7 @@ export function WorksheetGrid({ rows, outcomes, checked, selected, visible, sear
   const data = view.filter(({ row }) => hasImportData(row) || outcomes[row.id]), cols = importColumns.filter(c => visible.includes(c[0]));
   const next = (rowId: string, field: ImportColumn, direction: number) => { const n = view.findIndex(r => r.row.id === rowId) + direction; if (n >= 0 && n < view.length) table.current?.querySelector<HTMLInputElement>(`input[data-ig-row="${view[n].row.id}"][data-ig-field="${field}"]`)?.focus(); };
   return <>{pasteError && <p role="alert" className="ig-paste-error">{pasteError}</p>}<div className="ig-grid-scroll" tabIndex={0} aria-label="Bảng có thể cuộn ngang và dọc"><table ref={table} className="ig-grid" aria-label="Bảng nhập đơn hàng"><colgroup><col style={{ width: 'var(--ig-select-width,36px)' }} /><col style={{ width: 'var(--ig-number-width,44px)' }} /><col style={{ width: 'var(--ig-status-width,144px)' }} /><col style={{ width: 120 }} />{cols.map(c => <col key={c[0]} style={{ width: c[4] }} />)}<col style={{ width: 112 }} /></colgroup><thead><tr>
-    <th className="ig-frozen ig-select"><input type="checkbox" aria-label="Chọn tất cả dòng đang hiển thị" disabled={busy || !data.length} checked={!!data.length && data.every(({ row }) => selected.has(row.id))} onChange={e => selectVisible(data.map(r => r.row.id), e.target.checked)} /></th><th className="ig-frozen ig-number">#</th><th className="ig-frozen ig-status">Trạng thái</th><th className="ig-frozen ig-fee">Tổng cước</th>
+    <th className="ig-frozen ig-select"><input type="checkbox" aria-label="Chọn tất cả dòng đang hiển thị" disabled={busy || !data.length} checked={!!data.length && data.every(({ row }) => selected.has(row.id))} onChange={e => selectVisible(data.map(r => r.row.id), e.target.checked)} /></th><th className="ig-frozen ig-number">#</th><th className="ig-frozen ig-status">Trạng thái</th><th className="ig-frozen ig-next">Bước tiếp</th>
     {cols.map(column => {
       const [field, , name, group] = column;
       const direction = sort?.field === field ? sort.desc ? 'descending' : 'ascending' : undefined;
@@ -44,8 +48,13 @@ export function WorksheetGrid({ rows, outcomes, checked, selected, visible, sear
         </button>
       </th>;
     })}<th>Kiện hàng</th></tr></thead><tbody>
-    {view.map(({ row, index }) => { const result = outcomes[row.id], created = result?.state === 'CREATED', local = hasImportData(row) && !created ? localCellIssues(row) : {}, state = created ? 'created' : checked && result ? result.state.toLowerCase() : hasImportData(row) || result ? 'unchecked' : 'empty';
-      return <tr key={row.id} className={selected.has(row.id) ? 'ig-row-selected' : ''}><td className="ig-frozen ig-select"><input type="checkbox" aria-label={'Chọn dòng ' + (index + 1)} disabled={busy || !hasImportData(row) && !result} checked={selected.has(row.id)} onChange={e => select(row.id, e.target.checked)} /></td><th scope="row" className="ig-frozen ig-number">{index + 1}</th><td className="ig-frozen ig-status"><button type="button" className={'ig-row-state is-' + state} disabled={busy || state === 'empty'} onClick={() => errors(row.id)}>{outcomeText(row, result, checked)}</button>{created && result.preparationId && <a href={base + '/create?draft=' + result.preparationId} className="ig-draft-link">Mở nháp</a>}</td><td className="ig-frozen ig-fee" title="Chưa có báo giá Business cho dòng này">—</td>
+    {view.map(({ row, index }) => { const result = outcomes[row.id], created = result?.state === 'CREATED', local = hasImportData(row) && !created ? localCellIssues(row) : {};
+      const current = checked || duplicateSource(row, result);
+      const state = created ? 'created' : current && result ? result.state.toLowerCase() : hasImportData(row) || result ? 'unchecked' : 'empty';
+      const draft = created && result.preparationId && !busy ? base + '/create?draft=' + result.preparationId : undefined;
+      const destination = keepSheet ? { target: '_blank', rel: 'noopener noreferrer', title: 'Mở trong thẻ mới để giữ bảng nhập' } : {};
+      return <tr key={row.id} className={selected.has(row.id) ? 'ig-row-selected' : ''}><td className="ig-frozen ig-select"><input type="checkbox" aria-label={'Chọn dòng ' + (index + 1)} disabled={busy || !hasImportData(row) && !result} checked={selected.has(row.id)} onChange={e => select(row.id, e.target.checked)} /></td><th scope="row" className="ig-frozen ig-number">{index + 1}</th><td className="ig-frozen ig-status"><button type="button" className={'ig-row-state is-' + state} disabled={busy || state === 'empty'} onClick={() => errors(row.id)}>{outcomeText(row, result, current)}</button>{draft && <a href={draft} {...destination} className="ig-draft-link">Mở nháp</a>}</td>
+        <td className="ig-frozen ig-next">{draft ? <a className="ig-draft-link" href={draft + '&step=review'} {...destination}>Xem lại đơn</a> : '—'}</td>
         {cols.map(c => <td key={c[0]} className={local[c[0]] ? 'ig-cell-invalid' : ''}><input data-ig-row={row.id} data-ig-field={c[0]} aria-label={c[2] + ' — dòng ' + (index + 1)} aria-invalid={!!local[c[0]]} title={local[c[0]] ?? row.cells[c[0]]} value={row.cells[c[0]]} readOnly={created} disabled={busy} autoComplete="off" spellCheck={false} inputMode={c[3] === 'parcel' && c[0] !== 'description' ? 'decimal' : c[0].endsWith('Phone') ? 'tel' : 'text'} onFocus={() => active(row.id, c[0])} onChange={e => edit(row.id, c[0], e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); next(row.id, c[0], e.shiftKey ? -1 : 1); } }} onPaste={e => { const text = e.clipboardData.getData('text'); if (/[\t\r\n]/.test(text)) { e.preventDefault(); if (sort) { setPasteError('Bỏ sắp xếp cột trước khi dán nhiều ô.'); return; } setPasteError(''); paste(row.id, c[0], text); } }} /></td>)}
         <td><button type="button" className="ig-parcel-link" disabled={busy} aria-label={'Quản lý kiện dòng ' + (index + 1)} onClick={() => parcels(row.id)}><ImportIcon name="box" />{row.rawParcels ? 'Cần sửa' : row.extras.length + 1} kiện</button></td></tr>;
     })}

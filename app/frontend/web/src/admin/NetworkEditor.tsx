@@ -81,7 +81,7 @@ export default function NetworkEditor({ selectedId, sites, outgoing, changed }: 
       void send({ kind, key: crypto.randomUUID(), ...(editing.id ? { target: editing.id, version: editing.version } : {}), body });
     } catch { setError('VALIDATION_FAILED'); }
   }
-  return <section aria-label="Cấu hình và lịch sử mạng lưới" className="ap-panel ap-network-editor">
+  return <section id="network-editor" tabIndex={-1} aria-label="Cấu hình và lịch sử mạng lưới" className="ap-panel ap-network-editor">
     <div className="ap-editor-heading"><h3>Cấu hình và lịch sử</h3>{writable && kind !== 'coverage' && !editing && <button className="ap-primary" disabled={locked} onClick={() => start()}>{kind === 'site' ? 'Tạo điểm' : 'Tạo liên kết'}</button>}</div>
     <datalist id={optionsId}>{sites.map(site => <option key={site.id} value={site.id}>{site.code} · {site.name}</option>)}</datalist>
     <datalist id={optionsId + '-links'}>{outgoing.map(link => <option key={link.id} value={link.id}>{link.serviceCode} → {sites.find(site => site.id === link.toSiteId)?.code ?? link.toSiteId}</option>)}</datalist>

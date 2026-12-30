@@ -72,7 +72,11 @@ final class NetworkHttpsRuntime {
         for(String purpose:List.of("staff","operations","courier-native")){properties.put("identity."+purpose+".enabled",true);properties.put("identity."+purpose+".environment","TEST");}
         properties.put("shipping.pilot.environment","TEST");properties.put("merchant.customer-profile.current-receipt-key","network-test");properties.put("merchant.customer-profile.receipt-keys","{\"network-test\":\""+Base64.getEncoder().encodeToString(Base64.getUrlDecoder().decode(PostgresTestcontainersSupport.password()))+"\"}");
         properties.put("identity.workforce-management.enabled",false);properties.put("dispatch.network-write.enabled",true);properties.put("merchant.network-coverage-write.enabled",true);
-        if(calendarSite!=null) properties.put("shipping.pilot.pickup-calendar-enabled",true);
+        if(calendarSite!=null) {
+            properties.put("shipping.pilot.pickup-calendar-enabled",true);
+            properties.put("shipping.pilot.comparison-enabled",true);
+            properties.put("shipping.pilot.service-booking-enabled",true);
+        }
         try(var inbox=new CustomerSmtpTestInbox(1,false,false,250,null,120000)){
             properties.put("customer.smtp.mode","TEST_LOOPBACK");properties.put("customer.smtp.host","127.0.0.1");properties.put("customer.smtp.port",inbox.port());properties.put("customer.smtp.sender","network-sender@example.invalid");properties.put("customer.smtp.approved-sender-domains","example.invalid");
             var env=new StandardServletEnvironment();env.getPropertySources().remove("systemEnvironment");env.getPropertySources().addFirst(new MapPropertySource("owned-network-https",properties));env.setActiveProfiles("identity","postgres","customer");
@@ -80,10 +84,19 @@ final class NetworkHttpsRuntime {
                 var writer=new WorkforceHttpsRuntime.Client(origin,tls,true);var reader=new WorkforceHttpsRuntime.Client(origin,tls,true);var root=new WorkforceHttpsRuntime.Client(origin,tls,true);var other=new WorkforceHttpsRuntime.Client(origin,tls,true);var guest=new WorkforceHttpsRuntime.Client(origin,tls,false)){
                 var jdbc=new JdbcTemplate(source);String access=login(writer,jdbc,writerId,password),readAccess=login(reader,jdbc,readerId,password);
                 if(calendarSite!=null){
+                    for (var service:List.of("ROAD_STANDARD","ROAD_ECO","ROAD_EXPRESS")) {
+                        var response = guest.call("GET","/api/v1/public/network/coverage?fromAreaCode=SIM-A1&toAreaCode=SIM-A2&serviceCode="+service,
+                                null,null,false,Map.of());
+                        assertEquals(200,response.statusCode(),service);
+                        var decision = JSON.readTree(response.body());
+                        assertEquals(service,decision.get("serviceCode").asString());
+                        assertEquals(calendarSite.toString(),decision.get("originSiteId").asString());
+                        assertTrue(decision.get("quoteEligible").asBoolean());
+                    }
                     var path="/api/v1/admin/carrier-sites/"+calendarSite+"/pickup-calendar";
                     var date=LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh")).plusDays(14).toString();
                     var readPath=path+"?date="+date;
-                    var current=reader.call("GET",readPath,null,readAccess,false,Map.of());
+                    var current=read(reader,readPath,null,readAccess,false,Map.of());
                     assertEquals(200,current.statusCode());
                     var body=Map.of("operation","CLOSURE","date",date,"expectedVersion",0,"closed",true,
                             "stationVersion",JSON.readTree(current.body()).get("stationVersion").asLong(),"reason","Station maintenance");
@@ -95,7 +108,9 @@ final class NetworkHttpsRuntime {
                         assertEquals(200,result.statusCode());
                         assertEquals(replay,JSON.readTree(result.body()).get("replayed").asBoolean());
                     }
-                    assertTrue(JSON.readTree(reader.call("GET",readPath,null,readAccess,false,Map.of()).body()).get("closed").asBoolean());
+                    var readBack=read(reader,readPath,null,readAccess,false,Map.of());
+                    assertEquals(200,readBack.statusCode());
+                    assertTrue(JSON.readTree(readBack.body()).get("closed").asBoolean());
                     if (Boolean.getBoolean("test.pickup.calendar.web")) {
                         browser(web,dir,origin,cert,jdbc,password,writerId,readerId,calendarSite.toString(),fixture.database(),true);
                     }

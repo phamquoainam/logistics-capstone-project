@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import { writeFileSync } from 'node:fs';
+import type { Page, Response } from '@playwright/test';
 import { parseEligibilityPage } from '../../src/customer/destination-delivery-eligibility';
 import { assignmentUuid, type AssignmentItem } from '../../src/customer/delivery-assignments';
 import type { ReleaseWorkspace } from '../../src/customer/station-delivery-release';
@@ -44,6 +45,32 @@ export function requireOpsSubject(expected: string, courier: string, raw: unknow
   if (!assignmentUuid(expected) || expected === courier || subject?.accountId !== expected
       || subject.principalType !== 'STAFF' || subject.purpose !== 'OPERATIONS' || subject.environment !== 'TEST')
     throw Error('E_OPS_SESSION_REQUIRED');
+}
+
+// A failed login never calls /me. Stop on the form error, without replaying login
+// or recording credentials, response bodies or URLs.
+export async function verifyOpsLogin(page: Page, origin: string, account: string, courier: string) {
+  let csrf = 0, login = 0;
+  let subject: Response | undefined;
+  const capture = (response: Response) => {
+    const method = response.request().method();
+    const matches = (path: string) => exactHttps(origin, response.url(), '/api/v1/ops-auth/' + path);
+    if (method === 'GET' && matches('csrf')) csrf = response.status();
+    if (method === 'POST' && matches('login')) login = response.status();
+    if (method === 'GET' && matches('me') && login === 200) subject = response;
+  };
+  page.on('response', capture);
+  try {
+    await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+    const rejection = page.locator('form').getByRole('alert');
+    const ready = page.getByRole('link', { name: 'Phân công giao hàng', exact: true });
+    await ready.or(rejection).first().waitFor();
+    if (await rejection.isVisible() || subject?.status() !== 200)
+      throw Error(`E_OPS_SESSION_REQUIRED_CSRF_${csrf}_LOGIN_${login}_ME_${subject?.status() ?? 0}`);
+    requireOpsSubject(account, courier, await subject.json());
+  } finally {
+    page.off('response', capture);
+  }
 }
 
 export function checkedPair(scope: EScope, raw: unknown) {

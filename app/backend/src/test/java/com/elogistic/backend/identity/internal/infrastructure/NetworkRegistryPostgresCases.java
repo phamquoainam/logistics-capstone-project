@@ -76,9 +76,28 @@ final class NetworkRegistryPostgresCases {
             var db = fixture.database();
             db.flyway("latest",realm).migrate();
             fixture.staffOperator();
-            if (road) ReturnRecipientSchemaPostgresCases.roadServices(db,db.flyway("latest",realm));
+            if (road) {
+                var calendar = ReturnRecipientSchemaPostgresCases.roadServices(db,db.flyway("latest",realm));
+                var integration = org.flywaydb.core.Flyway.configure().configuration(calendar.getConfiguration())
+                        .target("121").load();
+                assertEquals(2, integration.migrate().migrationsExecuted);
+                integration.validate();
+                assertEquals(0, integration.migrate().migrationsExecuted);
+            }
             var source = new DriverManagerDataSource(db.url(),db.runtime(),db.runtimePassword());
             var jdbc = new JdbcTemplate(source);
+            if (road) {
+                assertTrue(jdbc.queryForObject("""
+                        SELECT has_function_privilege('dispatch.shipment_movements(uuid[])','EXECUTE')
+                         AND NOT has_table_privilege('dispatch.station_handback_receipt','SELECT')
+                         AND NOT has_table_privilege('dispatch.return_handover_receipt','SELECT')
+                         AND NOT EXISTS (SELECT FROM pg_proc p, aclexplode(p.proacl) e
+                              WHERE p.oid='dispatch.shipment_movements(uuid[])'::regprocedure AND e.grantee=0)
+                        """, Boolean.class));
+                assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM dispatch.shipment_movements(ARRAY[gen_random_uuid()])", Integer.class));
+                assertThrows(org.springframework.dao.DataAccessException.class, () ->
+                        jdbc.queryForList("SELECT * FROM dispatch.shipment_movements(array_fill(gen_random_uuid(),ARRAY[101]))"));
+            }
             if (physical) {
                 try(var pending=fixture.pendingToken(fixture.rootAccount())) {
                     byte[] raw=pending.token();
@@ -138,19 +157,13 @@ final class NetworkRegistryPostgresCases {
                         }
                     }
                     var day=active.atZone(ZoneId.of("Asia/Ho_Chi_Minh")).toLocalDate().plusDays(2);
-                    var start=day.atTime(physical ? 9 : 8,0).atZone(ZoneId.of("Asia/Ho_Chi_Minh")).toInstant();
-                    var end=day.atTime(10,0).atZone(ZoneId.of("Asia/Ho_Chi_Minh")).toInstant();
-                    for(String service:List.of("ROAD_STANDARD","ROAD_ECO","ROAD_EXPRESS")){
-                        var slotId=UUID.randomUUID();
-                        db.ownerExecute("INSERT INTO merchant.pickup_slot_revision VALUES ('"+slotId+"',1,'TEST',"
-                            +"'ARGO-SIM-COVERAGE-1','SIM-A1','"+service+"','"+sites.get("A1")+"',1,"
-                            +"'Asia/Ho_Chi_Minh','"+start+"','"+end+"','"+active+"',NULL,10)");
-                    }
                     var deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(12);
                     while(networkTime(jdbc).isBefore(active)) {
                         assertTrue(System.nanoTime()<deadline,"Service routes not effective");
                         Thread.sleep(50);
                     }
+                    com.elogistic.backend.workflow.internal.PickupCalendarPostgresCases.openRoadSlots(
+                            source,authority,request,sites.get("A1"),day,physical ? 9 : 8);
                     if (!physical) com.elogistic.backend.workflow.internal.PickupCalendarPostgresCases.verify(
                             source,authority,request,sites.get("A1"));
                     if (!physical && Boolean.getBoolean("test.pickup.calendar.https")) {
@@ -204,6 +217,8 @@ final class NetworkRegistryPostgresCases {
                     }
                 }
             }
+            var staff = physical && !recovery
+                    ? LinehaulSourceOrderingPostgresCases.staffRoad(fixture,source,password,password,false) : null;
             S003CustomerBrowserRuntime.registerVerifiedOperationsCustomer(source);
             var customer = jdbc.queryForObject("SELECT account_id FROM identity.customer_identifier "
                     +"WHERE exact_email='customer@example.invalid' AND status='ACTIVE'",UUID.class);
@@ -233,7 +248,7 @@ final class NetworkRegistryPostgresCases {
             }
             if (recovery) {
                 LinehaulSourceOrderingPostgresCases.pickupRecovery(fixture,source,password,customer,roadOrgs.getFirst());
-            } else if (physical && LinehaulSourceOrderingPostgresCases.roadFlow(fixture,source,password)==4) {
+            } else if (physical && LinehaulSourceOrderingPostgresCases.roadFlow(fixture,source,password,staff)==4) {
                 trackingChecks.forEach(Runnable::run);
                 System.out.println("ROAD_FLOW_POD=8 TRACKING=4 NOTICE=4");
             }

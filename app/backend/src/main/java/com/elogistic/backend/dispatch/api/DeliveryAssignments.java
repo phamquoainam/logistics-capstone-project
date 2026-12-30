@@ -119,6 +119,7 @@ public interface DeliveryAssignments {
     <T> T command(OpsAccess access, UUID siteId, UUID operationKey, Command command,
                   Function<Pending, T> work);
     Page list(OpsAccess access, UUID siteId, UUID after, int limit);
+    long assignedParcelCount(OpsAccess access, UUID siteId);
     <T> T detail(OpsAccess access, UUID siteId, UUID assignmentId, Function<View, T> work);
     Page courierList(CourierAccess access, UUID after, int limit);
     <T> T courierDetail(CourierAccess access, UUID assignmentId, Function<View, T> work);

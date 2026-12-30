@@ -1,8 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { Link } from 'react-router-dom';
+import { organizationSupportLink } from './organization-support';
 import { customerClient, CustomerApiError } from './client';
 import type { BusinessContext } from './business-data';
-import type { DeliveryTimeline as DeliveryPage, LinehaulTimeline } from './shipment-tracking';
+import type { AfterSales, DeliveryTimeline as DeliveryPage, LinehaulTimeline } from './shipment-tracking';
 import { appendDeliveryPage, summarizeParcelActivities } from './shipment-tracking';
 import { shipmentDate } from './shipment-management';
 
@@ -51,9 +53,60 @@ export function useShipmentReadDenial() {
 type Shipment = { id: string; parcels: readonly { id: string; parcelNumber: number }[] };
 export function PrivateShipmentTimeline({ shipment, context }: { shipment: Shipment; context?: BusinessContext }) {
   const scope = [context?.organizationId, context?.membershipId, context?.authorityVersion, shipment.id].join(':');
-  return <><Timeline key={scope} shipment={shipment} context={context} /><DeliveryTimeline key={scope + ":delivery"} shipment={shipment} context={context} /></>;
+  return <>
+    <Timeline key={scope} shipment={shipment} context={context} />
+    <DeliveryTimeline key={scope + ':delivery'} shipment={shipment} context={context} />
+    <AfterSalesTimeline key={scope + ':after-sales'} shipment={shipment} context={context} />
+  </>;
 }
 
+const eventLabels = {
+  DELIVERY_FAILED: 'Giao không thành công', REATTEMPT: 'Đã phân công giao lại',
+  HANDBACK: 'Đã bàn giao lại cho trạm', RETURNING: 'Đang hoàn hàng',
+  RETURNED: 'Đã hoàn hàng', CANCELLED: 'Đã hủy',
+};
+const freightLabels = {
+  UNPAID: 'Chưa thanh toán', PAID: 'Đã thanh toán', REFUNDED: 'Đã hoàn cước', CANCELLED: 'Đã hủy nghĩa vụ',
+};
+
+export function AfterSalesTimeline({ shipment, context }: { shipment: Shipment; context?: BusinessContext }) {
+  const [data, setData] = useState<AfterSales | 'loading' | 'error'>();
+  const denied = useShipmentReadDenial();
+  const mounted = useRef(false);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  async function load() {
+    if (data === 'loading') return;
+    setData('loading');
+    try {
+      const result = await customerClient.readAfterSales(shipment.id, shipment.parcels.map(p => p.id), context);
+      if (mounted.current) setData(result);
+    } catch (error) {
+      if (mounted.current && !denied(error)) setData('error');
+    }
+  }
+  const base = context ? '/merchant/' + context.organizationId : '/personal';
+  return <section className="pc-events" aria-label="Giao lại, hoàn hàng và hủy" aria-busy={data === 'loading'}>
+    <h3>Giao lại, hoàn hàng và hủy</h3>
+    {data === 'loading' && <p role="status">Đang kiểm tra các mốc xử lý và cước…</p>}
+    {data === 'error' && <p role="alert">Chưa tải được các mốc xử lý. Hãy thử lại.</p>}
+    {typeof data === 'object' && <>
+      {data.events.length ? <ol className="sl-timeline">{data.events.map((event, index) => <li key={index}>
+        <strong>{event.parcelId ? 'Kiện ' + shipment.parcels.find(p => p.id === event.parcelId)!.parcelNumber : 'Vận đơn'} · {eventLabels[event.status]}</strong>
+        <time dateTime={event.occurredAt}>{shipmentDate(event.occurredAt)}</time>
+      </li>)}</ol> : <p>Chưa có mốc giao thất bại, giao lại, trả trạm, hoàn hoặc hủy được ghi nhận.</p>}
+      <p role="status">Cước vận chuyển · {data.freightStatus ? freightLabels[data.freightStatus] : 'Chưa có thông tin được phép hiển thị'}</p>
+    </>}
+    <div className="sl-actions sl-tracking-actions">
+      <button type="button" className="pw-secondary" aria-disabled={data === 'loading'} onClick={() => { void load(); }}>
+        {data === 'error' ? 'Thử lại' : data ? 'Tải lại mốc xử lý và cước' : 'Xem mốc xử lý và cước'}
+      </button>
+      <Link className="pw-text-link" to={base + '/notifications'}>Hộp thông báo</Link>
+      {(!context || context.permissions.includes('support.read')) && <Link className="pw-text-link"
+        to={context ? organizationSupportLink(context.organizationId, 'tickets', shipment.id)
+          : '/personal/support?new=1&shipment=' + shipment.id}>Hỗ trợ vận đơn này</Link>}
+    </div>
+  </section>;
+}
 function TrackingActions({ busy, reloadLabel, nextLabel, onReload, onNext }: {
   busy: boolean;
   reloadLabel: string;

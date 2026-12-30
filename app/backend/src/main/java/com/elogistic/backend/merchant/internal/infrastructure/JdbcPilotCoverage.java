@@ -34,12 +34,13 @@ public final class JdbcPilotCoverage implements PilotCoverage {
         return Boolean.TRUE.equals(jdbc.queryForObject("SELECT merchant.pricing_publication_scope_bound(?,?,?,?)",Boolean.class,service,dataset,origin,destination));
     }
 
-    @Override public Catalog publicCatalog(){
+    @Override public Catalog publicCatalog(){return publicCatalog("ROAD_STANDARD");}
+    @Override public Catalog publicCatalog(String service){
         if(!java.util.Set.of("LOCAL","TEST").contains(environment)
             ||!TransactionSynchronizationManager.isActualTransactionActive()
             ||!TransactionSynchronizationManager.isCurrentTransactionReadOnly()
             ||!TransactionSynchronizationManager.hasResource(source))throw new IllegalStateException("PUBLIC_PILOT_COVERAGE_UNAVAILABLE");
-        return catalogRead(()->{});
+        return catalogRead(()->{},service,false);
     }
     @Override public Catalog catalog(CustomerAdmission.Context c){current(c);return catalogRead(()->admission.requireCurrent(c));}
     @Override public Catalog catalog(com.elogistic.backend.identity.api.staff.OperationalStaffAdmission.Context c){if(operations==null)throw new IllegalStateException("OPS_CONTEXT_REQUIRED");operations.requireCurrent(c);if(!TransactionSynchronizationManager.isActualTransactionActive()||!TransactionSynchronizationManager.hasResource(source))throw new IllegalStateException("PILOT_COVERAGE_ADMISSION_REQUIRED");return catalogRead(()->operations.requireCurrent(c));}

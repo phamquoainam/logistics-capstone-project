@@ -8,16 +8,17 @@ type Station = {
   outgoing: { serviceCode: string; datasetVersion: string }[];
 };
 
-export default function PickupCalendar({ station }: { station: Station }) {
+type Props = { station: Station; day?: PickupDay; setDay: (day?: PickupDay) => void; denied: () => void };
+export default function PickupCalendar(props: Props) {
+  const { station } = props;
   try { new Intl.DateTimeFormat('vi-VN', { timeZone: station.timezone }); }
   catch { return <p role="alert">Không đọc được múi giờ bưu cục để xem lịch lấy hàng.</p>; }
-  return <CalendarDay station={station} />;
+  return <CalendarDay {...props} />;
 }
 
-function CalendarDay({ station }: { station: Station }) {
+function CalendarDay({ station, day, setDay, denied }: Props) {
   const pending = adminSession.pendingPickup(station.id);
   const [date, setDate] = useState(() => pending?.body.date ?? stationTime(Date.now(), station.timezone).slice(0, 10));
-  const [day, setDay] = useState<PickupDay>();
   const [edit, setEdit] = useState<'closure' | 'new' | PickupSlot>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -41,7 +42,8 @@ function CalendarDay({ station }: { station: Station }) {
       setDay(await adminSession.pickupDay(station.id, date));
     } catch (failure) {
       const code = failure instanceof AdminSessionError ? failure.code : 'SERVICE_UNAVAILABLE';
-      if (['ACCESS_DENIED', 'SESSION_INVALID', 'PRECONDITION_STALE', 'OUTCOME_UNKNOWN'].includes(code)) {
+      if ((!command && code === 'ACCESS_DENIED') || code === 'SESSION_INVALID') return denied();
+      if (['ACCESS_DENIED', 'PRECONDITION_STALE', 'OUTCOME_UNKNOWN'].includes(code)) {
         setDay(undefined); setEdit(undefined);
       }
       setError(code === 'PRECONDITION_STALE' ? 'Lịch hoặc bưu cục đã thay đổi. Tải lại trước khi sửa.'
@@ -77,7 +79,7 @@ function CalendarDay({ station }: { station: Station }) {
   }
 
   const booked = day?.slots.some(s => s.booked > 0);
-  return <section className="ap-network-editor" aria-label="Lịch lấy hàng">
+  return <section id="pickup-calendar" tabIndex={-1} className="ap-network-editor" aria-label="Lịch lấy hàng">
     <h4>Lịch lấy hàng · {station.areaCode}</h4>
     <form className="ap-filters" onSubmit={e => { e.preventDefault(); void load(); }}>
       <label>Ngày lấy hàng ({station.timezone})<input type="date" required value={date} disabled={busy || !!pending}

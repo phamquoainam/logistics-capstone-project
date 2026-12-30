@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { adminSession, AdminSessionError } from './session';
-import PickupCalendar from './PickupCalendar';
+import SiteReadiness from './SiteReadiness';
 import NetworkEditor from './NetworkEditor';
 import { operatingDays, validOperatingHours, validSiteClassification } from './network-data';
 import type { SiteCapability } from './network-data';
 
-type Site = { operatingHours?: Record<string, string[]>; id: string; code: string; name: string; type: 'STATION' | 'HUB'; state: 'ACTIVE' | 'INACTIVE'; version: number; locationText: string; areaCode: string; timezone: string; capabilities: SiteCapability[]; provenance: 'SIMULATION'; outgoing: { id: string; toSiteId: string; serviceCode: string; datasetVersion: string; dropOffCode: string }[] };
+export type Site = { operatingHours?: Record<string, string[]>; id: string; code: string; name: string; type: 'STATION' | 'HUB'; state: 'ACTIVE' | 'INACTIVE'; version: number; locationText: string; areaCode: string; timezone: string; capabilities: SiteCapability[]; provenance: 'SIMULATION'; outgoing: { id: string; toSiteId: string; serviceCode: string; datasetVersion: string; dropOffCode: string; version?: number }[] };
 type Page = { items: Site[]; total: number; page: number; size: number };
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 function site(v: unknown): Site {
@@ -14,6 +14,13 @@ function site(v: unknown): Site {
 }
 function errorCode(failure: unknown) { return failure instanceof AdminSessionError ? failure.code : 'SERVICE_UNAVAILABLE'; }
 function denied(code: string) { return code === 'ACCESS_DENIED' || code === 'SESSION_INVALID'; }
+function readSite(id: string) {
+  return adminSession.read('carrier-site', new URLSearchParams(), v => {
+    const result = site(v);
+    if (result.id !== id) throw new AdminSessionError('RESPONSE_INVALID');
+    return result;
+  }, id);
+}
 export function NetworkOverview() {
   return <>
     <p className="iw-scope-note">Mạng lưới thử nghiệm tại thời điểm tra cứu. Bộ lọc ngày đặt đơn không áp dụng cho danh mục này. Chưa có số liệu về đối tác hoặc mức độ đáp ứng SLA.</p>
@@ -42,7 +49,7 @@ export default function CarrierSites({ readOnly = false }: { readOnly?: boolean 
   async function detail(id: string) {
     const expected = ++epoch.current; setBusy(true); setError(''); setFailedDetail(undefined); setSelected(undefined);
     try {
-      const value = await adminSession.read('carrier-site', new URLSearchParams(), v => { const result = site(v); if (result.id !== id) throw new AdminSessionError('RESPONSE_INVALID'); return result; }, id);
+      const value = await readSite(id);
       if (expected === epoch.current) setSelected(value);
     } catch (failure) {
       if (expected === epoch.current) { const code = errorCode(failure); setError(code); if (denied(code)) setData(undefined); else setFailedDetail(id); }
@@ -79,7 +86,8 @@ export default function CarrierSites({ readOnly = false }: { readOnly?: boolean 
       <p>Liên kết không phải bằng chứng đã bàn giao hoặc vận chuyển.</p>
         </div>
       </div>
-      {!readOnly && import.meta.env.VITE_PICKUP_CALENDAR === '1' && selected.type === 'STATION' && selected.state === 'ACTIVE' && selected.capabilities.includes('SITE_READ') && adminSession.hasNetworkRead() && <PickupCalendar key={selected.id} station={selected} />}
+      {!readOnly && adminSession.hasNetworkRead() && <SiteReadiness key={selected.id} site={selected} readSite={readSite} sites={data?.items ?? []}
+        denied={() => { setSelected(undefined); setData(undefined); setError('ACCESS_DENIED'); }} />}
     </section>}
     {!readOnly && !denied(error) && <NetworkEditor selectedId={selected?.id} sites={data?.items ?? []} outgoing={selected?.outgoing ?? []} changed={() => reload(new URLSearchParams(query))} />}
     <section className="ap-panel ap-sites"><h2>Danh mục Station & Hub</h2>

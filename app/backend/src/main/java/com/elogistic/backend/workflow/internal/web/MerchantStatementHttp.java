@@ -22,7 +22,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import static com.elogistic.backend.workflow.internal.web.CustomerProfileHttp.problem;
 
-/** The customer guard verifies the session, exact origin and CSRF token for both POSTs. */
+/** The customer guard verifies the session, exact origin and CSRF token for read-only POSTs. */
 @RestController
 @Profile("customer")
 @ConditionalOnProperty(name = "finance.merchant-statements.enabled", havingValue = "true")
@@ -87,6 +87,23 @@ public final class MerchantStatementHttp {
         var found = lookup(organizationId, organization, access -> finance.detail(access, settlement));
         return response(Detail.from(found.filter(row -> row.settlement().equals(settlement))
                 .orElseThrow(MerchantStatementHttp::missing)));
+    }
+
+    @PostMapping(path = "/shipment", consumes = "application/json", produces = "application/json")
+    public ResponseEntity<MerchantStatementReads.Progress> shipment(@PathVariable String organizationId, HttpServletRequest request) {
+        var organization = BusinessPreparationHttp.uuid(organizationId);
+        var shipment = BusinessPreparationHttp.uuid(selector(request, "shipment"));
+        try {
+            return response(admission.execute(organizationId, actor ->
+                    MerchantStatementRead.shipment(actor.scope(), organization, shipment, finance)
+                        .orElseThrow(MerchantStatementHttp::missing)));
+        } catch (SecurityException denied) { throw missing(); }
+        catch (CustomerProfileHttp.HttpProblem error) {
+            if (error.status == 404) throw missing();
+            throw error;
+        } catch (IllegalStateException | org.springframework.dao.DataAccessException unavailable) {
+            throw problem(503, "STATEMENT_UNAVAILABLE");
+        }
     }
 
     private Optional<MerchantCodStatement> lookup(String path, UUID organization,

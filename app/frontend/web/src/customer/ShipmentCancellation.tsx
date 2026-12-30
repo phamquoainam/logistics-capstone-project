@@ -3,6 +3,7 @@ import type { BusinessContext } from './business-data';
 import { customerClient, CustomerApiError, type BusinessShipmentView,
   type CancellationReceipt, type PilotHandling, type PilotShipment } from './client';
 import { shipmentDate } from './shipment-management';
+import { AfterSalesTimeline } from './PrivateShipmentTimeline';
 
 type Props = {
   shipment: PilotShipment | BusinessShipmentView['shipment'];
@@ -101,7 +102,8 @@ function DropOffShipmentCancellation(props: Props) {
   if (receipt) return <section className="pc-pair" role="status"><div className="pc-card">
     <h2>Đã hủy vận đơn {code}</h2>
     <p>Đã hủy toàn bộ {parcels.length} kiện. Không dùng nhãn cũ để gửi hàng.</p>
-    <div className="pc-row"><span>Số kiện</span><strong>{parcels.length}</strong></div></div>
+    <div className="pc-row"><span>Số kiện</span><strong>{parcels.length}</strong></div>
+    <AfterSalesTimeline shipment={props.shipment} context={props.context} /></div>
     <aside className="pc-card"><h2>Lịch sử</h2><dl className="se-facts"><div><dt>Biên nhận hủy</dt><dd className="pb-code">{receipt.id}</dd></div>
       <div><dt>Thời điểm hủy</dt><dd>{shipmentDate(receipt.recordedAt)}</dd></div></dl></aside>
   </section>;
