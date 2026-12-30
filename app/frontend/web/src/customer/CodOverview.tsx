@@ -18,15 +18,16 @@ export default function CodOverview({ client, expire }: {
   const [error, setError] = useState('');
   const request = useRef(0);
   useEffect(() => {
+    const invalidate = () => { request.current++; };
     const hide = () => {
       if (document.hidden) {
-        request.current++;
+        invalidate();
         setData(undefined);
         setBusy(false);
       }
     };
     document.addEventListener('visibilitychange', hide);
-    return () => { request.current++; document.removeEventListener('visibilitychange', hide); };
+    return () => { invalidate(); document.removeEventListener('visibilitychange', hide); };
   }, []);
   async function load() {
     if (busy || document.hidden) return;

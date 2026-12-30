@@ -342,12 +342,14 @@ test('bản kê theo tổ chức chỉ hiện số đã đối chiếu và xóa 
 
 test('COD overview keeps the business date, shows only verified rows and clears them on denial', async ({ page }) => {
   let denied = false;
+  let releasePreview!: () => void;
+  const pendingPreview = new Promise<void>(resolve => { releasePreview = resolve; });
   const businessDate = '2026-12-19';
   const lines = ['MATCHED', 'COUNT_PENDING', 'DISCREPANCY'].map((outcome, n) => ({
     shipmentId: id(101+n), expectedVnd: '345678', collectionId: id(201+n), collectedVnd: '345678',
     countReceiptId: n === 1 ? null : id(301+n), acceptedVnd: n === 1 ? null : n === 2 ? '345000' : '345678', outcome,
   }));
-  await page.route('**/*', route => {
+  await page.route('**/*', async route => {
     const request = route.request(), url = new URL(request.url()), path = url.pathname;
     if (url.origin !== origin) return route.abort();
     if (!path.startsWith('/api/')) {
@@ -359,7 +361,10 @@ test('COD overview keeps the business date, shows only verified rows and clears 
     if (request.method() !== 'POST' || request.postDataJSON().businessDate !== businessDate) return route.abort();
     const headers = { 'Cache-Control':'no-store' };
     if (denied) return route.fulfill({status:403, headers, json:{code:'AUTHORITY_REQUIRED'}});
-    if (path.endsWith('/reconciliation/preview')) return route.fulfill({headers, json:{ businessDate, lineCount:3, matchedCount:1, matchedVnd:'345678', snapshotDigest:'a'.repeat(64) }});
+    if (path.endsWith('/reconciliation/preview')) {
+      await pendingPreview;
+      return route.fulfill({headers, json:{ businessDate, lineCount:3, matchedCount:1, matchedVnd:'345678', snapshotDigest:'a'.repeat(64) }});
+    }
     if (path.endsWith('/reconciliation/history')) return route.fulfill({headers, json:{
       period:{businessDate, periodId:id(80), matchedVnd:'345678', lineCount:3, closedAt:'2026-12-19T15:00:00Z'}, lines, nextShipment:null,
     }});
@@ -371,6 +376,21 @@ test('COD overview keeps the business date, shows only verified rows and clears 
   await page.getByRole('button',{name:'Đăng nhập',exact:true}).click();
   await page.getByLabel('Ngày nghiệp vụ').fill(businessDate);
   const show = page.getByRole('button',{name:'Xem tổng quan'});
+  const requested = page.waitForRequest('**/reconciliation/preview');
+  await show.click();
+  await requested;
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    Reflect.deleteProperty(document, 'hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect(show).toBeEnabled();
+  const finished = page.waitForEvent('requestfinished', r => r.url().endsWith('/reconciliation/preview'));
+  releasePreview();
+  await finished;
+  await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  await expect(page.getByRole('progressbar')).toHaveCount(0);
   await show.click();
   await expect(page.getByRole('progressbar')).toHaveAttribute('value','1');
   await page.getByLabel('Trạng thái kỳ').selectOption('closed');
