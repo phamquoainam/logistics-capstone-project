@@ -61,6 +61,91 @@ async function fixture(context: BrowserContext, options: { denied?: boolean; una
   return calls;
 }
 
+test('station readiness checks the selected route beyond the list page and forgets revoked data', async ({ page, context }) => {
+  const calls = await fixture(context);
+  const link = { ...site.outgoing[0], version: 7 };
+  const current = { ...site, code: 'BN-01', name: 'Bưu cục Bến Nam', operatingHours: { MON: ['08:00-18:00'] },
+    capabilities: ['SITE_READ', 'STATION_INTAKE'], outgoing: [link] };
+  const target = { ...current, id: link.toSiteId, type: 'HUB', name: 'Trung tâm Đông Cảng', code: 'DC-02',
+    capabilities: ['SITE_READ', 'LINEHAUL_RECEIVING'], areaCode: 'SIM-B', outgoing: [] };
+  let version = link.version, denied = false, unavailable = false, tariff = true;
+  await context.route(origin + base + '/' + current.id, route => route.fulfill({ json: current }));
+  await context.route(origin + base + '/' + target.id, route => denied
+    ? route.fulfill({ status: 403, json: { code: 'ACCESS_DENIED' } }) : route.fulfill({ json: target }));
+  await context.route(origin + '/api/v1/public/network/coverage?**', async route => {
+    const request = route.request();
+    expect(request.method()).toBe('GET');
+    expect((await request.allHeaders()).authorization).toBeUndefined();
+    expect(Object.fromEntries(new URL(request.url()).searchParams)).toEqual({
+      fromAreaCode: current.areaCode, toAreaCode: target.areaCode, serviceCode: link.serviceCode,
+    });
+    await route.fulfill({ headers: { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer',
+      'X-Content-Type-Options': 'nosniff', 'X-Request-Id': site.id }, json: unavailable ? {
+      available: false, quoteEligible: false, reasonCode: 'NETWORK_CONFIGURATION_UNAVAILABLE', datasetVersion: null,
+      serviceCode: link.serviceCode, originSiteId: null, destinationSiteId: null, linkId: null, linkVersion: null,
+    } : {
+      available: true, quoteEligible: tariff, reasonCode: tariff ? 'AVAILABLE' : 'TARIFF_NOT_PUBLISHED', datasetVersion: link.datasetVersion,
+      serviceCode: link.serviceCode, originSiteId: site.id, destinationSiteId: target.id, linkId: link.id, linkVersion: version,
+    } });
+  });
+  await page.goto(origin + '/admin/network');
+  await page.getByRole('button', { name: 'Xem ' + site.code, exact: true }).click();
+  const check = page.getByRole('region', { name: 'Điều kiện vận hành' });
+  const verify = check.getByRole('button', { name: 'Kiểm tra tuyến' });
+  await expect(check.locator('[data-state=UNKNOWN]')).toHaveCount(5);
+  await verify.click();
+  await expect(check).toContainText('Có giá công bố.');
+  await expect(check).toContainText(target.name);
+  await expect(check.locator('dl > div').filter({ hasText: 'Nhân sự' })).toContainText('Chưa xác minh');
+  expect(calls.some(request => request.path.includes('/workforce/'))).toBe(false);
+  for (const width of [1366, 360]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    if (process.env.GOAL25_SCREENSHOTS && process.env.GITHUB_ACTIONS !== 'true')
+      await check.screenshot({ path: process.env.GOAL25_SCREENSHOTS + '/station-readiness-' + width + '.png', animations: 'disabled' });
+  }
+  tariff = false;
+  await verify.click();
+  await expect(check.locator('[data-state=MISSING]')).toHaveCount(1);
+  await expect(check).toContainText('Chưa có giá công bố.');
+  unavailable = true;
+  await verify.click();
+  await expect(check.locator('[data-state=UNKNOWN]')).toHaveCount(4);
+  await expect(check).not.toContainText('Có giá công bố.');
+  unavailable = false;
+  tariff = true;
+  version++;
+  await verify.click();
+  await expect(check.locator('[data-state=BLOCKED]')).toHaveCount(2);
+  await expect(check).not.toContainText('Có giá công bố.');
+  if (process.env.VITE_PICKUP_CALENDAR === '1') {
+    const calendar = page.getByRole('region', { name: 'Lịch lấy hàng' });
+    const date = '2099-01-05';
+    await context.route(origin + base + '/' + current.id + '/pickup-calendar?date=' + date, route =>
+      route.fulfill({ headers: { 'Cache-Control': 'no-store' }, json: {
+        stationId: current.id, stationVersion: current.version, date, zoneId: current.timezone, closureVersion: 0,
+        closed: false, slots: [{ id: '30000000-0000-4000-8000-000000000005', version: 1, areaCode: current.areaCode,
+          serviceCode: link.serviceCode, datasetVersion: link.datasetVersion, startsAt: date + 'T02:00:00Z',
+          endsAt: date + 'T03:00:00Z', capacity: 6, booked: 5 }],
+      } }));
+    await calendar.getByLabel(/Ngày lấy hàng/).fill(date);
+    await calendar.getByRole('button', { name: 'Xem lịch' }).click();
+    await expect(check).toContainText('1 khung tương lai còn chỗ.');
+  }
+  current.version++;
+  await verify.click();
+  await expect(check.getByRole('alert')).toContainText('Cấu hình đã thay đổi');
+  await expect(check).not.toContainText(target.name);
+  await expect(check.locator('[data-state=READY]')).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Lịch lấy hàng' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Đóng chi tiết' }).click();
+  await page.getByRole('button', { name: 'Xem ' + site.code, exact: true }).click();
+  denied = true;
+  await verify.click();
+  await expect(check).toHaveCount(0);
+  await expect(page.getByRole('alert')).toContainText('Quyền đọc mạng lưới không còn hiệu lực.');
+});
+
 test('denied Carrier detail removes previously displayed site data and preserves the authorization error', async ({ page, context }) => {
   const calls = await fixture(context, { denied: true });
   await page.goto(origin + '/admin/network');

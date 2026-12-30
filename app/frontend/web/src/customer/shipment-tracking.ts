@@ -27,6 +27,28 @@ const id = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{8}-[
 const instant = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?Z$/.test(v) && Number.isFinite(Date.parse(v)) && new Date(v).toISOString().slice(0, 19) === v.slice(0, 19);
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const shape = (v: Record<string, unknown>, keys: string[]) => Object.keys(v).length === keys.length && keys.every(k => Object.hasOwn(v, k));
+const milestones = ['DELIVERY_FAILED', 'REATTEMPT', 'HANDBACK', 'RETURNING', 'RETURNED', 'CANCELLED'] as const;
+const freight = ['UNPAID', 'PAID', 'REFUNDED', 'CANCELLED'] as const;
+export type AfterSales = {
+  shipmentId: string;
+  events: { parcelId: string | null; status: typeof milestones[number]; occurredAt: string }[];
+  freightStatus: typeof freight[number] | null;
+};
+export function decodeAfterSales(value: unknown, shipment: string, parcels: readonly string[]): AfterSales {
+  const invalid = (): never => { throw new Error('TRACKING_RESPONSE_INVALID'); };
+  if (!id(shipment) || !object(value) || !shape(value, ['shipmentId', 'events', 'freightStatus'])
+      || value.shipmentId !== shipment || !Array.isArray(value.events)
+      || (value.freightStatus !== null && !freight.some(s => s === value.freightStatus))) return invalid();
+  let last = -Infinity;
+  for (const event of value.events) {
+    if (!object(event) || !shape(event, ['parcelId', 'status', 'occurredAt'])
+        || !milestones.some(s => s === event.status) || !instant(event.occurredAt)
+        || Date.parse(event.occurredAt) < last
+        || (event.parcelId !== null && (!id(event.parcelId) || !parcels.includes(event.parcelId)))) return invalid();
+    last = Date.parse(event.occurredAt);
+  }
+  return value as AfterSales;
+}
 export function trackingQuery(afterEvent?: string, schema: LinehaulSchema = 'PRIVATE_LINEHAUL_TRACKING_1') {
   if (afterEvent !== undefined && !id(afterEvent) || !['PRIVATE_LINEHAUL_TRACKING_1', 'PRIVATE_LINEHAUL_TRACKING_2'].includes(schema)) throw new Error('TRACKING_QUERY_INVALID');
   const query = new URLSearchParams(afterEvent ? { afterEvent, limit: '20' } : { limit: '20' });

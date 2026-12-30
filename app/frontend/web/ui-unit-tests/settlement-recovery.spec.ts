@@ -3,6 +3,7 @@ import { build } from 'vite';
 import react from '@vitejs/plugin-react';
 import { businessContextsFixture, organizationA, organizationB } from './support/business-fixture';
 import { financeFixture, reportingContext } from './support/business-report-fixture';
+import { businessToolsFixture, toolsContext, toolsDraft, toolsItem, toolsPage } from './support/business-tools-fixture';
 
 // Browser regression only. All requests are intercepted, including the TEST login.
 const origin = 'https://finance.example.invalid';
@@ -239,6 +240,77 @@ test('tải lại khi chờ chi chỉ đọc lịch sử, thu hồi quyền ph�
   await expect(history).toHaveCount(0);
   await expect(page.locator('body')).not.toContainText(id(3));
   expect(calls.map(call => call.operation)).toEqual(['payout', 'receipt', 'receipt']);
+});
+
+test('Merchant links COD to the exact shipment and whole period, hides mismatches and revoked data', async ({ page, context }) => {
+  await businessToolsFixture(context);
+  const item = toolsItem(), shipment = item.record.shipment, amountVnd = '345678';
+  const summary = { organization: organizationA, settlement: id(3), businessDate: '2026-12-18',
+    grossVnd: '691356', deductionsVnd: '50000', netVnd: '641356', payment: 'PAID' };
+  const prefix = '/api/v1/customer/organizations/' + organizationA + '/cod-statements/';
+  let response: 'hold' | 'paid' | 'other' | 'revoked' = 'hold';
+  let financeRead = false;
+  await page.route('**/*', route => {
+    const request = route.request(), url = new URL(request.url()), path = url.pathname;
+    if (url.origin !== origin) return route.abort();
+    if (!path.startsWith('/api/')) {
+      const file = assets.get(path.startsWith('/merchant/') ? '/index.html' : path);
+      return file ? route.fulfill(file) : route.abort();
+    }
+    const reply = (json: unknown, status = 200, etag?: string) => route.fulfill({ status, json,
+      headers: { 'Cache-Control': 'no-store', ...(etag ? { ETag: etag } : {}) } });
+    if (path.endsWith('/business-contexts')) return reply({ schemaVersion: 'BUSINESS_CONTEXTS_V1',
+      items: [{ ...toolsContext, permissions: [...toolsContext.permissions, 'cod.statement.read', ...(financeRead ? ['shipment.finance.read'] : [])] }] });
+    if (path.endsWith('/shipments/' + shipment.id)) return reply(item.record, 200, '"v1"');
+    if (path.endsWith('/shipments')) return reply(toolsPage([item]));
+    if (path.endsWith('/shipment-preparations/' + shipment.preparationId))
+      return reply({ ...toolsDraft(), input: shipment.input, state: 'BOOKED', version: 2, allowedActions: [] }, 200, '"v2"');
+    if (!path.startsWith(prefix)) return route.fallback();
+    expect(url.search).toBe('');
+    expect(request.method()).toBe('POST');
+    expect(request.headers()['x-csrf-token']).toBe('synthetic-csrf');
+    if (path === prefix + 'shipment') {
+      expect(request.postDataJSON()).toEqual({ shipment: shipment.id });
+      if (response === 'revoked') return reply({ code: 'RESOURCE_NOT_FOUND' }, 404);
+      const hold = response === 'hold';
+      return reply({ organization: organizationA, shipment: shipment.id, amountVnd, collected: true, remitted: !hold,
+        reconciliation: hold ? 'HOLD' : 'MATCHED', settlement: hold ? null : summary.settlement,
+        businessDate: hold ? null : summary.businessDate, payment: hold ? null : summary.payment });
+    }
+    expect(path).toBe(prefix + 'detail');
+    expect(request.postDataJSON()).toEqual({ settlementId: summary.settlement });
+    return reply({ summary, shipments: [{ reference: response === 'other' ? id(27) : shipment.id, amountVnd },
+      { reference: id(28), amountVnd }], deductions: [{ reference: id(5), amountVnd: '50000' }] });
+  });
+  await page.setViewportSize({ width: 360, height: 820 });
+  const path = '/merchant/' + organizationA + '/shipments/' + shipment.id + '?tab=fees';
+  await page.goto(origin + path);
+  const panel = page.getByRole('region', { name: 'Đối soát COD' });
+  await expect(page.getByRole('heading', { name: 'Cước & COD', exact: true })).toBeVisible();
+  await expect(panel).toHaveCount(0);
+  financeRead = true;
+  await page.reload();
+  await panel.getByRole('button', { name: 'Tra cứu COD theo vận đơn' }).click();
+  await expect(panel).toContainText('Tạm giữ');
+  const statement = panel.getByRole('button', { name: 'Xem bản kê cả kỳ' });
+  await expect(statement).toHaveCount(0);
+  response = 'paid';
+  await panel.getByRole('button', { name: 'Tải lại thông tin COD' }).click();
+  await statement.click();
+  await expect(panel.getByRole('link', { name: shipment.id })).toHaveAttribute('href', path);
+  await expect(panel).toContainText('641.356');
+  if (process.env.GOAL25_SCREENSHOTS) await page.screenshot({
+    path: process.env.GOAL25_SCREENSHOTS + '/merchant-cod.png', fullPage: true, animations: 'disabled',
+  });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  response = 'other';
+  await statement.click();
+  await expect(panel.getByRole('alert')).toContainText('Chưa đối chiếu');
+  await expect(panel.getByRole('table')).toHaveCount(0);
+  response = 'revoked';
+  await panel.getByRole('button').click();
+  await expect(panel).toContainText('Không có thông tin COD');
+  await expect(panel).not.toContainText('345.678');
 });
 
 test('bản kê theo tổ chức chỉ hiện số đã đối chiếu và xóa kết quả khi mất quyền', async ({ page }) => {

@@ -1,5 +1,16 @@
 # Traceability Matrix (living document)
 
+### Goal 2.5 · Operational completeness and business integration
+
+| Workflow | Verification and limits |
+|---|---|
+| Operations register, KPI and exceptions | `ShipmentJourneyTests` checks mixed parcels, receipt-backed returns and current authority. `OperationsDashboardTests` covers multiple source pages. `operations-workspace.spec.ts` checks site filters, counts, unavailable and denied data, and links to the filtered register. |
+| Station readiness | `site-readiness.spec.ts` and `carrier-sites.spec.ts` check configuration visibility. For `roadServiceBookingIsolated` outside physical mode, build the customer portal with `VITE_PICKUP_CALENDAR=1` and enable `test.pickup.calendar.https` and `test.pickup.calendar.web`. The `network.spec.ts` browser case checks two destinations across three services, capacity revisions 4 → 5, reload and read-only access. Staff authority remains unverified in the Network session. |
+| First shipment | For the physical PostgreSQL path, require `ARGOPOST_ROAD_FLOW_TEST=true`, `ARGOPOST_REQUIRE_RECEIVED=true`, the receiving window, and results `ROAD_FLOW_RECEIVED=4` and `ROAD_FLOW_POD=8 TRACKING=4 NOTICE=4`. A booking-only run cannot prove delivery. |
+| Customer and Merchant after-sales | `CustomerLinehaulTrackingHttpTests` and `private-shipment-tracking.spec.ts` cover scoped history. [V121](../../app/backend/src/test/resources/road-services-test/V121__scoped_shipment_movements.sql) is confined to disposable road TEST. `NetworkRegistryPostgresCases` checks function access without direct receipt-table reads. |
+| Merchant COD and statement | `MerchantStatementHttpTests` and `merchant-statement.spec.ts` cover authorized lookup. End-to-end verification requires the same three shipments, six PODs, collection receipts, remittance, reconciliation including HOLD, simulated payout and Merchant reads. Separate cohorts cannot be combined. |
+| Merchant Excel and Public services | `business-grid-ui.spec.ts` checks row handling and draft continuation. `public-estimate.spec.ts` covers the public catalog and estimates. Browser fixtures establish UI behavior only. |
+
 ### Goal 1.5 · PRC-02, DSP-02, OPS and Admin
 
 - [Publication contract](../../contracts/openapi/pricing-tariff-publication.yaml). V120 is confined to the disposable road TEST fixture after V119. Exact service and all affected routes are checked on every draft/publication. V55 writer CREATE is transaction-local and revoked before commit. `tariffGenuinePublisherDraftPreviewPublishReplayAndImmutableReader` checks ACLs, 500/501 g, three services, cutover, replay and original editions. Public/Personal follow effective editions, Pickup retains the approved fee, Merchant requires its own contract or supplement, Walk-in remains STANDARD. No additional service coverage is implied by a price band.

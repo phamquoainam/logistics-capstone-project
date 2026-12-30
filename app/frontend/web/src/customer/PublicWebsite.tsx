@@ -85,7 +85,7 @@ function LogisticsSolutions() {
   const services = [
     { id: 'air', title: 'Vận chuyển hàng không', description: 'ArgoPost chưa nhận hàng gửi bằng đường hàng không.' },
     { id: 'sea', title: 'Vận chuyển đường biển', description: 'ArgoPost chưa nhận hàng vận chuyển qua cảng biển.' },
-    { id: 'land', title: 'Vận chuyển đường bộ', description: 'Dịch vụ nội địa đang được hoàn thiện trên các tuyến thử nghiệm.' },
+    { id: 'land', title: 'Vận chuyển đường bộ', description: 'So sánh ECO, STANDARD và EXPRESS theo tuyến thử nghiệm.' },
   ];
   return <section id="solutions" className="ps-solutions ps-section" aria-labelledby="solutions-title"><div className="ps-container">
     <div className="ps-section-heading"><h2 id="solutions-title">Các hình thức vận chuyển</h2></div>
@@ -156,11 +156,23 @@ function Home() {
   </>;
 }
 
-const pages: Record<string, { eyebrow: string; title: string; description: string; body: string; coming?: boolean }> = {
+const pages: Record<string, { eyebrow: string; title: string; description: string; body: string; help?: [string, string] }> = {
   '/about': { eyebrow: 'VỀ ARGOPOST', title: 'Một mạng lưới chuyển phát có kết nối', description: 'Nền tảng quản lý chuyển phát cho người gửi, Merchant và đội vận hành.', body: 'Mô hình ArgoPost kết nối pickup, Station, Hub, phân loại, tuyến vận chuyển và giao nhận. Mỗi chặng có quyền thao tác và dữ liệu riêng, cùng đóng góp vào một hành trình mà khách hàng có thể theo dõi khi các dịch vụ được triển khai.' },
-  '/privacy': { eyebrow: 'CHÍNH SÁCH', title: 'Bảo mật dữ liệu', description: 'Nội dung chính sách chính thức đang được chuẩn bị.', body: 'Trang này là vị trí dành cho chính sách bảo vệ dữ liệu sau khi được phê duyệt. Chưa sử dụng nội dung này làm văn bản pháp lý hoặc bằng chứng đồng ý chính sách.', coming: true },
-  '/terms': { eyebrow: 'CHÍNH SÁCH', title: 'Điều khoản sử dụng', description: 'Điều khoản chính thức đang được chuẩn bị.', body: 'Các điều kiện dịch vụ và điều khoản sử dụng sẽ được công bố sau khi được phê duyệt. Hiện chưa có cam kết thương mại từ trang này.', coming: true },
-  '/shipping-policy': { eyebrow: 'CHÍNH SÁCH', title: 'Chính sách vận chuyển', description: 'Chính sách vận chuyển đang được hoàn thiện.', body: 'Thông tin về vùng phục vụ, thời gian, phí, hàng hạn chế và xử lý sự cố sẽ được công bố cùng dịch vụ vận chuyển chính thức.', coming: true },
+  '/privacy': {
+    eyebrow: 'CHÍNH SÁCH', title: 'Bảo mật dữ liệu', description: 'Chia sẻ hành trình an toàn',
+    body: 'Chỉ dùng thông tin thử nghiệm. Người có mã APT- xem được các mốc công khai. Chỉ gửi mã cho người cần theo dõi kiện hàng. Không gửi ảnh nhãn, mật khẩu hoặc mã xác minh. Đăng nhập đúng tài khoản để tra cứu chi tiết và đăng xuất khi dùng xong máy chung.',
+    help: ['/tracking', 'Hướng dẫn tra cứu'],
+  },
+  '/terms': {
+    eyebrow: 'CHÍNH SÁCH', title: 'Điều khoản sử dụng', description: 'Phạm vi thử nghiệm',
+    body: 'ArgoPost phục vụ đồ án với dữ liệu và giao dịch mô phỏng. Không gửi hàng hoặc chuyển tiền thật. Hãy xác minh tài khoản cá nhân trước khi tạo đơn. Chỉ thao tác cho doanh nghiệp khi đã được cấp quyền tại đúng cơ sở. Nếu mất kết nối khi xác nhận, kiểm tra vận đơn và biên nhận trước khi thử lại.',
+    help: ['/support', 'Tìm hỗ trợ'],
+  },
+  '/shipping-policy': {
+    eyebrow: 'CHÍNH SÁCH', title: 'Chính sách vận chuyển', description: 'Trước khi gửi hàng',
+    body: 'Kiểm tra chiều gửi, dịch vụ và giờ nhận hàng của điểm gửi. Khai hàng thông thường và nhập khối lượng, kích thước sau đóng gói cho từng kiện. Dùng báo giá còn hiệu lực khi tạo đơn. Dán đúng nhãn từng kiện và theo dõi mốc tiếp nhận sau khi bàn giao. Nếu có sự cố, đăng nhập và mở mục hỗ trợ trong vận đơn.',
+    help: ['/coverage', 'Kiểm tra vùng phục vụ'],
+  },
 };
 
 const guides = [
@@ -192,23 +204,23 @@ function InfoPage({ path }: { path: string }) {
   const page = pages[path];
   if (path === '/services') {
     const services = [
-      ['eco','Tiết kiệm','Ưu tiên chi phí gửi hàng.'],
-      ['standard','Tiêu chuẩn','Gửi hàng thường bằng đường bộ.'],
-      ['express','Nhanh','Tra cứu phương án gửi nhanh.'],
+      ['eco','Tiết kiệm','So sánh chi phí khi thời gian gửi linh hoạt.'],
+      ['standard','Tiêu chuẩn','Lựa chọn cơ bản cho nhu cầu gửi hàng thường xuyên.'],
+      ['express','Nhanh','Xem phương án gửi nhanh khi ưu tiên thời gian.'],
     ];
     const selected = services.find(([key]) => key === new URLSearchParams(search).get('service'));
     if (selected) return <section className="ps-inner-page ps-container"><h1>Chuyển phát {selected[1]}</h1><div className="pc-pair">
       <article className="pc-card"><h2>Tuyến tham khảo</h2><p>{selected[2]} Dịch vụ và cước phụ thuộc tuyến, khối lượng và kích thước kiện. Kiểm tra danh mục khi ước tính.</p>
-        <div className="pc-row"><span>Phương thức</span><strong>Đường bộ</strong></div>
+        <div className="pc-row"><span>Dịch vụ đường bộ</span><strong>{selected[0].toUpperCase()}</strong></div>
         <div className="pc-row"><span>Thời gian giao</span><strong>Chưa có cam kết</strong></div>
-        <Link to="/quote" className="ps-button ps-button-orange">Ước tính cước <Glyph name="arrow" /></Link>
+        <Link to="/quote" state={{ service: 'ROAD_' + selected[0].toUpperCase() }} className="ps-button ps-button-orange">Ước tính cước <Glyph name="arrow" /></Link>
       </article>
-      <aside className="pc-card"><h2>Chuẩn bị gửi</h2><Link className="pc-action" to="/coverage">Kiểm tra vùng phục vụ <Glyph name="arrow" /></Link><Link className="pc-action" to="/news?guide=packing">Hướng dẫn đóng gói <Glyph name="arrow" /></Link><Link className="pc-action" to="/services">Xem các dịch vụ <Glyph name="arrow" /></Link></aside>
+      <aside className="pc-card"><h2>Chuẩn bị gửi</h2><Link className="pc-action" to="/coverage" state={{ service: 'ROAD_' + selected[0].toUpperCase() }}>Kiểm tra vùng phục vụ <Glyph name="arrow" /></Link><Link className="pc-action" to="/news?guide=packing">Hướng dẫn đóng gói <Glyph name="arrow" /></Link><Link className="pc-action" to="/services">Xem các dịch vụ <Glyph name="arrow" /></Link></aside>
     </div></section>;
     return <section className="ps-inner-page ps-container"><h1>Dịch vụ chuyển phát</h1>
       <div className="pc-card pc-illustrated"><div><h2>Chọn cách gửi phù hợp</h2><p>Kiểm tra tuyến và mức cước thử nghiệm trước khi tạo đơn. Dịch vụ hiển thị khi có trong danh mục của tuyến.</p><Link to="/quote" className="ps-button ps-button-orange">Ước tính cước <Glyph name="box" /></Link></div><img alt="" src="/media/argo/van.svg" /></div>
       <div className="pc-services">{services.map(([key,name,detail]) => <article className="pc-card" key={key}><Glyph name="route" /><h2>{name}</h2><p>{detail}</p>
-        <div className="pc-row"><span>Vận chuyển</span><strong>Đường bộ</strong></div>
+        <div className="pc-row"><span>Đường bộ</span><strong>{key.toUpperCase()}</strong></div>
         <Link className="ps-button ps-button-orange" to={'/services?service=' + key}>Xem chi tiết <Glyph name="arrow" /></Link></article>)}</div>
     </section>;
   }
@@ -223,8 +235,9 @@ function InfoPage({ path }: { path: string }) {
   return <section className="ps-inner-page ps-container">
     <h1>{page?.title ?? 'Trang bạn tìm chưa có'}</h1>
     <article className="pc-card pc-illustrated"><div>
-      <h2>{!page ? 'Không tìm thấy trang' : page.coming ? 'Chưa có thông tin công bố' : page.description}</h2>
+      <h2>{page?.description ?? 'Không tìm thấy trang'}</h2>
       <p>{page?.body ?? 'Đường dẫn này không thuộc website hiện tại.'}</p>
+      {page?.help && <p>Hướng dẫn cho môi trường thử nghiệm của đồ án, không có hiệu lực thương mại. <Link className="ps-text-link" to={page.help[0]}>{page.help[1]}</Link></p>}
       <div className="ps-info-actions"><Link className="ps-button ps-button-orange" to="/">Về trang chủ <Glyph name="arrow" /></Link><Link className="ps-text-link" to="/faq">Xem FAQ</Link></div>
     </div><img alt="" src={path === '/about' ? '/media/argo/van.svg' : '/media/argo/parcel.png'} /></article>
   </section>;

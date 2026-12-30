@@ -11,6 +11,7 @@ import com.elogistic.backend.orders.api.BusinessPreparations;
 import com.elogistic.backend.orders.internal.BusinessPreparationConfiguration;
 import com.elogistic.backend.testsupport.PostgresTestcontainersSupport;
 import com.elogistic.backend.workflow.internal.web.BusinessPreparationHttp;
+import com.elogistic.backend.workflow.internal.web.BusinessWorkspaceHttp;
 import com.elogistic.backend.workflow.internal.web.MerchantStatementHttp;
 import com.elogistic.backend.workflow.internal.web.OnboardingHttpErrors;
 import java.time.Instant;
@@ -40,7 +41,8 @@ final class BatchMerchantHttp implements BatchStatementChecks.CustomerPost, Auto
 
     @TestConfiguration(proxyBeanMethods=false)
     @ConditionalOnProperty(name="finance.merchant-statements.enabled", havingValue="true")
-    @Import({BusinessWorkspaceConfiguration.class, BusinessPreparationConfiguration.class, OnboardingHttpErrors.class})
+    @Import({BusinessWorkspaceConfiguration.class, BusinessPreparationConfiguration.class, OnboardingHttpErrors.class,
+            ContextRead.class})
     static class Host {
         // Keep the real Merchant admission internal. Do not expose preparation commands on the Finance host.
         @Bean MerchantStatementHttp merchantStatementHttp(CustomerAdmission customers, CustomerRequestContext requests,
@@ -49,6 +51,22 @@ final class BatchMerchantHttp implements BatchStatementChecks.CustomerPost, Auto
             var admission = new BusinessPreparationHttp(customers, requests, workspaces, drafts, imports);
             return new MerchantStatementHttp(admission, statements, env.getRequiredProperty("identity.security.origin"),
                     env.getRequiredProperty("shipping.pilot.environment"), env.getRequiredProperty("customer.rollout"));
+        }
+    }
+
+    // Expose only current memberships on the opt-in isolated browser host.
+    @TestConfiguration(proxyBeanMethods=false)
+    @org.springframework.web.bind.annotation.RestController
+    @ConditionalOnProperty(name="test.bl501.merchant-web", havingValue="true")
+    static class ContextRead {
+        private final BusinessWorkspaceHttp workspace;
+        ContextRead(CustomerAdmission customers, CustomerRequestContext requests, BusinessWorkspaces workspaces) {
+            workspace = new BusinessWorkspaceHttp(customers, requests, workspaces, null);
+        }
+        @org.springframework.web.bind.annotation.GetMapping("/api/v1/customer/business-contexts")
+        public org.springframework.http.ResponseEntity<BusinessWorkspaces.Contexts> contexts(
+                jakarta.servlet.http.HttpServletRequest request) {
+            return workspace.contexts(request);
         }
     }
 
@@ -96,14 +114,16 @@ final class BatchMerchantHttp implements BatchStatementChecks.CustomerPost, Auto
         return read(path, body, 200);
     }
 
-    void verifyRevoked(LocalDate day, UUID settlementId) throws Exception {
+    void verifyRevoked(LocalDate day, UUID settlementId, java.util.List<UUID> shipments) throws Exception {
         read(base + "list", Map.of("businessDate", day.toString()), 404);
         read(base + "detail", Map.of("settlementId", settlementId.toString()), 404);
+        for (var shipment : shipments) read(base + "shipment", Map.of("shipment", shipment.toString()), 404);
     }
 
     private JsonNode read(String path, Map<String,Object> body, int expected) throws Exception {
-        String field = path.equals(base + "list") ? "businessDate" : "settlementId";
-        if (access == null || !Set.of(base + "list", base + "detail").contains(path)
+        String field = Map.of(base + "list", "businessDate", base + "detail", "settlementId",
+                base + "shipment", "shipment").get(path);
+        if (access == null || field == null
                 || !body.keySet().equals(Set.of(field)) || !Instant.now().isBefore(until)) throw new SecurityException();
         var challenge = csrf();
         if (!Instant.now().isBefore(until)) throw new SecurityException();

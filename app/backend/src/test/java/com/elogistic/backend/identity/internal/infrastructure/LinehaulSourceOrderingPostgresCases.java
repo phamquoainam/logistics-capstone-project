@@ -151,23 +151,22 @@ final class LinehaulSourceOrderingPostgresCases {
     static void pickupRecovery(AdminOnboardingPostgresFixture f,DataSource source,String password,
                                UUID customer,UUID organization)throws Exception {
         assertEquals("true",System.getenv("ARGOPOST_PICKUP_RECOVERY_TEST"));
-        assertEquals(0,roadFlow(f,source,password,customer,organization));
+        var clerkPassword=com.elogistic.backend.testsupport.PostgresTestcontainersSupport.password();
+        var team=staffRoad(f,source,password,clerkPassword,true);
+        assertEquals(0,roadFlow(f,source,password,team,clerkPassword,customer,organization));
     }
 
-    static int roadFlow(AdminOnboardingPostgresFixture f,DataSource source,String password)throws Exception {
-        return roadFlow(f,source,password,null,null);
-    }
-    private static int roadFlow(AdminOnboardingPostgresFixture f,DataSource source,String password,
-                                UUID customer,UUID organization)throws Exception {
-        boolean recovery=customer!=null;
+    record RoadTeam(UUID origin, UUID destination, UUID staff, UUID driver, UUID alternate) {}
+    private static final String CLERK="road-counter@example.invalid", DRIVER="road-driver@example.invalid";
+
+    static RoadTeam staffRoad(AdminOnboardingPostgresFixture f,DataSource source,String password,
+                              String clerkPassword,boolean recovery)throws Exception {
         var jdbc=new JdbcTemplate(source);
         UUID origin=jdbc.queryForObject("SELECT id FROM dispatch.carrier_site WHERE code='SIM-DROP-A1'",UUID.class);
         UUID destination=jdbc.queryForObject("SELECT id FROM dispatch.carrier_site WHERE code='SIM-DROP-A2'",UUID.class);
         var system=new IdentitySessions(new JdbcIdentitySessionStore(source),new ProtectedSessionCredentials(),(o,r,s,p)->{},Clock.systemUTC());
         UUID staff,driver;
         UUID alternate=null;
-        String clerk="road-counter@example.invalid",courierName="road-driver@example.invalid";
-        var clerkPassword=recovery?com.elogistic.backend.testsupport.PostgresTestcontainersSupport.password():password;
         try(var root=system.loginIdentity(new IdentitySessionCommands.Login(name(f,f.rootAccount()),password,UUID.randomUUID()))){
             var grant=root.access();UUID request=UUID.randomUUID();
             CurrentSessionAdmission requests=(operation,id)->{
@@ -177,7 +176,7 @@ final class LinehaulSourceOrderingPostgresCases {
             var admin=new JdbcStaffAdministration(source,requests,Clock.systemUTC(),"TEST");
             var workforce=new JdbcWorkforceCommands(source,admin,f.protection(),()->false,false,recovery);
             var assignments=new JdbcWorkforceSiteAssignments(source,false,recovery,false);
-            staff=workforce.invite(request,UUID.randomUUID(),new WorkforceCommands.Invitation("Road counter",clerk,
+            staff=workforce.invite(request,UUID.randomUUID(),new WorkforceCommands.Invitation("Road counter",CLERK,
                 WorkforceCommands.Purpose.OPERATIONS,"Isolated service intake")).targetId();
             var outbox=JdbcInvitationOutbox.operations(source,f.protection(),new JdbcInvitationOutbox.Policy(3,
                 Duration.ofSeconds(30),Duration.ofSeconds(2)),Clock.systemUTC());
@@ -190,7 +189,7 @@ final class LinehaulSourceOrderingPostgresCases {
                     jdbc.queryForObject("SELECT proof_id FROM identity.invitation_outbox WHERE account_id=?",UUID.class,staff),
                     proof,clerkPassword,UUID.randomUUID(),UUID.randomUUID());
             }finally{Arrays.fill(proof,(byte)0);}
-            driver=LinehaulPlanningCommandPostgresCases.invite(f,source,password,courierName,request,workforce);
+            driver=LinehaulPlanningCommandPostgresCases.invite(f,source,password,DRIVER,request,workforce);
             var until=Instant.now().plusSeconds(900);
             if (recovery) {
                 alternate=LinehaulPlanningCommandPostgresCases.invite(f,source,password,"alternate-pickup@example.invalid",request,workforce);
@@ -212,10 +211,22 @@ final class LinehaulSourceOrderingPostgresCases {
                     LinehaulPlanningCommandPostgresCases.grant(source,request,driver,site,permission,until,admin,workforce,assignments);
             }
         }
+        return new RoadTeam(origin,destination,staff,driver,alternate);
+    }
+
+    static int roadFlow(AdminOnboardingPostgresFixture f,DataSource source,String password,RoadTeam team)throws Exception {
+        return roadFlow(f,source,password,team,password,null,null);
+    }
+    private static int roadFlow(AdminOnboardingPostgresFixture f,DataSource source,String password,
+                                RoadTeam team,String clerkPassword,UUID customer,UUID organization)throws Exception {
+        boolean recovery=customer!=null;
+        var jdbc=new JdbcTemplate(source);
+        UUID staff=team.staff(),driver=team.driver(),alternate=team.alternate();
+        UUID origin=team.origin(),destination=team.destination();
         var sessions=IdentitySessions.staff(new JdbcIdentitySessionStore(source,IdentitySessionStorage.OPS),new ProtectedSessionCredentials(),(o,r,s,p)->{},Clock.systemUTC());
         var drivers=IdentitySessions.staff(new JdbcIdentitySessionStore(source,IdentitySessionStorage.COURIER),new ProtectedSessionCredentials(),(o,r,s,p)->{},Clock.systemUTC());
-        try(var login=sessions.loginIdentity(new IdentitySessionCommands.Login(clerk,clerkPassword,UUID.randomUUID()));
-            var driverLogin=drivers.loginIdentity(new IdentitySessionCommands.Login(courierName,password,UUID.randomUUID()))){
+        try(var login=sessions.loginIdentity(new IdentitySessionCommands.Login(CLERK,clerkPassword,UUID.randomUUID()));
+            var driverLogin=drivers.loginIdentity(new IdentitySessionCommands.Login(DRIVER,password,UUID.randomUUID()))){
             var ops=StationSortingCommandPostgresCases.admission(source,login.access());var access=driverLogin.access();
             var courier=new JdbcCourierAdmission(source,token->{assertEquals("scoped-source-driver",token);return new CustomerAccessVerifier.Claim(access.sessionId(),access.accountId(),access.authVersion(),access.issuedAt(),access.expiresAt());},(r,s)->assertEquals(access.sessionId(),s),Clock.systemUTC());
             if (recovery) {
@@ -260,8 +271,59 @@ final class LinehaulSourceOrderingPostgresCases {
                 assertEquals(site.get("id").asString().equals(origin.toString()), List.of(rights).contains("STATION_INTAKE"));
                 assertTrue(Instant.parse(site.get("permissionsUntil").asString()).isAfter(Instant.now()));
             }
+            var journeyOrders=new com.elogistic.backend.orders.internal.infrastructure.JdbcShipmentJourneyReads(source);
+            var journeyDispatch=new com.elogistic.backend.dispatch.internal.infrastructure.JdbcShipmentMovementReads(source);
+            var journey=new com.elogistic.backend.workflow.internal.ShipmentJourney(journeyOrders,journeyDispatch);
+            var register=new com.elogistic.backend.workflow.internal.OperationsShipmentRegister(ops,journeyOrders,journeyDispatch,journey);
             var shipments=jdbc.queryForList("SELECT id FROM orders.pilot_shipment WHERE quote_snapshot->'route'->>'destinationCode'='SIM-A2' ORDER BY created_at",UUID.class);
             assertEquals(4,shipments.size());
+            var registerHttp=new com.elogistic.backend.workflow.internal.web.OperationsShipmentRegisterHttp(
+                    ()->new StaffRequestContext.Request(UUID.randomUUID(),"scoped-issued-ops"),
+                    new OperationsSiteRead(ops,intake,Clock.systemUTC()),register);
+            var firstQuery=new MockHttpServletRequest();
+            firstQuery.addParameter("limit","1");
+            firstQuery.addParameter("status","BOOKED");
+            var firstPage=registerHttp.page(origin.toString(),firstQuery);
+            assertEquals("no-store",firstPage.getHeaders().getCacheControl());
+            var first=firstPage.getBody();
+            assertTrue(first.total()>=4);
+            assertEquals(1,first.items().size());
+            assertEquals(first.items().getFirst().shipmentId(),first.nextAfter());
+            firstQuery.addParameter("after",first.nextAfter().toString());
+            var second=registerHttp.page(origin.toString(),firstQuery).getBody();
+            assertEquals(first.total(),second.total());
+            assertNotEquals(first.nextAfter(),second.nextAfter());
+            var detail=registerHttp.detail(origin.toString(),shipments.getFirst().toString(),new MockHttpServletRequest()).getBody();
+            assertEquals("BOOKED",detail.status());
+            assertEquals(2,detail.parcels().size());
+            var labelQuery=new MockHttpServletRequest();
+            labelQuery.addParameter("query",detail.parcels().getFirst().barcode());
+            assertEquals(1,registerHttp.page(origin.toString(),labelQuery).getBody().total());
+            assertEquals(0,registerHttp.page(destination.toString(),labelQuery).getBody().total(),
+                    "The planned destination alone cannot authorize shipment disclosure");
+            var dashboardLabels = new JdbcStationParcelReads(source,true);
+            var restrictionPolicy = new DeliveryRestrictionReads.Policy("M3-OPS09A-LOCAL-20261204","1");
+            var dashboardPhysical = new JdbcDestinationDeliveryFacts(source,true,"TEST");
+            var dashboardEligibility = new DestinationDeliveryEligibilityWorkflow(dashboardPhysical, dashboardLabels,
+                    new JdbcStationParcelRoutingReads(source,dashboardLabels,
+                            new com.elogistic.backend.pricing.internal.infrastructure.JdbcHistoricalTariffServices(source,true),true),
+                    new JdbcDeliveryRestrictionReads(source,true,()->Optional.of(restrictionPolicy)),restrictionPolicy,
+                    new JdbcCurrentDeliveryFacts(source,dashboardPhysical,new JdbcTerminalDeliveryFacts(source,"TEST",()->true),"TEST",()->true));
+            var dashboard = new com.elogistic.backend.workflow.internal.web.OperationsDashboardHttp(
+                    ()->new StaffRequestContext.Request(UUID.randomUUID(),"scoped-issued-ops"),
+                    new OperationsSiteRead(ops,intake,Clock.systemUTC()),
+                    new OperationsDashboard(ops,new StationInventoryQueries(ops,
+                            new JdbcStationInventory(source,Clock.systemUTC(),true,"TEST"),dashboardLabels),
+                            dashboardEligibility,new JdbcDeliveryAssignments(source,"TEST",()->true),
+                            new LinehaulIncidentHandlingWorkflow(ops,courier,new JdbcLinehaulIncidentHandling(source,()->true,"TEST")),
+                            Optional.empty(),Optional.empty(),register));
+            var initial = dashboard.read(origin.toString(),new MockHttpServletRequest());
+            assertEquals("no-store",initial.getHeaders().getCacheControl());
+            assertEquals(origin,initial.getBody().siteId());
+            assertFalse(initial.getBody().metrics().containsKey("assignments"));
+            var destinationStart = dashboard.read(destination.toString(),new MockHttpServletRequest()).getBody().metrics();
+            assertEquals(0L,destinationStart.get("assignments"));
+            assertEquals(0L,destinationStart.get("eligible"));
             int receivedCount=0;
             for(var shipment:shipments){
                 var view=http.shipment(origin.toString(),shipment.toString(),v2(Map.of()));
@@ -285,6 +347,11 @@ final class LinehaulSourceOrderingPostgresCases {
                 }
                 var accepted=http.accept(origin.toString(),shipment.toString(),v2(body)).getBody();
                 assertNotNull(accepted.get("firstAttemptDue"));
+                var intakeDetail=registerHttp.detail(origin.toString(),shipment.toString(),new MockHttpServletRequest()).getBody();
+                assertEquals("ACCEPTED",intakeDetail.status());
+                assertTrue(intakeDetail.parcels().stream().allMatch(p->"SITE".equals(p.custody()) && p.pod()==null));
+                assertEquals(initial.getBody().metrics().get("inventory")+cargo.parcels().size(),
+                        dashboard.read(origin.toString(),new MockHttpServletRequest()).getBody().metrics().get("inventory"));
                 assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM dispatch.intake_measurement WHERE shipment_id=?",Integer.class,shipment));
                 var trip=planShipment(source,ops,origin,driver,shipment);
                 var handover=new JdbcLinehaulHandover(source,true,"TEST");
@@ -310,6 +377,9 @@ final class LinehaulSourceOrderingPostgresCases {
                 var received=ops(ops,c->receiving.receivingCommand(c,destination,UUID.randomUUID(),LinehaulReceiving.Operation.CONFIRM,
                     new LinehaulReceiving.Command(trip.id(),version,null,scanIds,null)));
                 assertEquals("RECEIVED",received.workspace().trip().state());
+                var destinationDetail=registerHttp.detail(destination.toString(),shipment.toString(),new MockHttpServletRequest()).getBody();
+                assertEquals("RECEIVED",destinationDetail.status());
+                assertTrue(destinationDetail.parcels().stream().allMatch(p->"SITE".equals(p.custody()) && p.manifestId()==null));
                 receivedCount++;
                 assertEquals(Set.copyOf(cargo.parcels().stream().map(PilotShipments.Parcel::id).toList()),
                     Set.copyOf(received.workspace().destinationHeldParcelIds()));
@@ -317,6 +387,16 @@ final class LinehaulSourceOrderingPostgresCases {
                     .map(p->new StationParcelReads.Label(p.parcelId(),shipment,p.barcode())).toList();
                 DeliveryAssignmentNativePostgresCases.roadRelease(source,ops,
                     DeliveryAssignmentNativePostgresCases.admission(source,access),destination,driver,labels);
+                var afterDelivery = dashboard.read(destination.toString(),new MockHttpServletRequest()).getBody().metrics();
+                var delivered=registerHttp.detail(destination.toString(),shipment.toString(),new MockHttpServletRequest()).getBody();
+                var sender=registerHttp.detail(origin.toString(),shipment.toString(),new MockHttpServletRequest()).getBody();
+                assertEquals("DELIVERED",delivered.status());
+                assertEquals(delivered.timeline(),sender.timeline());
+                assertEquals(2,delivered.parcels().size());
+                assertTrue(delivered.parcels().stream().allMatch(p->"RECIPIENT".equals(p.custody()) && Boolean.TRUE.equals(p.pod())));
+                assertTrue(sender.parcels().stream().allMatch(p->p.courierId()==null && p.pod()==null && p.manifestId()!=null));
+                assertEquals(2L * receivedCount, afterDelivery.get("assignments"));
+                assertEquals(destinationStart.get("inventory"), afterDelivery.get("inventory"));
             }
             if ("true".equals(System.getenv("ARGOPOST_REQUIRE_RECEIVED"))) assertEquals(4,receivedCount);
             System.out.println("ROAD_FLOW_RECEIVED="+receivedCount);

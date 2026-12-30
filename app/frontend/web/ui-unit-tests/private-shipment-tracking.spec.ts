@@ -96,6 +96,37 @@ async function setup(context: BrowserContext, business = false, multi = false, p
   });
   return { state, calls, code: shipment.code, detail: base + '/shipments/' + shipment.id, path: (business ? '/merchant/' + toolsContext.organizationId : '/personal') + '/shipments/' + shipment.id + '?tab=tracking' };
 }
+for (const business of [false, true]) test('private after-sales reads exact parcel facts and clears the page on revocation ' + (business ? 'Merchant' : 'Personal'), async ({ page, context }) => {
+  const api = await setup(context, business, true);
+  const shipmentId = api.detail.split('/').pop()!;
+  let revoked = false;
+  await page.route('**' + api.detail + '/after-sales', route => {
+    expect(route.request().method()).toBe('GET');
+    return route.fulfill({ status: revoked ? 404 : 200, headers: { 'Cache-Control': 'no-store' },
+      json: revoked ? { code: 'RESOURCE_NOT_FOUND' } : { shipmentId, freightStatus: 'UNPAID',
+        events: ['DELIVERY_FAILED', 'REATTEMPT', 'DELIVERY_FAILED', 'HANDBACK', 'RETURNING', 'RETURNED'].map((status, i) =>
+          ({ status, parcelId: toolsId(865), occurredAt: '2026-12-05T0' + i + ':00:00Z' })) } });
+  });
+  await page.setViewportSize({ width: business ? 1280 : 360, height: 880 });
+  await page.goto(api.path);
+  const panel = page.getByRole('region', { name: 'Giao lại, hoàn hàng và hủy' });
+  await panel.getByRole('button', { name: 'Xem mốc xử lý và cước' }).click();
+  await expect(panel.locator('li')).toHaveCount(6);
+  await expect(panel).toContainText('Kiện 2 · Đã hoàn hàng');
+  await expect(panel).not.toContainText('Kiện 1');
+  await expect(panel).toContainText('Chưa thanh toán');
+  await expect(panel.getByRole('link', { name: 'Hộp thông báo' })).toHaveAttribute('href', api.path.split('/shipments/')[0] + '/notifications');
+  if (!business) await expect(panel.getByRole('link', { name: 'Hỗ trợ vận đơn này' })).toHaveAttribute('href', '/personal/support?new=1&shipment=' + shipmentId);
+  if (process.env.GOAL25_SCREENSHOTS) await page.screenshot({
+    path: process.env.GOAL25_SCREENSHOTS + '/after-sales-' + (business ? 'merchant' : 'personal') + '.png', fullPage: true, animations: 'disabled',
+  });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  revoked = true;
+  await panel.getByRole('button', { name: 'Tải lại mốc xử lý và cước' }).click();
+  await expect(page.getByText('Không có quyền xem hành trình này hoặc quyền truy cập đã thay đổi.')).toBeVisible();
+  await expect(panel).toHaveCount(0);
+  await expect(page.locator('.pb-unpaid')).toHaveCount(0);
+});
 for (const width of [1280, 390]) test('received Personal Pickup shows Station completion instead of schedule controls at ' + width, async ({ page, context }) => {
   const api = await setup(context, false, true, true);
   await page.setViewportSize({ width, height: 900 });

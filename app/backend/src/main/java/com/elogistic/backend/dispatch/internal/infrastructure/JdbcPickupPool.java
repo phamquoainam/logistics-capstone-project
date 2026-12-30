@@ -13,12 +13,13 @@ import java.time.Instant;
 import java.util.*;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import javax.sql.DataSource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-/** One bounded Orders window per transaction. All request locks precede Merchant slot checks. */
+/** All request locks precede Merchant slot checks. */
 public final class JdbcPickupPool implements PickupPoolReads {
     private final JdbcStationReceivingScope stations;
     private final PickupRequestReads orders;
@@ -58,6 +59,74 @@ public final class JdbcPickupPool implements PickupPoolReads {
 
     @Override public Page list(PickupDispatcher dispatcher, Query query) {
         var station = query.station();
+        return read(dispatcher, station, (resource, authorized, access) -> {
+            var batch = query.requestId() == null ? orders.poolCandidates(access, station.id(), query.after(), 25)
+                    : orders.poolCandidates(access, station.id(), null, 1, query.requestId());
+            authorized.run();
+            var page = window(query, batch, item -> inspect(item, resource, authorized, load -> {
+                var selected = load.selected().snapshot();
+                if (!routeEligible(resource, authorized, load.orders(), selected)) return Optional.empty();
+                var area = area(resource, authorized, load.first().snapshot(), selected);
+                return Optional.of(new Row(selected.request(), selected.slot(), selected.parcels().size(), area));
+            }));
+            page.items().stream().map(row -> row.slot().end()).min(Instant::compareTo).ifPresent(this::retainDeadline);
+            return page;
+        });
+    }
+
+    private void retainDeadline(Instant end) {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override public void beforeCommit(boolean readOnly) {
+                if (!now().isBefore(end)) throw unavailable();
+            }
+        });
+    }
+
+    @Override public Summary summary(PickupDispatcher dispatcher, Ref station) {
+        return read(dispatcher, station, (resource, authorized, access) -> {
+            var observed = now();
+            return summarize(station, observed, cursor -> orders.poolCandidates(access, station.id(), cursor, 25),
+                    item -> inspect(item, resource, authorized, load -> {
+                        var selected = load.selected().snapshot();
+                        if (observed.isBefore(selected.slot().end())) {
+                            var eligible = routeEligible(resource, authorized, load.orders(), selected);
+                            if (!now().isBefore(selected.slot().end())) throw unavailable();
+                            if (!eligible) return Optional.empty();
+                            retainDeadline(selected.slot().end());
+                        }
+                        return Optional.of(selected.request());
+                    }).isPresent());
+        });
+    }
+
+    static Summary summarize(Ref station, Instant observed, Function<PoolCursor,PoolBatch> read,
+                             Predicate<PoolCandidate> included) {
+        // Lock each Orders window before taking any Merchant lock. No contact or area projection.
+        var candidates = new ArrayList<PoolCandidate>();
+        PoolCursor cursor = null;
+        do {
+            cursor = window(new Query(station, null, cursor, 25), read.apply(cursor), item -> {
+                candidates.add(item);
+                return Optional.empty();
+            }).next();
+        } while (cursor != null);
+        long open = 0, due = 0, overdue = 0;
+        for (var item : candidates) {
+            if (!included.test(item)) continue;
+            if (!observed.isBefore(item.slot().end())) overdue++;
+            else {
+                open++;
+                if (!observed.isBefore(item.slot().start())) due++;
+            }
+        }
+        return new Summary(open, due, overdue);
+    }
+
+    private interface PoolRead<T> {
+        T apply(Object resource, Runnable authorized, PoolAccess access);
+    }
+
+    private <T> T read(PickupDispatcher dispatcher, Ref station, PoolRead<T> read) {
         var op = Operation.PICKUP_ASSIGNMENT_READ;
         return stations.operations(dispatcher, station.id(), op, (resource, actor, scope) -> {
             Runnable authorized = () -> {
@@ -70,18 +139,9 @@ public final class JdbcPickupPool implements PickupPoolReads {
                 if (physical != resource || !station.id().equals(site)) throw new CourierSites.ScopeChanged();
                 authorized.run();
             };
-            var batch = query.requestId() == null ? orders.poolCandidates(access, station.id(), query.after(), 25)
-                    : orders.poolCandidates(access, station.id(), null, 1, query.requestId());
+            var result = read.apply(resource, authorized, access);
             authorized.run();
-            var page = window(query, batch, item -> inspect(item, resource, authorized));
-            authorized.run();
-            page.items().stream().map(row -> row.slot().end()).min(Instant::compareTo).ifPresent(end ->
-                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                    @Override public void beforeCommit(boolean readOnly) {
-                        if (!now().isBefore(end)) throw unavailable();
-                    }
-                }));
-            return page;
+            return result;
         });
     }
 
@@ -207,7 +267,8 @@ public final class JdbcPickupPool implements PickupPoolReads {
         return new Options(query.station(), query.request(), items, null, query.after() == null ? recommended : null);
     }
 
-    private Optional<Row> inspect(PoolCandidate item, Object resource, Runnable authorized) {
+    private <T> Optional<T> inspect(PoolCandidate item, Object resource, Runnable authorized,
+                                    Function<JdbcPickupStationCommands.Load, Optional<T>> project) {
         return orders.currentForAssignment((physical, purpose, request, site) -> {
             if (physical != resource || purpose != Purpose.ASSIGNMENT || !item.request().equals(request)
                     || !item.station().id().equals(site)) throw new CourierSites.ScopeChanged();
@@ -221,11 +282,11 @@ public final class JdbcPickupPool implements PickupPoolReads {
             if (!selected.slot().equals(item.slot()) || selected.parcels().size() != item.parcelCount()
                     || route == null || !route.booking().equals(selected.booking())
                     || !route.originAreaCode().equals(item.originAreaCode())) throw unavailable();
-            if (!open(JdbcPickupAssignmentHistory.inspect(jdbc, load.first().snapshot()), load.first().snapshot())
-                    || !routeEligible(resource, authorized, view, selected)) return Optional.empty();
-            var area = area(resource, authorized, load.first().snapshot(), selected);
+            if (!open(JdbcPickupAssignmentHistory.inspect(jdbc, load.first().snapshot()), load.first().snapshot()))
+                return Optional.empty();
+            var result = project.apply(load);
             view.requireCurrent(resource);
-            return Optional.of(new Row(selected.request(), selected.slot(), selected.parcels().size(), area));
+            return result;
         });
     }
 

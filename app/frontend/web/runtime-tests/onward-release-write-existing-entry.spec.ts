@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { expect, test } from '@playwright/test';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { checkPendingRelease, exactHttps, releaseStep, requireOpsSubject, type ERelease } from './support/e-assignment';
+import { checkPendingRelease, exactHttps, releaseStep, verifyOpsLogin, type ERelease } from './support/e-assignment';
 import { resolve } from 'node:path';
 import { loseCommittedResponse } from './lost-command-response';
 import type { ReleaseResult, ReleaseWorkspace } from '../src/customer/station-delivery-release';
@@ -38,13 +38,8 @@ test('Station scans the exact load and commits release after Courier confirmatio
   await page.goto('/ops/login');
   await page.getByLabel('Email nhân viên').fill(input.email);
   await page.getByLabel('Mật khẩu', { exact: true }).fill(input.password);
-  const subject = cod && page.waitForResponse(r => r.request().method() === 'GET' && exactHttps(origin,r.url(),'/api/v1/ops-auth/me'));
-  await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
-  if (cod && subject) {
-    const me = await subject;
-    if (me.status() !== 200) throw Error('E_OPS_SESSION_REQUIRED');
-    requireOpsSubject(cod.opsAccountId,courier,await me.json());
-  }
+  if (cod) await verifyOpsLogin(page, origin, cod.opsAccountId, courier);
+  else await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
   await page.getByRole('link', { name: 'Phân công giao hàng', exact: true }).click();
   const site = page.getByLabel('Station', { exact: true });
   await expect(site.locator('option', { hasText: input.siteCode })).toHaveCount(1);

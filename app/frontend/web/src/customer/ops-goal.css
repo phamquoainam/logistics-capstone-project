@@ -240,6 +240,11 @@
   .ops-queue .ops-table { border: none; border-radius: 0; margin: 12px 0 0; }
   .ops-queue .ops-table :is(td, th):last-child { text-align: end; }
   .ops-queue .ops-table .ops-disclose { margin-left: auto; }
+  .ops-queue .ops-table td.ops-register-detail { display: table-cell; text-align: start; overflow-wrap: anywhere; }
+  .ops-register-detail .ops-package-info { margin: 0; }
+  .ops-register-detail .ops-package-info :is(ul, ol) { padding: 0; list-style: none; }
+  .ops-register-detail .ops-package-info :is(li, code) { white-space: normal; overflow-wrap: anywhere; }
+  .ops-register-detail li + li { margin-top: 16px; }
   .ops-block p { color: var(--quiet); font-size: 13px; }
   .ops-loads small a { text-underline-offset: 3px; color: var(--ink); }
   .ops-loads i { background: #3e5342; }
@@ -348,7 +353,7 @@
   .iw-ops .ops-view {
     .da-list td > span[aria-hidden] { display: none; }
     .ops-kpis { padding: 16px 0; row-gap: 16px; grid-auto-flow: row; grid-template-columns: repeat(2,minmax(0,1fr)); }
-    .ops-kpis div { padding: 0 14px; border: 0; }
+    .ops-kpis div { padding: 0 14px; border: 0; justify-content: space-between; }
     .ops-kpis div:nth-child(odd), .ops-kpis div:nth-child(n+3) { border: 0; }
     .ops-kpis dd { font-size: 28px; margin-top: 4px; }
     .ops-dashboard, .ops-split { gap: 16px; grid-template-columns: minmax(0, 1fr); }
@@ -356,6 +361,8 @@
     .ops-block .ops-loads li { grid-template-columns: minmax(80px, 1fr) minmax(40px, 1fr) auto; gap: 8px; }
     .ops-queue .ops-table :is(td, th):last-child { text-align: start; }
     .ops-queue .ops-table .ops-disclose { margin-left: 0; }
+    .ops-queue .ops-table table[data-records] td.ops-register-detail { display: block; }
+    .ops-register-detail::before { display: none; }
     .ops-queue .ops-table table[data-records] > tbody > tr { padding-inline: 0; }
     .st-handovers .st-parcels table[data-records] { min-width: 0; width: 100%; }
     .st-handovers .st-parcels table[data-records] caption { white-space: normal; padding-inline: 12px; box-sizing: border-box; }
@@ -363,7 +370,6 @@
     .ops-dashboard > header > div { width: 100%; }
     .ops-dashboard > header .ops-assign { order: 1; }
     .ops-dashboard > header .ops-reload { order: 2; }
-    .ops-kpis div { justify-content: start; }
     .ops-block header a { min-height: 44px; }
     .st-handovers .st-comparison [data-label="Trạng thái"] .ops-state { padding:0; background:none; color:inherit; white-space:normal; }
 

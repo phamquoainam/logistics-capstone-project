@@ -42,7 +42,8 @@ final class NativeCounterWeb {
                 var relative=input.relativize(entry);
                 var key=relative.toString().replace('\\','/');
                 if(key.equals(".gitkeep"))continue;
-                if(!key.matches("index[.]html|(?:assets|media)/[a-zA-Z0-9_.-]+[.](?:js|css|png|svg)"))
+                if(!key.matches("index[.]html|(?:assets|media)/[a-zA-Z0-9_.-]+[.](?:js|css|png|svg)"
+                        +"|media/argo/(?:[a-zA-Z0-9_-]+[.](?:woff2|svg|png)|OFL[.]txt)|assets/merchant-cod[.]html"))
                     throw NativeCodRemittance.denied();
                 var out=web.resolve(relative);
                 Files.createDirectories(out.getParent());
@@ -144,7 +145,7 @@ final class NativeCounterWeb {
                 data,guard,data.containsKey("ops")?"CLOSED_VISIBLE":"BOTH_LOGIN_FORMS");
     }
 
-    private static void runOperator(ProcessBuilder command,Map<String,Object> data,Runnable guard,
+    static void runOperator(ProcessBuilder command,Map<String,Object> data,Runnable guard,
                                     String expected)throws Exception {
         guard.run();
         var child=command.redirectError(ProcessBuilder.Redirect.DISCARD).start();

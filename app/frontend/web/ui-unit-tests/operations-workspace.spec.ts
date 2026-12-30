@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { join } from 'node:path';
 
 // Browser-only presentation tests. All scopes and inventory below are synthetic.
 const id = (n: number) => '40000000-0000-4000-8000-' + String(n).padStart(12, '0');
@@ -6,7 +7,17 @@ const directory = '/api/v1/ops/sites';
 const mediaType = 'application/vnd.argopost.ops-sites.v2+json';
 const barcode = 'AP-P-' + id(42).replaceAll('-', '');
 
-async function setup(page: Page, deadline = Date.now() + 300000) {
+async function capture(page: Page, name: string) {
+  const folder = process.env.GOAL25_SCREENSHOTS;
+  if (!folder || process.env.CI) return;
+  for (const width of [1440, 360]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.evaluate(() => document.fonts.ready);
+    await page.screenshot({ path: join(folder, name + '-' + width + '.png'), fullPage: true, animations: 'disabled' });
+  }
+}
+
+async function setup(page: Page, deadline = Date.now() + 300000, environment: 'TEST' | 'LOCAL' = 'TEST') {
   const site = (n: number, permissions: string[]) => ({
     id: id(n), code: 'SITE-' + n, name: 'Trạm thử ' + n, version: 1, type: 'STATION', state: 'ACTIVE',
     effectiveFrom: '2025-01-01T00:00:00Z', effectiveTo: null,
@@ -17,6 +28,7 @@ async function setup(page: Page, deadline = Date.now() + 300000) {
     sites: [site(1, ['STATION_INVENTORY_READ', 'STATION_INTAKE', 'DELIVERY_ASSIGNMENT_READ']),
       site(2, ['STATION_INVENTORY_READ', 'STATION_INTAKE'])],
     directoryReads: 0, reads: [] as string[], invalid: false,
+    metrics: { inventory: 1, assignments: 2 } as Record<string, number | null>,
   };
   await page.route('**/api/**', route => {
     const request = route.request();
@@ -27,7 +39,7 @@ async function setup(page: Page, deadline = Date.now() + 300000) {
       accountId: id(3), accessToken: 'o'.repeat(128), expiresAt: new Date(Date.now() + 900000).toISOString(),
     } });
     if (path.endsWith('/me')) return route.fulfill({ json: {
-      accountId: id(3), principalType: 'STAFF', displayName: 'Synthetic Operator', purpose: 'OPERATIONS', environment: 'TEST',
+      accountId: id(3), principalType: 'STAFF', displayName: 'Synthetic Operator', purpose: 'OPERATIONS', environment,
     } });
     if (path === directory) {
       expect(request.headers().accept).toBe(mediaType);
@@ -36,6 +48,7 @@ async function setup(page: Page, deadline = Date.now() + 300000) {
       return route.fulfill({ contentType: mediaType, body: JSON.stringify({ sites: state.sites }) });
     }
     state.reads.push(path + url.search);
+    if (path === directory + '/' + id(1) + '/dashboard') return route.fulfill({ json: { siteId: id(1), metrics: state.metrics } });
     if (path === directory + '/' + id(1) + '/inventory') return route.fulfill({ json: {
       siteId: id(1), total: 1, nextAfter: null, items: [{
         parcelId: id(42), shipmentId: id(41), barcode, holder: { siteId: id(1), stationCode: 'SITE-1' },
@@ -56,6 +69,7 @@ async function setup(page: Page, deadline = Date.now() + 300000) {
 if (process.env.VITE_PICKUP_DISPATCH === '1') test('warn only for unassigned requests in the current pickup window', async ({ page }) => {
   const state = await setup(page);
   state.sites[0].permissions.push('PICKUP_ASSIGNMENT_READ');
+  Object.assign(state.metrics, { pickup: 2, pickupDue: 1, pickupOverdue: 0 });
   const now = Date.now();
   await page.route('**/pickup-requests?*', route => route.fulfill({ json: {
     stationId: id(1), stationVersion: 1, next: null,
@@ -86,8 +100,8 @@ test('multi-site dashboard keeps partial failures distinct, excludes revoked loa
   await expect(page.getByText('Trạm thử 1')).toHaveCount(0);
 });
 
-test('assignment totals and courier workload include subsequent pages and drop revoked access', async ({ page }) => {
-  await setup(page);
+test('LOCAL assignment totals and courier workload include subsequent pages and drop revoked access', async ({ page }) => {
+  await setup(page, undefined, 'LOCAL');
   await page.route('**/delivery-assignments?*', route => {
     const after = new URL(route.request().url()).searchParams.get('after');
     if (after === id(200)) return route.fulfill({ status: 403, json: { code: 'FORBIDDEN' } });
@@ -182,8 +196,8 @@ test('intake requires a choice for multiple active stations and removes the cont
   expect(state.reads).toEqual([]);
 });
 
-test('shipment list binds the selected site and clears old data on a failed change', async ({ page }) => {
-  const state = await setup(page);
+test('LOCAL inventory shipment list binds the selected site and clears old data on a failed change', async ({ page }) => {
+  const state = await setup(page, undefined, 'LOCAL');
   await page.goto('/ops/shipments?site=OUTSIDE');
   await expect(page.getByLabel('Điểm giữ', { exact: true })).toHaveValue('');
   expect(state.reads).toEqual([]);
@@ -209,6 +223,7 @@ test('shipment list binds the selected site and clears old data on a failed chan
 test('dashboard scopes workload and excludes revoked assignments if courier names cannot load', async ({ page }) => {
   const state = await setup(page);
   state.sites[0].permissions.push('DELIVERY_ASSIGNMENT_WRITE');
+  state.metrics.assignments = 7;
   await page.setViewportSize({ width: 768, height: 1024 });
   await page.route('**/delivery-assignments?*', route => route.fulfill({ json: {
     nextAfter: null, items: [2, 5, 7].map((parcelCount, i) => ({
@@ -229,4 +244,125 @@ test('dashboard scopes workload and excludes revoked assignments if courier name
   await expect(page.getByRole('row', { name: /Trạm thử 1/ })).toHaveCount(0);
   await expect(page.getByRole('row', { name: /Trạm thử 2/ })).toContainText('Chưa tải được dữ liệu');
   await expect(page.locator('.ops-kpis')).toContainText('Kiện đang giữ—');
+});
+
+test('TEST totals cover all sites and assignments beyond a page while only loading bounded previews', async ({ page }) => {
+  const state = await setup(page);
+  const [a, b] = state.sites;
+  state.sites = [a, b, ...[3, 4, 5, 6, 7].map(n => ({ ...b, code: 'SITE-' + n, name: 'Trạm thử ' + n, id: id(n) }))];
+  const reads: string[] = [];
+  await page.route('**/dashboard', route => {
+    if (!route.request().url().includes('/api/v1/ops/sites/')) return route.fallback();
+    const siteId = new URL(route.request().url()).pathname.split('/').at(-2)!;
+    reads.push(siteId);
+    return route.fulfill({ json: { siteId, metrics: siteId === id(1) ? { inventory: 0, assignments: 101 } : { inventory: 11 } } });
+  });
+  await page.route('**/delivery-assignments?*', route => route.fulfill({ json: {
+    nextAfter: id(150), items: Array.from({ length: 50 }, (_, i) => ({
+      id: id(101 + i), siteId: id(1), courierId: id(81), version: 1, state: 'ASSIGNED',
+      parcelCount: 1, updatedAt: '2026-01-01T00:00:00Z',
+    })),
+  } }));
+  await page.goto('/ops/dashboard');
+  const kpis = page.locator('.ops-kpis');
+  await expect(kpis).toContainText('Kiện đang giữ66');
+  await expect(kpis).toContainText('Kiện đã phân công101');
+  await expect(kpis).not.toContainText('Nhân viên có phân công');
+  await expect(page.getByRole('button', { name: 'Tải giao tại SITE-1' })).toContainText('101');
+  await expect(page.getByRole('link', { name: 'Vận đơn tại SITE-1, 0' })).toBeVisible();
+  await page.getByRole('button', { name: 'Trang sau' }).click();
+  await expect(page.getByRole('row', { name: /Trạm thử 7/ })).toBeVisible();
+  await expect(kpis).toContainText('Kiện đang giữ66');
+  expect(reads).toHaveLength(7);
+  expect(state.reads.some(path => path.includes('/inventory'))).toBe(false);
+  await page.getByLabel('Điểm vận hành', { exact: true }).selectOption('SITE-7');
+  await expect(kpis).toContainText('Kiện đang giữ11');
+  await expect(kpis).not.toContainText('Kiện đã phân công');
+});
+
+test('TEST distinguishes no source and no permission from zero and hides unauthorized exception links', async ({ page }) => {
+  const state = await setup(page);
+  state.sites = [state.sites[0]];
+  state.metrics = { inventory: null, hold: 2, failed: 3 };
+  await page.goto('/ops/dashboard');
+  const row = page.getByRole('row', { name: /Trạm thử 1/ });
+  await expect(row).toContainText('Chưa tải được dữ liệu');
+  await expect(row).toContainText('Ngoài phạm vi');
+  await expect(page.locator('.ops-kpis')).toContainText('Kiện đang giữ—');
+  await expect(page.getByText(/vận đơn tạm giữ|vận đơn giao thất bại/)).toHaveCount(0);
+});
+
+const shipment = (n: number, status: string) => ({ shipmentId: id(n), shipmentCode: 'AP-SIM-' + id(n).replaceAll('-', ''), status, parcelCount: 1 });
+
+test('TEST exceptions lead to the exact site and filtered shipment, with guarded parcel and timeline detail', async ({ page }) => {
+  const state = await setup(page);
+  state.sites[0].permissions.push('DELIVERY_ELIGIBILITY_READ', 'RECEIVING_READ', 'TRANSFER_INCIDENT_READ');
+  state.sites = [state.sites[0]];
+  Object.assign(state.metrics, { inventory: 19, failed: 1, reattempt: 2, hold: 3, eligible: 5, incidents: 4, incidentOverdue: 1 });
+  let forbidden = false;
+  const item = shipment(41, 'DELIVERY_FAILED');
+  await page.route('**/shipment-register?*', route => {
+    const url = new URL(route.request().url());
+    expect(url.pathname).toBe(directory + '/' + id(1) + '/shipment-register');
+    expect(url.searchParams.get('status')).toBe('DELIVERY_FAILED');
+    return route.fulfill({ json: { siteId: id(1), items: [item], total: 1, nextAfter: null } });
+  });
+  await page.route('**/shipment-register/' + id(41), route => forbidden ? route.fulfill({ status: 403, json: { code: 'FORBIDDEN' } })
+    : route.fulfill({ json: { siteId: id(1), shipmentId: item.shipmentId, shipmentCode: item.shipmentCode, status: item.status, codStatus: null,
+      parcels: [{ parcelId: id(42), barcode, custody: 'COURIER', stationCode: null, courierId: id(81), manifestId: id(82), pod: false, exception: 'DELIVERY_FAILED' }],
+      timeline: [{ status: 'BOOKED', occurredAt: '2026-01-01T00:00:00Z' }, { status: item.status, occurredAt: '2026-01-02T00:00:00Z' }],
+    } }));
+  await page.goto('/ops/dashboard');
+  await expect(page.getByRole('link', { name: /3 vận đơn tạm giữ/ })).toHaveAttribute('href', '/ops/shipments?site=SITE-1&status=HOLD');
+  await expect(page.getByRole('link', { name: /2 vận đơn giao lại/ })).toHaveAttribute('href', '/ops/shipments?site=SITE-1&status=REATTEMPT');
+  await expect(page.getByRole('link', { name: /1 sự cố quá hạn/ })).toHaveAttribute('href', '/ops/linehaul-incidents?site=SITE-1&view=queue');
+  await capture(page, 'ops-queue');
+  await page.getByRole('link', { name: /1 vận đơn giao thất bại/ }).click();
+  await expect(page.getByRole('combobox', { name: 'Trạng thái', exact: true })).toHaveValue('DELIVERY_FAILED');
+  await page.getByRole('button', { name: 'Xem vận đơn' }).click();
+  const detail = page.getByRole('region', { name: 'Chi tiết ' + item.shipmentCode });
+  await expect(detail).toContainText('Đã đặt');
+  await expect(detail).toContainText(barcode);
+  await expect(detail).toContainText('Chưa có bằng chứng giao hàng');
+  await expect(detail.getByRole('link')).toHaveAttribute('href', '/ops/delivery-assignments?site=SITE-1');
+  await capture(page, 'ops-register');
+  for (const width of [1440, 360]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
+  await page.getByRole('button', { name: 'Thu gọn', exact: true }).click();
+  forbidden = true;
+  await page.getByRole('button', { name: 'Xem vận đơn' }).click();
+  await expect(page.getByRole('alert')).toContainText('quyền');
+  await expect(page.getByText(barcode)).toHaveCount(0);
+  await expect(page.getByText(item.shipmentCode)).toHaveCount(0);
+});
+
+test('TEST register searches beyond stock, follows server cursor and clears data on site change', async ({ page }) => {
+  const state = await setup(page);
+  const delivered = shipment(26, 'DELIVERED');
+  const seen: string[] = [];
+  await page.route('**/shipment-register?*', route => {
+    const url = new URL(route.request().url());
+    seen.push(url.search);
+    if (url.pathname.includes(id(2))) return route.fulfill({ status: 503, json: { code: 'UNAVAILABLE' } });
+    const filter = url.searchParams.get('query');
+    const first = !filter && !url.searchParams.get('after');
+    return route.fulfill({ json: {
+      siteId: id(1), total: filter ? 1 : 26, items: first ? Array.from({ length: 25 }, (_, i) => shipment(i + 1, 'BOOKED')) : [delivered],
+      nextAfter: first ? id(25) : null,
+    } });
+  });
+  await page.goto('/ops/shipments?site=SITE-1');
+  await page.getByRole('button', { name: 'Trang sau' }).click();
+  await expect(page.getByText(delivered.shipmentCode)).toBeVisible();
+  expect(seen.at(-1)).toContain('after=' + id(25));
+  await page.getByLabel('Mã vận đơn hoặc mã kiện').fill(barcode);
+  await page.getByRole('button', { name: 'Áp dụng' }).click();
+  await expect(page.getByText(delivered.shipmentCode)).toBeVisible();
+  expect(seen.at(-1)).toBe('?limit=25&query=' + barcode);
+  await page.getByLabel('Điểm vận hành', { exact: true }).selectOption('SITE-2');
+  await expect(page.getByRole('alert')).toContainText('Chưa tải được');
+  await expect(page.getByText(delivered.shipmentCode)).toHaveCount(0);
+  expect(state.reads.some(path => path.includes('/inventory'))).toBe(false);
 });

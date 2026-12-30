@@ -7,6 +7,8 @@ import { hasOperationsAccess, initialSite, type OperationsSite } from './operati
 import { CustomerApiError } from './client';
 import type { AssignmentPage } from './delivery-assignments';
 import type { InventoryPage } from './station-inventory';
+import OperationsShipmentRegister from './OperationsShipmentRegister';
+import { canReadRegister, validRegisterFilter, type DashboardMetrics } from './operations-overview';
 
 const number = new Intl.NumberFormat('vi-VN').format;
 const timestamp = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short', timeStyle: 'short' }).format;
@@ -19,6 +21,8 @@ type Measure = { count: number; pickups?: OpenPickup[]; partial?: boolean; urgen
 type Reading = Measure | string;
 type Metric = 'inventory' | 'pickup' | 'eligible' | 'assignments' | 'incidents' | 'handbacks';
 type Values = Partial<Record<Metric, Reading>>;
+type Snapshot = Record<string, DashboardMetrics | string>;
+type Task = { site: OperationsSite; metric: Metric; text: string; priority: 1 | 2 | 3; to: string };
 const metrics: Record<Metric, [string, string, string]> = {
   inventory: ['Kiện đang giữ', 'shipments', 'Vận đơn'],
   pickup: ['Yêu cầu chờ lấy', 'pickup-requests', 'Chờ lấy'],
@@ -82,7 +86,7 @@ function SiteRow({ site, values, columns, update }: {
         return <td key={key} data-label={metrics[key][0]}>{!reads[key] ? <span aria-label="Ngoài phạm vi">—</span>
           : typeof value === 'string' ? <span className="ops-note">{value}</span>
           : !value ? <span aria-label="Đang tải">…</span>
-          : key === 'assignments' ? <button type="button" className="ops-disclose" aria-expanded={open}
+          : key === 'assignments' && value.assignments ? <button type="button" className="ops-disclose" aria-expanded={open}
             aria-label={'Tải giao tại ' + code} onClick={() => setOpen(!open)}>
             {number(value.count)}{value.partial && '+'}<span aria-hidden="true">{open ? '−' : '⌄'}</span>
           </button> : <Link to={url(screen, code)} aria-label={label + ' tại ' + code + (value.partial ? ', ít nhất ' : ', ') + value.count}>
@@ -141,10 +145,54 @@ function queueUrl(sites: OperationsSite[], metric: Metric) {
   return eligible.length === 1 ? url(screen, eligible[0].code) : '/ops/' + screen;
 }
 
-function Summary({ sites, paged }: { sites: OperationsSite[]; paged: boolean }) {
+function scopedValues(reads: ReturnType<typeof sources>, local: Values, metrics?: DashboardMetrics | string): Values {
+  const result: Values = {};
+  if (metrics === undefined) return result;
+  for (const key of keys) {
+    if (!reads[key]) continue;
+    const detail = local[key];
+    const count = typeof metrics === 'object' ? metrics[key] : null;
+    if (typeof metrics === 'string') result[key] = metrics;
+    else if (count === undefined) result[key] = 'Ngoài phạm vi';
+    else if (count === null) result[key] = 'Chưa tải được dữ liệu';
+    else if (typeof detail === 'string') result[key] = detail;
+    else result[key] = { ...detail, count, partial: false };
+  }
+  return result;
+}
+
+function exceptionTasks(site: OperationsSite, counts: DashboardMetrics, values: Values): Task[] {
+  const tasks: Task[] = [];
+  function add(metric: Metric, amount: number | null | undefined, text: string, priority: Task['priority'], to: string) {
+    if (amount) tasks.push({ site, metric, text: number(amount) + ' ' + text, priority, to });
+  }
+  if (typeof values.pickup === 'object') {
+    add('pickup', counts.pickupOverdue, 'yêu cầu quá giờ lấy', 1, url('pickup-requests', site.code));
+    add('pickup', counts.pickupDue, 'yêu cầu đã đến giờ lấy', 2, url('pickup-requests', site.code));
+  }
+  if (typeof values.incidents === 'object') add('incidents', counts.incidentOverdue, 'sự cố quá hạn', 1, url('linehaul-incidents', site.code));
+  if (canReadRegister(site) && typeof values.inventory === 'object') {
+    const shipments = url('shipments', site.code) + '&status=';
+    if (site.permissions?.includes('DELIVERY_ELIGIBILITY_READ')) add('inventory', counts.hold, 'vận đơn tạm giữ', 1, shipments + 'HOLD');
+    if (typeof values.assignments === 'object') {
+      add('assignments', counts.failed, 'vận đơn giao thất bại', 1, shipments + 'DELIVERY_FAILED');
+      add('assignments', counts.reattempt, 'vận đơn giao lại', 2, shipments + 'REATTEMPT');
+    }
+  }
+  if (client.physicalReturnsEnabled && hasOperationsAccess(site, 'returns') && site.permissions?.includes('STATION_HANDBACK_READ')) {
+    add('handbacks', counts.returns, 'lô chờ hoàn', 2, url('returns', site.code));
+  }
+  return tasks;
+}
+
+function Summary({ sites, visible, paged, snapshot }: {
+  sites: OperationsSite[]; visible: OperationsSite[]; paged: boolean; snapshot?: Snapshot;
+}) {
   const [data, setData] = useState<Record<string, Values>>({});
   const [updated, setUpdated] = useState<number>();
+  const aggregate = snapshot !== undefined;
   const rows = useMemo(() => sites.map(site => ({ site, reads: sources(site) })), [sites]);
+  const displayed = useMemo(() => rows.filter(row => visible.includes(row.site)), [rows, visible]);
   function update(id: string, key: Metric, value: Reading) {
     setData(current => ({ ...current, [id]: { ...current[id], [key]: value } }));
     setUpdated(Date.now());
@@ -152,8 +200,10 @@ function Summary({ sites, paged }: { sites: OperationsSite[]; paged: boolean }) 
 
   useEffect(() => {
     let live = true;
-    for (const { site, reads } of rows) void Promise.resolve().then(async () => {
+    for (const { site, reads } of displayed) void Promise.resolve().then(async () => {
       for (const key of Object.keys(reads) as Metric[]) {
+        // Detail previews are bounded to the visible points. Totals come from the site aggregate.
+        if (aggregate && key !== 'pickup' && key !== 'assignments') continue;
         if (!live || site.until <= Date.now()) return;
         try {
           const result = await reads[key]!();
@@ -176,23 +226,35 @@ function Summary({ sites, paged }: { sites: OperationsSite[]; paged: boolean }) 
       }
     });
     return () => { live = false; };
-  }, [rows]);
+  }, [displayed, aggregate]);
 
   const columns = keys.filter(key => rows.some(row => row.reads[key]));
+  const measures: Record<string, Values> = {};
   const incomplete = new Set<Metric>();
   const totals = new Map<Metric, number>();
-  const tasks: { site: OperationsSite; metric: Metric; text: string; urgent: boolean }[] = [];
+  const tasks: Task[] = [];
   const loads = new Map<string, { site: OperationsSite; courier: string; name?: string; count: number; jobs: number }>();
   const couriers = new Set<string>();
   const failed = new Set<string>();
   let loading = false;
+  let previewOnly = visible.length < sites.length;
+  for (const { site, reads } of rows) {
+    const counts = snapshot?.[site.id];
+    const local = data[site.id] ?? {};
+    measures[site.id] = snapshot ? scopedValues(reads, local, counts) : local;
+    if (typeof counts === 'object') {
+      tasks.push(...exceptionTasks(site, counts, measures[site.id]));
+      if (Object.values(counts).includes(null)) failed.add(site.code);
+    }
+  }
   for (const { site, reads } of rows) for (const key of columns) {
     if (!reads[key]) continue;
-    const value = data[site.id]?.[key];
+    const value = measures[site.id][key];
     if (!value || typeof value === 'string' || value.partial) incomplete.add(key);
     if (typeof value === 'string') { failed.add(site.code); continue; }
     if (!value) { loading = true; continue; }
     if (!value.partial) totals.set(key, (totals.get(key) ?? 0) + value.count);
+    if (key === 'assignments' && (value.assignments?.nextAfter || value.count && !value.assignments)) previewOnly = true;
     for (const job of value.assignments?.items ?? []) {
       if (job.state !== 'ASSIGNED') continue;
       couriers.add(job.courierId);
@@ -203,11 +265,14 @@ function Summary({ sites, paged }: { sites: OperationsSite[]; paged: boolean }) 
       loads.set(id, load);
     }
     if (!value.count || key === 'inventory' || key === 'assignments') continue;
+    const summary = snapshot?.[site.id];
+    if (typeof summary === 'object' && (key === 'incidents' && summary.incidentOverdue
+      || key === 'pickup' && (summary.pickupDue || summary.pickupOverdue))) continue;
     const quantity = number(value.count) + (value.partial ? '+' : '');
-    const text = key === 'incidents' ? (value.urgent ? number(value.urgent) + ' sự cố quá hạn' : quantity + ' sự cố đang mở')
-      : key === 'pickup' ? (value.urgent ? number(value.urgent) + ' yêu cầu đã đến giờ lấy' : quantity + ' yêu cầu chờ lấy')
+    const text = key === 'incidents' ? (!aggregate && value.urgent ? number(value.urgent) + ' sự cố quá hạn' : quantity + ' sự cố đang mở')
+      : key === 'pickup' ? (!aggregate && value.urgent ? number(value.urgent) + ' yêu cầu đã đến giờ lấy' : quantity + ' yêu cầu chờ lấy')
       : key === 'eligible' ? quantity + ' kiện đủ điều kiện giao' : quantity + ' lô chờ nhận lại';
-    tasks.push({ site, metric: key, text, urgent: !!value.urgent });
+    tasks.push({ site, metric: key, text, priority: key === 'handbacks' || !aggregate && value.urgent ? 2 : 3, to: url(metrics[key][1], site.code) });
   }
   const workload = [...loads.values()].sort((a, b) => b.count - a.count);
   const stats: { title: string; value: string }[] = [];
@@ -215,15 +280,15 @@ function Summary({ sites, paged }: { sites: OperationsSite[]; paged: boolean }) 
     const total = totals.get(key);
     stats.push({ title: metrics[key][0], value: !incomplete.has(key) && total !== undefined ? number(total) : loading ? '…' : '—' });
   }
-  if (stats.length < 4 && totals.has('assignments') && !incomplete.has('assignments')) {
+  if (!previewOnly && stats.length < 4 && totals.has('assignments') && !incomplete.has('assignments')) {
     stats.push({ title: 'Nhân viên có phân công', value: number(couriers.size) });
   }
   if (stats.length && stats.length < 4) stats.push({ title: 'Điểm vận hành', value: number(sites.length) });
-  const pickups = sites.flatMap(site => {
-    const batch = data[site.id]?.pickup;
+  const pickups = visible.flatMap(site => {
+    const batch = measures[site.id]?.pickup;
     return typeof batch === 'object' && batch.pickups ? batch.pickups.map(row => ({ site, row })) : [];
   }).sort((a, b) => Date.parse(a.row.end) - Date.parse(b.row.end));
-  const queue = columns.some(k => k !== 'inventory' && k !== 'assignments');
+  const queue = tasks.length > 0 || columns.some(k => k !== 'inventory' && k !== 'assignments');
   return <>
     {columns.length > 0 && <dl className="ops-kpis">{stats.slice(0, 4).map(stat =>
       <div key={stat.title}><dt>{stat.title}</dt><dd>{stat.value}</dd></div>)}</dl>}
@@ -232,10 +297,10 @@ function Summary({ sites, paged }: { sites: OperationsSite[]; paged: boolean }) 
         <header><h2>Tải giao hàng theo nhân viên</h2>
           <Link to={queueUrl(sites, 'assignments')}>Phân công giao <span aria-hidden="true">↗</span></Link></header>
         {workload.length ? <>
-          <p>Số kiện được phân công{incomplete.has('assignments') && ' trong dữ liệu đã tải'}</p>
+          <p>Số kiện được phân công{(previewOnly || incomplete.has('assignments')) && ' trong dữ liệu đã tải trên trang này'}</p>
           <ol className="ops-loads">{workload.slice(0, 6).map(row =>
             <li key={row.site.id + row.courier}>
-              <div><strong title={row.courier}>{row.name || 'Mã …' + row.courier.slice(-8)}</strong>
+              <div><strong title={row.courier}>{row.name || '…' + row.courier.slice(-8)}</strong>
                 <small><Link to={url('delivery-assignments', row.site.code)}>{row.site.code}</Link> · {number(row.jobs)} phân công</small></div>
               <span aria-hidden="true"><i style={{ width: row.count / Math.max(1, workload[0].count) * 100 + '%' }} /></span>
               <b>{number(row.count)} kiện</b>
@@ -245,9 +310,9 @@ function Summary({ sites, paged }: { sites: OperationsSite[]; paged: boolean }) 
       </section>}
       {(queue || failed.size > 0) && <section className="ops-block ops-priorities" aria-label="Việc cần ưu tiên">
         <h2>Cần xử lý</h2>
-        {tasks.length ? <ul>{tasks.sort((a, b) => Number(b.urgent) - Number(a.urgent)).map(task =>
-          <li key={task.site.id + task.metric}><Link to={url(metrics[task.metric][1], task.site.code)}>
-            <TaskIcon kind={task.metric} /><span><strong data-urgent={task.urgent}>{task.text}</strong><small>{task.site.name} · {task.site.code}</small></span>
+        {tasks.length ? <ul>{tasks.sort((a, b) => a.priority - b.priority).map(task =>
+          <li key={task.site.id + task.text}><Link to={task.to}>
+            <TaskIcon kind={task.metric} /><span><strong data-urgent={task.priority < 3}>{task.text}</strong><small>{['Khẩn', 'Ưu tiên', 'Thường'][task.priority - 1]} · {task.site.name} · {task.site.code}</small></span>
           </Link></li>)}</ul> : queue && <p>{loading ? 'Đang kiểm tra…' : 'Chưa thấy việc chờ xử lý trong dữ liệu đã tải.'}</p>}
         {[...failed].map(code => <p key={code} className="ops-missing"><TaskIcon kind="error" />{code} · Thiếu dữ liệu tại điểm</p>)}
       </section>}
@@ -263,11 +328,13 @@ function Summary({ sites, paged }: { sites: OperationsSite[]; paged: boolean }) 
             <td data-label="Điểm phụ trách"><Link to={url('pickup-requests', site.code)}>{site.name}</Link></td>
             <td data-label="Số kiện">{number(row.parcelCount)}</td>
             <td data-label="Thời gian lấy">{timestamp(Date.parse(row.start))} – {timestamp(Date.parse(row.end))}</td>
-            <td data-label="Trạng thái"><span className="ops-state">Chờ phân công</span></td>
+            <td data-label="Trạng thái"><span className="ops-state">{updated && updated >= Date.parse(row.end)
+              ? 'Quá giờ lấy' : updated && updated >= Date.parse(row.start)
+              ? 'Còn ' + number(Math.ceil((Date.parse(row.end) - updated) / 60000)) + ' phút' : 'Chờ phân công'}</span></td>
           </tr>)}</tbody>
         </table>
       </div>
-      {(pickups.length > 5 || incomplete.has('pickup')) && <p>Ưu tiên khung giờ kết thúc sớm nhất trong dữ liệu đã tải.</p>}
+      <p>Ưu tiên khung giờ kết thúc sớm nhất trong dữ liệu đã tải trên trang này.</p>
     </section>}
     <section className="ops-block ops-queue">
       <header><h2>Tình trạng theo điểm</h2>
@@ -276,25 +343,42 @@ function Summary({ sites, paged }: { sites: OperationsSite[]; paged: boolean }) 
       <table data-records=""><thead><tr><th scope="col">Điểm</th>
         {columns.map(key => <th scope="col" key={key}>{metrics[key][0]}</th>)}
         <th scope="col">Quyền hết hạn</th></tr></thead>
-        <tbody>{sites.map(site => <SiteRow key={site.id} site={site} columns={columns} values={data[site.id] ?? {}}
+        <tbody>{visible.map(site => <SiteRow key={site.id} site={site} columns={columns} values={measures[site.id]}
           update={(key, value) => update(site.id, key, value)} />)}</tbody>
       </table></div>
     </section>
     <div className="ops-snapshot" role="status">
-      <span>{paged ? 'Các điểm trên trang này' : 'Phạm vi đã chọn'}{loading ? ' · Đang tải…' : ''}
+      <span>{paged && !snapshot ? 'Các điểm trên trang này' : 'Phạm vi đã chọn'}{loading ? ' · Đang tải…' : ''}
         {failed.size > 0 && <strong> · Thiếu dữ liệu tại {[...failed].join(', ')}</strong>}</span>
       {updated && <time dateTime={new Date(updated).toISOString()}>Cập nhật {timestamp(updated)} · UTC+7</time>}
     </div>
-    {incomplete.size > 0 && !loading && <p className="ops-caveat">Chưa tổng hợp chỉ số thiếu dữ liệu. Dấu + ở từng điểm cho biết còn trang tiếp theo.</p>}
+    {incomplete.size > 0 && !loading && <p className="ops-caveat">Chưa tổng hợp chỉ số thiếu dữ liệu.{!snapshot && ' Dấu + ở từng điểm cho biết còn trang tiếp theo.'}</p>}
   </>;
 }
 
 function Overview({ sites, filter }: { sites: OperationsSite[]; filter: string }) {
   const [page, setPage] = useState(0);
+  const [snapshot, setSnapshot] = useState<Snapshot>({});
+  const aggregate = client.getSnapshot().subject?.environment === 'TEST';
   const rows = useMemo(() => filter ? sites.filter(site => site.code === filter) : sites, [sites, filter]);
   const visible = useMemo(() => rows.slice(page * 6, page * 6 + 6), [rows, page]);
+  useEffect(() => {
+    if (!aggregate) return;
+    let live = true;
+    void Promise.resolve().then(async () => {
+      for (const site of rows) {
+        if (!live) return;
+        if (!Object.keys(sources(site)).length) continue;
+        let result: DashboardMetrics | string;
+        try { result = await client.dashboard(site); }
+        catch (error) { result = errorText(error); }
+        if (live && site.until > Date.now()) setSnapshot(current => ({ ...current, [site.id]: result }));
+      }
+    });
+    return () => { live = false; };
+  }, [aggregate, rows]);
   return <>
-    <Summary key={page} sites={visible} paged={rows.length > 6} />
+    <Summary key={page} sites={aggregate ? rows : visible} visible={visible} paged={rows.length > 6} snapshot={aggregate ? snapshot : undefined} />
     {rows.length > 6 && <nav aria-label="Phân trang điểm">
       <button disabled={!page} onClick={() => setPage(page - 1)}>Trang trước</button>
       <span>Trang {page + 1} / {Math.ceil(rows.length / 6)}</span>
@@ -306,6 +390,8 @@ function Overview({ sites, filter }: { sites: OperationsSite[]; filter: string }
 function Shipments({ sites }: { sites: OperationsSite[] }) {
   const [params, setParams] = useSearchParams();
   const code = initialSite(sites, params.toString());
+  const selected = sites.find(site => site.code === code);
+  const register = selected && client.getSnapshot().subject?.environment === 'TEST' && canReadRegister(selected);
   const [search, setSearch] = useState('');
   const [barcode, setBarcode] = useState('');
   const [trail, setTrail] = useState<string[]>([]);
@@ -315,14 +401,25 @@ function Shipments({ sites }: { sites: OperationsSite[] }) {
   const [error, setError] = useState('');
   const after = trail.at(-1);
   useEffect(() => {
-    if (!code) return;
+    if (!code || register) return;
     let live = true;
     void client.listInventory(code, barcode || undefined, after, 50).then(result => {
       if (live) setPage(result);
     }).catch(e => { if (live) setError(errorText(e)); });
     return () => { live = false; };
-  }, [code, barcode, after]);
+  }, [code, barcode, after, register]);
   function reset() { setExpanded(''); setPage(undefined); setError(''); setTrail([]); setId(''); }
+  const picker = <div className="ops-site"><label htmlFor="shipment-site">{register || !code && client.getSnapshot().subject?.environment === 'TEST' ? 'Điểm vận hành' : 'Điểm giữ'}</label>
+    <select id="shipment-site" value={code} onChange={event => {
+      reset(); setSearch(''); setBarcode(''); setParams({ site: event.target.value }, { replace: true });
+    }}><option value="" disabled>Chọn điểm vận hành</option>
+      {sites.map(site => <option key={site.id} value={site.code}>{site.name} · {site.code}</option>)}</select></div>;
+  if (selected && register) {
+    const status = params.get('status') ?? '';
+    const initial = validRegisterFilter(status) && (status !== 'HOLD' || selected.permissions?.includes('DELIVERY_ELIGIBILITY_READ')) ? status : '';
+    return <OperationsShipmentRegister key={initial} site={selected} picker={picker} initial={initial} />;
+  }
+  if (!code) return <section className="ops-block ops-shipment-list"><div className="ops-filter">{picker}</div></section>;
   const groups = new Map<string, InventoryPage['items']>();
   for (const item of page?.items ?? []) {
     if (!item.shipmentId.includes(id.trim().toLowerCase())) continue;
@@ -333,11 +430,7 @@ function Shipments({ sites }: { sites: OperationsSite[] }) {
   return <>
     <section className="ops-block ops-queue ops-shipment-list">
     <form className="ops-filter" onSubmit={event => { event.preventDefault(); if (barcode !== search || after) { reset(); setBarcode(search); } }}>
-      <div className="ops-site"><label htmlFor="shipment-site">Điểm giữ</label>
-      <select id="shipment-site" value={code} onChange={event => {
-        reset(); setSearch(''); setBarcode(''); setParams({ site: event.target.value }, { replace: true });
-      }}><option value="" disabled>Chọn điểm giữ</option>
-        {sites.map(site => <option key={site.id} value={site.code}>{site.name} · {site.code}</option>)}</select></div>
+      {picker}
       <label>Mã kiện tại điểm<input className="ops-scan-input" autoCapitalize="none" enterKeyHint="search" value={search} disabled={!code} placeholder="AP-P-…" autoComplete="off" spellCheck={false}
         pattern="AP-P-[a-f0-9]{32}" title="Mã AP-P- và 32 ký tự 0–9 hoặc a–f" onChange={event => setSearch(event.target.value.trim())} /></label>
       <button className="ap-primary" disabled={!code || barcode === search && !after}>Áp dụng</button>
@@ -348,6 +441,7 @@ function Shipments({ sites }: { sites: OperationsSite[] }) {
       <label>Mã vận đơn trên trang<input type="search" value={id} disabled={!page} autoComplete="off"
         placeholder="Nhập một phần mã" onChange={event => { setExpanded(''); setId(event.target.value); }} /></label>
     </form>
+    <p>Phạm vi hiện tại chỉ gồm các kiện đang giữ trên từng trang tồn kho. Giờ Việt Nam.</p>
     {error ? <p role="alert">{error}. Làm mới danh sách để kiểm tra lại.</p> : code && !page ? <p role="status">Đang tải kiện tại {code}…</p> : null}
     {page && <>
       <p role="status">{number(page.total)} kiện tại {code}{barcode && ' khớp mã ' + barcode}. Đang hiển thị {groups.size} vận đơn trên trang này.</p>
@@ -409,7 +503,7 @@ export default function OperationsDashboard({ shipments }: { shipments: boolean 
     return () => { live = false; };
   }, [revision, shipments]);
   const selector = !shipments && sites && sites.length > 0 && <select aria-label="Điểm vận hành" value={filter} onChange={event => setSelected(event.target.value)}>
-    <option value="">Tất cả điểm ({sites.length})</option>
+    <option value="">Tất cả ({sites.length})</option>
     {sites.map(site => <option key={site.id} value={site.code}>{site.name} · {site.code}</option>)}
   </select>;
   const scope = shipments ? [] : sites?.filter(site => !filter || site.code === filter) ?? [];
@@ -417,8 +511,7 @@ export default function OperationsDashboard({ shipments }: { shipments: boolean 
   const delivery = scope.filter(site => sources(site).assignments && client.canAct(site.code, 'DELIVERY_ASSIGNMENT_WRITE'));
   const assign = pickup.length ? queueUrl(pickup, 'pickup') : delivery.length ? queueUrl(delivery, 'assignments') : '';
   return <section className="ops-dashboard">
-    <header><div><h1>{shipments ? 'Vận đơn tại điểm' : 'Tổng quan vận hành'}</h1>
-      {shipments && <p>Gom các kiện đang giữ theo vận đơn trong từng trang tồn kho. Giờ Việt Nam.</p>}</div>
+    <header><div><h1>{shipments ? 'Vận đơn tại điểm' : 'Tổng quan vận hành'}</h1></div>
       {toolbar ? createPortal(selector, toolbar) : selector}
       <button className="ap-secondary ops-reload" aria-label="Làm mới" title="Làm mới" disabled={!sites && !error}
         onClick={() => { setSites(undefined); setError(''); setRevision(n => n + 1); }}>

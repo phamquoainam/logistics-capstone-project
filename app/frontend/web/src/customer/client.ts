@@ -1,6 +1,6 @@
 import { parseReturnHandover, validReturnLookup, validReturnCommand, type ReturnLookup, type ReturnHandoverCommand } from './return-handover';
 import { quoteMatchesParcels } from './shipping-entry';
-import { trackingQuery, decodeLinehaulTimeline, deliveryTrackingQuery, decodeDeliveryTimeline, type LinehaulSchema } from './shipment-tracking';
+import { trackingQuery, decodeLinehaulTimeline, deliveryTrackingQuery, decodeDeliveryTimeline, decodeAfterSales, type LinehaulSchema } from './shipment-tracking';
 import { MAX_NOTICE_PAGE, noticeId, decodeNoticePage, decodeNoticeUnread, decodeNoticeRead, decodeNoticeCapability } from './shipment-notices';
 import type { NoticeScope, ShipmentNotice } from './shipment-notices';
 import { claimEvidence, claimEvidenceList, evidenceTransfer } from './claim-evidence';
@@ -597,17 +597,19 @@ export function createCustomerClient(ports: Ports = { fetch: (...args) => fetch(
       clearEntryProof();
     },
     async confirmRecovery(newPassword: string, key: string): Promise<void> { await withEntryProof('recovery', proof => preauth('recovery-confirm', { ...proof, newPassword }, key, true)); clearEntryProof(); },
-    readStatement: (context: BusinessContext, selector: { businessDate: string } | { settlementId: string }) => ports.lock(async () => {
+    readStatement: (context: BusinessContext, selector: { businessDate: string } | { settlementId: string } | { shipment: string }) => ports.lock(async () => {
       if (context.statementRead !== true || !uuid.test(context.organizationId)) throw new CustomerApiError('RESOURCE_NOT_FOUND', 404);
-      const list = 'businessDate' in selector;
-      if (Object.keys(selector).length !== 1 || (list ? !/^\d{4}-\d{2}-\d{2}$/.test(selector.businessDate) : !uuid.test(selector.settlementId))) {
+      const list = 'businessDate' in selector, shipment = 'shipment' in selector;
+      if (shipment && (!context.permissions.includes('shipment.draft.read') || !context.permissions.includes('shipment.finance.read'))) throw new CustomerApiError('RESOURCE_NOT_FOUND', 404);
+      if (Object.keys(selector).length !== 1 || (list ? !/^\d{4}-\d{2}-\d{2}$/.test(selector.businessDate)
+        : !uuid.test(shipment ? selector.shipment : selector.settlementId))) {
         throw new CustomerApiError('VALIDATION_FAILED');
       }
       await ensureAccess();
       const current = generation, challenge = await csrf();
       if (current !== generation || !access) throw new CustomerApiError('SESSION_CHANGED');
-      const path = 'customer/organizations/' + context.organizationId + '/cod-statements/' + (list ? 'list' : 'detail');
-      const body = list ? { businessDate: selector.businessDate } : { settlementId: selector.settlementId };
+      const path = 'customer/organizations/' + context.organizationId + '/cod-statements/' + (list ? 'list' : shipment ? 'shipment' : 'detail');
+      const body = list ? { businessDate: selector.businessDate } : shipment ? { shipment: selector.shipment } : { settlementId: selector.settlementId };
       const result = await request(path, 'POST', JSON.stringify(body), {
         Authorization: 'Bearer ' + access.accessToken, 'X-CSRF-Token': challenge,
       }, 4 * 1024 * 1024);
@@ -962,6 +964,13 @@ export function createCustomerClient(ports: Ports = { fetch: (...args) => fetch(
     pilotQuoteReceipt: (key: string) => ports.lock(async () => { if (!uuid.test(key)) throw new CustomerApiError('VALIDATION_FAILED'); const r = await pilotRead('quote-receipts/' + key); if (!record(r.value) || !exact(r.value, ['targetId', 'outcome']) || typeof r.value.targetId !== 'string' || !uuid.test(r.value.targetId) || r.value.outcome !== 'COMMITTED') malformed(); return { targetId: r.value.targetId }; }),
     confirmPilotBooking: (draft: string, version: number, quoteId: string, key: string) => ports.lock(async () => { if (!uuid.test(draft) || !uuid.test(quoteId) || !Number.isSafeInteger(version) || version < 1) throw new CustomerApiError('VALIDATION_FAILED'); const r = await pilotWrite('shipment-drafts/' + draft + '/bookings', { quoteId }, '"v' + version + '"', key); try { const v = shipmentView(r.value); if (v.shipment.draftId !== draft || v.shipment.draftVersion !== version || v.shipment.quote.id !== quoteId) malformed(); return v; } catch { throw unknown(); } }),
     pilotBookingReceipt: (key: string) => ports.lock(async () => { if (!uuid.test(key)) throw new CustomerApiError('VALIDATION_FAILED'); const r = await pilotRead('booking-receipts/' + key); if (!record(r.value) || !exact(r.value, ['targetId', 'outcome']) || typeof r.value.targetId !== 'string' || !uuid.test(r.value.targetId) || r.value.outcome !== 'COMMITTED') malformed(); return { targetId: r.value.targetId }; }),
+    readAfterSales: (id: string, parcels: readonly string[], context?: BusinessContext) => ports.lock(async () => {
+      if (!uuid.test(id)) throw new CustomerApiError('VALIDATION_FAILED');
+      const path = 'shipments/' + id + '/after-sales';
+      const r = context ? await businessPreparationRequest(context, path) : await pilotRead(path);
+      if (r.response.headers.get('Cache-Control') !== 'no-store') malformed();
+      try { return decodeAfterSales(r.value, id, parcels); } catch { return malformed(); }
+    }),
     readPersonalLinehaulTracking: (id: string, parcels: readonly string[], afterEvent?: string, schema: LinehaulSchema = 'PRIVATE_LINEHAUL_TRACKING_1') => ports.lock(async () => {
       if (!uuid.test(id)) throw new CustomerApiError('VALIDATION_FAILED');
       const r = await pilotRead('shipments/' + id + '/tracking?' + trackingQuery(afterEvent, schema));
