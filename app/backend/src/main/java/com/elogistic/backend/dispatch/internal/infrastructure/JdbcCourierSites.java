@@ -30,7 +30,16 @@ public final class JdbcCourierSites implements CourierSites{
     }
     private List<Site> rows(UUID account){
         var now=Timestamp.from(clock.instant());return List.copyOf(jdbc.query("""
-            SELECT DISTINCT s.id,s.code,v.name,s.type,v.version
+            SELECT DISTINCT s.id,s.code,v.name,s.type,v.version,
+              ARRAY(SELECT DISTINCT g.permission::text
+                    FROM dispatch.operational_site_assignment g
+                    WHERE g.account_id=a.account_id AND g.site_id=s.id AND g.state='ACTIVE'
+                      AND g.effective_from<=? AND g.effective_to>?
+                      AND g.permission IN ('PICKUP_TASK_READ','PICKUP_CONFIRM','DELIVERY_ASSIGNMENT_READ',
+                        'DELIVERY_LOAD_CONFIRM','DELIVERY_CONFIRM','DELIVERY_FAILURE_CONFIRM','DELIVERY_HANDBACK_CONFIRM',
+                        'COD_COLLECTION_READ','COD_COLLECTION_CONFIRM','COD_REMITTANCE_READ','COD_REMITTANCE_SUBMIT',
+                        'LINEHAUL_TRIP_READ','LINEHAUL_HANDOVER','LINEHAUL_TRANSPORT','LINEHAUL_INCIDENT_REPORT')
+                    ORDER BY 1)
             FROM dispatch.operational_site_assignment a JOIN dispatch.carrier_site s ON s.id=a.site_id
             JOIN dispatch.carrier_site_version v ON v.site_id=s.id
             WHERE a.account_id=? AND a.permission='SITE_READ' AND a.state='ACTIVE'
@@ -38,6 +47,7 @@ public final class JdbcCourierSites implements CourierSites{
              AND v.effective_from<=? AND (v.effective_to IS NULL OR v.effective_to>?)
              AND v.version=(SELECT max(x.version) FROM dispatch.carrier_site_version x WHERE x.site_id=s.id AND x.effective_from<=?)
             ORDER BY s.code
-            """,(r,n)->new Site(r.getObject(1,UUID.class),r.getString(2),r.getString(3),r.getString(4),r.getLong(5)),account,now,now,now,now,now));
+            """,(r,n)->new Site(r.getObject(1,UUID.class),r.getString(2),r.getString(3),r.getString(4),r.getLong(5),
+                Arrays.asList((String[]) r.getArray(6).getArray())),now,now,account,now,now,now,now,now));
     }
 }

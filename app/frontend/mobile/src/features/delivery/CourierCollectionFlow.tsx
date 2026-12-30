@@ -70,6 +70,10 @@ export function CourierCollectionFlow({ assignments, releases, service, load, bi
       if (!foreground.current || !focused.current) throw new NotInForeground();
       const { id, version, courierId, siteId, items } = load.assignment;
       const selected = { assignmentId: id, assignmentVersion: version, ...binding };
+      if (assignments.routesFailures && assignments.durableReceipts) {
+        await assignments.restoreFailure(load, selected);
+        if (!live()) return;
+      }
       // A transmitted non-COD observation can only be reconciled by its original
       // receipt. Do not make this lookup depend on another collection preflight.
       if (assignments.routesFailures && assignments.failureStatus(load, selected) === 'unknown') {
@@ -134,6 +138,10 @@ export function CourierCollectionFlow({ assignments, releases, service, load, bi
       if (!live()) return;
       if (pending) {
         setStage({ kind: 'blocked', message: 'Còn thao tác giao hàng đang chờ đối chiếu. Hãy kiểm tra biên nhận trước khi thu hộ.' });
+        return;
+      }
+      if (!assignments.canConfirmCollection(siteId)) {
+        setStage({ kind: 'blocked', message: 'Chưa có quyền xác nhận thu hộ tại trạm này. Không thu tiền.' });
         return;
       }
       setStage({ kind: 'review', source: {
@@ -204,7 +212,7 @@ export function CourierCollectionFlow({ assignments, releases, service, load, bi
     }
   }
 
-  if (stage.kind === 'failureReceipt' || (stage.kind === 'nonCod' && assignments.routesFailures)) {
+  if (stage.kind === 'failureReceipt' || (stage.kind === 'nonCod' && assignments.canReportFailure(load.assignment.siteId))) {
     return <CourierFailureReview key={[load.assignment.id, load.assignment.version, binding.shipmentId, binding.parcelId].join('/')}
       receiptOnly={stage.kind === 'failureReceipt'} assignments={assignments} service={service} load={load} binding={binding} onClose={onClose} revealPod={revealPod} />;
   }
@@ -253,9 +261,9 @@ export function CourierCollectionFlow({ assignments, releases, service, load, bi
 const styles = StyleSheet.create({
   section: { gap: 8, paddingVertical: 8 },
   button: { minHeight: courierTheme.minimumTouchSize, justifyContent: 'center', paddingVertical: 8 },
-  action: { color: courierTheme.colors.action, fontWeight: '700', fontSize: 16 },
-  text: { color: courierTheme.colors.ink, fontSize: 15, lineHeight: 22 },
-  amount: { color: courierTheme.colors.ink, fontWeight: '800', fontSize: 24 },
-  primary: { backgroundColor: courierTheme.colors.action, borderRadius: 8, paddingHorizontal: 12 },
-  primaryText: { color: courierTheme.colors.surface, fontWeight: '700', fontSize: 16, textAlign: 'center' },
+  action: { color: courierTheme.colors.action, fontWeight: '700', fontFamily: 'BeVietnamPro', fontSize: 16 },
+  text: { color: courierTheme.colors.ink, fontFamily: 'BeVietnamPro', fontSize: 15, lineHeight: 22 },
+  amount: { color: courierTheme.colors.ink, fontWeight: '700', fontFamily: 'BeVietnamPro', fontSize: 24 },
+  primary: { backgroundColor: courierTheme.colors.accent, borderRadius: 8, paddingHorizontal: 12 },
+  primaryText: { color: courierTheme.colors.ink, fontWeight: '700', fontFamily: 'BeVietnamPro', fontSize: 16, textAlign: 'center' },
 });

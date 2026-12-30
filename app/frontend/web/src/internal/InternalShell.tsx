@@ -36,6 +36,9 @@ const paths = {
   menu: 'M3 6h18M3 12h18M3 18h18',
   close: 'm6 6 12 12M6 18 18 6',
   expand: 'm7 10 5 5 5-5',
+  inbox: 'M3 5h18v14H3zM3 5l9 8 9-8',
+  search: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6',
+  clock: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 7v5l3 2',
   lock: 'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4M12 15v2',
   dashboard: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
   shop: 'M4 10v10h16V10M2 10l3-6h14l3 6H2ZM9 20v-6h6v6',
@@ -102,6 +105,55 @@ function opsMenu(allowed: readonly string[]) {
     .filter(group => group.entries.length > 0);
 }
 
+function businessMenu(context: Props['contextLabel'], search: string) {
+  const params = new URLSearchParams(search);
+  const support = context === 'SUPPORT';
+  const groups: { title: string; entries: OpsEntry[] }[] = [];
+  if (support) {
+    const personal = params.get('scope') === 'personal';
+    const org = params.get('organization');
+    const scope = personal ? '&scope=personal' : org && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(org) ? '&organization=' + org : '';
+    const desk = (view: string) => '/staff/cases?view=' + view + scope;
+    groups.push({ title: 'Chăm sóc khách hàng', entries: [
+      [desk('overview'), 'Tổng quan', 'dashboard'],
+      [desk('inbox'), 'Hộp thư', 'inbox'],
+      [desk('mine'), 'Của tôi', 'account'],
+      [desk('shipment'), 'Tra cứu vận đơn', 'search'],
+    ] });
+    const follow: OpsEntry[] = [];
+    if (!personal) follow.push([desk('claims'), 'Khiếu nại', 'alert']);
+    follow.push([desk('sla'), 'Hạn xử lý', 'clock'], [desk('resolved'), 'Đã giải quyết', 'check']);
+    groups.push({ title: 'Theo dõi', entries: follow });
+  } else {
+    const fees: OpsEntry[] = [
+      ['/finance/charges', 'Nghĩa vụ cước', 'wallet'],
+    ];
+    const settlement: OpsEntry[] = [];
+    if (journalTarget) fees.push(['/finance/cashier', 'Sổ nộp COD', 'receive']);
+    if (reconciliationTarget) {
+      const route = '/finance/reconciliation';
+      if (import.meta.env.VITE_RECONCILIATION_PREVIEW === 'TEST')
+        fees.unshift([route + '?view=overview', 'Tổng quan', 'dashboard']);
+      fees.push([route, 'Đối soát COD', 'audit'], [route + '?view=exceptions', 'Khoản tạm giữ', 'lock']);
+      if (import.meta.env.VITE_FINANCE_REVIEW_EVIDENCE === 'TEST' || import.meta.env.VITE_FINANCE_CONTROL_REVISIONS === 'TEST')
+        fees.push([route + '?view=review', 'Chênh lệch', 'alert']);
+      if (import.meta.env.VITE_SETTLEMENT_PREVIEW === 'TEST')
+        settlement.push([route + '?view=settlementPreview', 'Dự tính quyết toán', 'sort']);
+      if (import.meta.env.VITE_SETTLEMENT_HISTORY === 'TEST')
+        settlement.push([route + '?view=settlement', 'Quyết toán và chi', 'send']);
+      if (import.meta.env.VITE_FREIGHT_DEDUCTION_APPROVAL === 'TEST')
+        settlement.push([route + '?view=freight', 'Điều chỉnh cước', 'return']);
+    }
+    groups.push({ title: 'Tài chính', entries: fees });
+    if (settlement.length) groups.push({ title: 'Thanh toán', entries: settlement });
+  }
+  const other: OpsEntry[] = [['/finance/pricing', 'Pricing · Bảng giá', 'shop']];
+  if (support) other.push(['/finance/charges', 'Nghĩa vụ cước', 'wallet']);
+  else other.push(['/finance', 'CSKH & Hồ sơ hỗ trợ', 'people']);
+  groups.push({ title: 'Nghiệp vụ khác', entries: other });
+  return groups;
+}
+
 function ContextLinks({ current, name }: { current: 'Admin' | 'Identity' | 'Pricing'; name: string }) {
   const contexts = [
     ['Admin', '/admin/login?context=admin', 'Quản trị theo quyền được cấp'],
@@ -127,17 +179,24 @@ export default function InternalShell({
   const [mobileOpen, setMobileOpen] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
   const close = useRef<HTMLButtonElement>(null);
-  const consolePortal = portal !== 'finance';
+  const business = portal === 'finance';
   const context = portal === 'admin' ? (identityManagement ? 'Identity' : 'Admin')
     : portal === 'finance' && contextLabel === 'PRICING' ? 'Pricing' : undefined;
-  const drawer = mobileOpen && consolePortal;
+  const drawer = mobileOpen;
   const active = resolveAdminModule(path);
   const location = useLocation();
   const overview = overviewSelection(path, location.search);
   const approvals = overview === 'approvals' && canOpenOverview(overview, permissions, canApprove);
   const ops = portal === 'ops' ? opsMenu(opsPaths) : [];
-  const home = portal === 'ops' && opsPaths.includes('/ops/dashboard') ? '/ops/dashboard' : '/' + portal;
-  const pageTitle = portal === 'ops' ? ops.flatMap(group => group.entries).find(([href]) => href === path)?.[1]
+  const menus = business ? businessMenu(contextLabel, location.search) : ops;
+  const view = new URLSearchParams(location.search).get('view');
+  const support = business && contextLabel === 'SUPPORT';
+  const entries = menus.flatMap(group => group.entries);
+  const selected = entries.find(([href]) => support
+    ? href.split('&')[0] === '/staff/cases?view=' + (view || 'inbox')
+    : href === path + (view ? '?view=' + view : '')) ?? entries.find(([href]) => href === path);
+  const home = business ? support ? '/staff/cases' : context === 'Pricing' ? '/finance/pricing' : '/finance/charges' : portal === 'ops' && opsPaths.includes('/ops/dashboard') ? '/ops/dashboard' : '/' + portal;
+  const pageTitle = portal !== 'admin' ? selected?.[1]
     : approvals ? 'My Approvals' : active?.title;
 
   useEffect(() => {
@@ -174,9 +233,9 @@ export default function InternalShell({
   }
 
   const shortName = name.trim().split(/\s+/).slice(-2).map(word => word[0]).join('').toLocaleUpperCase('vi');
-  const signOut = logout && <button className={consolePortal ? 'iw-signout' : 'ap-secondary'} onClick={logout} disabled={busy}
+  const signOut = logout && <button className="iw-signout" onClick={logout} disabled={busy}
     title={logoutLabel} aria-label={busy ? 'Đang đăng xuất…' : logoutLabel}>
-    {consolePortal ? <Glyph name="logout" /> : busy ? 'Đang đăng xuất…' : logoutLabel}
+    <Glyph name="logout" />
   </button>;
   return <div className={'iw-app iw-' + portal} onKeyDown={drawer ? e => {
     if (e.key === 'Escape') dismiss();
@@ -192,11 +251,9 @@ export default function InternalShell({
     <aside id="internal-navigation" className={'iw-sidebar ' + (mobileOpen ? 'open' : '')} aria-label="Điều hướng nội bộ"
       role={drawer ? 'dialog' : undefined} aria-modal={drawer || undefined}>
       {drawer && <button ref={close} className="iw-close" aria-label="Đóng thanh điều hướng" onClick={dismiss}><Glyph name="close" /></button>}
-      <Link to={home} className="iw-logo" onClick={navigate} aria-label={consolePortal ? 'ArgoPost · INTERNAL WEB APPLICATION' : undefined}>
-        {consolePortal ? <ArgoBrand /> : <img src="/media/argopost-logo-primary.png" alt="ArgoPost" />}
-        {!consolePortal && <span>INTERNAL WEB APPLICATION</span>}
+      <Link to={home} className="iw-logo" onClick={navigate} aria-label="ArgoPost · INTERNAL WEB APPLICATION">
+        <ArgoBrand />
       </Link>
-      {!consolePortal && <p className="iw-nav-caption">{portalNames[portal]}</p>}
       <nav aria-label="Menu phân hệ">
         {portal === 'admin' ? adminGroups.map((group, index) => {
           const top = group.modules.includes('ADM-01');
@@ -208,65 +265,56 @@ export default function InternalShell({
               : <button key={item.id} disabled>{item.title}<Glyph name="lock" /><small>Chưa được cấp quyền</small></button>
             ) : group.modules.map(adminLink)}</div>
           </details>;
-        }) : portal === 'finance' ? <><Link to="/finance" aria-current={path === "/finance" ? "page" : undefined}>CSKH & Hồ sơ hỗ trợ</Link><Link to="/finance/pricing" aria-current={path.startsWith("/finance/pricing") ? "page" : undefined}>Pricing · Bảng giá</Link><Link to="/finance/charges" aria-current={path.startsWith("/finance/charges") ? "page" : undefined}>Nghĩa vụ cước</Link>
-          {journalTarget && <a href="/finance/cashier" aria-current={path === '/finance/cashier' ? 'page' : undefined}>Sổ nộp COD</a>}
-          {reconciliationTarget && <a href="/finance/reconciliation" aria-current={path === '/finance/reconciliation' ? 'page' : undefined}>Đối soát COD</a>}
-          <p className="iw-nav-note">{journalTarget && !reconciliationTarget ? 'Thao tác thu ngân phụ thuộc vào quyền tại trạm và ca được giao.' : reconciliationTarget ? 'Mỗi nghiệp vụ yêu cầu quyền truy cập riêng.' : 'Thu tiền, ledger, COD và payout chưa được mở trong admission này.'}</p></> : ops.map(group => <div key={group.title} className="iw-ops-group">
-          {group.title && <p>{group.title}</p>}
-          {group.entries.map(([href, label, icon]) => <Link key={href} to={href} onClick={navigate} aria-current={path === href ? 'page' : undefined}>
-            <Glyph name={icon} />{label}
-          </Link>)}
+        }) : menus.map(group => <div key={group.title} className="iw-ops-group">
+          <p>{group.title}</p>
+          {group.entries.map(([href, label, icon]) => {
+            const content = <><Glyph name={icon} />{label}</>;
+            const current = selected?.[0] === href ? 'page' : undefined;
+            // Cashier and reconciliation own independent credentials and pending commands.
+            return business && ((href.startsWith('/finance/reconciliation') && path !== '/finance/reconciliation') || href === '/finance/cashier')
+              ? <a key={href} href={href} aria-current={current}>{content}</a>
+              : <Link key={href} to={href} onClick={navigate} aria-current={current}>{content}</Link>;
+          })}
         </div>)}
       </nav>
-      {consolePortal && <div className="iw-operator">
+      <div className="iw-operator">
         <span aria-hidden="true">{shortName}</span>
         <div><strong>{name}</strong>
           <small>{environment ?? 'Chưa xác minh môi trường'} · <span>{authenticated ? 'Phiên đã xác thực' : 'Chưa xác thực'}</span></small>
         </div>
-      </div>}
+      </div>
     </aside>
-    {mobileOpen && <button className="iw-overlay" tabIndex={drawer ? -1 : undefined} aria-label="Đóng menu nội bộ" onClick={consolePortal ? dismiss : () => setMobileOpen(false)} />}
+    {mobileOpen && <button className="iw-overlay" tabIndex={-1} aria-label="Đóng menu nội bộ" onClick={dismiss} />}
     <div className="iw-content" inert={drawer}>
       <header className="iw-header">
         <button ref={toggle} className="iw-menu-toggle" aria-label="Mở menu nội bộ" aria-controls="internal-navigation"
-          aria-expanded={mobileOpen} onClick={() => setMobileOpen(!mobileOpen)}>{consolePortal ? <Glyph name="menu" /> : '☰'}</button>
-        <details className="iw-portals" onBlur={consolePortal || context ? e => {
+          aria-expanded={mobileOpen} onClick={() => setMobileOpen(!mobileOpen)}><Glyph name="menu" /></button>
+        <details className="iw-portals" onBlur={e => {
           if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false;
-        } : undefined} onKeyDown={consolePortal || context ? e => {
+        }} onKeyDown={e => {
           if (e.key === 'Escape') { e.currentTarget.open = false; e.currentTarget.querySelector('summary')?.focus(); }
-        } : undefined}>
-          <summary>{context && context !== 'Admin' ? context : portalNames[portal]}{consolePortal && <Glyph name="expand" />}</summary>
+        }}>
+          <summary>{context && context !== 'Admin' ? context : business ? support ? 'Support' : 'Finance' : portalNames[portal]}<Glyph name="expand" /></summary>
           <div aria-label="Phân hệ nội bộ">
             {context && <ContextLinks current={context} name={authenticated ? name : 'Chưa đăng nhập'} />}
             {(['ops', 'finance', 'admin'] as const).map(target =>
             context && (target === portal || target === 'admin') ? null :
-            consolePortal && target === portal
+            target === portal
               ? <p key={target} aria-current="true">{portalNames[target]}<small>Đang sử dụng</small></p>
-              : <button key={target} disabled={!canSwitchPortal(portal, target)} aria-current={target === portal ? 'true' : undefined}
-                  title={consolePortal ? 'Cần đăng nhập và có quyền riêng tại phân hệ này' : target === portal ? 'Context hiện tại' : 'Cần admission và quyền Backend riêng; không kế thừa quyền từ phân hệ hiện tại.'}>
-                  {portalNames[target]}<small>{consolePortal ? 'Cần đăng nhập riêng'
-                    : target === portal ? 'Context hiện tại' : 'Chưa có quyền chuyển context'}</small>
+              : <button key={target} disabled={!canSwitchPortal(portal, target)}
+                  title="Cần đăng nhập và có quyền riêng tại phân hệ này">
+                  {portalNames[target]}<small>Cần đăng nhập riêng</small>
                 </button>
           )}</div>
         </details>
-        {consolePortal ? <>
-          {pageTitle && <nav className="iw-path" aria-label="Đường dẫn">
-            <span aria-hidden="true">/</span>
-            <span aria-current="page" title={pageTitle}>{path === home ? 'Tổng quan' : pageTitle}</span>
-          </nav>}
-          <div id="iw-page-tools" />
-          {signOut}
-        </> : <div className="iw-identity">
-          <span className="iw-environment">{environment ?? 'Chưa xác minh môi trường'}</span>
-          <span className="iw-session">{authenticated || environment ? 'Phiên đã xác thực' : 'Chưa xác thực'}</span>
-          <strong>{name}</strong>{signOut}
-        </div>}
+        {pageTitle && <nav className="iw-path" aria-label="Đường dẫn">
+          <span aria-hidden="true">/</span>
+          <span aria-current="page" title={pageTitle}>{!business && path === home ? 'Tổng quan' : pageTitle}</span>
+        </nav>}
+        <div id="iw-page-tools" />
+        {signOut}
       </header>
       <main id="internal-content" className="iw-main" tabIndex={-1}>
-        {!consolePortal && <nav className="iw-breadcrumbs" aria-label="Đường dẫn">
-          <span>Nội bộ</span><span aria-hidden="true">/</span><Link to={home}>{portalNames[portal]}</Link>
-          {pageTitle && <><span>/</span><span aria-current="page">{pageTitle}</span></>}
-        </nav>}
         {children}
       </main>
       <footer className="iw-footer">

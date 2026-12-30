@@ -57,6 +57,7 @@ public interface OrganizationSupportTickets {
     NoticePage notices(Access a,int page);
     Notice read(Access a,UUID notice,long expected,UUID key);
     Page queue(StaffAccess a,UUID organization,int page);
+    SupportTickets.DeskPage<Summary> inbox(StaffAccess a,UUID organization,int page,SupportTickets.Inbox filters);
     Set<UUID> staffReferences(StaffAccess a,UUID ticket,boolean triage);
     Detail assigned(StaffAccess a,UUID ticket);
     Summary carrierAssign(StaffAccess a,UUID ticket,UUID assignee,long expected,UUID key);

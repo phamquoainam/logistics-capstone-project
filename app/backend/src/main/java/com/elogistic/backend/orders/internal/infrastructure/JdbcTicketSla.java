@@ -10,7 +10,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 /** Reconstruct clocks from immutable public events up to the authorized ticket revision. */
 record JdbcTicketSla(Instant responseDueAt, SupportTickets.Sla details) {
-    private static final SupportCasePolicy.SlaPolicy POLICY = new SupportCasePolicy.SlaPolicy(
+    static final SupportCasePolicy.SlaPolicy POLICY = new SupportCasePolicy.SlaPolicy(
             "SUPPORT-SLA-LOCAL-V1", "1.0.0", Duration.ofHours(24), Duration.ofHours(72));
     static final String VERSION = POLICY.reference() + "@" + POLICY.version();
     static final JdbcTicketSla UNPUBLISHED = new JdbcTicketSla(null, null);

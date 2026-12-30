@@ -1,3 +1,4 @@
+import { useCourierFocus } from './src/platform/useCourierFocus';
 import { courierOrigin } from './src/platform/api/courierOrigin';
 import { courierTheme } from './src/components/courierTheme';
 import { StatusBar } from 'expo-status-bar';
@@ -19,6 +20,7 @@ import { CourierPickupService } from './src/features/pickup/courierPickupService
 import { PickupScanQueue } from './src/features/pickup/pickupScanQueue';
 import { pickupScanJournal } from './src/platform/secure-storage/pickupScanJournal';
 import { courierCodJournal } from './src/platform/secure-storage/courierCodJournal';
+import { deliveryReceiptJournal } from './src/platform/secure-storage/deliveryReceiptJournal';
 import { CourierDeliveryCompletionService } from './src/features/delivery/courierDeliveryCompletionService';
 import { ExpoCourierCompletionStore, type CourierCompletionStore } from './src/platform/secure-storage/courierCompletionStorage';
 import { ExpoCourierPodUploadFiles, type CourierPodUploadFiles } from './src/platform/evidence/courierPodUploadFiles';
@@ -114,7 +116,8 @@ function CourierApplication({
   const deliveryAssignments = useMemo(
     () => new CourierDeliveryAssignmentService(resolvedApi, sessionManager,
       __DEV__ && Platform.OS === 'android' && process.env.EXPO_PUBLIC_COURIER_COD_RECEIPTS === '1'
-        ? courierCodJournal : undefined), [resolvedApi, sessionManager],
+        ? courierCodJournal : undefined,
+      __DEV__ && Platform.OS === 'android' ? deliveryReceiptJournal : undefined), [resolvedApi, sessionManager],
   );
   useEffect(() => () => deliveryAssignments.dispose(), [deliveryAssignments]);
   const showPickup = pickupEnabled ?? process.env.EXPO_PUBLIC_COURIER_PICKUP_READ === '1';
@@ -140,6 +143,8 @@ function CourierApplication({
   useEffect(() => () => incidents.dispose(), [incidents]);
 
 
+  // Android can keep AppState active while a new shell mounts behind the notification shade.
+  const appFocused = useCourierFocus();
   const [snapshot, setSnapshot] = useState<CourierAuthSnapshot>(() =>
     sessionManager.getSnapshot(),
   );
@@ -152,7 +157,7 @@ function CourierApplication({
 
   return (
     <SafeAreaProvider style={styles.container}>
-      <StatusBar style={snapshot.status === 'AUTHENTICATED' ? 'light' : 'dark'} />
+      <StatusBar style="dark" />
       {snapshot.status === 'RESTORING' || snapshot.status === 'SIGNING_OUT' ? (
         <View style={styles.restoringContainer}>
           <ActivityIndicator size="large" color={courierTheme.colors.action} />
@@ -162,7 +167,8 @@ function CourierApplication({
         </View>
       ) : snapshot.status === 'AUTHENTICATED' ? (
         <CourierShell
-          key={baseUrl ?? DEFAULT_BASE_URL}
+          key={JSON.stringify([baseUrl, snapshot.accountId, snapshot.sites.map(s => [s.id, s.permissions]).sort()])}
+          appFocused={appFocused}
           sessionManager={sessionManager}
           snapshot={snapshot}
           linehaulHandoverService={linehaulHandoverService}
@@ -195,7 +201,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   restoringText: {
-    fontSize: 14,
+    fontFamily: 'BeVietnamPro', fontSize: 14,
     color: courierTheme.colors.ink,
   },
 });

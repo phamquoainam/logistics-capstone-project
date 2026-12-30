@@ -56,8 +56,13 @@ public final class FinanceChargesHttp {
             request.getParameter("state"),instant(request.getParameter("from")),instant(request.getParameter("until")),size(request.getParameter("size")));
         return result(() -> queries.list(filter,cursor));
     }
-    @GetMapping("/api/v1/finance-operations/charges/{id}") public ResponseEntity<FinanceChargeQueries.Detail> detail(@PathVariable String id,HttpServletRequest request) {
-        boundary(request,Set.of()); UUID target = uuid(id); return result(() -> queries.get(target));
+    @GetMapping("/api/v1/finance-operations/charges/{id}") public ResponseEntity<?> detail(@PathVariable String id,HttpServletRequest request) {
+        boundary(request,Set.of("balance"));
+        UUID target = uuid(id);
+        String balance = request.getParameter("balance");
+        if (balance == null) return result(() -> queries.get(target));
+        if (!"current".equals(balance)) throw invalid();
+        return result(() -> queries.current(target));
     }
     private static final class Rejected extends RuntimeException {
         final int status; final String code;

@@ -1,4 +1,4 @@
-import { CourierApiError, type CourierCodQuery, type CourierNativeApiClient } from '../../platform/api/courierNativeApi';
+import { CourierApiError, siteAllows, type CourierSite, type CourierCodQuery, type CourierNativeApiClient } from '../../platform/api/courierNativeApi';
 import type { CourierAuthSessionManager, CourierAuthSnapshot } from '../auth/courierAuthSession';
 import type { CourierDeliveryLoad, CourierDeliveryPage } from './courierDeliveryAssignments';
 import { matchesCodDetail, originalCodRequest, parseCourierCodDetail, type CourierCodLookup } from './courierCodCollection';
@@ -12,6 +12,40 @@ import type { ReceiptLookup, lookupRemittanceReceipt } from './courierRemittance
 import { reviewCourierRemittance } from './courierRemittanceReview';
 import { bindRemittanceOriginal } from './courierRemittanceOriginal';
 import type { CodPartition, CodReceiptStore } from './courierCodReceiptStore';
+import type { DeliveryJournal } from '../../platform/secure-storage/deliveryReceiptJournal';
+import { sameCompletionReference } from './courierDeliveryCompletion';
+
+export function canReadRemittance(site: CourierSite) {
+  return site.type === 'STATION' && siteAllows(site, 'COD_REMITTANCE_READ');
+}
+
+export function canSelectCollections(site: CourierSite) {
+  return canReadRemittance(site) && siteAllows(site, 'COD_REMITTANCE_SUBMIT');
+}
+
+function canReadAssignment(site: CourierSite) {
+  return site.type === 'STATION' && siteAllows(site, 'DELIVERY_ASSIGNMENT_READ');
+}
+
+export function canReceiveLoad(site: CourierSite) {
+  return canReadAssignment(site) && siteAllows(site, 'DELIVERY_LOAD_CONFIRM');
+}
+
+export function canConfirmDelivery(site: CourierSite) {
+  return canReadAssignment(site) && siteAllows(site, 'DELIVERY_CONFIRM');
+}
+
+function canReportFailure(site: CourierSite) {
+  return canReadAssignment(site) && siteAllows(site, 'DELIVERY_FAILURE_CONFIRM');
+}
+
+function canReadCollection(site: CourierSite) {
+  return canConfirmDelivery(site) && siteAllows(site, 'COD_COLLECTION_READ');
+}
+
+export function canConfirmCollection(site: CourierSite) {
+  return canReadCollection(site) && siteAllows(site, 'COD_COLLECTION_CONFIRM');
+}
 
 type Session = Pick<CourierAuthSessionManager, 'getSnapshot' | 'subscribe' | 'runAuthenticated'>
   & Partial<Pick<CourierAuthSessionManager, 'getCredentialRevision' | 'captureCurrentSession'>>;
@@ -44,7 +78,7 @@ type CodReceiptBatch = {
 
 function scope(snapshot: CourierAuthSnapshot): string {
   return JSON.stringify([snapshot.status, snapshot.accountId, snapshot.subject?.accountId, snapshot.subject?.securityVersion,
-    snapshot.sites.map(site => [site.id, site.type, site.version]).sort((a, b) => String(a[0]).localeCompare(String(b[0])))]);
+    snapshot.sites.map(site => [site.id, site.type, site.version, site.permissions]).sort((a, b) => String(a[0]).localeCompare(String(b[0])))]);
 }
 
 /** Original native session only. Late results cannot restore a prior account/scope. */
@@ -54,7 +88,7 @@ export class CourierDeliveryAssignmentService {
   private readonly scopeListeners = new Set<() => void>();
   private unsubscribe?: () => void;
   constructor(private readonly api: CourierNativeApiClient, private readonly session: Session,
-    private readonly codStore?: CodReceiptStore) {
+    private readonly codStore?: CodReceiptStore, private readonly journal?: DeliveryJournal) {
     this.currentScope = scope(session.getSnapshot());
   }
   private watch(): void {
@@ -124,7 +158,7 @@ export class CourierDeliveryAssignmentService {
     const courierId = snapshot.accountId;
     const origin = this.api.origin;
     const denied = () => new CourierApiError({ status: 403, code: 'HANDBACK_CONTEXT_CHANGED' });
-    if (!this.routesHandbacks || !station || !courierId || !origin || snapshot.status !== 'AUTHENTICATED'
+    if (!this.routesHandbacks || !station || !siteAllows(station, 'DELIVERY_HANDBACK_CONFIRM') || !courierId || !origin || snapshot.status !== 'AUTHENTICATED'
       || snapshot.subject?.accountId !== courierId) throw denied();
     const initial = scope(snapshot);
     const current = () => {
@@ -135,7 +169,23 @@ export class CourierDeliveryAssignmentService {
   }
 
   async pendingHandbacks(siteId: string, after: string | null = null) {
-    const { station, courierId, current, generation } = this.handbackScope(siteId);
+    const { station, courierId, current, generation, origin } = this.handbackScope(siteId);
+    if (this.journal) {
+      const persisted = await this.journal({ courierId, origin, siteId }, rows =>
+        rows.filter(row => row.kind === 'confirmation'), true);
+      current();
+      for (const { original } of persisted) {
+        handbackEnvelope(original);
+        const { selection } = original;
+        if (original.origin !== origin || original.courierId !== courierId || selection.stationId !== siteId)
+          throw new Error('INVALID_HANDBACK');
+        const slot = [origin, courierId, siteId, selection.requestId].join('|');
+        if (!this.handbacks.has(slot)) {
+          this.offered.set(selection, generation);
+          this.handbacks.set(slot, { original });
+        }
+      }
+    }
     const page = await this.read(token => {
       current();
       return this.api.pendingHandbacks!(token, station, after);
@@ -180,19 +230,44 @@ export class CourierDeliveryAssignmentService {
     handbackEnvelope(original);
     this.confirming.add(slot);
     try {
-      const result = await this.read(token => {
+      const result = await this.read(async token => {
         current();
         if (!active()) throw conflict();
         // Authentication refresh may invoke this callback twice. Once sent,
         // only the same read-only lookup may run, even on the refreshed token.
         const lookup = input === 'receipt' || this.handbacks.has(slot);
-        if (!lookup) this.handbacks.set(slot, { original });
+        if (!lookup) {
+          if (this.journal) {
+            await this.journal({ origin, courierId, siteId }, rows => {
+              if (rows.some(row => row.original.key === original.key
+                || (row.kind === 'confirmation' && row.original.selection.requestId === requestId))) throw conflict();
+              rows.push({ kind: 'confirmation', original });
+            });
+            current();
+          }
+          this.handbacks.set(slot, { original });
+          if (!active()) throw conflict();
+        }
         return this.api.courierHandback!(token, original, lookup ? 'receipt' : 'confirm');
       }, () => [{ siteId, courierId }]);
       current();
       if (saved?.receipt && (saved.receipt.confirmationId !== result.confirmationId
         || saved.receipt.confirmedAt !== result.confirmedAt))
         throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' });
+      if (active() && this.journal) {
+        await this.journal({ origin, courierId, siteId }, rows => {
+          for (let index = rows.length - 1; index >= 0; index--) {
+            const row = rows[index];
+            if (row.kind === 'confirmation' && row.original.key === original.key) rows.splice(index, 1);
+            else if (row.kind === 'request' || row.kind === 'failure') {
+              const ref = row.original.selected;
+              if (selection.parcels.some(p => p.parcelId === ref.parcelId && p.assignmentId === ref.assignmentId
+                && p.assignmentVersion === ref.assignmentVersion)) rows.splice(index, 1);
+            }
+          }
+        });
+        current();
+      }
       if (active()) this.handbacks.set(slot, { original, receipt: result });
       return result;
     } finally {
@@ -202,7 +277,7 @@ export class CourierDeliveryAssignmentService {
 
   private readonly submittedShipments = new Set<string>();
 
-  private codGuard(courierId: string, siteId: string) {
+  private codGuard(courierId: string, siteId: string, allowed?: (site: CourierSite) => boolean) {
     this.watch();
     const generation = this.generation;
     // A session refresh may re-enter this callback. Recheck scope before every transmission.
@@ -210,13 +285,14 @@ export class CourierDeliveryAssignmentService {
       const current = this.session.getSnapshot();
       if (this.generation !== generation || current.status !== 'AUTHENTICATED'
         || current.accountId !== courierId || current.subject?.accountId !== courierId
-        || !current.sites.some(site => site.id === siteId && site.type === 'STATION'))
+        || !current.sites.some(site => site.id === siteId && site.type === 'STATION' && (!allowed || allowed(site))))
         throw new CourierApiError({ status: 403, code: 'COD_CONTEXT_CHANGED' });
     };
   }
 
-  private withCodScope<T>(courierId: string, siteId: string, operation: (token: string, current: () => void) => Promise<T>) {
-    const requireCurrent = this.codGuard(courierId, siteId);
+  private withCodScope<T>(courierId: string, siteId: string, operation: (token: string, current: () => void) => Promise<T>,
+    allowed?: (site: CourierSite) => boolean) {
+    const requireCurrent = this.codGuard(courierId, siteId, allowed);
     return this.read(token => {
       requireCurrent();
       return operation(token, requireCurrent);
@@ -231,11 +307,39 @@ export class CourierDeliveryAssignmentService {
   private readonly remittances = new Map<string, Remittance>();
   private readonly quotes = new WeakMap<Quote, () => void>();
 
+  get durableReceipts() { return !!this.journal; }
+
+  async restoreRemittances(courierId: string, stationId: string) {
+    const origin = this.api.origin;
+    if (!this.journal || !this.canSubmitRemittance || !origin) throw remittanceConflict();
+    const current = this.codGuard(courierId, stationId, canReadRemittance);
+    current();
+    const saved = await this.journal({ origin, courierId, siteId: stationId },
+      rows => rows.filter(row => row.kind === 'fund'), true);
+    current();
+    for (const { original: { key, quote, entries }, holders } of saved) {
+      if (quote.stationId !== stationId || quote.courierId !== courierId) throw remittanceConflict();
+      if (this.remittances.has(key)) continue;
+      // The historical review binds a receipt only. It is never offered for submission.
+      const lookup = this.bindOriginal(key, reviewCourierRemittance(quote, quote, entries), quote, quote);
+      const statements = new Map<string, HolderStatement>();
+      for (const statement of holders) {
+        if (statement.origin !== origin || statement.courierId !== courierId || statement.stationId !== stationId
+          || statements.has(statement.collectionId) || !entries.some(row => row.collectionId === statement.collectionId))
+          throw remittanceConflict();
+        statements.set(statement.collectionId, statement);
+      }
+      const { shiftId, shiftVersion, shiftAssignmentId, shiftAssignmentVersion, startsAt, endsAt } = quote;
+      const shift = { shiftId, shiftVersion, shiftAssignmentId, shiftAssignmentVersion, startsAt, endsAt };
+      this.remittances.set(key, { lookup, shift, busy: false, statements, historyCurrent: false });
+    }
+  }
+
   async reviewRemittance(courierId: string, stationId: string, shift: RemittanceShift,
     ids: readonly string[], active: () => boolean) {
     if (!this.canSubmitRemittance) throw remittanceConflict();
     const revision = this.session.getCredentialRevision!();
-    const requireStation = this.codGuard(courierId, stationId);
+    const requireStation = this.codGuard(courierId, stationId, canSelectCollections);
     const check = () => {
       requireStation();
       if (revision !== this.session.getCredentialRevision!() || !active()) throw remittanceConflict();
@@ -252,7 +356,7 @@ export class CourierDeliveryAssignmentService {
   remittanceKeys(courierId: string, stationId: string) {
     const snapshot = this.session.getSnapshot();
     if (snapshot.status !== 'AUTHENTICATED' || snapshot.accountId !== courierId
-      || snapshot.subject?.accountId !== courierId || !snapshot.sites.some(s => s.id === stationId && s.type === 'STATION')) return [];
+      || snapshot.subject?.accountId !== courierId || !snapshot.sites.some(s => s.id === stationId && canReadRemittance(s))) return [];
     return Array.from(this.remittances, ([key, { lookup }]) =>
       lookup.reader.courierId === courierId && lookup.reader.stationId === stationId ? key : null)
       .filter(key => key !== null);
@@ -280,6 +384,16 @@ export class CourierDeliveryAssignmentService {
           const { bound, reader, key: previous } = prior.lookup;
           if (bound(reader, previous).submitted.some(row => ids.includes(row.collectionId))) throw remittanceConflict();
         }
+        if (this.journal) {
+          const { origin } = lookup.reader;
+          const submitted = lookup.bound(lookup.reader, key).submitted;
+          await this.journal({ origin, courierId, siteId: stationId }, rows => {
+            if (rows.some(row => row.original.key === key || (row.kind === 'fund'
+              && row.original.entries.some(entry => ids.includes(entry.collectionId))))) throw remittanceConflict();
+            rows.push({ kind: 'fund', original: { key, quote: fresh, entries: submitted }, holders: [] });
+          });
+          check();
+        }
         this.remittances.set(key, record);
         record.requestId = await this.api.remittanceCommands!(token).submit(lookup);
       });
@@ -297,6 +411,17 @@ export class CourierDeliveryAssignmentService {
       const history = await this.readOriginal(record.lookup)(active);
       if (record.requestId && history.requestId !== record.requestId) throw remittanceConflict();
       if (record.history && !consistentHistory(record.history, history)) throw remittanceConflict();
+      if ([...record.statements.values()].some(statement => statement.requestId !== history.requestId))
+        throw remittanceConflict();
+      if (this.journal && history.lines.every(row => row.count)) {
+        const { reader, bound } = record.lookup;
+        await this.journal({ origin: reader.origin, courierId: reader.courierId, siteId: reader.stationId }, rows => {
+          const index = rows.findIndex(row => row.kind === 'fund' && row.original.key === key);
+          if (index !== -1) rows.splice(index, 1);
+        });
+        bound(reader, key);
+        if (!active()) throw remittanceConflict();
+      }
       record.requestId = history.requestId;
       record.history = history;
       record.historyCurrent = true;
@@ -312,6 +437,8 @@ export class CourierDeliveryAssignmentService {
       throw remittanceConflict();
     const { bound, reader } = record.lookup;
     const { stationId, courierId } = reader;
+    const requireSubmit = this.codGuard(courierId, stationId, canSelectCollections);
+    requireSubmit();
     const prior = record.statements.get(collectionId);
     if (choice !== 'receipt' && prior) throw remittanceConflict();
     const statement = choice === 'receipt' ? prior : Object.freeze({ ...choice, stationId, courierId, origin: reader.origin,
@@ -319,10 +446,21 @@ export class CourierDeliveryAssignmentService {
     if (!statement) throw remittanceConflict();
     record.busy = true;
     try {
-      const result = await this.withCodScope(courierId, stationId, token => {
+      const result = await this.withCodScope(courierId, stationId, async token => {
         bound(reader, key);
         if (!active()) throw remittanceConflict();
         const action = record.statements.has(collectionId) ? 'receipt' : 'declare';
+        if (this.journal && action === 'declare') {
+          await this.journal({ origin: reader.origin, courierId, siteId: stationId }, rows => {
+            const row = rows.find(row => row.kind === 'fund' && row.original.key === key);
+            if (row?.kind !== 'fund' || row.holders.some(old => old.collectionId === collectionId || old.key === statement.key))
+              throw remittanceConflict();
+            row.holders.push(statement);
+          });
+          bound(reader, key);
+          if (!active()) throw remittanceConflict();
+        }
+        requireSubmit();
         record.statements.set(collectionId, statement);
         return this.api.remittanceCommands!(token).holder(statement, action);
       });
@@ -354,7 +492,7 @@ export class CourierDeliveryAssignmentService {
     const load = this.api.remittanceSelection;
     const revision = this.session.getCredentialRevision?.();
     if (!load || !revision) throw new CourierApiError({ status: 403, code: 'AUTHORITY_REQUIRED' });
-    const current = this.codGuard(courierId, stationId);
+    const current = this.codGuard(courierId, stationId, canSelectCollections);
     let invalidated = false;
     return async (query: SelectionQuery, active: () => boolean) => {
       const check = () => {
@@ -387,7 +525,7 @@ export class CourierDeliveryAssignmentService {
     if (!origin || !recoverRemittanceReceipt || !this.session.captureCurrentSession)
       throw new CourierApiError({ status: 403, code: 'AUTHORITY_REQUIRED' });
     const session = this.session.captureCurrentSession(courierId);
-    const station = this.codGuard(courierId, stationId);
+    const station = this.codGuard(courierId, stationId, canReadRemittance);
     const bound = bindRemittanceOriginal(origin, key, review, admission, fresh, () => {
       session();
       station();
@@ -423,7 +561,7 @@ export class CourierDeliveryAssignmentService {
     };
   }
 
-  // Session memory only. Neither an uncertain failure nor a matched one may become a second report.
+  // Recovery always re-reads a receipt. Never trust a result cached by a previous session.
   private readonly failures = new Map<string, FailureCommand | FailureResult>();
   private readonly checking = new Set<string>();
   private readonly handbackRequests = new Map<string, { original: HandbackRequestCommand; receipt?: HandbackSelection }>();
@@ -431,8 +569,14 @@ export class CourierDeliveryAssignmentService {
 
   get routesHandbackRequests() { return !!this.api.courierHandbackRequest && this.routesHandbacks && this.routesFailures; }
 
+  canRequestHandback(siteId: string) {
+    return this.routesHandbackRequests && this.session.getSnapshot().sites.some(site =>
+      site.id === siteId && site.type === 'STATION' && siteAllows(site, 'DELIVERY_HANDBACK_CONFIRM'));
+  }
+
   handbackRequestStatus(load: CourierDeliveryLoad, selected: CourierCodQuery['selected']) {
-    const { slot } = this.failureScope(load, selected);
+    const { slot, siteId } = this.failureScope(load, selected);
+    this.handbackScope(siteId);
     const saved = this.handbackRequests.get(slot);
     return saved ? saved.receipt ?? 'unknown' as const : null;
   }
@@ -451,11 +595,22 @@ export class CourierDeliveryAssignmentService {
     handbackRequestEnvelope(original);
     this.requestingHandback.add(slot);
     try {
-      const result = await this.read(token => {
+      const result = await this.read(async token => {
         current();
         if (!active()) throw conflict();
         const lookup = input === 'receipt' || this.handbackRequests.has(slot);
-        if (!lookup) this.handbackRequests.set(slot, { original });
+        if (!lookup) {
+          if (this.journal) {
+            await this.journal({ courierId, origin, siteId }, rows => {
+              if (rows.some(row => row.original.key === original.key || (row.kind === 'request'
+                && sameCompletionReference(row.original.selected, selected)))) throw conflict();
+              rows.push({ kind: 'request', original });
+            });
+            current();
+          }
+          this.handbackRequests.set(slot, { original });
+          if (!active()) throw conflict();
+        }
         return this.api.courierHandbackRequest!(token, original, station.version, lookup ? 'receipt' : 'request');
       }, () => [{ courierId, siteId }]);
       current();
@@ -466,14 +621,14 @@ export class CourierDeliveryAssignmentService {
     } finally { this.requestingHandback.delete(slot); }
   }
 
-  private failureScope(load: CourierDeliveryLoad, selected: CourierCodQuery['selected']) {
+  private failureScope(load: CourierDeliveryLoad, selected: CourierCodQuery['selected'], allowed?: (site: CourierSite) => boolean) {
     const { courierId, siteId, id, version, items } = load.assignment;
     const { origin } = this.api;
     if (!this.api.courierFailure || !this.api.getCourierCollectionMode || !origin || id !== selected.assignmentId
       || version !== selected.assignmentVersion || !items.some(({ binding }) =>
         binding.shipmentId === selected.shipmentId && binding.parcelId === selected.parcelId))
       throw new CourierApiError({ status: 403, code: 'FAILURE_CONTEXT_CHANGED' });
-    const current = this.codGuard(courierId, siteId);
+    const current = this.codGuard(courierId, siteId, allowed);
     current();
     return { current, courierId, siteId, origin,
       slot: JSON.stringify([origin, courierId, siteId, id, version, selected.shipmentId, selected.parcelId]) };
@@ -481,15 +636,43 @@ export class CourierDeliveryAssignmentService {
 
   get routesFailures() { return !!this.api.courierFailure && this.routesCollections; }
 
+  canReportFailure(siteId: string) {
+    return this.routesFailures && this.session.getSnapshot().sites.some(site => site.id === siteId && canReportFailure(site));
+  }
+
+  async restoreFailure(load: CourierDeliveryLoad, selected: CourierCodQuery['selected']) {
+    if (!this.journal) return;
+    const { current, courierId, origin, siteId, slot } = this.failureScope(load, selected);
+    const persisted = await this.journal({ courierId, origin, siteId }, rows =>
+      rows.filter(row => row.kind === 'failure' || row.kind === 'request'), true);
+    current();
+    for (const row of persisted) {
+      const command = row.original;
+      if (command.courierId !== courierId || command.origin !== origin || command.siteId !== siteId)
+        throw new Error('INVALID_DELIVERY_SCOPE');
+      if (!sameCompletionReference(command.selected, selected)) continue;
+      if (row.kind === 'failure') {
+        // An unresolved command still blocks a second outcome after a grant is revoked.
+        if (!this.canReportFailure(siteId)) throw new CourierApiError({ status: 403, code: 'FAILURE_CONTEXT_CHANGED' });
+        failureEnvelope(row.original);
+        if (!this.failures.has(slot)) this.failures.set(slot, row.original);
+      } else if (this.canRequestHandback(siteId)) {
+        handbackRequestEnvelope(row.original);
+        if (!this.handbackRequests.has(slot)) this.handbackRequests.set(slot, { original: row.original });
+      }
+    }
+  }
+
   failureStatus(load: CourierDeliveryLoad, selected: CourierCodQuery['selected']) {
-    const { slot } = this.failureScope(load, selected);
+    const { slot, siteId } = this.failureScope(load, selected);
     const saved = this.failures.get(slot);
+    if (saved && !this.canReportFailure(siteId)) throw new CourierApiError({ status: 403, code: 'FAILURE_CONTEXT_CHANGED' });
     return !saved ? null : 'attemptId' in saved ? saved : 'unknown' as const;
   }
 
   async submitFailure(load: CourierDeliveryLoad, selected: CourierCodQuery['selected'],
     input: { observation: FailureObservation; key: string; confirmed: true } | 'receipt', active: () => boolean) {
-    const { current, courierId, siteId, origin, slot } = this.failureScope(load, selected);
+    const { current, courierId, siteId, origin, slot } = this.failureScope(load, selected, canReportFailure);
     const saved = this.failures.get(slot);
     if (this.checking.has(slot) || (input === 'receipt' ? !saved || 'attemptId' in saved : !!saved))
       throw new CourierApiError({ status: 409, code: 'FAILURE_RECEIPT_REQUIRED' });
@@ -512,6 +695,15 @@ export class CourierDeliveryAssignmentService {
           const mode = await this.api.getCourierCollectionMode!(token, original.selected);
           ensureActive();
           if (mode !== 'NON_COD') throw new CourierApiError({ status: 403, code: 'FAILURE_CONTEXT_CHANGED' });
+          if (this.journal) {
+            await this.journal({ courierId, origin, siteId }, rows => {
+              if (rows.some(row => row.original.key === original.key || (row.kind === 'failure'
+                && sameCompletionReference(row.original.selected, selected))))
+                throw new CourierApiError({ status: 409, code: 'FAILURE_RECEIPT_REQUIRED' });
+              rows.push({ kind: 'failure', original });
+            });
+            ensureActive();
+          }
           this.failures.set(slot, original);
         }
         sent = true;
@@ -540,8 +732,12 @@ export class CourierDeliveryAssignmentService {
     return { mode, origin };
   }
 
+  canConfirmCollection(siteId: string) {
+    return this.session.getSnapshot().sites.some(site => site.id === siteId && canConfirmCollection(site));
+  }
+
   async requireNoCodReceipt(owner: CodPartition, shipmentId: string) {
-    const current = this.codGuard(owner.courierId, owner.siteId);
+    const current = this.codGuard(owner.courierId, owner.siteId, canReadCollection);
     current();
     if (owner.origin !== this.api.origin || !this.codStore || !this.canInspectCodReceipts)
       throw new CourierApiError({ status: 503, code: 'SOURCE_UNAVAILABLE' });
@@ -558,7 +754,7 @@ export class CourierDeliveryAssignmentService {
       if (!this.api.getCourierCodDetail)
         throw new CourierApiError({ status: 503, code: 'SOURCE_UNAVAILABLE' });
       return this.api.getCourierCodDetail(token, saved, courierId, siteId);
-    });
+    }, canReadCollection);
   }
 
   async collectCod(lookup: CourierCodLookup, query: CourierCodQuery,
@@ -604,7 +800,7 @@ export class CourierDeliveryAssignmentService {
       if (review && !review.active()) throw new CourierApiError({ status: 409, code: 'COD_RECEIPT_REQUIRED' });
       review?.sending();
       return this.api.collectCourierCod!(token, saved, courierId, siteId);
-    });
+    }, canConfirmCollection);
     if (result.state === 'MATCHED') await this.clearCod(journal, owner, original);
     return result;
   }
@@ -625,7 +821,7 @@ export class CourierDeliveryAssignmentService {
 
   // No network or financial details on mount. Bind an explicit check to the exact set shown.
   async pendingCod(courierId: string, siteId: string) {
-    const current = this.codGuard(courierId, siteId);
+    const current = this.codGuard(courierId, siteId, canConfirmCollection);
     current();
     const origin = this.api.origin;
     if (!this.codStore || !origin || !this.api.recoverStoredCodReceipt)
@@ -686,7 +882,7 @@ export class CourierDeliveryAssignmentService {
       current();
       const receipt = await this.api.recoverStoredCodReceipt!(token, origin, original);
       return { receipt, original };
-    });
+    }, canConfirmCollection);
     if (!found) return { state: 'UNVERIFIED' as const };
     if (found.receipt.state !== 'MATCHED') throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' });
     await this.clearCod(journal, scope, found.original);
@@ -701,7 +897,7 @@ export class CourierDeliveryAssignmentService {
       if (!this.api.recoverCourierCodReceipt)
         throw new CourierApiError({ status: 503, code: 'SOURCE_UNAVAILABLE' });
       return this.api.recoverCourierCodReceipt(token, saved, courierId, siteId);
-    });
+    }, canConfirmCollection);
     if (receipt.state === 'MATCHED' && this.codStore)
       await this.clearCod(this.codStore, { origin: saved.origin, courierId, siteId }, originalCodRequest(saved));
     return receipt;

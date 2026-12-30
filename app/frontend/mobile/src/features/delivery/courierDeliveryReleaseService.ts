@@ -4,11 +4,12 @@ import { courierOrigin } from '../../platform/api/courierOrigin';
 import { samePendingDeliveryRelease, validPendingDeliveryRelease, type CourierDeliveryReleaseStore, type PendingCourierDeliveryRelease } from '../../platform/secure-storage/courierDeliveryReleaseStorage';
 import type { CourierAuthSessionManager, CourierAuthSnapshot } from '../auth/courierAuthSession';
 import type { CourierReleaseWorkspace, CourierReleaseInput, CourierReleaseResult } from './courierDeliveryRelease';
+import { canReceiveLoad } from './courierDeliveryAssignmentService';
 import type { CourierDeliveryLoad } from './courierDeliveryAssignments';
 
 type Session = Pick<CourierAuthSessionManager, 'getSnapshot' | 'subscribe' | 'runAuthenticated'>;
 const scope = (snapshot: CourierAuthSnapshot) => JSON.stringify([snapshot.status, snapshot.accountId, snapshot.subject?.securityVersion,
-  snapshot.sites.map(site => [site.id, site.version]).sort()]);
+  snapshot.sites.map(site => [site.id, site.type, site.version, site.permissions]).sort()]);
 
 export class CourierDeliveryReleaseService {
   private generation = 0;
@@ -105,7 +106,7 @@ export class CourierDeliveryReleaseService {
     if (generation !== this.generation || scope(snapshot) !== scope(this.current())) throw new CourierApiError({ status: 401, code: 'SESSION_CHANGED' });
     if (value && !validPendingDeliveryRelease(value)) throw new Error('DELIVERY_RELEASE_PENDING_CORRUPT');
     if (value && value.accountId !== snapshot.accountId) throw new Error('DELIVERY_RELEASE_PENDING_OTHER_ACCOUNT');
-    if (value && (value.origin !== this.origin || !snapshot.sites.some(site => site.id === value.siteId))) {
+    if (value && (value.origin !== this.origin || !snapshot.sites.some(site => site.id === value.siteId && canReceiveLoad(site)))) {
       throw new Error('DELIVERY_RELEASE_PENDING_OTHER_CONTEXT');
     }
     return value;
@@ -116,6 +117,8 @@ export class CourierDeliveryReleaseService {
     try {
       this.own(workspace);
       const captured = this.current(), generation = this.generation;
+      if (!captured.sites.some(site => site.id === workspace.load.siteId && canReceiveLoad(site)))
+        throw new CourierApiError({ status: 403, code: 'DELIVERY_RELEASE_FORBIDDEN' });
       if (await this.pending()) throw new Error('DELIVERY_RELEASE_PENDING_MUST_BE_RECOVERED');
       this.checkConfirmation(workspace, 'input');
       if (workspace.completed || workspace.courierConfirmed || input.operation === 'CONFIRM' && !workspace.canConfirm
@@ -143,7 +146,10 @@ export class CourierDeliveryReleaseService {
     await this.store.clearPending(operation);
   }
   private async send(operation: PendingCourierDeliveryRelease): Promise<CourierReleaseResult> {
-    if (operation.accountId !== this.current().accountId) throw new Error('DELIVERY_RELEASE_PENDING_OTHER_ACCOUNT');
+    const snapshot = this.current();
+    if (operation.accountId !== snapshot.accountId) throw new Error('DELIVERY_RELEASE_PENDING_OTHER_ACCOUNT');
+    if (!snapshot.sites.some(site => site.id === operation.siteId && canReceiveLoad(site)))
+      throw new Error('DELIVERY_RELEASE_PENDING_OTHER_CONTEXT');
     try {
       const value = await this.authorized(token => this.api.commandCourierDeliveryRelease ? this.api.commandCourierDeliveryRelease(token, operation.reference, operation.idempotencyKey, operation.input)
         : Promise.reject(new CourierApiError({ status: 503, code: 'RELEASE_UNAVAILABLE' })));

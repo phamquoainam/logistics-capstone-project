@@ -89,7 +89,25 @@ final class SettlementFreightPostgresCases {
             assertEquals(prior,Arrays.stream(payout.info().applied()).limit(prior.size())
                     .map(m->m.getChecksum()).toList());
             assertEquals(0,payout.migrate().migrationsExecuted);
-            MerchantStatementScopePostgresCases.migrate(db,payout,schema(db,realm,"98.6"));
+            var statement=schema(db,realm,"98.6");
+            MerchantStatementScopePostgresCases.migrate(db,payout,statement);
+            var locations=new java.util.ArrayList<>(Arrays.stream(statement.getConfiguration().getLocations())
+                    .map(org.flywaydb.core.api.Location::getDescriptor).toList());
+            locations.add("classpath:refund-migration");
+            var refund=Flyway.configure().configuration(statement.getConfiguration())
+                    .locations(locations.toArray(String[]::new)).target("98.7").load();
+            assertEquals(1,refund.migrate().migrationsExecuted);
+            refund.validate();
+            assertEquals(0,refund.migrate().migrationsExecuted);
+            try(var c=db.runtimeConnection(); var s=c.createStatement();
+                var roles=s.executeQuery("""
+                    SELECT has_table_privilege('finance.freight_refund','SELECT,INSERT,UPDATE,DELETE,TRUNCATE')
+                        OR has_table_privilege('finance.freight_refund_entry','SELECT,INSERT,UPDATE,DELETE')
+                        OR has_function_privilege('finance.check_freight_refund()','EXECUTE')
+                    """)) {
+                assertTrue(roles.next());
+                assertFalse(roles.getBoolean(1));
+            }
             try(var c=db.runtimeConnection(); var s=c.createStatement();
                 var rows=s.executeQuery("SELECT count(*) FROM finance.cod_simulated_payout_receipt")) {
                 assertTrue(rows.next());

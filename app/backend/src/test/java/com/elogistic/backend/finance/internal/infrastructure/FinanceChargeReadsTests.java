@@ -71,6 +71,18 @@ class FinanceChargeReadsTests {
     private static void code(Code expected, org.junit.jupiter.api.function.Executable work) {
         assertEquals(expected, assertThrows(Failure.class, work).code());
     }
+    @Test void cancellationReleasesOnlyAnAuthorizedUnpaidObligationAndNeverInfersANewPayment() {
+        var actor=new Actor(new Scope(Kind.PERSONAL_OBLIGATION,personal));
+        tx(() -> {
+            assertTrue(reads.balance(actor,personal,false).isEmpty());
+            assertEquals(new Balance(0,0,0,59000,0),reads.balance(actor,personal,true).orElseThrow());
+            code(RESOURCE_NOT_FOUND, () -> reads.balance(actor,business,true));
+            assertEquals("UNPAID",reads.get(actor,personal).state());
+            return null;
+        });
+        code(SERVICE_UNAVAILABLE, () -> new Balance(100,0,0,59000,0));
+        code(SERVICE_UNAVAILABLE, () -> new Balance(0,0,60000,0,59000));
+    }
     @Test void filtersExactScopesBeforePagingAndPreservesUnpaidFacts() {
         Actor actor = new Actor(new Scope(Kind.PERSONAL_OBLIGATION, personal), new Scope(Kind.BUSINESS_OBLIGATION, business));
         Page page = tx(() -> reads.list(actor, first, null));

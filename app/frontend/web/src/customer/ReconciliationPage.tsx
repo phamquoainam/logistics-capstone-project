@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import InternalShell from '../internal/InternalShell';
+import CodOverview from './CodOverview';
 import FinanceReviewActions from './FinanceReviewActions';
 import { CustomerApiError } from './client';
 import { reconciliationSession } from './staff-client';
 import { settlementFreight } from './settlement-history';
 import type { SettlementCommand, SettlementReceipt, Settlement, SettlementPreview } from './settlement-history';
-import { outcomes, type ReconciliationPreview, type HistoryCursor, type HistoryPage, type HistoryView, type Period } from './reconciliation-data';
+import { businessDate, outcomes, type ReconciliationPreview, type HistoryCursor, type HistoryPage, type HistoryView, type Period } from './reconciliation-data';
 import './finance-charges.css';
 import './reconciliation.css';
+import './finance-documents.css';
 
 const amount = new Intl.NumberFormat('vi-VN');
 const clock = new Intl.DateTimeFormat('vi-VN', {
@@ -87,11 +90,13 @@ function SettlementEstimate({ data, prepare }: { data: SettlementPreview; prepar
 
 function SettlementHistory({ data, advance }: { data: Settlement; advance?: (action: 'APPROVE' | 'PAYOUT') => void }) {
   const [confirmed, setConfirmed] = useState(false);
+  const payout = useRef<HTMLDialogElement>(null);
   const current = data.events.at(-1)!;
   const next = current.stage === 'PREPARED' && approveEnabled ? 'APPROVE'
     : current.stage === 'APPROVED' && data.netVnd !== '0' && payoutEnabled ? 'PAYOUT' : undefined;
   const paid = current.stage === 'SUCCEEDED';
-  return <section className="rc-period rc-settlement" aria-label="Quyết toán COD">
+  return <section className="rc-period rc-settlement fg-columns" aria-label="Quyết toán COD">
+    <div className="fg-summary">
     <header>
       <div><h2>Quyết toán ngày {formatDay(data.businessDate)}</h2>
         <p role="status" className={paid ? 'rc-matched' : 'rc-excluded'}>{stages[current.stage]}
@@ -101,6 +106,8 @@ function SettlementHistory({ data, advance }: { data: Settlement; advance?: (act
     </header>
     <p className="rc-reference">Mã quyết toán <code>{data.settlementId}</code> · Mã kỳ <code>{data.periodId}</code></p>
     <SettlementTotals data={data} />
+    </div>
+    <div className="fg-lines">
     <section className="rc-events" aria-label="Lịch sử xử lý">
       <h3>Lịch sử xử lý · Giờ Việt Nam</h3>
       <ol>{data.events.map(event => <li key={event.reference}>
@@ -133,15 +140,29 @@ function SettlementHistory({ data, advance }: { data: Settlement; advance?: (act
         </tr>)}</tbody>
       </table>
     </div>
+    </div>
     {next && advance && <div className="rc-confirm">
       <label><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />
         <span>{next === 'APPROVE'
           ? 'Tôi đã đối chiếu vận đơn và khoản khấu trừ. Duyệt số ròng ' + vnd(data.netVnd) + '.'
           : 'Tôi không phải người duyệt. Tôi xác nhận yêu cầu chi mô phỏng ' + vnd(data.netVnd) + '.'}</span>
       </label>
-      <button type="button" className="cp-primary" disabled={!confirmed} onClick={() => advance(next)}>
+      <button type="button" className="cp-primary" disabled={!confirmed} onClick={() => next === 'PAYOUT' ? payout.current?.showModal() : advance(next)}>
         {next === 'APPROVE' ? 'Duyệt quyết toán' : 'Yêu cầu chi mô phỏng'}
       </button>
+      {next === 'PAYOUT' && <dialog ref={payout} className="fg-dialog" aria-labelledby="payout-title">
+        <h2 id="payout-title">Xác nhận chi mô phỏng</h2>
+        <div className="fg-highlight">Thực chi kỳ {formatDay(data.businessDate)}<strong>{vnd(data.netVnd)}</strong></div>
+        <dl className="fg-record">
+          <div><dt>Mã quyết toán</dt><dd>{data.settlementId}</dd></div>
+          <div><dt>Biên nhận duyệt</dt><dd>{current.reference}</dd></div>
+        </dl>
+        <p className="fg-warning">Không chuyển tiền thật. Nếu mất kết nối, tra biên nhận của lệnh này trước khi thao tác tiếp.</p>
+        <footer><button type="button" className="ap-secondary" onClick={() => payout.current?.close()}>Quay lại</button>
+          <button type="button" className="cp-primary" disabled={!confirmed} onClick={() => {
+            if (payout.current?.open && confirmed) { payout.current.close(); advance('PAYOUT'); }
+          }}>Chi mô phỏng</button></footer>
+      </dialog>}
     </div>}
   </section>;
 }
@@ -170,6 +191,8 @@ function Ledger({ data, selection, change }: {
   data: HistoryPage; selection: Selection; change: (selection: Selection) => void;
 }) {
   const { period, lines, continuation } = data;
+  const [inspected, inspect] = useState<string>();
+  const selected = lines.find(line => line.shipmentId === inspected);
   const { cursors, view } = selection;
   return <section className="rc-period" aria-label="Kết quả đối soát">
     <header>
@@ -180,13 +203,14 @@ function Ledger({ data, selection, change }: {
     </header>
     <p className="rc-reference">Mã kỳ <code>{period.periodId}</code> · {amount.format(period.lineCount)} vận đơn toàn kỳ</p>
     {lines.length === 0 ? <p role="status">Không có vận đơn bị loại khi chốt kỳ này.</p> : <>
-      <div className="fc-table" tabIndex={0} role="region" aria-label="Chi tiết từng vận đơn">
+      <div className="fg-columns">
+      <div className="fg-lines fc-table" tabIndex={0} role="region" aria-label="Chi tiết từng vận đơn">
         <table role="table">
           <caption>{view === 'exceptions' ? 'Vận đơn bị loại tại thời điểm chốt' : 'Đối soát theo vận đơn'}</caption>
           <thead role="rowgroup"><tr role="row"><th scope="col">Mã vận đơn</th><th scope="col">Phải thu</th><th scope="col">Đã thu</th>
             <th scope="col">Quỹ chấp nhận</th><th scope="col">Kết quả</th></tr></thead>
           <tbody role="rowgroup">{lines.map(line => <tr role="row" key={line.shipmentId}>
-            <th role="rowheader" scope="row"><span className="rc-label" aria-hidden="true">Mã vận đơn</span><code>{line.shipmentId}</code>
+            <th role="rowheader" scope="row"><span className="rc-label" aria-hidden="true">Mã vận đơn</span><button className="fg-inspect" aria-pressed={selected === line} onClick={() => inspect(line.shipmentId)}>{line.shipmentId}</button>
               {line.collectionId && <details><summary>Chứng từ</summary>
                 <p>Thu tiền <code>{line.collectionId}</code></p>
                 {line.countReceiptId && <p>Kiểm đếm <code>{line.countReceiptId}</code></p>}
@@ -197,6 +221,27 @@ function Ledger({ data, selection, change }: {
             <td role="cell"><span className="rc-label" aria-hidden="true">Kết quả</span><span className={line.outcome === 'MATCHED' ? 'rc-matched' : 'rc-excluded'}>{outcomes[line.outcome]}</span></td>
           </tr>)}</tbody>
         </table>
+      </div>
+      <aside className="fg-summary">
+        {selected ? <>
+          <h3>{selected.outcome === 'FINANCIAL_HOLD' ? 'Khoản tạm giữ' : 'Chứng từ vận đơn'}</h3>
+          <div className="fg-highlight">{outcomes[selected.outcome]}<strong>{vnd(selected.expectedVnd)}</strong></div>
+          <dl className="fg-record">
+            <div><dt>Vận đơn</dt><dd>{selected.shipmentId}</dd></div>
+            <div><dt>Thu tiền</dt><dd>{selected.collectionId ?? 'Chưa có chứng từ'}</dd></div>
+            <div><dt>Kiểm đếm</dt><dd>{selected.countReceiptId ?? 'Chưa có biên nhận'}</dd></div>
+            <div><dt>Quỹ chấp nhận</dt><dd>{selected.acceptedVnd === null ? 'Chưa xác minh' : vnd(selected.acceptedVnd)}</dd></div>
+          </dl>
+          {selected.outcome !== 'MATCHED' && <p className="fg-warning">Khoản này chưa đủ điều kiện quyết toán tại thời điểm chốt kỳ.</p>}
+          <button type="button" className="ap-secondary" onClick={() => inspect(undefined)}>Xem tổng hợp</button>
+        </> : <>
+          <h3>Tổng hợp kỳ</h3>
+          <div className="fg-highlight">Đã khớp<strong>{vnd(period.matchedVnd)}</strong></div>
+          <p>Chọn mã vận đơn để xem khoản thu và biên nhận kiểm đếm.</p>
+          {view === 'history' && <button type="button" className="ap-secondary" onClick={() =>
+            change({ ...selection, period, view: 'exceptions', cursors: [] })}>Xem khoản bị loại</button>}
+        </>}
+      </aside>
       </div>
       <nav className="fc-actions" aria-label="Phân trang đối soát">
         <button className="ap-secondary" disabled={!cursors.length}
@@ -209,9 +254,10 @@ function Ledger({ data, selection, change }: {
   </section>;
 }
 
-function History({ client, expire }: { client: Client; expire: () => void }) {
-  const [date, setDate] = useState('');
-  const [view, setView] = useState<Request['view']>('history');
+function History({ client, expire, tab, day }: { client: Client; expire: () => void; tab: string | null; day: string | null }) {
+  const [date, setDate] = useState(businessDate(day) ? day : '');
+  const [view, setView] = useState<Request['view']>(tab === 'exceptions' || (tab === 'preview' && canPreview) || (tab === 'settlement' && canReadSettlement)
+    || (tab === 'settlementPreview' && canPreviewSettlement) ? tab : 'history');
   const [preview, setPreview] = useState<ReconciliationPreview>();
   const [settlement, setSettlement] = useState<Settlement | null>();
   const [estimate, setEstimate] = useState<SettlementPreview>();
@@ -290,6 +336,7 @@ function History({ client, expire }: { client: Client; expire: () => void }) {
   async function change(selection: Request) {
     if (closing) return;
     const serial = ++sequence.current;
+    setView(selection.view);
     clear(); setBusy(true);
     try {
       if (selection.view === 'settlementPreview') {
@@ -339,9 +386,10 @@ function History({ client, expire }: { client: Client; expire: () => void }) {
     }
   }
   return <section className="fc-workbench rc-workbench">
-    <header><h1>Đối soát COD</h1><p>{canPreview ? 'Xem trước kỳ mở hoặc tra cứu kỳ đã chốt theo ngày nghiệp vụ ở Việt Nam.'
+    <header><h1>{tab === 'settlement' ? 'Quyết toán và chi trả' : tab === 'settlementPreview' ? 'Quyết toán Merchant'
+      : tab === 'exceptions' ? 'Chênh lệch và khoản tạm giữ' : tab === 'freight' ? 'Điều chỉnh cước' : tab === 'review' ? 'Hồ sơ đối chứng' : 'Đối soát COD'}</h1><p>{canPreview ? 'Xem trước kỳ mở hoặc tra cứu kỳ đã chốt theo ngày nghiệp vụ ở Việt Nam.'
       : 'Tra cứu số tiền và chứng từ tại thời điểm chốt kỳ theo ngày nghiệp vụ ở Việt Nam.'}</p></header>
-    <FinanceReviewActions client={client} expire={expire} />
+    {(tab === 'review' || tab === 'freight') && <FinanceReviewActions client={client} expire={expire} view={tab} />}
     {canReadSettlement && unresolved && !closing && <section className="rc-confirm rc-pending" aria-label="Quyết toán cần xác minh">
       <p>Chờ kết quả {unresolved.action === 'PAYOUT' ? 'chi mô phỏng' : unresolved.action === 'APPROVE' ? 'duyệt quyết toán' : 'lập quyết toán'} ngày {formatDay(unresolved.date)}. Giữ trang này mở và tra lệnh gốc trước khi thao tác tiếp.</p>
       <button type="button" className="ap-secondary" disabled={busy} onClick={() => void processSettlement()}>Tra biên nhận quyết toán</button>
@@ -400,8 +448,10 @@ function History({ client, expire }: { client: Client; expire: () => void }) {
           onClick={() => void change({ view: 'history', date: receipt.businessDate, period: receipt, cursors: [] })}>
           Xem vận đơn trong kỳ</button></div>
       </section> : preview ? <Preview data={preview}
-        close={closeEnabled && !pending && !unresolved ? () => void finish(preview) : undefined} /> : result ? <Ledger {...result} change={change} /> : <p>Chọn ngày và nhấn Tra cứu để xem kết quả.</p>}
+        close={closeEnabled && !pending && !unresolved ? () => void finish(preview) : undefined} /> : result ? <Ledger key={result.selection.date + result.selection.view} {...result} change={change} /> : <p>Chọn ngày và nhấn Tra cứu để xem kết quả.</p>}
     </div>
+    {tab !== 'review' && tab !== 'freight'
+      && <FinanceReviewActions client={client} expire={expire} view={tab} />}
   </section>;
 }
 
@@ -409,6 +459,8 @@ export default function ReconciliationPage({ organization, loginForm }: {
   organization: string; loginForm: (login: (email: string, password: string) => Promise<void>) => ReactNode;
 }) {
   const [client] = useState(() => reconciliationSession(organization));
+  const [params] = useSearchParams();
+  const tab = params.get('view'), day = params.get('day');
   const [expires, setExpires] = useState<number>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -435,6 +487,9 @@ export default function ReconciliationPage({ organization, loginForm }: {
     logoutLabel="Đăng xuất Finance" logout={expires ? () => void logout() : undefined}>
     {error && <p role="alert">{error}</p>}
     {busy ? <p role="status">Đang đăng xuất…</p> : expires
-      ? <History client={client} expire={expire} /> : loginForm(login)}
+      ? tab === 'overview' && canPreview && !client.pendingDate() && !client.pendingSettlement() && !client.pendingReview()
+        ? <CodOverview client={client} expire={expire} />
+        : <History key={JSON.stringify([tab, day])} tab={tab} day={day} client={client} expire={expire} />
+      : loginForm(login)}
   </InternalShell>;
 }

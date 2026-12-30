@@ -31,7 +31,7 @@ function Lines({ label, items, organization }: { label: string; items: Statement
 
 function Breakdown({ data, context }: { data: StatementDetail; context: BusinessContext }) {
   const row = data.summary;
-  return <div className="mw-split">
+  return <div className="mw-split statement-detail">
     <section className="pw-panel">
       <header className="pw-panel-heading"><h2>Kỳ {row.businessDate.split('-').reverse().join('/')}</h2>
         <strong data-payment={row.payment}>{payments[row.payment]}</strong></header>

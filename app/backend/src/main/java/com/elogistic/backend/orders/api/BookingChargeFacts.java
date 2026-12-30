@@ -14,5 +14,7 @@ public interface BookingChargeFacts {
         public Snapshot { feeLines = List.copyOf(feeLines); }
         @Override public String toString() { return "BookingChargeSnapshot[redacted]"; }
     }
+    /** Only an effective whole-shipment pre-service cancellation, never a request. */
+    boolean cancelledBeforeService(Access access, Binding binding);
     Snapshot get(Access access, Binding binding);
 }

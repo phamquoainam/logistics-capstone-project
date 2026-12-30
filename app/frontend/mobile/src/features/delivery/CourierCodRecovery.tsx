@@ -137,9 +137,9 @@ export function CourierCodRecovery({ service, courierId, station }: {
 }
 
 const styles = StyleSheet.create({
-  section: { borderLeftWidth: 3, borderLeftColor: courierTheme.colors.brandOrange, backgroundColor: courierTheme.colors.canvas,
+  section: { borderLeftWidth: 3, borderLeftColor: courierTheme.colors.accent, backgroundColor: courierTheme.colors.canvas,
     borderRadius: 6, paddingHorizontal: 12, paddingVertical: 10, gap: 5 },
-  title: { color: courierTheme.colors.action, fontSize: 15, fontWeight: '700' },
-  message: { color: courierTheme.colors.ink, fontSize: 14, lineHeight: 21 },
+  title: { color: courierTheme.colors.action, fontFamily: 'BeVietnamPro', fontSize: 15, fontWeight: '700' },
+  message: { color: courierTheme.colors.ink, fontFamily: 'BeVietnamPro', fontSize: 14, lineHeight: 21 },
   action: { minHeight: courierTheme.minimumTouchSize, justifyContent: 'center' },
 });

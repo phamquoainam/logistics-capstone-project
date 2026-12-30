@@ -1,3 +1,5 @@
+import { mockDb } from '../test-support/encryptedSqlite';
+import { deliveryReceiptJournal } from '../src/platform/secure-storage/deliveryReceiptJournal';
 import React from 'react';
 import { AppState } from 'react-native';
 import { act, fireEvent, render } from '@testing-library/react-native';
@@ -125,6 +127,15 @@ it('drops a late response when the user leaves the station', async () => {
   expect(ui.getByText('Trạm Bắc · ST1')).toBeTruthy();
 });
 
+it('shows both local dates for an overnight shift and keeps its full ID separate and accessible', async () => {
+  const overnight = { ...shift, startsAt: '2026-12-17T16:30:00Z', endsAt: '2026-12-17T18:15:00Z' };
+  const { service } = fixture(jest.fn().mockResolvedValue(ok({ ...first, shifts: [overnight] })));
+  const ui = await render(<CourierRemittanceSelectionPanel courierId={actor} sites={[station]} service={service} />);
+  await fireEvent.press(ui.getByText('Trạm Bắc · ST1'));
+  expect(await ui.findByText(shift.shiftId)).toBeOnTheScreen();
+  expect(ui.getByRole('button', { name: /Từ .*23:30.*17\/12\/2026\s+Đến .*01:15.*18\/12\/2026.*Mã ca/ })).toBeOnTheScreen();
+});
+
 it('keeps the selected shift identifiable across pages when two shifts share the same hours', async () => {
   const other = { ...shift, shiftId: id(5), shiftAssignmentId: id(6) };
   const shifts = { ...first, shifts: [shift, other] };
@@ -220,7 +231,7 @@ it('drops the complete listing on an overlapping page instead of selecting an it
   expect(ui.queryByLabelText('Mã khoản ' + ids[0])).toBeNull();
 });
 
-async function signedIn(fetch: jest.Mock, revoked = false, submission = false) {
+async function signedIn(fetch: jest.Mock, revoked = false, submission = false, durable = false, sites: CourierAuthSnapshot['sites'] = [station]) {
   const credentials = { accountId: actor, accessToken: 'first', refreshToken: 'initial',
     expiresAt: shift.startsAt, absoluteExpiresAt: shift.endsAt };
   const client = { ...createCourierNativeApiClient({ baseUrl: origin, fetchImpl: fetch,
@@ -231,14 +242,14 @@ async function signedIn(fetch: jest.Mock, revoked = false, submission = false) {
       return { ...credentials, accessToken: 'second', refreshToken: 'rotated' };
     },
     getMe: async () => ({ accountId: actor, securityVersion: 1, displayName: 'Courier' }),
-    getSites: async () => ({ items: [station] }),
+    getSites: async () => ({ items: sites }),
   };
   const session = new CourierAuthSessionManager({ api: client, tokenStore: {
     origin, getRefreshToken: async () => credentials.refreshToken,
     setRefreshToken: async () => {}, clearRefreshToken: async () => {},
   } });
   await session.login('courier@example.invalid', 'test');
-  return { session, service: new CourierDeliveryAssignmentService(client, session) };
+  return { session, service: new CourierDeliveryAssignmentService(client, session, undefined, durable ? deliveryReceiptJournal : undefined) };
 }
 
 jest.mock('expo-crypto', () => ({ randomUUID: () => '00000000-0000-4000-a000-000000000010' }));
@@ -256,6 +267,68 @@ const verifiedCount = {
   acceptedVnd: 125000, outstandingVnd: 0, excessVnd: 0, discrepancy: true,
 };
 const counted = { ...pending, lines: [{ ...declaration, count: verifiedCount }] };
+
+it('never combines remittance rights from different stations', async () => {
+  const fetch = jest.fn().mockResolvedValue(ok({ ...first, shifts: [] }));
+  const { service, snapshot } = fixture(fetch);
+  const read = { ...station, permissions: ['COD_REMITTANCE_READ'] };
+  const write = { ...station, id: id(64), code: 'ST2', permissions: ['COD_REMITTANCE_SUBMIT'] };
+  const both = { ...station, id: id(65), code: 'ST3', permissions: [...read.permissions, ...write.permissions] };
+  snapshot.sites = [read, write, both];
+  const ui = await render(<CourierRemittanceSelectionPanel courierId={actor} sites={snapshot.sites} service={service} />);
+  expect(ui.queryByRole('button', { name: /ST1|ST2/ })).toBeNull();
+  expect(ui.queryByText(/ST2/)).toBeNull();
+  expect(ui.getByText(/ST3/)).toBeOnTheScreen();
+  for (const site of [read, write]) {
+    await expect(service.remittancePages(actor, site.id)(start, active)).rejects.toMatchObject({ status: 403 });
+  }
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+afterAll(() => mockDb.close());
+it('checks encrypted original deposit and cash-holder statements after restart and releases only counted entries', async () => {
+  const fetch = jest.fn().mockResolvedValueOnce(readReview()).mockResolvedValueOnce(readReview())
+    .mockRejectedValueOnce(new Error('lost')).mockResolvedValueOnce(response('/receipt', pending))
+    .mockRejectedValueOnce(new Error('lost')).mockResolvedValueOnce(response('/receipt', pending))
+    .mockResolvedValueOnce(response('/holder/receipt', { holder: 'CASHIER', receiptId: id(15), recordedAt: pending.submittedAt }))
+    .mockResolvedValueOnce(response('/receipt', counted));
+  const { service } = await signedIn(fetch, false, true, true);
+  const quote = await service.reviewRemittance(actor, station.id, shift, [id(7)], active);
+  await expect(service.submitRemittance(quote, [declaration], id(12), active)).rejects.toThrow();
+  service.dispose();
+  const readOnly = { ...station, permissions: ['COD_REMITTANCE_READ'] };
+  const readFetch = jest.fn().mockResolvedValueOnce(response('/receipt', pending));
+  const historyOnly = (await signedIn(readFetch, false, true, true, [readOnly])).service;
+  const ui = await render(<CourierRemittanceSelectionPanel courierId={actor} sites={[readOnly]} service={historyOnly} />);
+  await fireEvent.press(await ui.findByText('Tra biên nhận lần nộp 1 · ST1'));
+  expect(await ui.findByText('Chưa có biên nhận kiểm đếm')).toBeOnTheScreen();
+  expect(ui.queryByText(/Thu ngân đang giữ/)).toBeNull();
+  expect(ui.getByText('Biên nhận nộp quỹ')).toBeOnTheScreen();
+  readFetch.mockResolvedValueOnce(response('/receipt', pending));
+  const readHistory = await historyOnly.remittanceReceipt(id(12), active);
+  await expect(historyOnly.remittanceHolder(id(12), readHistory, id(7), { holder: 'CASHIER', key: id(13) }, active))
+    .rejects.toMatchObject({ status: 403 });
+  await expect(historyOnly.reviewRemittance(actor, station.id, shift, [id(7)], active)).rejects.toMatchObject({ status: 403 });
+  expect(readFetch).toHaveBeenCalledTimes(2);
+  await ui.unmount();
+  historyOnly.dispose();
+  const restored = (await signedIn(fetch, false, true, true)).service;
+  await expect(restored.restoreRemittances(id(29), station.id)).rejects.toThrow();
+  await restored.restoreRemittances(actor, station.id);
+  expect(restored.remittanceKeys(actor, station.id)).toEqual([id(12)]);
+  const history = await restored.remittanceReceipt(id(12), active);
+  await expect(restored.remittanceHolder(id(12), history, id(7), { holder: 'CASHIER', key: id(13) }, active)).rejects.toThrow();
+  restored.dispose();
+  const next = (await signedIn(fetch, false, true, true)).service;
+  await next.restoreRemittances(actor, station.id);
+  const latest = await next.remittanceReceipt(id(12), active);
+  expect(next.hasHolderCommand(id(12), id(7))).toBe(true);
+  await expect(next.remittanceHolder(id(12), latest, id(7), 'receipt', active)).resolves.toMatchObject({ holder: 'CASHIER' });
+  await next.remittanceReceipt(id(12), active);
+  expect(fetch.mock.calls[3]).toEqual([submitUrl + '/receipt', fetch.mock.calls[2][1]]);
+  expect(fetch.mock.calls[6]).toEqual([submitUrl + '/holder/receipt', fetch.mock.calls[4][1]]);
+  expect(await deliveryReceiptJournal({ origin, courierId: actor, siteId: station.id }, rows => rows.length, true)).toBe(0);
+});
 
 it.each([
   ['submission time', { ...counted, submittedAt: '2026-12-17T04:00:00.000000001Z' }],

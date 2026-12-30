@@ -6,7 +6,7 @@ import type { Holder } from './courierRemittanceSubmission';
 import { reviewCourierRemittance } from './courierRemittanceReview';
 import { courierTheme } from '../../components/courierTheme';
 import { CourierApiError, type CourierSite } from '../../platform/api/courierNativeApi';
-import type { CourierDeliveryAssignmentService } from './courierDeliveryAssignmentService';
+import { canReadRemittance, canSelectCollections, type CourierDeliveryAssignmentService } from './courierDeliveryAssignmentService';
 import { cashTime as time, type RemittanceShift } from './courierRemittanceSelection';
 
 type Props = { courierId: string; sites: CourierSite[]; service: CourierDeliveryAssignmentService };
@@ -15,7 +15,7 @@ type List = { station: CourierSite; shift: RemittanceShift | null; shifts: reado
   ids: readonly string[]; next: string | null; read: ReadPage };
 type Quote = Awaited<ReturnType<Props['service']['reviewRemittance']>>;
 type Receipt = Awaited<ReturnType<Props['service']['remittanceReceipt']>>;
-const money = (vnd: number) => vnd.toLocaleString('vi-VN') + ' ₫';
+const money = (vnd: number) => vnd.toLocaleString('vi-VN') + '\u00a0₫';
 const holders = { COURIER: 'Tôi đang giữ', CASHIER: 'Thu ngân đang giữ', UNKNOWN: 'Chưa xác định' };
 type State = { kind: 'stations'; epoch: number } | { kind: 'loading' | 'checking' } | { kind: 'error'; message: string }
   | { kind: 'review'; station: CourierSite; quote: Quote; amounts: Record<string, string>; confirming: boolean }
@@ -23,14 +23,19 @@ type State = { kind: 'stations'; epoch: number } | { kind: 'loading' | 'checking
       choice?: { collectionId: string; holder: Holder }; notice?: string }
   | { kind: 'list'; list: List; selected: string[]; selectedOnly: boolean };
 
-function Choice({ label, press, checked, collectionId }: {
-  label: string; press: () => void; checked?: boolean; collectionId?: string;
+function shiftHours(shift: RemittanceShift) {
+  return 'Từ ' + time(shift.startsAt) + '\nĐến ' + time(shift.endsAt);
+}
+
+function Choice({ label, press, checked, collectionId, shiftId }: {
+  label: string; press: () => void; checked?: boolean; collectionId?: string; shiftId?: string;
 }) {
   return <Pressable accessibilityRole={checked === undefined ? 'button' : 'checkbox'}
-    accessibilityLabel={collectionId ? label + ' · Khoản ' + collectionId : label}
+    accessibilityLabel={collectionId ? label + ' · Khoản ' + collectionId : shiftId ? label + ' · Mã ca ' + shiftId : label}
     accessibilityState={checked === undefined ? {} : { checked }}
     onPress={press} style={({ pressed }) => [styles.choice, checked && styles.selected, pressed && styles.pressed]}>
     <Text style={styles.label}>{checked === undefined ? '' : checked ? '☑  ' : '☐  '}{label}</Text>
+    {shiftId && <Text style={styles.identifier}>{shiftId}</Text>}
   </Pressable>;
 }
 
@@ -54,6 +59,7 @@ function useRemittanceView() {
 
 export function CourierRemittanceSelectionPanel({ courierId, sites, service }: Props) {
   const { state, set, retire, isCurrent, revise } = useRemittanceView();
+  const hasSelection = sites.some(canSelectCollections);
   const turn = useRef<symbol | null>(null);
   const busy = useRef(false);
   const reset = useCallback(() => {
@@ -64,6 +70,16 @@ export function CourierRemittanceSelectionPanel({ courierId, sites, service }: P
     else set(current => ({ kind: 'stations', epoch: current.kind === 'stations' ? current.epoch + 1 : 0 }));
   }, [retire, set]);
   const focused = useCourierFocus(reset);
+  const [loaded, setLoaded] = useState<{ page: State; result: 'ready' | 'failed' }>();
+  const storage = loaded?.page === state ? loaded.result : 'checking';
+  useEffect(() => {
+    if (state.kind !== 'stations' || !service.durableReceipts || !service.canSubmitRemittance) return;
+    let live = true;
+    Promise.all(sites.filter(canReadRemittance).map(site => service.restoreRemittances(courierId, site.id)))
+      .then(() => { if (live) setLoaded({ page: state, result: 'ready' }); },
+        () => { if (live) setLoaded({ page: state, result: 'failed' }); });
+    return () => { live = false; };
+  }, [courierId, service, sites, state]);
 
   useEffect(() => {
     const unsubscribe = service.onRemittanceContextChange(reset);
@@ -124,14 +140,25 @@ export function CourierRemittanceSelectionPanel({ courierId, sites, service }: P
     && Number.isSafeInteger(entries.reduce((sum, row) => sum + row.declaredVnd, 0));
   const review = state.kind === 'review' && valid ? reviewCourierRemittance(state.quote, state.quote, entries) : null;
   return <View style={styles.section}>
-    <Text accessibilityRole="header" style={styles.heading}>Chọn khoản thu hộ</Text>
-    {state.kind === 'stations' && <>
-      <Text style={styles.text}>Chọn trạm nộp quỹ để kiểm tra ca đang mở.</Text>
+    <Text accessibilityRole="header" style={styles.heading}>{hasSelection ? 'Chọn khoản thu hộ' : 'Biên nhận nộp quỹ'}</Text>
+    {state.kind === 'stations' && service.durableReceipts && service.canSubmitRemittance && storage !== 'ready' ?
+      storage === 'failed' ? <>
+        <Text accessibilityRole="alert" style={styles.text}>Chưa đọc được lệnh đã lưu. Không nộp lại khi chưa kiểm tra.</Text>
+        <Choice label="Kiểm tra lại" press={reset} /></>
+        : <Text accessibilityLiveRegion="polite" style={styles.text}>Đang kiểm tra lệnh đã lưu…</Text>
+      : state.kind === 'stations' && <>
+      {hasSelection && <Text style={styles.text}>Chọn trạm nộp quỹ để kiểm tra ca đang mở.</Text>}
       {service.canSubmitRemittance && <Text style={styles.text}>
         Nếu không tra được biên nhận sau khi gửi, hãy nhờ thu ngân tại trạm đối chiếu sổ ca. Không nộp lại khi chưa rõ kết quả.
       </Text>}
-      {sites.filter(site => site.type === 'STATION').map(station => <View key={state.epoch + ':' + station.id} style={styles.group}>
-        <Choice label={station.name + ' · ' + station.code} press={() => void load(station, null)} />
+      {sites.filter(canReadRemittance).map(station => <View key={state.epoch + ':' + station.id} style={styles.group}>
+        {canSelectCollections(station)
+          ? <Choice label={station.name + ' · ' + station.code} press={() => void load(station, null)} />
+          : <>
+            <Text style={styles.label}>{station.name} · {station.code}</Text>
+            <Text style={styles.text}>{service.remittanceKeys(courierId, station.id).length
+              ? 'Bạn chỉ có quyền xem biên nhận.' : 'Không có biên nhận đã lưu trên thiết bị này.'}</Text>
+          </>}
         {service.canSubmitRemittance && service.remittanceKeys(courierId, station.id).map((key, index) =>
           <Choice key={key} label={'Tra biên nhận lần nộp ' + (index + 1) + ' · ' + station.code}
             press={() => void run(async active => ({ kind: 'receipt', station, key,
@@ -144,14 +171,14 @@ export function CourierRemittanceSelectionPanel({ courierId, sites, service }: P
     {state.kind !== 'stations' && state.kind !== 'checking' && <Choice label="Chọn lại trạm" press={reset} />}
     {station && <Text style={styles.label}>{station.name} · {station.code}</Text>}
     {shift && <>
-      <Text style={styles.text}>Ca {time(shift.startsAt)} – {time(shift.endsAt)} · Giờ Việt Nam</Text>
+      <Text style={styles.text}>{shiftHours(shift)} · Giờ Việt Nam</Text>
       <Text style={styles.label}>Mã ca {shift.shiftId}</Text>
     </>}
     {list && state.kind === 'list' && <>
       {!list.shift ? <>
         <Text style={styles.text}>{list.shifts.length ? 'Chọn ca đang mở · Giờ Việt Nam' : 'Trạm chưa có ca đang mở.'}</Text>
         {list.shifts.map(row => <Choice key={row.shiftId}
-          label={time(row.startsAt) + ' – ' + time(row.endsAt) + ' · ' + row.shiftId}
+          label={shiftHours(row)} shiftId={row.shiftId}
           press={() => void load(list.station, row, list)} />)}
       </> : <>
         <Choice label="Chọn lại ca" press={() => void load(list.station, null)} />
@@ -205,27 +232,31 @@ export function CourierRemittanceSelectionPanel({ courierId, sites, service }: P
       </> : <Text style={styles.text}>Nhập số tiền nguyên cho từng khoản.</Text>}
     </>}
     {state.kind === 'receipt' && <>
-      <Text style={styles.label}>{state.station.name} · Đã gửi {time(state.receipt.submittedAt)}</Text>
-      <Text style={styles.text}>Mã lần nộp {state.receipt.requestId}</Text>
+      <View>
+        <Text style={styles.label}>{state.station.name}</Text>
+        <Text style={styles.text}>Đã gửi {time(state.receipt.submittedAt)}</Text>
+      </View>
+      <Text selectable style={styles.text}>Mã lần nộp{'\n'}<Text style={styles.identifier}>{state.receipt.requestId}</Text></Text>
       {state.notice && <Text accessibilityLiveRegion="polite" style={styles.label}>{state.notice}</Text>}
       {state.receipt.lines.map(({ collectionId, declaredVnd, count }) => {
         const saved = service.hasHolderCommand(state.key, collectionId);
         const context = state.receipt.lines.length > 1 ? collectionId : undefined;
         const choice = state.choice?.collectionId === collectionId ? state.choice : undefined;
         return <View key={collectionId} style={styles.group}>
-          <Text style={styles.text}>Khoản {collectionId} · Khai nộp {money(declaredVnd)}</Text>
+          <Text style={styles.label}>Khai nộp {money(declaredVnd)}</Text>
+          <Text selectable style={styles.text}>Mã khoản thu{'\n'}<Text style={styles.identifier}>{collectionId}</Text></Text>
           {count ? <>
             <Text style={styles.label}>{count.discrepancy ? 'Có chênh lệch' : 'Đã kiểm đếm'} · {time(count.countedAt)}</Text>
-            <Text style={styles.text}>Biên nhận {count.receiptId}</Text>
-            <Text style={styles.text}>Đếm {money(count.countedVnd)} · Chấp nhận {money(count.acceptedVnd)}</Text>
-            <Text style={styles.text}>Còn thiếu {money(count.outstandingVnd)} · Dư {money(count.excessVnd)}</Text>
+            <Text style={styles.text}>Biên nhận{'\n'}<Text style={styles.identifier}>{count.receiptId}</Text></Text>
+            <Text style={styles.text}>Đếm {money(count.countedVnd)}{'\n'}Chấp nhận {money(count.acceptedVnd)}</Text>
+            <Text style={styles.text}>Còn thiếu {money(count.outstandingVnd)}{'\n'}Dư {money(count.excessVnd)}</Text>
           </> : <>
             <Text style={styles.label}>Chưa có biên nhận kiểm đếm</Text>
-            {!saved && (Object.keys(holders) as Holder[]).map(holder =>
+            {canSelectCollections(state.station) && !saved && (Object.keys(holders) as Holder[]).map(holder =>
               <Choice key={holder} label={holders[holder]} collectionId={context} checked={choice?.holder === holder}
                 press={() => revise({ ...state, choice: { collectionId, holder } })} />)}
           </>}
-          {(saved || (!count && choice)) && <Choice key={choice?.holder} collectionId={context}
+          {canSelectCollections(state.station) && (saved || (!count && choice)) && <Choice key={choice?.holder} collectionId={context}
             label={saved ? 'Tra biên nhận khai báo' : 'Xác nhận người giữ tiền'}
             press={() => void run(async active => {
               const result = await service.remittanceHolder(state.key, state.receipt, collectionId,
@@ -246,11 +277,12 @@ const { colors, minimumTouchSize } = courierTheme;
 const styles = StyleSheet.create({
   group: { gap: 8, paddingVertical: 8, borderTopWidth: 1, borderColor: colors.border },
   section: { backgroundColor: colors.surface, padding: 14, gap: 10, borderRadius: 10 },
-  heading: { fontSize: 20, fontWeight: '700', color: colors.ink },
-  text: { fontSize: 16, color: colors.ink },
-  label: { fontSize: 16, color: colors.action, fontWeight: '600' },
+  heading: { fontFamily: 'BeVietnamPro', fontSize: 20, fontWeight: '700', color: colors.ink },
+  text: { fontFamily: 'BeVietnamPro', fontSize: 16, color: colors.ink },
+  label: { fontFamily: 'BeVietnamPro', fontSize: 16, color: colors.action, fontWeight: '600' },
+  identifier: { marginTop: 6, fontFamily: 'monospace', fontSize: 12, color: colors.muted },
   choice: { borderRadius: 8, padding: 12, borderWidth: 1, borderColor: colors.fieldBorder,
     minHeight: minimumTouchSize, justifyContent: 'center' },
-  selected: { borderLeftWidth: 4, borderLeftColor: colors.brandOrange, backgroundColor: colors.canvas },
+  selected: { borderLeftWidth: 4, borderLeftColor: colors.accent, backgroundColor: colors.canvas },
   pressed: { opacity: 0.7 },
 });

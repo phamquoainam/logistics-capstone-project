@@ -1,6 +1,6 @@
 import * as Crypto from 'expo-crypto';
 import type { PickupScanQueue } from './pickupScanQueue';
-import { CourierApiError, type CourierNativeApiClient } from '../../platform/api/courierNativeApi';
+import { siteAllows, CourierApiError, type CourierNativeApiClient } from '../../platform/api/courierNativeApi';
 import { clearPickup, pendingPickup, pickupIntent, reserveQueuedScan, savePickup,
   type PendingPickup } from '../../platform/secure-storage/courierPickupStorage';
 import type { CourierAuthSessionManager, CourierAuthSnapshot } from '../auth/courierAuthSession';
@@ -11,11 +11,16 @@ import { parsePickupDetail, validPickupSelection, pickupCommand, pickupLookup, p
 
 type Session = Pick<CourierAuthSessionManager, 'getSnapshot' | 'subscribe' | 'runAuthenticated'>;
 
+function canConfirm(snapshot: CourierAuthSnapshot, stationId: string) {
+  return snapshot.sites.some(site => site.id === stationId && site.type === 'STATION'
+    && siteAllows(site, 'PICKUP_TASK_READ') && siteAllows(site, 'PICKUP_CONFIRM'));
+}
+
 function stationScope(snapshot: CourierAuthSnapshot, stationId?: string): string | null {
-  const sites = snapshot.sites.filter(site => site.type === 'STATION' && (stationId === undefined || site.id === stationId));
+  const sites = snapshot.sites.filter(site => site.type === 'STATION' && siteAllows(site, 'PICKUP_TASK_READ') && (stationId === undefined || site.id === stationId));
   if (snapshot.status !== 'AUTHENTICATED' || !snapshot.accountId || snapshot.subject?.accountId !== snapshot.accountId
     || !sites.length || new Set(snapshot.sites.map(site => site.id)).size !== snapshot.sites.length) return null;
-  return JSON.stringify([snapshot.accountId, snapshot.subject.securityVersion, sites.map(site => [site.id,site.version]).sort()]);
+  return JSON.stringify([snapshot.accountId, snapshot.subject.securityVersion, sites.map(site => [site.id,site.version,site.permissions]).sort()]);
 }
 
 /** Never persist the open detail. Bind offline scans to a successful read in this screen. */
@@ -58,7 +63,7 @@ export class CourierPickupService {
       let page: PickupPage;
       try { page = parsePickupPage(value, limit, after); }
       catch { throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' }); }
-      const stations = new Set(this.session.getSnapshot().sites.filter(site => site.type === 'STATION').map(site => site.id));
+      const stations = new Set(this.session.getSnapshot().sites.filter(site => site.type === 'STATION' && siteAllows(site, 'PICKUP_TASK_READ')).map(site => site.id));
       if (page.items.some(item => !stations.has(item.stationId)))
         throw new CourierApiError({ status: 403, code: 'PICKUP_TASK_FORBIDDEN' });
       return page;
@@ -127,11 +132,17 @@ export class CourierPickupService {
       const now = this.session.getSnapshot();
       if (this.disposed || turn !== this.generation || scope !== stationScope(now))
         throw new CourierApiError({ status: 409, code: 'PICKUP_SELECTION_CHANGED' });
-      return rows.filter(row => stationScope(now, row.stationId));
+      return rows.filter(row => canConfirm(now, row.stationId));
     } finally { unsubscribe(); }
   }
 
+  private requireConfirmation(stationId: string) {
+    if (!canConfirm(this.session.getSnapshot(), stationId))
+      throw new CourierApiError({ status: 403, code: 'PICKUP_TASK_FORBIDDEN' });
+  }
+
   async queueScan(task: PickupSelection, input: PickupCommand) {
+    this.requireConfirmation(task.stationId);
     const opened = this.opened;
     const owner = this.owner();
     const queue = this.queue;
@@ -153,6 +164,7 @@ export class CourierPickupService {
     const queue = this.queue;
     if (!queue || !this.showQueue) throw new Error('PICKUP_QUEUE_DISABLED');
     const owner = this.owner();
+    this.requireConfirmation(stationId);
     const reconcile = queue.beginSync(owner, stationId, key, this.api);
     return this.atStation(++this.generation, stationId, async (token, check) => {
       if (await pendingPickup(owner)) throw new Error('PICKUP_RECOVERY_REQUIRED');
@@ -225,6 +237,7 @@ export class CourierPickupService {
     } catch { throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' }); }
     if (selection.assignmentId !== ref.assignmentId || selection.assignmentVersion !== ref.assignmentVersion)
       throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' });
+    this.requireConfirmation(selection.stationId);
     const owner = this.owner();
     let stored: PendingPickup | undefined;
     return this.scoped(selection, async (token, expected, check) => {
@@ -281,6 +294,7 @@ export class CourierPickupService {
     if (turn !== this.generation || current.accountId !== owner.accountId || current.origin !== owner.origin)
       throw new CourierApiError({ status: 409, code: 'PICKUP_SELECTION_CHANGED' });
     if (!pending) return null;
+    this.requireConfirmation(pending.stationId);
     return this.atStation(turn, pending.stationId, async (token, check) => {
       try { return await this.reconcile(token, pending, check); }
       catch (error) {
@@ -322,6 +336,7 @@ export class CourierPickupService {
   }
 
   async recover(selection: PickupSelection, lookup: PickupLookup): Promise<PickupReceipt> {
+    this.requireConfirmation(selection.stationId);
     let ref: PickupLookup;
     try { ref = pickupLookup(lookup); }
     catch { throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' }); }

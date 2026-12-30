@@ -136,3 +136,37 @@ The increment reads genuine Personal/Business obligations, immutable pricing
 snapshots and UNPAID. Payment, ledger, collection, refund, balance, COD, credit,
 settlement, providers and Production remain outside this contract. Identity
 delivers authorization; Nam owns Finance Charges and its genuine consumer acceptance.
+
+## Goal 3 · LOCAL/TEST amendment approved by Nam on 29 December 2026
+
+The existing GET detail accepts an optional `balance=current` under the same
+exact resource check. Omitting it preserves the original response. Finance may
+return amounts for that obligation only. An effective pre-service cancellation
+of a verified unpaid shipment releases the obligation without a cash movement.
+A reviewed DEC-19 balance distinguishes an allocation from a discharged
+deduction. Only the linked, verified settlement chain can discharge it. No COD
+details or cross-organization facts are exposed. Missing evidence means an
+unverified balance, never a presumed amount due.
+
+DEC-09 simulated refunds require an original collection, effective cancellation
+and eligible service evidence, current document authority, independent approver
+and executor, bounded amount, immutable audit and original-key recovery. This
+amendment grants no IAM permission or Station scope. The read admission cannot
+authorize execution. Forward migrations are restricted to isolated TEST.
+
+The `refund-migration` TEST location branches from V98.6 on its own disposable
+database. It shares version V98.7 with the separate `cod-review-migration`
+TEST location. Combining the two locations would cause a Flyway version conflict.
+
+The isolated V98.7 migration records one full simulated reversal per original
+DEC-11 Station cash receipt. It uses the original balanced pair with opposite
+directions. The original payment, obligation and audit trail remain immutable.
+A unique operation key recovers only the same approval, executor, amount,
+reason, cancellation and proof. DEC-19 approvals cannot serve as cash.
+
+The internal adapter has no registered issuer or HTTP route. Activation still
+needs an authorized source for locked pre-service cancellation of paid Station
+orders, independent approval and execution with verified success, plus scoped
+database access. No runtime role receives access in this migration. Absence
+of those sources or a separate adjustment prevents execution. Personal and
+Business Charges v1 never admit a WALK_IN receipt through their read scope.

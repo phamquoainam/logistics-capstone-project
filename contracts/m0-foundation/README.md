@@ -78,6 +78,7 @@ token. Error flat `{ "code": "..." }`; `X-Request-Id` do server sinh và
 | POST `/courier-auth/recovery` | `{email}` | 202 generic dù account không tồn tại/sai purpose |
 | POST `/courier-auth/recovery/confirm` | `{token, password}` | 204, revoke mọi session cũ |
 | GET `/courier/sites` | Một Courier bearer; không body; current Dispatch scope | 200 `{items:[{id,code,name,type,version}]}` |
+| GET `/courier/sites` với `Accept: application/vnd.argopost.courier-sites.v2+json` | Cùng scope, chỉ grants Courier hiện hành của chính tài khoản tại từng điểm | Thêm `permissions` để lọc menu. Vẫn kiểm quyền từng hành động, phân công, phiên bản, ca và nguồn dữ liệu. |
 
 `NativeSession = {accountId, accessToken, refreshToken, expiresAt, absoluteExpiresAt}`.
 Native proof `token` có encoding `v1.<proofId>.<verifier>`: proofId canonical nonzero

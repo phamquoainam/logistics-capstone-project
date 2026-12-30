@@ -7,6 +7,7 @@ import type { CourierAuthSnapshot } from '../src/features/auth/courierAuthSessio
 import { parseCourierReleaseWorkspace, parseCourierReleaseResult, type CourierReleaseWorkspace, type CourierReleaseInput } from '../src/features/delivery/courierDeliveryRelease';
 import { CourierDeliveryAssignmentsPanel } from '../src/features/delivery/CourierDeliveryAssignmentsPanel';
 import { CourierDeliveryAssignmentService } from '../src/features/delivery/courierDeliveryAssignmentService';
+import type { CourierDeliveryCompletionService } from '../src/features/delivery/courierDeliveryCompletionService';
 import { CourierDeliveryReleaseService } from '../src/features/delivery/courierDeliveryReleaseService';
 import { CourierDeliveryReleasePanel, CourierDeliveryReleaseRecovery } from '../src/features/delivery/CourierDeliveryReleasePanel';
 import { ExpoCourierDeliveryReleaseStore, type PendingCourierDeliveryRelease } from '../src/platform/secure-storage/courierDeliveryReleaseStorage';
@@ -82,6 +83,47 @@ function savedScan(): PendingCourierDeliveryRelease {
 }
 
 describe('CUR03 recovery binding', () => {
+  it('keeps assigned labels readable without borrowing load or delivery actions from another station', async () => {
+    const h = harness();
+    const ctx = h.manager.getSnapshot();
+    const read = { ...ctx.sites[0], permissions: ['DELIVERY_ASSIGNMENT_READ'] };
+    const sites = [read, { ...read, id: KEY, permissions: [...read.permissions, 'DELIVERY_LOAD_CONFIRM', 'DELIVERY_CONFIRM'] }];
+    h.manager.set({ ...ctx, sites });
+    const assignments = new CourierDeliveryAssignmentService({
+      getCourierDeliveryAssignments: async () => ({
+        items: [{ id: ID, siteId: SITE, courierId: ACCOUNT, version: 1, state: 'ASSIGNED',
+          parcelCount: 2, updatedAt: '2026-12-06T08:00:00Z' }], nextAfter: null,
+      }),
+      getCourierDeliveryLoad: h.api.getCourierDeliveryLoad,
+    } as unknown as CourierNativeApiClient, h.manager);
+    const completion = { pending: async () => null } as unknown as CourierDeliveryCompletionService;
+    const ui = await render(<CourierDeliveryAssignmentsPanel service={assignments} releaseService={h.service}
+      completionService={completion} accountId={ACCOUNT} securityVersion={1} sites={sites} refreshSequence={0} />);
+    await fireEvent.press(await ui.findByTestId(`delivery-assignment-${ID}`));
+    expect(await ui.findByText(selectedLoad(workspace()).labels[0].barcode)).toBeOnTheScreen();
+    expect(ui.queryByText('Nhận tải từ Station')).toBeNull();
+    expect(ui.queryByText('Xem chi tiết kiện 1')).toBeNull();
+  });
+
+  it('retains the original scan without resending when only another station may confirm a load', async () => {
+    const h = harness();
+    const saved = savedScan();
+    const ctx = h.manager.getSnapshot();
+    const denied = { ...ctx.sites[0], permissions: ['DELIVERY_ASSIGNMENT_READ', 'DELIVERY_CONFIRM'] };
+    const allowed = { ...denied, permissions: ['DELIVERY_ASSIGNMENT_READ', 'DELIVERY_LOAD_CONFIRM'] };
+    h.manager.set({ ...ctx, sites: [denied, { ...allowed, id: ID }] });
+    await expect(h.service.command(workspace(), saved.input)).rejects.toMatchObject({ status: 403 });
+    expect(h.store.setPending).not.toHaveBeenCalled();
+    await h.store.setPending(saved);
+    await expect(h.service.retry(saved)).rejects.toThrow('DELIVERY_RELEASE_PENDING_OTHER_CONTEXT');
+    expect(h.api.commandCourierDeliveryRelease).not.toHaveBeenCalled();
+    expect(h.pending()).toEqual(saved);
+    h.manager.set({ ...ctx, sites: [allowed] });
+    await h.service.retry(saved);
+    expect(h.api.commandCourierDeliveryRelease).toHaveBeenCalledTimes(1);
+    expect(h.pending()).toBeNull();
+  });
+
   it.each(['denied', 'changed items', 'changed version', 'release only'] as const)(
     'rechecks the displayed assignment before exposing release controls (%s)', async reason => {
       const h = harness();

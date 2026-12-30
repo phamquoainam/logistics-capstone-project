@@ -1,6 +1,9 @@
 package com.elogistic.backend.finance.internal.infrastructure;
 
 import com.elogistic.backend.finance.api.CodSettlementAccess;
+import com.elogistic.backend.finance.api.FinanceChargeReads.Balance;
+import com.elogistic.backend.finance.api.FinanceChargeReads.Charge;
+import com.elogistic.backend.finance.api.SettlementFreight;
 import com.elogistic.backend.finance.api.CodSettlementHistory;
 import com.elogistic.backend.finance.api.CodSettlementReceipts;
 import com.elogistic.backend.finance.api.MerchantCodStatement;
@@ -85,6 +88,53 @@ public final class JdbcSettlementHistory implements CodSettlementHistory, CodSet
         if (!duty.equals(access.requireCurrent(holder,read))) throw new SecurityException();
         JdbcSettlementPeriod.requireBound(source,holder,connection,owner);
         return history;
+    }
+
+    /** The caller has re-admitted this exact Finance row. Never expose COD rows or a payout identifier. */
+    Optional<Balance> freightBalance(DataSource owner, Charge charge) {
+        if (source != owner || !(TransactionSynchronizationManager.getResource(source) instanceof ConnectionHolder holder))
+            throw new IllegalStateException("FREIGHT_BALANCE_UNAVAILABLE");
+        var connection = holder.getConnection();
+        JdbcSettlementPeriod.requireBound(source, holder, connection, Thread.currentThread());
+        JdbcSettlementPeriod.lockOrganization(jdbc, new CodSettlementAccess.Operation(charge.organizationId(),
+                CodSettlementAccess.Action.READ, null));
+        var rows = jdbc.query("""
+            SELECT a.receipt_id, a.revision, a.paid_vnd, a.deducted_vnd, a.amount_vnd, d.settlement_id
+              FROM finance.freight_transaction a
+              LEFT JOIN finance.cod_settlement_deduction d ON d.evidence_id=a.receipt_id
+             WHERE a.obligation_id=? AND a.policy='DEC-19' AND a.organization_id=? AND a.shipment_id=?
+               AND a.charge_vnd=? AND a.source_receipt_ref IS NOT NULL
+               AND a.recorded_at BETWEEN ? AND clock_timestamp()
+               AND a.xmin IS DISTINCT FROM CAST(pg_current_xact_id_if_assigned() AS xid)
+             ORDER BY a.revision
+            """, (rs,n) -> new Approval(rs.getObject(1,UUID.class),rs.getLong(2),rs.getLong(3),
+                    rs.getLong(4),rs.getLong(5),rs.getObject(6,UUID.class)),
+            charge.id(),charge.organizationId(),charge.shipmentId(),charge.amountVnd(),java.sql.Timestamp.from(charge.createdAt()));
+        if (rows.isEmpty()) return Optional.empty();
+        long paid=0, deducted=0, reserved=0, version=0;
+        for (var row : rows) {
+            if (row.revision()!=++version || row.prior()!=deducted || reserved!=0 || row.paid()<paid
+                    || row.amount()<=0 || row.amount()>charge.amountVnd()-row.paid()-deducted)
+                throw new IllegalStateException("FREIGHT_HISTORY_INVALID");
+            paid=row.paid();
+            if (row.settlement()==null) {
+                if (version!=rows.size()) throw new IllegalStateException("FREIGHT_HISTORY_INVALID");
+                break;
+            }
+            var batch=JdbcSettlementJournal.find(jdbc,zone,charge.organizationId(),null,row.settlement())
+                    .orElseThrow(() -> new IllegalStateException("FREIGHT_HISTORY_INVALID"));
+            var history=project(batch,results);
+            if (!history.deductions().contains(new Deduction(charge.id(),row.evidence(),row.revision(),row.amount())))
+                throw new IllegalStateException("FREIGHT_HISTORY_INVALID");
+            if (SettlementFreight.history(history).deductedVnd()>0) deducted+=row.amount();
+            else reserved=row.amount();
+        }
+        JdbcSettlementPeriod.requireBound(source, holder, connection, Thread.currentThread());
+        return Optional.of(new Balance(paid,deducted,reserved,0,charge.amountVnd()-paid-deducted));
+    }
+
+    private record Approval(UUID evidence,long revision,long paid,long prior,long amount,UUID settlement) {
+        @Override public String toString() { return "FreightApproval[redacted]"; }
     }
 
     static History project(JdbcSettlementJournal.Batch batch, SettlementStatement.Results results) {

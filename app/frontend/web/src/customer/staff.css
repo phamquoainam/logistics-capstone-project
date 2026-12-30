@@ -1,12 +1,12 @@
-.staff-page { min-height:100vh;background:#f4f6fa;color:#0b2d5b; }
-.staff-header { display:flex;align-items:center;gap:1rem;padding:1rem 2rem;background:white;border-bottom:1px solid #e0e6ef; }
+.staff-page { min-height:100vh;background:#f4f2eb;color:#161616;font:400 14px/1.5 "Be Vietnam Pro",sans-serif; }
+.staff-header { display:flex;align-items:center;gap:1rem;padding:1rem 2rem;background:white;border-bottom:1px solid #dcded5; }
 .staff-header img { width:160px;height:auto;max-height:56px;object-fit:contain; }
 .staff-header strong { margin-left:auto; }
-.staff-auth-card { width:min(100% - 2rem,480px);margin:3rem auto;padding:2rem;background:#fff;border:1px solid #e0e6ef;border-radius:16px;box-shadow:0 10px 30px #0b2d5b08; }
+.staff-auth-card { width:min(100% - 2rem,480px);margin:3rem auto;padding:2rem;background:#fff;border:1px solid #dcded5;border-radius:16px; }
 .staff-auth-card h1 { font-size:1.5rem; }
 .staff-auth-card p { line-height:1.7; }
 .staff-auth-card fieldset { display:grid;gap:.75rem;border:0;padding:0;margin:1.5rem 0; }
-.staff-auth-card input { width:100%;border:1px solid #c7d3e4;border-radius:8px;min-height:46px;padding:.7rem;font:inherit; }
+.staff-auth-card input { width:100%;border:1px solid #91958b;border-radius:8px;min-height:46px;padding:.7rem;font:inherit; }
 .staff-auth-card button { margin-bottom:1rem; }
 .staff-auth-card [role=alert] { color:#a33421; }
 .staff-desk { max-width:1300px;margin:auto;padding:2rem; }
@@ -14,3 +14,31 @@
 
 .staff-desk>.iw-tabs { margin-top:0; }
 .staff-desk>.iw-tabs a { min-height:44px;display:inline-flex;align-items:center; }
+
+.iw-app.iw-finance:has(.iw-content) {
+  --ap-edge:clamp(16px,2.5vw,32px);
+  .iw-header { min-height:66px }
+  .iw-logo { min-height:84px }
+  .iw-logo .argo-wordmark { font-size:24px }
+  .iw-sidebar { background:#faf9f5 }
+  .iw-sidebar .iw-ops-group p { margin-top:0; padding-inline:8px; letter-spacing:.045em }
+  .iw-sidebar .iw-ops-group a { padding:10px; min-height:44px }
+  .iw-sidebar .iw-ops-group + .iw-ops-group { margin-top:16px }
+  .iw-main { padding-top:24px }
+  .iw-main .staff-desk { max-width:none; padding:0 }
+  .iw-main table thead th { font-size:12px; font-weight:500; color:var(--quiet); background:#f7f8f4 }
+  .iw-main table { border-collapse:collapse; font-size:13px }
+  .iw-main td { border-bottom:1px solid #e8e9e4 }
+  .iw-main .iw-tabs a[aria-current=page] { background:var(--tint); border-color:var(--ink) }
+  @media(min-width:961px) { .iw-sidebar { width:224px; flex-basis:224px } }
+  @media(max-width:600px) { .iw-logo { min-height:64px } .iw-logo .argo-wordmark { font-size:20px } }
+}
+:is(.iw-finance,.staff-page) .staff-auth-card {
+  color:#161616;
+  label { font-weight:500 }
+  :is(button,input) { min-height:44px; font:inherit; border-radius:8px }
+  button { width:100%; font-weight:600 }
+  .cp-primary { background:#c5ff37; color:#161616; border:1px solid transparent }
+  .cp-primary:hover:not(:disabled) { background:#b4ee28 }
+  button:disabled { background:#eeeee7; color:#5d6258 }
+}

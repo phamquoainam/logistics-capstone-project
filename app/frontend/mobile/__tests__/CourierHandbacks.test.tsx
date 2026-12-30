@@ -1,3 +1,5 @@
+import { mockDb } from '../test-support/encryptedSqlite';
+import { deliveryReceiptJournal } from '../src/platform/secure-storage/deliveryReceiptJournal';
 import React from 'react';
 import { AppState } from 'react-native';
 import { HomeScreen } from '../src/features/tasks/HomeScreen';
@@ -32,7 +34,7 @@ function response(body: unknown, status = 200, cache = 'no-store') {
     json: async () => body } as Response;
 }
 
-function setup(refresh = false) {
+function setup(refresh = false, durable = false) {
   const fetchImpl = jest.fn<Promise<Response>, [string, RequestInit]>();
   const api = createCourierNativeApiClient({ baseUrl: origin, handbackRouting: true,
     fetchImpl: async (url, init) => {
@@ -49,7 +51,7 @@ function setup(refresh = false) {
       try { return await call('token'); }
       catch (error) { if (refresh) return call('new-token'); throw error; }
     },
-  });
+  }, undefined, durable ? deliveryReceiptJournal : undefined);
   const manager = new CourierAuthSessionManager({ api, tokenStore: {
     getRefreshToken: async () => null, setRefreshToken: async () => {}, clearRefreshToken: async () => {},
   } });
@@ -60,6 +62,34 @@ function setup(refresh = false) {
     return (await service.pendingHandbacks(site)).items[0];
   } };
 }
+
+afterAll(() => mockDb.close());
+test('guards inbox, journal and confirmation by current handback authority at the original station', async () => {
+  const f = setup();
+  const allowed = { ...station, permissions: ['DELIVERY_HANDBACK_CONFIRM'] };
+  f.change({ sites: [allowed] });
+  const row = await f.select();
+  f.change({ sites: [{ ...station, permissions: ['DELIVERY_FAILURE_CONFIRM'] }, { ...allowed, id: id(88) }] });
+  await expect(f.service.pendingHandbacks(site)).rejects.toMatchObject({ status: 403 });
+  expect(() => f.service.unresolvedHandbacks(site)).toThrow();
+  await expect(f.service.confirmHandback(row, command, active)).rejects.toMatchObject({ status: 403 });
+  expect(f.fetchImpl).toHaveBeenCalledTimes(1);
+});
+test('recovers a lost confirmation after restart even when it left the live inbox', async () => {
+  const original = setup(false, true);
+  const row = await original.select();
+  original.fetchImpl.mockRejectedValueOnce(new Error('lost'));
+  await expect(original.service.confirmHandback(row, command, active)).rejects.toThrow();
+  original.service.dispose();
+  const next = setup(false, true);
+  next.fetchImpl.mockResolvedValueOnce(response({ items: [], nextAfter: null })).mockResolvedValueOnce(response(proof));
+  await next.service.pendingHandbacks(site);
+  const [saved] = next.service.unresolvedHandbacks(site);
+  await expect(next.service.confirmHandback(saved, command, active)).rejects.toThrow();
+  await expect(next.service.confirmHandback(saved, 'receipt', active)).resolves.toEqual(proof);
+  expect(next.fetchImpl.mock.calls[1]).toEqual([confirm + '/receipt', original.fetchImpl.mock.calls[1][1]]);
+  expect(await deliveryReceiptJournal({ origin, siteId: site, courierId: courier }, rows => rows.length, true)).toBe(0);
+});
 
 test('disabled by default, no delivery or COD flag implicitly enables handbacks', () => {
   const api = createCourierNativeApiClient({ baseUrl: origin, collectionRouting: true, failureRouting: true });

@@ -135,6 +135,22 @@ test('onward diagnostics separate failed, finished and pending GETs without iden
     const output = readFileSync(directory + '/intake-timing.jsonl', 'utf8');
     for (const value of [secret, site, origin, key, path]) expect(output).not.toContain(value);
     expect(output.trim().split('\n').map(line => JSON.parse(line).kind)).toEqual(['INTAKE_RECEIPT', 'INTAKE_HISTORY', undefined]);
+    const release = observeAssignmentTiming(page as unknown as Page, 'release-write');
+    for (const [route, method, status] of [
+      ['csrf', 'GET', 200], ['login', 'POST', 403], ['me', 'GET', 401],
+      ['login', 'GET', 400], ['refresh', 'POST', 401], ['logout', 'POST', 204],
+    ] as const) {
+      const r = { ...req('', method), url: () => origin + '/api/v1/ops-auth/' + route + '?private=' + secret };
+      page.emit('request', r);
+      page.emit('response', { request: () => r, status: () => status });
+      page.emit('requestfinished', r);
+    }
+    release.finish('failed');
+    const auth = readFileSync(directory + '/release-write-timing.jsonl', 'utf8');
+    for (const value of [secret, origin, '/api/', 'private=']) expect(auth).not.toContain(value);
+    expect(auth.trim().split('\n').map(line => JSON.parse(line)).map(r => [r.kind, r.status])).toEqual([
+      ['OPS_CHALLENGE', 200], ['OPS_LOGIN', 403], ['OPS_SUBJECT', 401], [undefined, undefined],
+    ]);
     const observer = observeAssignmentTiming(page as unknown as Page, 'assignment');
     const sites = req(''), list = req('/' + site + '/delivery-assignments');
     const pool = req('/' + site + '/delivery-eligibility');

@@ -57,16 +57,27 @@ public final class FinanceChargeQueries {
     public FinanceChargeReads.Page list(FinanceChargeReads.Filter filter, String cursor) {
         return execute(context -> charges.list(access(context), filter, cursor));
     }
+    public record CurrentDetail(FinanceChargeReads.Charge charge, BookingChargeFacts.Snapshot booking,
+                                FinanceChargeReads.Balance balance) {
+        @Override public String toString() { return "CurrentCharge[redacted]"; }
+    }
     public Detail get(UUID id) {
+        var detail = detail(id, false);
+        return new Detail(detail.charge(), detail.booking());
+    }
+    public CurrentDetail current(UUID id) { return detail(id, true); }
+    private CurrentDetail detail(UUID id, boolean includeBalance) {
         return execute(context -> {
             var actor = access(context);
             var charge = charges.get(actor, id);
             var binding = new BookingChargeFacts.Binding(charge.shipmentId(), charge.ownerType(), charge.organizationId(),
                 charge.facilityId(), charge.quoteId(), charge.amountVnd());
             var snapshot = bookings.get(resource -> admission.requireCurrent(context, resource), binding);
+            var balance = includeBalance ? charges.balance(actor, id, bookings.cancelledBeforeService(
+                    resource -> admission.requireCurrent(context, resource), binding)).orElse(null) : null;
             // Re-admit the actual Finance row after the collaboration, never turn its DTO into a reusable permit.
             if (!charge.equals(charges.get(actor, id))) throw new FinanceChargeReads.Failure(FinanceChargeReads.Code.SERVICE_UNAVAILABLE);
-            return new Detail(charge, snapshot);
+            return new CurrentDetail(charge, snapshot, balance);
         });
     }
 }

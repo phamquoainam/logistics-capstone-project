@@ -58,6 +58,16 @@ class FinanceChargeQueriesTests {
         var ordered=inOrder(charges,bookings);ordered.verify(charges).get(any(),eq(id));ordered.verify(bookings).get(any(),any());ordered.verify(charges).get(any(),eq(id));
         verify(admission).requireCurrent(context,physical);
     }
+    @Test void balanceUsesCurrentOrderEvidenceAndRequiresReadmissionBeforeDisclosure() {
+        var charge=new FinanceChargeReads.Charge(id,"BUSINESS",org,null,shipment,quote,59000,"VND","UNPAID","SENDER","CASH_ON_HANDOVER","BR13-BUSINESS-LOCAL-01",Instant.now());
+        when(charges.get(any(),eq(id))).thenReturn(charge);
+        when(bookings.cancelledBeforeService(any(),eq(new BookingChargeFacts.Binding(shipment,"BUSINESS",org,null,quote,59000)))).thenReturn(true);
+        var released=new FinanceChargeReads.Balance(0,0,0,59000,0);
+        when(charges.balance(any(),eq(id),eq(true))).thenReturn(Optional.of(released));
+        assertEquals(released,service().current(id).balance());
+        when(charges.get(any(),eq(id))).thenReturn(charge).thenThrow(new FinanceChargeReads.Failure(FinanceChargeReads.Code.AUTHORITY_REQUIRED));
+        assertThrows(FinanceChargeReads.Failure.class,()->service().current(id));
+    }
     @Test void deniedFinanceOrMissingRequestCannotReachOrdersSnapshot() {
         when(charges.get(any(),eq(id))).thenThrow(new FinanceChargeReads.Failure(FinanceChargeReads.Code.RESOURCE_NOT_FOUND));
         assertThrows(FinanceChargeReads.Failure.class,()->service().get(id));verifyNoInteractions(bookings);

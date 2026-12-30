@@ -1,6 +1,7 @@
 import { parseReturnPlan, parseReturnPlanReceipt, validReturnPlanSelection, validReturnPlanCommand, type ReturnPlanSelection, type ReturnPlanCommand } from './return-planning';
 import { parseReturnApproval, parseReturnHandover, validReturnCommand, validReturnLookup, type ReturnApprovalSelection, type ReturnApprovalCommand, type ReturnLookup, type ReturnHandoverReceipt, type StationReturnCommand } from './return-handover';
 import { settlementReceipt, settlementHistory, settlementPreview, type SettlementCommand, type Settlement, type SettlementPreview } from './settlement-history';
+import { correctionOffer, correctionReceipt, type Correction } from './cashier-corrections';
 import { reviewInstruction, reviewReceipt, type ReviewInstruction } from './finance-review-data';
 import { businessDate, previewSummary, closeReceipt, type ReconciliationPreview, historyBody, historyPage, type HistoryCursor, type HistoryQuery, type HistoryView, type Period } from './reconciliation-data';
 import { clearOperationsInvitation, withOperationsInvitation } from './operations-invitation-proof';
@@ -39,7 +40,7 @@ function staffTransport(ports: Ports, purpose: string, prefix: string, forget: (
     const physicalReturn = purpose === 'OPERATIONS' && /^ops\/sites\/[^/]+\/returns\/[^/]+\/(?:current|complete|receipt|approval-current|approve|approval-receipt|planning\/(?:current|command|receipt))$/.test(path);
     const settlement = purpose === 'FINANCE' && (path.endsWith('/settlements/history') || path.endsWith('/settlements/receipt'));
     const protectedRead = purpose === 'FINANCE' && (path.includes('/reconciliation/') || path.includes('/settlements/')
-      || path.startsWith('finance-operations/freight/'));
+      || path.startsWith('finance-operations/freight/') || path.includes('/remittances/corrections/'));
     const cashier = (purpose === 'OPERATIONS' && path.includes('/cashier-shifts/'))
       || (purpose === 'FINANCE' && path.includes('/remittances/'));
     if ((protectedRead || cashier || handback || physicalReturn) && response.ok
@@ -484,6 +485,26 @@ export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING'
     claimIntakes: (org: string, ticket: string, page = 0) => ports.lock(() => { requireId(org); requireId(ticket); if (!Number.isSafeInteger(page) || page < 0 || page > 100000) throw new CustomerApiError('VALIDATION_FAILED'); return authorized('support-operations/organization-cases/' + ticket + '/claim-intakes?page=' + page, v => claimPage(v, org, ticket, page)); }),
     claimIntake: (org: string, id: string) => ports.lock(() => authorized('support-operations/organization-claim-intakes/' + requireId(id), v => claimDetail(v, requireId(org), id))),
     commandClaim: (org: string, id: string, action: string, message: string, version: number, key: string) => ports.lock(() => { if (!['BEGIN_REVIEW', 'REQUEST_INFORMATION', 'CLOSE_WITHOUT_DECISION'].includes(action)) throw new CustomerApiError('VALIDATION_FAILED'); return authorized('support-operations/organization-claim-intakes/' + requireId(id) + '/commands', v => claimDetail(v, requireId(org), id), 'POST', { action, message }, key, version); }),
+    supportInbox: (organization: string | null, page: number, filters: {
+      box: 'MINE' | 'UNASSIGNED'; state?: string; category?: string; code?: string; shipmentId?: string; deadline?: string; linked?: 'CLAIM' | 'SHIPMENT';
+    }) => ports.lock(() => {
+      if (purpose !== 'SUPPORT') throw new CustomerApiError('AUTHORITY_REQUIRED');
+      if (!Number.isSafeInteger(page) || page < 0 || page > 100000 || !['MINE', 'UNASSIGNED'].includes(filters.box)
+        || (filters.code && !/^(?:AP-(?:OS)?T-)?[0-9a-f]{4,32}$/i.test(filters.code))) throw new CustomerApiError('VALIDATION_FAILED');
+      const query = new URLSearchParams({ page: String(page), size: '20', box: filters.box });
+      if (organization !== null) query.set('organizationId', requireId(organization));
+      for (const key of ['category', 'state', 'deadline', 'code', 'linked'] as const) if (filters[key]) query.set(key, filters[key]);
+      if (filters.shipmentId) query.set('shipmentId', requireId(filters.shipmentId));
+      return authorized('support-operations/' + (organization ? 'organization-queue?' : 'queue?') + query, value => {
+        if (!value || typeof value !== 'object' || !('total' in value) || typeof value.total !== 'number' || !Number.isSafeInteger(value.total) || value.total < 0) throw invalid();
+        const { total, ...data } = value;
+        const result = organization ? organizationTicketPage(data, organization, page) : supportPage(data, page);
+        if (result.items.length !== Math.max(0, Math.min(20, total - page * 20)) || result.hasNext !== (total > (page + 1) * 20)
+          || result.items.some(t => (filters.box === 'UNASSIGNED' && t.state !== 'NEW') || (filters.shipmentId && t.shipmentId !== filters.shipmentId)
+            || (filters.category && t.category !== filters.category) || ('internalAssigneeAccountId' in t && t.internalAssigneeAccountId !== null))) throw invalid();
+        return { ...result, total };
+      });
+    }),
     organizationSupportQueue: (org: string, page = 0) => ports.lock(() => { requireId(org); if (!Number.isSafeInteger(page) || page < 0 || page > 100000) throw new CustomerApiError('VALIDATION_FAILED'); return authorized('support-operations/organization-queue?organizationId=' + org + '&page=' + page + '&size=20', v => organizationTicketPage(v, org, page)); }),
     organizationSupportCase: (org: string, target: string) => ports.lock(() => authorized('support-operations/organization-cases/' + requireId(target), v => organizationTicketDetail(v, requireId(org), target, true))),
     assignOrganizationSupportCase: (org: string, target: string, assignee: string, version: number, key: string) => ports.lock(() => authorized('support-operations/organization-cases/' + requireId(target) + '/assignments', v => { const t = organizationTicket(v, requireId(org)); if (t.id !== target) throw invalid(); return t; }, 'POST', { assigneeAccountId: requireId(assignee) }, key, version)),
@@ -498,7 +519,7 @@ export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING'
     readSupportQueue: (page = 0) => ports.lock(() => { if (!Number.isSafeInteger(page) || page < 0 || page > 100000) throw new CustomerApiError('VALIDATION_FAILED'); return authorized('support-operations/queue?page=' + page + '&size=20', v => supportPage(v, page)); }),
     readSupportCase: (target: string) => ports.lock(() => authorized('support-operations/cases/' + requireId(target), v => { const d = supportDetail(v, true); if (d.ticket.id !== target) throw invalid(); return d; })),
     assignSupportCase: (target: string, assignee: string, version: number, key: string) => ports.lock(() => authorized('support-operations/cases/' + requireId(target) + '/assignments', v => { const s = supportSummary(v); if (s.id !== target) throw invalid(); return s; }, 'POST', { assigneeAccountId: requireId(assignee) }, key, version)),
-    transitionSupportCase: (target: string, action: string, message: string, version: number, key: string) => ports.lock(() => { if (!['START', 'REQUEST_INFORMATION', 'RESOLVE', 'REOPEN'].includes(action)) throw new CustomerApiError('VALIDATION_FAILED'); return authorized('support-operations/cases/' + requireId(target) + '/transitions', v => { const d = supportDetail(v, true); if (d.ticket.id !== target) throw invalid(); return d; }, 'POST', { action, message }, key, version); }),
+    transitionSupportCase: (target: string, action: string, message: string, version: number, key: string) => ports.lock(() => { if (!['START', 'REPLY', 'REQUEST_INFORMATION', 'RESOLVE', 'REOPEN'].includes(action)) throw new CustomerApiError('VALIDATION_FAILED'); return authorized('support-operations/cases/' + requireId(target) + '/transitions', v => { const d = supportDetail(v, true); if (d.ticket.id !== target) throw invalid(); return d; }, 'POST', { action, message }, key, version); }),
   };
 }
 export const staffClient = createStaffClient();
@@ -537,6 +558,7 @@ export function reconciliationSession(organization: string, ports: Ports = finan
       const original = command.original;
       const target = original.kind === 'FREIGHT'
         ? 'finance-operations/freight/' + original.input.obligationId + '/' + (lookup ? 'receipt' : 'approve')
+        : original.kind === 'RESOLVE' ? path + '/reconciliation/exceptions/' + (lookup ? 'receipt' : 'resolve')
         : path + '/reconciliation/' + (original.kind === 'CONTROL' ? 'controls/' : 'review-evidence/') + (lookup ? 'receipt' : 'record');
       const body = original.kind === 'FREIGHT'
         ? { reviewId: original.input.reviewId, reviewRevision: original.input.reviewRevision } : original.input;
@@ -544,7 +566,7 @@ export function reconciliationSession(organization: string, ports: Ports = finan
       const result = await request(target, 'POST', body, { Authorization: 'Bearer ' + current().token,
         'X-CSRF-Token': proof, 'Idempotency-Key': command.key });
       current();
-      const receipt = reviewReceipt(result, original.kind);
+      const receipt = reviewReceipt(result, original.kind, original.kind === 'RESOLVE' ? original.input.caseId : undefined);
       references.delete(command.account);
       return receipt;
     }).catch(error => {
@@ -641,7 +663,10 @@ export function reconciliationSession(organization: string, ports: Ports = finan
       if (pending.has(access.accountId) || ownReference()) throw invalid();
       const command: Reference = { account: access.accountId, key: requireId(originalKey), original: reviewInstruction(input) };
       references.set(command.account, command);
-      return sendReference(command, true);
+      // An independent read has no uncertain write to preserve on failure.
+      return sendReference(command, true).finally(() => {
+        if (references.get(command.account) === command) references.delete(command.account);
+      });
     },
     start: (credentials?: { email: string; password: string }) => ports.lock(async () => {
       access = undefined;
@@ -737,21 +762,65 @@ export function cashierSession(station: string, ports: Ports = financePorts) {
   const { request, csrf, session } = staffTransport(ports, 'FINANCE', prefix, () => { access = undefined; });
   let access: ReturnType<typeof session> | undefined;
   const path = 'finance-operations/sites/' + requireId(station) + '/remittances/';
-  function post(action: 'journal' | 'count/preview' | 'count/confirm' | 'count/receipt'
+  type Pending = { offer: Correction; key: string };
+  const corrections = new Map<string, Pending>();
+  let reviewed: Correction | undefined;
+  function post(action: 'corrections/preview' | 'corrections/confirm' | 'corrections/receipt' | 'journal' | 'count/preview' | 'count/confirm' | 'count/receipt'
       | 'opening/current' | 'opening/confirm' | 'opening/receipt'
       | 'holder' | 'holder/receipt' | 'closing/review' | 'closing/confirm' | 'closing/receipt', body: unknown, key?: string) {
     const current = access;
     return ports.lock(async () => {
       if (!current || current !== access || current.expires <= ports.now()) throw new CustomerApiError('SESSION_INVALID', 401);
+      const proof = await csrf();
+      if (current !== access || current.expires <= ports.now()) throw new CustomerApiError('SESSION_INVALID', 401);
       const result = await request(path + action, 'POST', body, { Authorization: 'Bearer ' + current.token,
-        'X-CSRF-Token': await csrf(), ...(key ? { 'Idempotency-Key': requireId(key) } : {}) });
+        'X-CSRF-Token': proof, ...(key ? { 'Idempotency-Key': requireId(key) } : {}) });
       if (access !== current || current.expires <= ports.now()) throw new CustomerApiError('SESSION_INVALID', 401);
       return result;
     });
   }
+  async function correct(actor: string, command: Pending, lookup: boolean) {
+    try {
+      const data = await post(lookup ? 'corrections/receipt' : 'corrections/confirm', command.offer, command.key);
+      if (corrections.get(actor) !== command) throw invalid();
+      const receipt = correctionReceipt(command.offer, data);
+      corrections.delete(actor);
+      return receipt;
+    } catch (error) {
+      if (!lookup && error instanceof CustomerApiError && [400,401,403,409].includes(error.status)
+          && corrections.get(actor) === command) corrections.delete(actor);
+      throw error;
+    }
+  }
+  function cashier() {
+    if (!access || access.expires <= ports.now()) throw new CustomerApiError('SESSION_INVALID', 401);
+    return access.accountId;
+  }
   return {
+    pendingCorrection: () => access && access.expires > ports.now() ? corrections.get(access.accountId)?.offer : undefined,
+    previewCorrection: async (caseId: string) => {
+      if (corrections.has(cashier())) throw invalid();
+      reviewed = undefined;
+      const item = await post('corrections/preview', { caseId: requireId(caseId), caseRevision: 1 });
+      reviewed = correctionOffer(caseId, item);
+      return reviewed;
+    },
+    confirmCorrection: (offer: Correction, key: string) => {
+      const actor = cashier();
+      if (!reviewed || reviewed !== offer || corrections.has(actor)) throw invalid();
+      const command = { offer, key: requireId(key) };
+      reviewed = undefined;
+      corrections.set(actor, command);
+      return correct(actor, command, false);
+    },
+    recoverCorrection: () => {
+      const actor = cashier(), command = corrections.get(actor);
+      if (!command) throw invalid();
+      return correct(actor, command, true);
+    },
     start: (credentials?: { email: string; password: string }) => ports.lock(async () => {
       access = undefined;
+      reviewed = undefined;
       access = session(await request(prefix + (credentials ? '/login' : '/refresh'), 'POST', credentials,
         { 'X-CSRF-Token': await csrf() }));
       return { accountId: access.accountId, expires: access.expires };

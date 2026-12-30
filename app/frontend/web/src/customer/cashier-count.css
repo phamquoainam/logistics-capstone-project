@@ -130,3 +130,51 @@
   .cc-notes label { flex-direction: column; align-items: start; gap: 4px; }
   .cc-notes input { width: 100%; font-size: 1rem; }
 }
+
+.cc-desk .cc-review.fg-dialog {
+  container-type: inline-size;
+  width:min(760px,94vw);
+  padding:0;
+}
+.cc-desk .cc-review .cc-journal { border:none; }
+.cc-desk .cc-review .cc-controls { justify-content:end; }
+.cc-desk .cc-review .cc-controls p { flex-basis:100%; }
+.cc-spread .cc-balance dl { grid-template-columns: minmax(0,1fr); gap:0; }
+.cc-spread .cc-balance dl > div {
+  display:flex;
+  align-items:baseline;
+  justify-content:space-between;
+  gap:8px;
+  flex-wrap:wrap;
+  padding:12px 0;
+  border-bottom:1px solid var(--rule,#e2e2db);
+}
+.cc-spread .cc-balance dd { margin:0; }
+.cc-spread .cc-balance .cc-differences { display:grid; border:none; border-radius:10px; padding: 0 12px; }
+.cc-desk .cc-journal, .cc-desk fieldset { border-color:var(--rule,#e2e2db); border-radius:16px; }
+.cc-desk .cc-selected { background:#f3f9e5; box-shadow:inset 3px 0 #88ac28; }
+.cc-desk :is(thead,tfoot) { background:#f7f7f3; color:#51534c; }
+.cc-desk :is(td,th) { border-color:var(--rule,#e2e2db); }
+.cc-desk :is(.cc-context,.cc-balance span,.cc-balance dt,tbody summary,.cc-journal > p:first-of-type,fieldset > p) { color:#54574f; }
+.cc-desk .cc-journal .fc-filters { margin-block:16px; }
+.cc-desk .cc-journal .fc-filters label { min-width:0; flex:1 1 150px; }
+.cc-desk .cc-journal .fc-filters :is(input,select) { width:100%; min-width:0; }
+.cc-desk .cc-proof button { width:100%; margin-block:12px; }
+.cc-desk .cc-spread .cc-journal { container-type:inline-size; }
+.cc-desk .fg-columns label:has(input:not([type=checkbox])) {
+  display:grid;
+  gap:8px;
+  font-size:14px;
+  margin-block:12px;
+}
+.cc-desk .fg-columns input:not([type=checkbox]) {
+  min-width:0;
+  min-height:44px;
+  border-radius:8px;
+  border:1px solid var(--rule,#cbcfc4);
+  padding-inline:12px;
+}
+.cc-desk .fg-summary input[type=checkbox] { flex:none; }
+@container (max-width: 690px) {
+  .cc-desk .cc-journal .fc-filters { display:grid; grid-template-columns:minmax(0,1fr); }
+}

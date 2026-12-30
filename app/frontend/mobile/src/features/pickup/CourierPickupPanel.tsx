@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useCourierFocus } from '../../platform/useCourierFocus';
 import { courierTheme } from '../../components/courierTheme';
+import { CourierIcon, LoadProgress } from '../../components/CourierVisuals';
+import { siteAllows } from '../../platform/api/courierNativeApi';
 import { CourierApiError, type CourierSite } from '../../platform/api/courierNativeApi';
 import type { PickupCommand, PickupDetail, PickupLookup, PickupPage, PickupReceipt, PickupSelection,
   HandoverState, PickupHandover, PickupHandovers, PickupTeam } from './courierPickup';
@@ -31,7 +33,7 @@ type Display = { mode: 'loading' } | { mode: 'hidden' } | { mode: 'error'; messa
 function windowText({ slot }: Pick<PickupSelection, 'slot'>) {
   const format = new Intl.DateTimeFormat('vi-VN', { timeZone: slot.zone, hour: '2-digit', minute: '2-digit',
     day: '2-digit', month: '2-digit', year: 'numeric', hourCycle: 'h23' });
-  return format.format(new Date(slot.start)) + ' – ' + format.format(new Date(slot.end));
+  return 'Từ ' + format.format(new Date(slot.start)) + '\nĐến ' + format.format(new Date(slot.end));
 }
 
 function failureMessage(error: unknown) {
@@ -147,7 +149,7 @@ function HandoverRow({ item }: { item: PickupHandover }) {
   </View>;
 }
 
-export function CourierPickupPanel({ service, sites }: Props) {
+export function CourierPickupPanel({ service, sites, openQueue }: Props & { openQueue?: boolean }) {
   const { view, setView, isCurrent } = usePickupView<Display>(() => AppState.currentState !== 'active'
     ? { mode: 'hidden' } : { mode: 'loading' });
   const generation = useRef(0);
@@ -161,9 +163,10 @@ export function CourierPickupPanel({ service, sites }: Props) {
   function canAct() { return visible() && isCurrent(); }
   const station = (id: string) => sites.find(site => site.id === id && site.type === 'STATION')?.name;
 
-  const read = useCallback((cursors: string[], selected?: PickupSelection) => {
+  const read = useCallback((cursors: string[], selected?: PickupSelection, localQueue = false) => {
     const turn = ++generation.current;
     async function current(): Promise<Display> {
+      if (localQueue && service.showQueue) return { mode: 'queue', rows: await service.queued() };
       const saved = service.showCommands ? await service.resume() : null;
       if (turn !== generation.current) return { mode: 'hidden' };
       if (saved?.receipt) return { mode: 'receipt', saved: saved.receipt, cursors: [] };
@@ -284,10 +287,10 @@ export function CourierPickupPanel({ service, sites }: Props) {
 
   useEffect(() => {
     const unsubscribe = service.onScopeChange(hide);
-    if (visible()) void read([]);
+    if (visible()) void read([], undefined, openQueue);
     function clear() { generation.current++; service.dismiss(); }
     return () => { unsubscribe(); clear(); };
-  }, [service, read, hide, visible]);
+  }, [service, read, hide, visible, openQueue]);
 
   if (view.mode === 'loading' || view.mode === 'sending' || view.mode === 'checking') return <View style={styles.loading}>
     <ActivityIndicator color={courierTheme.colors.action} />
@@ -296,7 +299,7 @@ export function CourierPickupPanel({ service, sites }: Props) {
         : view.mode === 'sending' ? 'Đang chờ biên nhận…' : 'Đang kiểm tra phân công…'}
     </Text>
   </View>;
-  const queueLink = service.showQueue && <Action title="Hàng đợi quét nhãn" onPress={() => void queueView()} />;
+  const queueLink = service.showQueue && sites.some(site => siteAllows(site, 'PICKUP_CONFIRM')) && <Action title="Hàng đợi quét nhãn" onPress={() => void queueView()} />;
   const stationLink = service.showHandovers && <Action testID="pickup-handovers" title="Bàn giao tại trạm" onPress={chooseStation} />;
   if (view.mode === 'hidden' || view.mode === 'error') return <View style={styles.panel}>
     {view.mode === 'error' && <Text accessibilityRole="alert" style={styles.error}>{view.message}</Text>}
@@ -337,6 +340,10 @@ export function CourierPickupPanel({ service, sites }: Props) {
     </View>;
   }
   if (view.mode === 'queue') return <View style={styles.panel}>
+    <View style={styles.inline}>
+      <CourierIcon name="refresh" />
+      <Text style={styles.label}>{view.rows.filter(row => row.outcome.state === 'ACK').length} đã xác nhận · {view.rows.length} lượt đã lưu</Text>
+    </View>
     <Text accessibilityRole="header" style={styles.title}>Hàng đợi quét nhãn</Text>
     <Text accessibilityLiveRegion="polite" style={styles.text}>{view.connection ?? 'Chưa kiểm tra kết nối với máy chủ.'}</Text>
     <View style={styles.paging}>
@@ -371,17 +378,25 @@ export function CourierPickupPanel({ service, sites }: Props) {
     const scanned = task.parcels.filter(item => item.scanId !== null).length;
     return <View style={styles.panel}>
       <Action title="Quay lại danh sách lấy hàng" onPress={() => void load(view.cursors)} />
-      <Text accessibilityRole="header" style={styles.title}>{station(task.stationId)}</Text>
+      <View style={styles.inline}><CourierIcon name="box" />
+        <Text accessibilityRole="header" style={[styles.title, styles.grow]}>{station(task.stationId)}</Text>
+      </View>
       <Text style={styles.code} testID="pickup-reference">Phân công {task.assignmentId} · v{task.assignmentVersion}</Text>
-      <Text style={styles.text}>{windowText(task)}</Text>
+      <View style={styles.inline}><CourierIcon name="clock" />
+        <Text style={[styles.label, styles.grow]}>{windowText(task)}</Text>
+      </View>
+      <View style={styles.reconciliation}>
       <Text style={styles.label}>Địa chỉ lấy hàng</Text>
       <Text style={styles.text}>{[address.addressLine, address.locality, address.administrativeArea].join(', ')}</Text>
+      </View>
       <Text accessibilityRole="header" style={styles.title}>Đã quét {scanned}/{task.parcelCount} kiện</Text>
+      <LoadProgress done={scanned} total={task.parcelCount} />
       {view.queued.length > 0 && <>
         <Text accessibilityLiveRegion="polite" style={styles.text}>Cần đối soát {view.queued.length} nhãn trước khi xác nhận lấy hàng.</Text>
         {queueLink}
       </>}
-      {service.showCommands && <PickupActions task={task} retry={view.pending} send={command => void send(command)}
+      {service.showCommands && sites.some(site => site.id === task.stationId && siteAllows(site, 'PICKUP_CONFIRM'))
+        && <PickupActions task={task} retry={view.pending} send={command => void send(command)}
         queued={view.queued} queue={service.showQueue ? command => void keep(command) : undefined} />}
       {task.parcels.map((item, index) => <View style={styles.row} key={item.parcelId}>
         <Text style={styles.label}>Kiện {index + 1} · {view.queued.includes(item.parcelId)
@@ -409,7 +424,10 @@ export function CourierPickupPanel({ service, sites }: Props) {
       disabled={!!view.pending && item.assignmentId !== view.pending.assignmentId}
       accessibilityState={{ disabled: !!view.pending && item.assignmentId !== view.pending.assignmentId }}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]} onPress={() => void load(cursors, item)}>
-      <Text style={styles.label}>{station(item.stationId)} · {item.parcelCount} kiện</Text>
+      <View style={styles.inline}><CourierIcon name="box" />
+        <Text style={[styles.label, styles.grow]}>{station(item.stationId)} · {item.parcelCount} kiện</Text>
+        <CourierIcon name="next" />
+      </View>
       <Text style={styles.text}>{windowText(item)}</Text>
       <Text style={styles.code}>Mã phân công {item.assignmentId}</Text>
       {view.pending && item.assignmentId !== view.pending.assignmentId
@@ -512,18 +530,20 @@ export function PickupTeamPanel({ service, sites }: Props) {
 
 const { colors, minimumTouchSize } = courierTheme;
 const styles = StyleSheet.create({
-  panel: { padding: 16, gap: 10, backgroundColor: colors.surface, borderRadius: 12 },
+  panel: { padding: 16, gap: 12, backgroundColor: colors.surface, borderRadius: 16, borderColor: colors.border, borderWidth: 1 },
+  inline: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  grow: { flex: 1 },
   loading: { paddingVertical: 20, gap: 10, alignItems: 'center' },
   row: { borderTopWidth: 1, borderColor: colors.border, paddingVertical: 12, gap: 6 },
   reconciliation: { gap: 6, padding: 10, borderRadius: 8, backgroundColor: colors.canvas },
-  title: { fontSize: 19, fontWeight: '700', color: colors.ink },
-  label: { fontSize: 16, fontWeight: '600', color: colors.ink },
-  text: { fontSize: 16, lineHeight: 23, color: colors.ink },
-  code: { fontSize: 14, lineHeight: 20, color: '#485a72', flexShrink: 1 },
+  title: { fontFamily: 'BeVietnamPro', fontSize: 19, fontWeight: '700', color: colors.ink },
+  label: { fontFamily: 'BeVietnamPro', fontSize: 16, fontWeight: '600', color: colors.ink },
+  text: { fontFamily: 'BeVietnamPro', fontSize: 16, lineHeight: 23, color: colors.ink },
+  code: { fontFamily: 'monospace', fontSize: 12, lineHeight: 18, color: '#5D6258', flexShrink: 1 },
   action: { justifyContent: 'center', minHeight: minimumTouchSize, paddingHorizontal: 4 },
-  link: { color: colors.action, fontSize: 16, fontWeight: '700', textDecorationLine: 'underline' },
-  unavailable: { color: colors.ink, fontSize: 16, fontWeight: '600' },
+  link: { color: colors.action, fontFamily: 'BeVietnamPro', fontSize: 14, fontWeight: '600' },
+  unavailable: { color: colors.ink, fontFamily: 'BeVietnamPro', fontSize: 16, fontWeight: '600' },
   pressed: { backgroundColor: colors.canvas },
   paging: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  error: { color: '#a32922', fontSize: 16, lineHeight: 22 },
+  error: { color: '#a32922', fontFamily: 'BeVietnamPro', fontSize: 16, lineHeight: 22 },
 });

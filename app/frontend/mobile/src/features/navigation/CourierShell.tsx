@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import type { CourierAuthSessionManager, CourierAuthSnapshot } from '../auth/courierAuthSession';
+import { courierScopeKey, type CourierAuthSessionManager, type CourierAuthSnapshot } from '../auth/courierAuthSession';
 import { ProfileScreen } from '../auth/ProfileScreen';
 import { CourierLinehaulHandoverScreen } from '../handover/CourierLinehaulHandoverScreen';
 import type { CourierLinehaulHandoverService } from '../handover/courierLinehaulHandoverService';
@@ -14,11 +14,15 @@ import type { CourierPickupService } from '../pickup/courierPickupService';
 import type { CourierDeliveryReleaseService } from '../delivery/courierDeliveryReleaseService';
 import { CourierTripsScreen } from '../transport/CourierTripsScreen';
 import type { CourierIncidentService } from '../incidents/courierIncidentService';
+import { CourierIcon, Wordmark, type CourierIconName } from '../../components/CourierVisuals';
+import { siteAllows } from '../../platform/api/courierNativeApi';
+import { ShiftOverview } from '../tasks/ShiftOverview';
 import { courierTheme } from '../../components/courierTheme';
 
-type CourierTab = 'HOME' | 'SCAN' | 'HANDOVER' | 'TRANSPORT' | 'PROFILE';
+type CourierTab = 'QUEUE' | 'TASKS' | 'FUND' | 'PICKUP' | 'RETURN' | 'HOME' | 'SCAN' | 'HANDOVER' | 'TRANSPORT' | 'PROFILE';
 
 interface CourierShellProps {
+  appFocused: () => boolean;
   sessionManager: CourierAuthSessionManager;
   snapshot: CourierAuthSnapshot;
   linehaulHandoverService: CourierLinehaulHandoverService;
@@ -30,6 +34,7 @@ interface CourierShellProps {
 }
 
 export function CourierShell({
+  appFocused,
   sessionManager,
   snapshot,
   linehaulHandoverService,
@@ -39,28 +44,60 @@ export function CourierShell({
   deliveryCompletion,
   incidents,
 }: CourierShellProps) {
-  const [activeTab, setActiveTab] = useState<CourierTab>('HOME');
+  const [requestedTab, setActiveTab] = useState<CourierTab>('HOME');
   const [contentTop, setContentTop] = useState(0);
 
+  const { sites, subject } = snapshot;
+  const legacy = sites.length > 0 && sites.every(site => site.permissions === undefined);
+  const allows = (permission: string) => legacy || sites.some(site => siteAllows(site, permission));
+  const station = (permission: string) => sites.some(site => site.type === 'STATION' && siteAllows(site, permission));
+  const take = pickup?.showPersonal && station('PICKUP_TASK_READ');
+  const deliver = !!deliveryAssignments && allows('DELIVERY_ASSIGNMENT_READ');
+  const fund = deliveryAssignments?.canSelectRemittance && station('COD_REMITTANCE_READ');
+  const returnLoad = deliveryAssignments?.routesHandbacks && station('DELIVERY_HANDBACK_CONFIRM');
+  const linehaul = allows('LINEHAUL_TRIP_READ');
+  const report = !!incidents && allows('LINEHAUL_INCIDENT_REPORT');
+  const scans = take && pickup?.showQueue && sites.some(site => site.type === 'STATION'
+    && siteAllows(site, 'PICKUP_TASK_READ') && siteAllows(site, 'PICKUP_CONFIRM'));
+  const pickupLink = take ? () => setActiveTab('PICKUP') : undefined;
+  const deliveryLink = deliver ? () => setActiveTab(legacy ? 'HOME' : 'TASKS') : undefined;
+  const fundLink = fund ? () => setActiveTab('FUND') : undefined;
+  const returnLink = returnLoad ? () => setActiveTab('RETURN') : undefined;
+  const tripsLink = linehaul || report ? () => setActiveTab('TRANSPORT') : undefined;
+  const handoverLink = linehaul ? () => setActiveTab('HANDOVER') : undefined;
+  const tabs: { id: CourierTab; label: string; icon: CourierIconName }[] = [
+    { id: 'HOME', label: 'Trang chủ', icon: 'menu' },
+  ];
+  if (!legacy && (take || deliver || returnLoad)) tabs.push({ id: 'TASKS', label: 'Nhiệm vụ', icon: 'list' });
+  else if (tripsLink) tabs.push({ id: 'TRANSPORT', label: 'Chuyến xe', icon: 'truck' });
+  if (take || deliver || linehaul) tabs.push({ id: 'SCAN', label: 'Quét mã', icon: 'scan' });
+  if (fund) tabs.push({ id: 'FUND', label: 'Thu hộ', icon: 'money' });
+  else if (linehaul) tabs.push({ id: 'HANDOVER', label: 'Bàn giao', icon: 'box' });
+  tabs.push({ id: 'PROFILE', label: 'Cá nhân', icon: 'user' });
+  const available: Record<CourierTab, boolean> = {
+    HOME: true, PROFILE: true, QUEUE: !!scans, TASKS: !!(take || deliver || returnLoad),
+    PICKUP: !!take, RETURN: !!returnLoad, FUND: !!fund, HANDOVER: linehaul,
+    SCAN: !!(take || deliver || linehaul), TRANSPORT: linehaul || report,
+  };
+  const activeTab = available[requestedTab] ? requestedTab : 'HOME';
+  const currentTab = activeTab === 'QUEUE' || activeTab === 'PICKUP' || activeTab === 'RETURN' ? 'TASKS' : activeTab;
   return (
-    <View style={styles.container}>
+    <SafeAreaView edges={['top', 'left', 'right']} style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>
-          {activeTab === 'HOME'
-            ? 'Trang chủ Courier'
-            : activeTab === 'SCAN'
-              ? 'Quét mã & Bằng chứng'
-              : activeTab === 'HANDOVER'
-                ? 'Bàn giao đường dài'
-                : activeTab === 'TRANSPORT'
-                  ? 'Vận chuyển đường dài'
-                  : 'Tài khoản'}
-        </Text>
+        <Wordmark />
+        <Pressable accessibilityRole="button" accessibilityLabel="Thông tin cá nhân" style={styles.profile}
+          onPress={() => setActiveTab('PROFILE')}>
+          <Text style={styles.initials}>{subject?.displayName.trim().split(/\s+/).slice(-2).map(part => part[0]).join('').toUpperCase()}</Text>
+        </Pressable>
       </View>
-
       <View style={styles.content} onLayout={event => setContentTop(event.nativeEvent.layout.y)}>
-        {activeTab === 'HOME' ? (
-          <HomeScreen
+        {activeTab === 'HOME' && !legacy ? (
+          <ShiftOverview key={courierScopeKey(snapshot)} appFocused={appFocused} subject={subject} sites={sites} session={sessionManager}
+            pickup={take ? pickup : undefined} assignments={deliver ? deliveryAssignments : undefined}
+            take={pickupLink} deliver={deliveryLink} fund={fundLink} handback={returnLink}
+            trips={tripsLink} handover={handoverLink} />
+        ) : activeTab === 'HOME' || activeTab === 'QUEUE' || activeTab === 'PICKUP' || activeTab === 'TASKS' || activeTab === 'FUND' || activeTab === 'RETURN' ? (
+          <HomeScreen key={activeTab} initial={activeTab}
             sessionManager={sessionManager}
             subject={snapshot.subject}
             sites={snapshot.sites}
@@ -71,8 +108,9 @@ export function CourierShell({
           />
         ) : activeTab === 'SCAN' ? (
           <ScannerEvidenceScreen
-            onOpenDelivery={snapshot.accountId && deliveryAssignments ? () => setActiveTab('HOME') : undefined}
-            onOpenHandover={snapshot.accountId ? () => setActiveTab('HANDOVER') : undefined}
+            onOpenDelivery={snapshot.accountId ? deliveryLink : undefined}
+            onOpenPickup={snapshot.accountId ? pickupLink : undefined}
+            onOpenHandover={snapshot.accountId ? handoverLink : undefined}
           />
         ) : activeTab === 'HANDOVER' ? (
           snapshot.accountId ? (
@@ -94,7 +132,8 @@ export function CourierShell({
               key={JSON.stringify([snapshot.accountId, snapshot.subject?.securityVersion, snapshot.sites.map(site => [site.id, site.version]).sort()])}
               accountId={snapshot.accountId}
               service={linehaulHandoverService}
-              incidents={incidents}
+              incidents={report ? incidents : undefined}
+              canReadTrips={linehaul}
               sites={snapshot.sites}
             />
           ) : (
@@ -105,149 +144,42 @@ export function CourierShell({
             </View>
           )
         ) : (
-          <ProfileScreen
+          <ProfileScreen scans={scans ? () => setActiveTab('QUEUE') : undefined} trips={tripsLink} handover={handoverLink} take={pickupLink} fund={fundLink}
             sessionManager={sessionManager}
             subject={snapshot.subject}
           />
         )}
       </View>
 
-      <SafeAreaView edges={['bottom', 'left', 'right']} style={styles.tabBar}>
-        <Pressable
-          testID="tab-home"
-          style={[styles.tabItem, activeTab === 'HOME' && styles.tabItemActive]}
-          onPress={() => setActiveTab('HOME')}
-          accessibilityRole="tab"
-          accessibilityState={{ selected: activeTab === 'HOME' }}
-        >
-          <Text
-            style={[
-              styles.tabLabel,
-              activeTab === 'HOME' && styles.tabLabelActive,
-            ]}
-          >
-            Trang chủ
-          </Text>
-        </Pressable>
-        <Pressable
-          testID="tab-transport"
-          style={[styles.tabItem, activeTab === 'TRANSPORT' && styles.tabItemActive]}
-          onPress={() => setActiveTab('TRANSPORT')}
-          accessibilityRole="tab"
-          accessibilityState={{ selected: activeTab === 'TRANSPORT' }}
-        >
-          <Text
-            style={[
-              styles.tabLabel,
-              activeTab === 'TRANSPORT' && styles.tabLabelActive,
-            ]}
-          >
-            Vận chuyển
-          </Text>
-        </Pressable>
-        <Pressable
-          testID="tab-scan"
-          style={[styles.tabItem, activeTab === 'SCAN' && styles.tabItemActive]}
-          onPress={() => setActiveTab('SCAN')}
-          accessibilityRole="tab"
-          accessibilityState={{ selected: activeTab === 'SCAN' }}
-        >
-          <Text
-            style={[
-              styles.tabLabel,
-              activeTab === 'SCAN' && styles.tabLabelActive,
-            ]}
-          >
-            Quét mã
-          </Text>
-        </Pressable>
-        <Pressable
-          testID="tab-handover"
-          style={[styles.tabItem, activeTab === 'HANDOVER' && styles.tabItemActive]}
-          onPress={() => setActiveTab('HANDOVER')}
-          accessibilityRole="tab"
-          accessibilityState={{ selected: activeTab === 'HANDOVER' }}
-        >
-          <Text
-            style={[
-              styles.tabLabel,
-              activeTab === 'HANDOVER' && styles.tabLabelActive,
-            ]}
-          >
-            Bàn giao
-          </Text>
-        </Pressable>
-        <Pressable
-          testID="tab-profile"
-          style={[styles.tabItem, activeTab === 'PROFILE' && styles.tabItemActive]}
-          onPress={() => setActiveTab('PROFILE')}
-          accessibilityRole="tab"
-          accessibilityState={{ selected: activeTab === 'PROFILE' }}
-        >
-          <Text
-            style={[
-              styles.tabLabel,
-              activeTab === 'PROFILE' && styles.tabLabelActive,
-            ]}
-          >
-            Tài khoản
-          </Text>
-        </Pressable>
+      <SafeAreaView edges={['bottom']} style={styles.tabBar}>
+        {tabs.map(({ id, label, icon }) => {
+          const selected = currentTab === id;
+          return <Pressable key={id} testID={'tab-' + id.toLowerCase()} style={styles.tabItem}
+            onPress={() => setActiveTab(id)} accessibilityRole="tab" accessibilityState={{ selected }}>
+            <View style={[styles.glyph, id === 'SCAN' && styles.scan]}>
+              <CourierIcon name={icon} muted={!selected && id !== 'SCAN'} />
+            </View>
+            <Text style={[styles.tabLabel, selected && styles.tabLabelActive]}>{label}</Text>
+          </Pressable>;
+        })}
       </SafeAreaView>
-    </View>
+    </SafeAreaView>
   );
 }
 
+const { colors } = courierTheme;
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: courierTheme.colors.canvas,
-  },
-  header: {
-    backgroundColor: courierTheme.colors.ink,
-    paddingTop: 48,
-    paddingBottom: 14,
-    paddingHorizontal: 16,
-  },
-  headerTitle: {
-    color: courierTheme.colors.surface,
-    fontSize: 18,
-    fontWeight: '700',
-  },
-  content: {
-    flex: 1,
-  },
-  tabBar: {
-    flexDirection: 'row',
-    backgroundColor: courierTheme.colors.surface,
-    borderTopWidth: 1,
-    borderTopColor: courierTheme.colors.border,
-  },
-  tabItem: {
-    flex: 1,
-    paddingVertical: 14,
-    minHeight: courierTheme.minimumTouchSize,
-    alignItems: 'center',
-  },
-  tabItemActive: {
-    borderTopWidth: 2,
-    borderTopColor: courierTheme.colors.brandOrange,
-  },
-  tabLabel: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: courierTheme.colors.muted,
-  },
-  tabLabelActive: {
-    color: courierTheme.colors.action,
-  },
-  missingAccount: {
-    flex: 1,
-    justifyContent: 'center',
-    padding: 20,
-  },
-  missingAccountText: {
-    color: '#8a1c17',
-    textAlign: 'center',
-  },
+  container: { flex: 1, backgroundColor: colors.canvas },
+  header: { paddingHorizontal: 16, minHeight: 56, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  profile: { minHeight: 48, minWidth: 48, justifyContent: 'center', alignItems: 'center' },
+  initials: { color: colors.ink, backgroundColor: colors.surface, borderRadius: 20, padding: 10, fontFamily: 'BeVietnamPro', fontSize: 13, fontWeight: '600' },
+  content: { flex: 1 },
+  tabBar: { flexDirection: 'row', backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border },
+  tabItem: { flex: 1, paddingVertical: 8, minHeight: 64, gap: 4, alignItems: 'center' },
+  glyph: { minHeight: 32, minWidth: 48, justifyContent: 'center', alignItems: 'center' },
+  scan: { backgroundColor: colors.accent, borderRadius: 12 },
+  tabLabel: { color: colors.muted, fontFamily: 'BeVietnamPro', fontSize: 11, textAlign: 'center' },
+  tabLabelActive: { color: colors.ink, fontWeight: '600' },
+  missingAccount: { flex: 1, justifyContent: 'center', padding: 20 },
+  missingAccountText: { color: '#8a1c17', textAlign: 'center' },
 });

@@ -15,6 +15,11 @@ export interface CourierAuthSnapshot {
   notice: string | null;
 }
 
+export function courierScopeKey({ subject, sites }: Pick<CourierAuthSnapshot, 'subject' | 'sites'>) {
+  return JSON.stringify([subject?.accountId, subject?.securityVersion,
+    sites.map(site => [site.id, site.type, site.version, site.permissions]).sort()]);
+}
+
 class SecureStorageWriteFailure extends Error { constructor(){super('SECURE_STORAGE_WRITE_FAILED');} }
 
 class SecureStorageReadFailure extends Error {
@@ -339,6 +344,12 @@ export class CourierAuthSessionManager {
     if (!sites.ok) throw sites.error;
     const sitesResponse = sites.value;
     if (!Array.isArray(sitesResponse?.items)) throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' });
+    const scoped = sitesResponse.items.some(site => site?.permissions !== undefined);
+    if (sitesResponse.items.some(site => !site || (scoped && (!Array.isArray(site.permissions)
+      || site.permissions.some(permission => typeof permission !== 'string')
+      || new Set(site.permissions).size !== site.permissions.length)))) {
+      throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' });
+    }
     return { subject, sites: sitesResponse.items };
   }
 

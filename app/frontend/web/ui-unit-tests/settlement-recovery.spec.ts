@@ -19,12 +19,14 @@ test.beforeAll(async () => {
       'import.meta.env.VITE_CASHIER_STATION_NAME': JSON.stringify('Trạm kiểm thử'),
       'import.meta.env.VITE_CASHIER_TIME_ZONE': '"Asia/Ho_Chi_Minh"',
       'import.meta.env.VITE_RECONCILIATION_ORGANIZATION_ID': JSON.stringify(id(1)),
+      'import.meta.env.VITE_RECONCILIATION_PREVIEW': '"TEST"',
       'import.meta.env.VITE_RECONCILIATION_READ': '"TEST"',
       'import.meta.env.VITE_SETTLEMENT_HISTORY': '"TEST"',
       'import.meta.env.VITE_SETTLEMENT_PAYOUT': '"TEST"',
       'import.meta.env.VITE_MERCHANT_STATEMENTS': '"TEST"',
       'import.meta.env.VITE_FINANCE_REVIEW_EVIDENCE': '"TEST"',
       'import.meta.env.VITE_FINANCE_CONTROL_REVISIONS': '"TEST"',
+      'import.meta.env.VITE_FINANCE_DISCREPANCY_RESOLUTION': '"TEST"',
       'import.meta.env.VITE_FREIGHT_DEDUCTION_APPROVAL': '"TEST"',
     },
     build: { write: false },
@@ -52,6 +54,8 @@ for (const width of [1280,390]) test('Finance review keeps one original write an
     if(path==='/api/v1/finance-auth/csrf')return route.fulfill({json:{csrfToken:'s'.repeat(24)}});
     if(path==='/api/v1/finance-auth/login')return route.fulfill({json:{accountId:id(60),accessToken:'x'.repeat(120),expiresAt:new Date(Date.now()+300000).toISOString()}});
     calls.push({path,body:request.postDataJSON(),key:request.headers()['idempotency-key']});
+    if(path.endsWith('/exceptions/resolve'))return route.fulfill({headers:{'Cache-Control':'no-store'},
+      json:{caseId:id(76),revision:2,receiptId:id(79),recordedAt:'2026-12-20T05:44:34Z'}});
     if(path.endsWith('/review-evidence/record'))return route.abort('failed');
     if(path.endsWith('/review-evidence/receipt'))return route.fulfill({headers:{'Cache-Control':'no-store'},json:{id:id(66),revision:2}});
     if(path===`/api/v1/finance-operations/freight/${id(67)}/approve`)
@@ -91,6 +95,18 @@ for (const width of [1280,390]) test('Finance review keeps one original write an
   expect(calls[0].body).toEqual(calls[1].body);
   expect(calls.map(c=>c.key)).toEqual([id(65),id(65),id(70)]);
   expect(calls[2].body).toEqual({reviewId:id(68),reviewRevision:1});
+  await form.getByRole('combobox',{name:'Nghiệp vụ',exact:true}).selectOption('RESOLVE');
+  await form.getByLabel('Mã hồ sơ được phân công').fill(id(76));
+  await form.getByLabel('Mã biên nhận điều chỉnh').fill(id(77));
+  await form.getByLabel('Mã thao tác được phân công').fill(id(78));
+  const resolve = form.getByRole('button',{name:'Giải quyết chênh lệch',exact:true});
+  await expect(resolve).toBeDisabled();
+  await form.getByRole('checkbox').check();
+  await resolve.click();
+  await expect(form.getByText(id(79))).toBeVisible();
+  await expect(resolve).toBeDisabled();
+  expect(calls[3]).toEqual({path:'/api/v1/finance-operations/organizations/'+id(1)+'/reconciliation/exceptions/resolve',
+    body:{caseId:id(76),caseRevision:1,correctingReceiptId:id(77)},key:id(78)});
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
   expect(unexpected).toEqual([]);
 });
@@ -189,6 +205,12 @@ async function openSettlement(page: Page) {
   await expect(pay).toBeDisabled();
   await page.getByRole('checkbox', { name: /Tôi không phải người duyệt/ }).check();
   await pay.click();
+  const dialog = page.getByRole('dialog', { name: 'Xác nhận chi mô phỏng' });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Quay lại' }).click();
+  expect(calls.filter(c => c.operation === 'payout')).toHaveLength(0);
+  await pay.click();
+  await dialog.getByRole('button', { name: 'Chi mô phỏng', exact: true }).click();
   await expect(lookup).toBeVisible();
   await search.click();
   await expect(page.getByRole('region', { name: 'Quyết toán COD', exact: true })).toBeVisible();
@@ -388,4 +410,70 @@ test('bản kê theo tổ chức chỉ hiện số đã đối chiếu và xóa 
   await expect(page.getByRole('heading', { name: 'Bản kê COD không khả dụng' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Bản kê COD' })).toHaveCount(0);
   expect(calls).toEqual(Array(4).fill([prefix + 'list', prefix + 'detail']).flat());
+});
+
+test('COD overview keeps the business date, shows only verified rows and clears them on denial', async ({ page }) => {
+  let denied = false;
+  let releasePreview!: () => void;
+  const pendingPreview = new Promise<void>(resolve => { releasePreview = resolve; });
+  const businessDate = '2026-12-19';
+  const lines = ['MATCHED', 'COUNT_PENDING', 'DISCREPANCY'].map((outcome, n) => ({
+    shipmentId: id(101+n), expectedVnd: '345678', collectionId: id(201+n), collectedVnd: '345678',
+    countReceiptId: n === 1 ? null : id(301+n), acceptedVnd: n === 1 ? null : n === 2 ? '345000' : '345678', outcome,
+  }));
+  await page.route('**/*', async route => {
+    const request = route.request(), url = new URL(request.url()), path = url.pathname;
+    if (url.origin !== origin) return route.abort();
+    if (!path.startsWith('/api/')) {
+      const asset = assets.get(path.startsWith('/finance/') ? '/index.html' : path);
+      return asset ? route.fulfill(asset) : route.abort();
+    }
+    if (path === '/api/v1/finance-auth/csrf') return route.fulfill({json:{csrfToken:'s'.repeat(24)}});
+    if (path === '/api/v1/finance-auth/login') return route.fulfill({json:{accountId:id(60), accessToken:'x'.repeat(120), expiresAt:new Date(Date.now()+300000).toISOString()}});
+    if (request.method() !== 'POST' || request.postDataJSON().businessDate !== businessDate) return route.abort();
+    const headers = { 'Cache-Control':'no-store' };
+    if (denied) return route.fulfill({status:403, headers, json:{code:'AUTHORITY_REQUIRED'}});
+    if (path.endsWith('/reconciliation/preview')) {
+      await pendingPreview;
+      return route.fulfill({headers, json:{ businessDate, lineCount:3, matchedCount:1, matchedVnd:'345678', snapshotDigest:'a'.repeat(64) }});
+    }
+    if (path.endsWith('/reconciliation/history')) return route.fulfill({headers, json:{
+      period:{businessDate, periodId:id(80), matchedVnd:'345678', lineCount:3, closedAt:'2026-12-19T15:00:00Z'}, lines, nextShipment:null,
+    }});
+    return route.abort();
+  });
+  await page.goto(origin + '/finance/reconciliation?view=overview');
+  await page.getByLabel('Email nhân viên').fill('overview@example.invalid');
+  await page.getByLabel('Mật khẩu',{exact:true}).fill('Synthetic-Password-Only');
+  await page.getByRole('button',{name:'Đăng nhập',exact:true}).click();
+  await page.getByLabel('Ngày nghiệp vụ').fill(businessDate);
+  const show = page.getByRole('button',{name:'Xem tổng quan'});
+  const requested = page.waitForRequest('**/reconciliation/preview');
+  await show.click();
+  await requested;
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    Reflect.deleteProperty(document, 'hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect(show).toBeEnabled();
+  const finished = page.waitForEvent('requestfinished', r => r.url().endsWith('/reconciliation/preview'));
+  releasePreview();
+  await finished;
+  await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  await expect(page.getByRole('progressbar')).toHaveCount(0);
+  await show.click();
+  await expect(page.getByRole('progressbar')).toHaveAttribute('value','1');
+  await page.getByLabel('Trạng thái kỳ').selectOption('closed');
+  await expect(page.getByRole('progressbar')).toHaveCount(0);
+  await show.click();
+  await expect(page.locator('tbody tr')).toHaveCount(3);
+  await expect(page.getByRole('link',{name:/Xem kỳ đối soát/})).toHaveAttribute('href', '/finance/reconciliation?view=history&day=' + businessDate);
+  await page.setViewportSize({width:390,height:844});
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  denied = true;
+  await show.click();
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(page.locator('tbody tr')).toHaveCount(0);
 });

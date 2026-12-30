@@ -2,6 +2,7 @@ import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { deskBinding, denominations, matchesReadback, measure, totalVnd, usableDesk } from './cashier-count-data';
 import type { CashDesk, CountDraft, CountOrder, CountReadback, Observed } from './cashier-count-data';
 import './cashier-count.css';
+import './finance-documents.css';
 
 export type Holder = 'COURIER' | 'CASHIER' | 'UNKNOWN';
 const holderOptions = { COURIER: 'Người giao hàng', CASHIER: 'Thu ngân', UNKNOWN: 'Chưa xác định' } as const;
@@ -88,7 +89,10 @@ function CountSheet({ desk, actions, onExit }: { desk: CashDesk; actions: Cashie
   // Complete navigation with the DOM update, before the next user keystroke.
   useLayoutEffect(() => {
     if (requestedFocus.current === 'editor') focusEditor();
-    if (requestedFocus.current === 'review') summary.current?.focus();
+    if (requestedFocus.current === 'review') {
+      summary.current?.closest('dialog')?.showModal();
+      summary.current?.focus();
+    }
     requestedFocus.current = null;
   }, [selected, review]);
 
@@ -158,6 +162,7 @@ function CountSheet({ desk, actions, onExit }: { desk: CashDesk; actions: Cashie
     }
   }
 
+  const Panel = review && !receipt ? 'dialog' : 'div';
   if (revoked) return <CashierCountSheet view={{ status: revoked }} />;
   return <section className="cc-desk" aria-labelledby={problem + '-title'} aria-busy={busy}>
     <header>
@@ -172,9 +177,18 @@ function CountSheet({ desk, actions, onExit }: { desk: CashDesk; actions: Cashie
         if (receipt || !edited || window.confirm('Bỏ số liệu kiểm đếm chưa gửi và về danh sách?')) onExit();
       }}>Về danh sách</button>}
     </header>
-    <div className={review ? 'cc-review' : 'cc-workspace'}>
+    <Panel className={review && !receipt ? 'cc-review fg-dialog' : receipt ? 'cc-review' : 'cc-workspace'}
+      aria-labelledby={problem + '-summary'} onCancel={event => {
+        event.preventDefault();
+        if (!locked && !unknown) edit(selected);
+      }}>
       <div className="cc-journal">
-        <h2 ref={summary} tabIndex={-1}>{receipt ? 'Biên nhận kiểm đếm' : review ? 'Đối chiếu trước khi xác nhận' : 'Các khoản nộp'}</h2>
+        <h2 id={problem + '-summary'} ref={summary} tabIndex={-1}>{receipt ? 'Biên nhận kiểm đếm' : review ? 'Đối chiếu trước khi xác nhận' : 'Các khoản nộp'}</h2>
+        {review && <dl className="fg-record">
+          <div><dt>Người nộp</dt><dd>{desk.courierId}</dd></div>
+          <div><dt>Đề nghị</dt><dd>{desk.requestId}</dd></div>
+          <div><dt>Trạm</dt><dd>{desk.stationName}</dd></div>
+        </dl>}
         {receipt ? <p role="status">Đã ghi nhận kiểm đếm. Mã biên nhận <strong>{receipt}</strong></p>
           : <p>{completed}/{desk.lines.length} khoản đã nhập · {differences} khoản chênh lệch</p>}
         <table aria-label="Đối chiếu theo từng khoản thu">
@@ -215,6 +229,7 @@ function CountSheet({ desk, actions, onExit }: { desk: CashDesk; actions: Cashie
             : unknown ? <><p role="alert">Chưa xác minh được kết quả. Tra lại lệnh gốc trước khi xử lý tiếp.</p>
             <button className="ap-primary" disabled={busy} onClick={() => void execute(true)}>Tra biên nhận</button></>
             : <><p>Kiểm tra số thực đếm và mệnh giá từng khoản trước khi ghi biên nhận.</p>
+              <button className="ap-secondary" type="button" disabled={busy} onClick={() => edit(selected)}>Quay lại</button>
               <button className="ap-primary" disabled={busy} onClick={() => void execute(false)}>Xác nhận số thực đếm</button></>}
           {busy && <span role="status">Đang đối chiếu…</span>}
         </div>}
@@ -260,6 +275,6 @@ function CountSheet({ desk, actions, onExit }: { desk: CashDesk; actions: Cashie
               </>}
         </details>}
       </fieldset>}
-    </div>
+    </Panel>
   </section>;
 }

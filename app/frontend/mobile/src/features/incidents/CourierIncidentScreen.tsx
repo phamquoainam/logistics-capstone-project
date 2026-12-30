@@ -70,7 +70,7 @@ function IncidentTripsState({ service, sites }: Props) {
     </View> : null}
   </ScrollView>;
 }
-const styles = StyleSheet.create({ container: { padding: 16, gap: 12 }, title: { fontSize: 17, fontWeight: '700', color: '#12263a' },
-  text: { fontSize: 13, lineHeight: 20, color: '#344a60' }, button: { minHeight: 44, justifyContent: 'center', paddingVertical: 10 },
-  action: { fontSize: 14, fontWeight: '600', color: '#0f52ba' }, trip: { minHeight: 44, paddingVertical: 12, gap: 6, borderBottomWidth: 1, borderBottomColor: '#d9e0e6' },
-  error: { fontSize: 13, lineHeight: 20, color: '#8a1c17' } });
+const styles = StyleSheet.create({ container: { padding: 16, gap: 12 }, title: { fontFamily: 'BeVietnamPro', fontSize: 17, fontWeight: '700', color: '#161616' },
+  text: { fontFamily: 'BeVietnamPro', fontSize: 13, lineHeight: 20, color: '#5D6258' }, button: { minHeight: 48, justifyContent: 'center', paddingVertical: 10 },
+  action: { fontFamily: 'BeVietnamPro', fontSize: 14, fontWeight: '600', color: '#161616' }, trip: { minHeight: 48, paddingVertical: 12, gap: 6, borderBottomWidth: 1, borderBottomColor: '#DCDED5' },
+  error: { fontFamily: 'BeVietnamPro', fontSize: 13, lineHeight: 20, color: '#8a1c17' } });

@@ -47,7 +47,16 @@ public final class SupportTicketHttp {
     private ResponseEntity<SupportTickets.Detail> customerCommand(String id,HttpServletRequest r,String operation)throws IOException{UUID key=key(r),target=uuid(id);long version=version(r);String message;if(operation.equals("ACKNOWLEDGE")){if(r.getInputStream().read()!=-1)throw problem(400,"VALIDATION_FAILED");message=null;}else message=string(body(r,Set.of("message"),Set.of("message")),"message");String value=message;return response(execute(a->tickets.customerCommand(a,target,operation,value,version,key)));}
     @GetMapping("/api/v1/customer/support-receipts/{operation}/{key}") public SupportTickets.Receipt receipt(@PathVariable String operation,@PathVariable String key){return execute(a->tickets.receipt(a,operation,uuid(key)));}
     @GetMapping(STAFF+"/receipts/{operation}/{key}") public SupportTickets.Receipt staffReceipt(@PathVariable String operation,@PathVariable String key,HttpServletRequest r){query(r,Set.of());return staffExecute(Set.of(),a->tickets.staffReceipt(a,operation,uuid(key)));}
-    @GetMapping(STAFF+"/queue") public SupportTickets.Page queue(HttpServletRequest r){query(r,Set.of("page","size"));return staffExecute(Set.of(),a->tickets.queue(a,page(r)));}
+    @GetMapping(STAFF+"/queue") public Object queue(HttpServletRequest r){
+        if(r.getParameter("box")==null){query(r,Set.of("page","size"));return staffExecute(Set.of(),a->tickets.queue(a,page(r)));}
+        query(r,Set.of("page","size","box","state","category","code","deadline","shipmentId","linked"));
+        return staffExecute(Set.of(),a->tickets.inbox(a,page(r),inbox(r)));
+    }
+    static SupportTickets.Inbox inbox(HttpServletRequest r){
+        String shipment=r.getParameter("shipmentId");
+        return new SupportTickets.Inbox(r.getParameter("box"),r.getParameter("state"),r.getParameter("category"),
+                r.getParameter("code"),r.getParameter("deadline"),shipment==null?null:uuid(shipment),r.getParameter("linked"));
+    }
     @GetMapping(STAFF+"/cases/{id}") public ResponseEntity<SupportTickets.Detail> assigned(@PathVariable String id){return response(staffExecute(Set.of(),a->tickets.assigned(a,uuid(id))));}
     @PostMapping(STAFF+"/cases/{id}/assignments") public ResponseEntity<SupportTickets.Summary> assign(@PathVariable String id,HttpServletRequest r)throws IOException{UUID key=key(r),target=uuid(id),assignee=uuid(string(body(r,Set.of("assigneeAccountId"),Set.of("assigneeAccountId")),"assigneeAccountId"));long version=version(r);var result=staffExecute(Set.of(assignee),a->tickets.assign(a,target,assignee,version,key));return ResponseEntity.ok().eTag(etag(result.version())).body(result);}
     @PostMapping(STAFF+"/cases/{id}/transitions") public ResponseEntity<SupportTickets.Detail> transition(@PathVariable String id,HttpServletRequest r)throws IOException{UUID key=key(r),target=uuid(id);long version=version(r);var v=body(r,Set.of("action","message"),Set.of("action","message"));return response(staffExecute(Set.of(),a->tickets.transition(a,target,string(v,"action"),string(v,"message"),version,key)));}

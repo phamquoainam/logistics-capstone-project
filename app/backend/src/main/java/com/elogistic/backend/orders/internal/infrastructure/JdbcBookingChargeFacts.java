@@ -38,6 +38,29 @@ public final class JdbcBookingChargeFacts implements BookingChargeFacts {
         access.requireCurrent(physical);
         return rows.getFirst();
     }
+    @Override public boolean cancelledBeforeService(Access access, Binding binding) {
+        Object physical = TransactionSynchronizationManager.getResource(source);
+        if (!enabled || access == null || binding == null || !TransactionSynchronizationManager.isActualTransactionActive()
+                || !(physical instanceof ConnectionHolder)) throw unavailable();
+        access.requireCurrent(physical);
+        boolean present = Boolean.TRUE.equals(jdbc.queryForObject(
+            "SELECT to_regclass('orders.shipment_action_revision') IS NOT NULL", Boolean.class));
+        boolean cancelled = present && Boolean.TRUE.equals(jdbc.queryForObject("""
+            SELECT EXISTS (
+                SELECT FROM orders.shipment_action_revision a
+                JOIN orders.pilot_shipment s ON s.id=a.shipment_id
+                WHERE s.id=? AND s.quote_id=? AND s.owner_type=? AND s.total_vnd=?
+                  AND s.organization_id IS NOT DISTINCT FROM ? AND s.facility_id IS NOT DISTINCT FROM ?
+                  AND a.kind='CANCEL' AND a.decision='CANCELLED' AND a.revision=1
+                  AND a.recorded_at BETWEEN s.created_at AND clock_timestamp()
+                  AND NOT EXISTS (SELECT FROM orders.pilot_tracking_event e WHERE e.shipment_id=s.id
+                      AND e.event_type='CARRIER_ACCEPTED_AT_STATION'))
+            """, Boolean.class, binding.shipmentId(), binding.quoteId(), binding.ownerType(), binding.amountVnd(),
+            binding.organizationId(), binding.facilityId()));
+        access.requireCurrent(physical);
+        return cancelled;
+    }
+
     private static Snapshot snapshot(String code, String raw, Binding binding) {
         try {
             UUID id, contract = null; Long version = null;

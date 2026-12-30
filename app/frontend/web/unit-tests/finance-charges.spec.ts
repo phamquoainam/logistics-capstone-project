@@ -40,3 +40,12 @@ test('request builder only permits supported locators, filters and bounded pagin
     expect(() => financeChargeQuery(filter)).toThrow();
   expect(() => financeChargeQuery({ size: 20 }, '../foreign')).toThrow();
 });
+
+test('balance is optional, exact and distinct from the immutable booking and COD', () => {
+  const balance = { paidVnd: 9000, deductedVnd: 20000, reservedVnd: 20000, releasedVnd: 0, outstandingVnd: 30000 };
+  expect(financeChargeDetail({ charge, booking, balance }, id).balance).toEqual(balance);
+  expect(financeChargeDetail({ charge, booking, balance: null }, id).balance).toBeUndefined();
+  for (const change of [{ paidVnd: -1 }, { outstandingVnd: 50000 }, { reservedVnd: 30001 },
+    { releasedVnd: 9000, paidVnd: 0 }, { codVnd: 1000 }, { deductedVnd: 20000.1 }])
+    expect(() => financeChargeDetail({ charge, booking, balance: { ...balance, ...change } }, id)).toThrow();
+});

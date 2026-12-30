@@ -3,10 +3,11 @@ import { CourierCodRecovery } from './CourierCodRecovery';
 import type { CourierDeliveryCompletionService } from './courierDeliveryCompletionService';
 import { CourierDeliveryCompletionPanel, CourierDeliveryCompletionRecovery, CourierDeliveryResult } from './CourierDeliveryCompletionPanel';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { CourierIcon } from '../../components/CourierVisuals';
 import { courierTheme } from '../../components/courierTheme';
 import { CourierApiError, type CourierSite } from '../../platform/api/courierNativeApi';
-import type { CourierDeliveryAssignmentService } from './courierDeliveryAssignmentService';
+import { canConfirmCollection, canReceiveLoad, canConfirmDelivery, type CourierDeliveryAssignmentService } from './courierDeliveryAssignmentService';
 import type { CourierDeliveryLoad, CourierDeliverySummary } from './courierDeliveryAssignments';
 import type { CourierDeliveryReleaseService } from './courierDeliveryReleaseService';
 import { CourierDeliveryReleasePanel, CourierDeliveryReleaseRecovery } from './CourierDeliveryReleasePanel';
@@ -35,7 +36,7 @@ interface Props {
 
 /** Expand current assignment details in Home; this is not a release/scan action. */
 export function CourierDeliveryAssignmentsPanel({ service, releaseService, completionService, accountId, securityVersion, sites, refreshSequence, revealPod }: Props) {
-  const scopeKey = JSON.stringify([accountId, securityVersion, sites.map(site => [site.id, site.type, site.version]).sort()]);
+  const scopeKey = JSON.stringify([accountId, securityVersion, sites.map(site => [site.id, site.type, site.version, site.permissions]).sort()]);
   return <DeliveryScope key={JSON.stringify([scopeKey, refreshSequence])} accountId={accountId} service={service}
     releaseService={releaseService} completionService={completionService} sites={sites} revealPod={revealPod} />;
 }
@@ -60,6 +61,7 @@ function DeliveryScope(props: ScopeProps) {
 
 function AssignmentPanel({ accountId, service, releaseService, completionService, sites, revealPod }: ScopeProps) {
   const [rows, setRows] = useState<CourierDeliverySummary[]>([]);
+  const [search, setSearch] = useState('');
   const rowsRef = useRef<CourierDeliverySummary[]>([]);
   const [nextAfter, setNextAfter] = useState<string | null>(null);
   const [busy, setBusy] = useState(true);
@@ -135,9 +137,17 @@ function AssignmentPanel({ accountId, service, releaseService, completionService
     } finally { if (request === detailRequest.current) setDetailBusy(false); }
   }
 
+  const deliverySites = new Set(sites.filter(canConfirmDelivery).map(site => site.id));
+  const query = search.trim().toLocaleLowerCase('vi-VN');
+  const shown = rows.filter(row => !query || row.id.includes(query) || sites.some(site => site.id === row.siteId
+    && (site.name + ' ' + site.code).toLocaleLowerCase('vi-VN').includes(query)));
   return <View style={styles.section}>
     <Text style={styles.title} accessibilityRole="header">Nhiệm vụ giao hàng</Text>
-    {accountId && service?.canInspectCodReceipts && !selectedParcel && sites.filter(site => site.type === 'STATION')
+    {!expanded && !error && rows.length > 1 && <TextInput accessibilityLabel="Tìm trong phân công đã tải"
+      placeholder="Trạm hoặc mã phân công đã tải" autoCorrect={false} autoCapitalize="none"
+      style={styles.search} value={search} onChangeText={setSearch} />}
+    {!busy && !error && !!query && !shown.length && <Text style={styles.caption}>Không có kết quả trong danh sách đã tải.</Text>}
+    {accountId && service?.canInspectCodReceipts && !selectedParcel && sites.filter(canConfirmCollection)
       .map(station => <CourierCodRecovery key={station.id} service={service} courierId={accountId} station={station} />)}
     {releaseService && !detail && <CourierDeliveryReleaseRecovery service={releaseService} />}
     {/* The selected Parcel owns recovery and its pending state until it closes. */}
@@ -147,22 +157,27 @@ function AssignmentPanel({ accountId, service, releaseService, completionService
       <Pressable accessibilityRole="button" style={styles.button} disabled={busy} onPress={() => startRead()}><Text style={styles.buttonText}>Thử lại</Text></Pressable>
     </View> : null}
     {!busy && !error && rows.length === 0 ? <Text testID="home-tasks-empty" style={styles.caption}>Chưa có nhiệm vụ được giao.</Text> : null}
-    {!error ? rows.map(row => <View key={row.id} style={styles.row}
+    {!error ? shown.map(row => <View key={row.id} style={styles.row}
       testID={expanded === row.id && detail ? `delivery-expanded-${detail.assignment.id}` : undefined}>
       <Pressable accessibilityRole="button" accessibilityState={{ expanded: expanded === row.id }}
         accessibilityLabel={`${expanded === row.id ? 'Thu gọn' : 'Xem'} ${row.parcelCount} kiện tại ${sites.find(site => site.id === row.siteId)?.name ?? 'điểm giao nhận'} · Mã phân công ${row.id.slice(-8)}`}
         disabled={busy} onPress={() => void toggle(row)} testID={`delivery-assignment-${row.id}`} style={styles.assignment}>
+        <CourierIcon name="truck" />
+        <View style={styles.grow}>
         <Text style={styles.rowTitle}>{sites.find(site => site.id === row.siteId)?.name ?? 'Điểm giao nhận'}</Text>
         <Text style={styles.caption}>{row.parcelCount} kiện · Mã phân công {row.id.slice(-8)}</Text>
         <Text style={styles.buttonText}>{expanded === row.id ? 'Thu gọn' : 'Xem danh sách kiện'}</Text>
+        </View>
+        <CourierIcon name="next" />
       </Pressable>
       {expanded === row.id && detailBusy ? <ActivityIndicator accessibilityLabel="Đang tải danh sách kiện" testID="delivery-detail-loading" size="small" color={courierTheme.colors.action} /> : null}
       {expanded === row.id && detailError ? <Text accessibilityRole="alert" style={styles.error}>{detailError}</Text> : null}
       {expanded === row.id && detail ? <View testID="delivery-full-load">
         <Text style={styles.rowTitle}>{detail.labels.length} kiện trong phân công</Text>
-        {releaseService && !selectedParcel && <CourierDeliveryReleasePanel key={detail.assignment.id + ':' + detail.assignment.version} selected={detail} service={releaseService} onAssignmentFailure={invalidateAssignment} />}
+        {releaseService && !selectedParcel && sites.some(site => site.id === row.siteId && canReceiveLoad(site))
+          && <CourierDeliveryReleasePanel key={detail.assignment.id + ':' + detail.assignment.version} selected={detail} service={releaseService} onAssignmentFailure={invalidateAssignment} />}
         <Text style={styles.caption}>Cập nhật {new Date(detail.assignment.updatedAt).toLocaleString('vi-VN')}</Text>
-        {completionService && selectedParcel && detail.assignment.items.filter(item => item.binding.parcelId === selectedParcel).map(({ binding }) => {
+        {completionService && deliverySites.has(row.siteId) && selectedParcel && detail.assignment.items.filter(item => item.binding.parcelId === selectedParcel).map(({ binding }) => {
           const props = { service: completionService, load: detail, binding, onClose: () => setSelectedParcel(null), revealPod };
           if (typeof selection !== 'string') return <CourierDeliveryResult key={selectedParcel} {...props} />;
           return service?.routesCollections
@@ -172,11 +187,11 @@ function AssignmentPanel({ accountId, service, releaseService, completionService
         })}
         {!selectedParcel && detail.labels.slice(0, visible).map((label, index) => <View key={label.parcelId} style={styles.parcel}>
           <Text style={styles.caption}>Kiện {index + 1}</Text><Text selectable style={styles.barcode}>{label.barcode}</Text>
-          {completionService && <Pressable accessibilityRole="button" style={styles.button}
+          {completionService && deliverySites.has(row.siteId) && <Pressable accessibilityRole="button" style={styles.button}
             onPress={() => setSelectedParcel(label.parcelId)}>
             <Text style={styles.buttonText}>Xem chi tiết kiện {index + 1}</Text>
           </Pressable>}
-          {completionService && service?.routesCollections && <Pressable accessibilityRole="button" style={styles.button}
+          {completionService && service?.routesCollections && deliverySites.has(row.siteId) && <Pressable accessibilityRole="button" style={styles.button}
             onPress={() => setSelectedParcel({ result: label.parcelId })}>
             <Text style={styles.buttonText}>Xem kết quả giao kiện {index + 1}</Text>
           </Pressable>}
@@ -194,15 +209,17 @@ function AssignmentPanel({ accountId, service, releaseService, completionService
 }
 
 const styles = StyleSheet.create({
-  section: { backgroundColor: courierTheme.colors.surface, borderWidth: 1, borderColor: courierTheme.colors.border, borderRadius: 8, padding: 14, gap: 8 },
-  title: { fontSize: 17, fontWeight: '700', color: courierTheme.colors.ink },
-  caption: { fontSize: 13, color: courierTheme.colors.muted },
+  section: { backgroundColor: courierTheme.colors.surface, borderWidth: 1, borderColor: courierTheme.colors.border, borderRadius: 16, padding: 16, gap: 12 },
+  search: { minHeight: 48, borderWidth: 1, borderColor: courierTheme.colors.fieldBorder, borderRadius: 8, padding: 12, fontFamily: 'BeVietnamPro', fontSize: 14, color: courierTheme.colors.ink },
+  grow: { flex: 1, gap: 4 },
+  title: { fontFamily: 'BeVietnamPro', fontSize: 17, fontWeight: '700', color: courierTheme.colors.ink },
+  caption: { fontFamily: 'BeVietnamPro', fontSize: 13, color: courierTheme.colors.muted },
   row: { borderTopWidth: 1, borderColor: courierTheme.colors.border, paddingTop: 8 },
-  assignment: { minHeight: 60, paddingVertical: 8, gap: 5 },
-  rowTitle: { fontSize: 14, fontWeight: '600', color: courierTheme.colors.ink },
+  assignment: { flexDirection: 'row', alignItems: 'center', minHeight: 68, paddingVertical: 12, gap: 12 },
+  rowTitle: { fontFamily: 'BeVietnamPro', fontSize: 14, fontWeight: '600', color: courierTheme.colors.ink },
   button: { minHeight: courierTheme.minimumTouchSize, justifyContent: 'center', paddingVertical: 8 },
-  buttonText: { fontSize: 14, fontWeight: '600', color: courierTheme.colors.action },
-  error: { fontSize: 13, color: '#8a1c17' },
+  buttonText: { fontFamily: 'BeVietnamPro', fontSize: 14, fontWeight: '600', color: courierTheme.colors.action },
+  error: { fontFamily: 'BeVietnamPro', fontSize: 13, color: '#8a1c17' },
   parcel: { paddingVertical: 8, borderBottomWidth: 1, borderColor: courierTheme.colors.border },
-  barcode: { fontSize: 13, color: courierTheme.colors.ink, flexShrink: 1 },
+  barcode: { fontFamily: 'BeVietnamPro', fontSize: 13, color: courierTheme.colors.ink, flexShrink: 1 },
 });

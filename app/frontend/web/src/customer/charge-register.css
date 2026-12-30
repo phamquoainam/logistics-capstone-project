@@ -1,0 +1,52 @@
+.iw-finance .charge-register {
+  --border:var(--rule);
+  header { margin-bottom:20px }
+  :is(h1,h2,p) { margin:0 }
+  h2 { font-size:20px; letter-spacing:-.04em; margin-bottom:16px }
+  p { color:var(--quiet); margin-top:8px; line-height:1.6 }
+  .charge-grid { display:grid; align-items:start; grid-template-columns:minmax(0,2.15fr) minmax(268px,1fr); gap:20px }
+  .charge-grid > :is(article,aside) { min-width:0; background:white; padding:22px 24px; border-radius:16px; border:1px solid var(--rule) }
+  .charge-grid aside label { display:grid; gap:6px; font-size:13px }
+  .charge-grid aside :is(button,select) { width:100%; min-width:0 }
+  .charge-amount { padding:16px; background:#f6f7f2; border-radius:10px; margin-block:16px; color:var(--quiet) }
+  .charge-amount strong { display:block; color:var(--ink); margin-top:6px; font-size:clamp(22px,2vw,32px); letter-spacing:-.04em }
+  .charge-lines,.fc-facts { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.25fr); gap:0; font-size:13px }
+  :is(dt,dd) { margin:0; padding:12px 0; border-bottom:1px solid #edeee8 }
+  dt { color:var(--quiet); font-weight:400 }
+  dd { text-align:right; font-weight:600 }
+  .fc-facts { grid-template-columns:minmax(120px,1fr) minmax(0,2fr) }
+  .fc-filters { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); margin:16px 0 }
+  .fc-filters :is(label,input,select) { min-width:0; width:100%; font-size:13px }
+  .fc-filters label:first-child { grid-column:span 2 }
+  .fc-filters label:nth-of-type(n+4) { grid-column:span 2 }
+  .fc-filters button { grid-column:span 2 }
+  .charge-ref { overflow-wrap:anywhere; font-size:12px }
+  :is(button,select,input) { min-height:44px; border-radius:9px }
+  button { border:1px solid var(--rule); background:white; color:var(--ink); padding:8px 12px; font-weight:500 }
+  button:hover:not(:disabled) { background:#f1f4e9 }
+  .cp-primary { background:var(--lime); border-color:transparent; font-weight:600 }
+  .cp-primary:hover:not(:disabled) { background:#b4ee28 }
+  button:disabled { color:#75776e; background:#f7f8f4 }
+  .fc-actions { gap:8px; margin:12px 0; flex-wrap:wrap }
+  .fc-actions span { font-size:13px; margin-inline:auto }
+  .fc-table caption { font-size:14px }
+  .fc-table table { min-width:540px }
+  .fc-table :is(th,td) { vertical-align:middle; padding:12px 8px }
+  .fc-table button { border:0; white-space:nowrap; font-weight:600; padding-inline:4px }
+  .fc-table td:first-child { max-width:116px; white-space:normal }
+  .fc-table code { font:inherit; font-size:12px; overflow-wrap:anywhere }
+  .fc-table td:nth-child(3), .fc-table th:nth-child(3) { text-align:right; white-space:nowrap }
+  .charge-unpaid { background:#fff3dc; color:#814502; border-radius:6px; padding:4px 8px; font-size:12px }
+  @media(max-width:1180px) { .charge-grid { grid-template-columns:minmax(0,1fr) } }
+  @media(max-width:720px) {
+    .charge-grid > :is(article,aside) { padding:16px }
+    .fc-filters { grid-template-columns:repeat(2,minmax(0,1fr)) }
+    .fc-filters label { grid-column:1/-1 }
+    .fc-filters button { grid-column:auto }
+    .fc-filters :is(input,select) { font-size:16px }
+    .fc-facts { grid-template-columns:1fr; gap:0 }
+    .fc-facts dt { border:0; padding-bottom:0 }
+    .fc-facts dd { text-align:left; padding-top:4px }
+    .fc-actions :is(button,span) { font-size:12px; padding-inline:6px }
+  }
+}

@@ -9506,3 +9506,281 @@ Mobile and Portable9eedPASS; final source still requires all mandatory CI gates.
   PickupCalendarPostgresCases, PickupBookingPostgresCases, WorkforceHttpsRuntime
   and browser specs network-receiving-capability and operations-workspace.
   Browser fixture checks cover presentation and interactions only.
+
+<a id="goal-3-local-test"></a>
+### Goal 3 · LOCAL/TEST · 30/12/2026
+
+Nam tiếp quản thực thi SOLO trên `feature/goal-3-integration` từ develop `1873fb44`.
+Bản nghiệm thu `7a63b274` đã tích hợp develop `fd5c51f6` trên nhánh PR.
+[CI #248](https://github.com/phamquoainam/logistics-capstone-project/actions/runs/52666330377)
+đạt 8/8, gồm 3 kiểm tra bắt buộc. Bản nháp chưa merge hoặc hậu kiểm.
+Các ghi chú theo từng SHA dưới bảng phản ánh thời điểm kiểm thử tương ứng.
+Các thay đổi đang chờ tích hợp. Dòng task tại Task Directory giữ trạng thái chính thức.
+
+| Luồng | Nguồn và ràng buộc | Kiểm chứng cục bộ | Phần còn thiếu |
+|---|---|---|---|
+| R11–R14 · Courier | `CourierShell`, `ShiftOverview`, `JdbcCourierSites` và sổ thao tác SQLite. Chỉ trả quyền tại địa điểm hiện hành qua định dạng v2. | `a3553787` · 819 ca Jest, lint, typecheck, 29 ca cấu hình tin cậy và xuất gói Android. Kiểm tra ẩn và chặn đồng bộ theo quyền từng trạm sau khởi động lại. [Pickup và giao lại](#goal3-noncod) đạt xuyên portal tại `7a63b274`. | Lô trả trạm xác minh một lần chuyển quyền giữ nhưng bộ kiểm thử giao thành công báo lỗi. Chưa có nguồn phân đội cho C24. |
+| R23–R25 · Cước | [Finance Charges](../../contracts/finance-charges-authority/README.md), `JdbcSimulatedFreightRefunds` và V98.7 trong tài nguyên kiểm thử. Giữ COD riêng. | `f24899d0` · 26 ca Java gồm thử đồng thời, replay và rollback bằng H2. PostgreSQL mới và nâng cấp kiểm ACL không cho runtime ghi hoàn. | Chưa có nguồn hủy hợp lệ cho khoản tiền mặt đã thu, người duyệt và người thực thi độc lập. Chưa bật ghi hoàn. |
+| R23–R25 · Thu hộ và Pricing | `CashierJournal`, `CashierCountSheet`, `ReconciliationPage`, `MerchantStatement`. Chỉ xác nhận theo chứng từ được máy chủ cho phép. | `bf035b10` · 113 ca Edge gồm cả Support và Pricing với API chặn tại trình duyệt. `7a63b274` · BL501-GOAL3-9 đã đối chiếu thu, nộp, HOLD, quyết toán, chi mô phỏng và sao kê API cùng lô. G3-CASH-DIFF-2 xác minh riêng kiểm đếm lệch. | Chưa xác nhận quyền điều chỉnh. Sao kê cùng lô mới kiểm qua API. |
+| R21–R22 · Hỗ trợ | `JdbcSupportInbox`, `SupportDesk`, `StaffClaimIntakes`. Lọc quyền trước phân trang. Xử lý hồ sơ đã giao, xem xét lại từ RESOLVED, giữ CLOSED. | `9a71c01e` · 15 ca PostgreSQL, 14 ca chính sách. Staff, Customer và Claim chạy bằng HTTPS, trình duyệt và PostgreSQL. `d05547c3` · 6 ca Edge cho chọn vận đơn và khôi phục. | Chưa có hợp đồng mở ghi chú nội bộ, chuyển cấp và khiếu nại Personal. Không suy ra quyền đọc chứng cứ từ ticket. |
+
+Phạm vi API Support đã kiểm tra trên nhánh Goal 3
+
+- Hai GET `/api/v1/support-operations/queue` và `/api/v1/support-operations/organization-queue`
+  giữ phản hồi cũ khi bỏ `box`. Với `box=UNASSIGNED`, nhân viên cần `SUPPORT_TRIAGE`
+  và chỉ thấy NEW chưa giao. Với `box=MINE`, nhân viên cần `SUPPORT_HANDLE` và phân
+  công hiện hành. Truy vấn doanh nghiệp luôn ràng buộc `organizationId`.
+- Chế độ có `box` trả thêm `total`. Máy chủ lọc quyền trước khi tính tổng, áp dụng
+  `state`, `category`, `code`, `deadline`, `shipmentId`, `linked` và phân trang 20 dòng.
+  Liên kết SHIPMENT chỉ dành cho MINE. CLAIM còn cần phạm vi doanh nghiệp và nguồn
+  Claim đang bật. Không cấp quyền tra cứu vận đơn hoặc chứng cứ độc lập.
+- Phản hồi công khai của CSKH trong IN_PROGRESS giữ nguyên trạng thái. Personal dùng
+  `/cases/{id}/transitions` với hành động `REPLY` và biên nhận TRANSITION.
+  Merchant dùng `/organization-cases/{id}/replies` với biên nhận CARRIER_REPLY.
+  Cả hai kiểm tra phân công, quyền, phiên bản và khóa thao tác.
+
+Kiểm tra bổ sung trên PostgreSQL TEST cô lập và trình duyệt HTTPS
+
+- `dd02fbfb` · Hai ca Pickup đạt, gồm trình duyệt đặt lịch cho hai kiện, tải lại
+  biên nhận và ca PostgreSQL về giao dịch, phiên bản và rollback. 133 ca bổ sung đạt,
+  gồm ba ca PostgreSQL về phiên Courier, hết hạn và đặt dịch vụ đường bộ, cùng 130 ca
+  trên lớp xử lý nghiệp vụ và HTTP cho lấy hàng, tiếp nhận, giao thất bại, bàn giao
+  và xác nhận giao. Chưa chứng minh E2E trên cùng kiện với Android.
+
+- `bc711ab4` · 3/3 ca PostgreSQL TEST trong `IdentityGrantApplicationTests` đạt.
+  Hai ca `courierCompletionNativeHttps*` kiểm tra giao không COD cho Personal và
+  Business bằng HTTPS. Ca `stationDeliveryReleaseWorkflowRetainsOriginalNativeResourceAndExpectedNewCustody`
+  kiểm tra yêu cầu trả trạm và giao lại ở hai kiện riêng. Với kiện giao lại,
+  `verifyReattemptCompletion` đối chiếu đúng một lần thất bại, một liên kết
+  phân công kế tiếp và một lần giao thành công sau khi gửi lại cùng khóa.
+  Kiểm tra POD ở cấp thành phần. Chưa nghiệm thu camera, quét an toàn tệp
+  hoặc Android xuyên portal. Backend không đổi đến `638bfcbf`.
+- `638bfcbf` · Đã tách số tiền khai nộp và mã chứng từ, kiểm tra lại bố cục
+  biên nhận trên Android 14. Jest 832/832, lint, typecheck và xuất gói đạt.
+  Ảnh C20 chỉ minh họa lịch sử quét. C21 minh họa xác nhận của Courier,
+  C22 minh họa phiếu nộp khi chỉ có quyền đọc và chưa kiểm đếm. Cả ba dùng
+  dữ liệu mẫu ngoại tuyến. Đã tắt giả lập và Metro, kiểm tra cổng đã đóng.
+  Tổng cộng 73 ảnh QA cho 49/54 mẫu, gồm các màn hình mới kiểm tra một phần.
+  C11 và C13 thiếu ảnh nghiệp vụ phù hợp. C24, S07 và S11 thiếu nguồn hoặc chính sách.
+  Edge hiển thị đủ 127 ảnh gồm cả mẫu ở khung 1280 và 390 px.
+- `2d6989d3` · 832/832 ca Jest, lint, typecheck và xuất gói Android đạt.
+  Kiểm tra quyền từng trạm khi xác nhận tải, báo giao thất bại, yêu cầu trả
+  và xác nhận trả trạm. Mất quyền khi đang mở camera làm hết hiệu lực phiên chụp.
+  Khi gửi lại POD trên hồ sơ v2, ứng dụng đọc lại đúng phân công và phiên bản
+  trước khi dùng khóa gốc. Biên nhận chưa rõ vẫn được giữ khi bị thu hồi quyền.
+  Đây là kiểm thử thành phần, còn thiếu xác minh trên thiết bị đã đăng nhập.
+- `bc711ab4` · Android 14, 720 × 1280. Tách giờ bắt đầu và kết thúc khỏi mã ca
+  và mã phân công lấy hàng. Kiểm tra ca qua ngày với giờ Việt Nam và nhãn đọc
+  đầy đủ. Jest 824/824, Python Pickup 48/48, lint, typecheck và xuất gói đạt.
+  Thêm 13 ảnh thành phần ngoại tuyến, gồm kiểm tra mã ngoài tải bị từ chối
+  trước khi gửi và hộp thoại xin quyền camera. Đã đóng giả lập và Metro riêng.
+- `f7329cb3` · 389/389 ca Java liên quan Finance đạt trên nhánh thử ghép
+  với Goal 2.5 `628c466c`. Các ca này không sử dụng lượt BL501.
+- `047ed8c9` · Android 14, 720 × 1280. Kiểm tra bố cục thành phần bằng dữ liệu mẫu
+  ngoại tuyến tại C01, C03, C05 (chọn nhiệm vụ), C12 (chọn trạm), C14, C17 và C23.
+  Ba thẻ công việc vừa một hàng. Bộ điều khiển Pickup phân biệt chữ con trong nút với
+  hai nút độc lập. 48/48 ca Python đạt, đã kiểm tra với cây giao diện thật. Jest
+  823/823, lint, typecheck và xuất gói đạt. Đã đóng G3Screen và Metro riêng.
+- `250a3495` · 823/823 ca Jest, lint, typecheck và xuất gói Android đạt. Thu hộ cần
+  quyền đọc và xác nhận tại cùng trạm. Muốn chọn ca nộp quỹ cần cả quyền đọc lẫn
+  quyền nộp tại trạm đó. Người chỉ có quyền đọc vẫn tra được phiếu nộp đã lưu.
+  Hai luồng dùng quyền khác nhau để tra biên nhận gốc.
+- `047b15c2` · 11/11 ca PostgreSQL TEST đạt. Kiểm tra quyền và công bố giá đồng thời,
+  ghi nhận sự cố và thu hồi phân công, ACL Pickup, nộp quỹ trùng, kiểm đếm muộn
+  và lưu trữ đối soát. Hai ca `courierCompletionPersistsFresh*` dùng bàn giao thật
+  và bộ kiểm tra ảnh cấp thành phần. Chưa nghiệm thu camera hoặc POD trên Android.
+- `250a3495` · `roadServiceBookingIsolated` bật riêng `ARGOPOST_PICKUP_RECOVERY_TEST`
+  và bản Web TEST điều phối. Đạt cả hai nhánh lấy hàng thất bại và lỡ lịch.
+  Đã kiểm tra đề xuất, xác nhận đổi lịch, phân công lại và chống lặp. Dữ liệu quét
+  do ca kiểm thử cung cấp, chưa nghiệm thu giao nhận từ thiết bị.
+- `797fd0dc` · 821/821 ca Jest, lint, typecheck và xuất gói Android đạt. Khi rút một
+  trạm, Trang chủ chỉ tải danh sách một lần theo quyền mới. Nếu bảng thông báo
+  Android che ứng dụng khi trạm thay đổi, danh sách chờ người dùng làm mới.
+  Hai ca hồi quy chạy trên React Native Testing Library.
+- `915fcf91` · `customerEntryBrowserUsesActualHttpsPostgresAndSmtp` đạt 22/22 ca
+  Chromium trên HTTPS với SMTP và PostgreSQL TEST. Personal khôi phục biên nhận
+  sau mất phản hồi. Hai phiên khách hàng và CSKH trả lời, giải quyết, mở lại rồi đóng.
+  PostgreSQL xác nhận hai ticket GENERAL của Personal và Merchant cùng ở CLOSED
+  phiên bản 10. Đã đối chiếu hạn SLA, lịch sử trao đổi và các hồ sơ gắn vận đơn.
+- `92b06e89` · APK debug `6d119a1c` và giao diện qua Metro trên Android 14,
+  720 × 1280. Đã mở màn khách, kiểm tra bỏ trống, điều hướng khôi phục, kích hoạt
+  và xác nhận nút đăng nhập nằm trên bàn phím. Không đăng nhập vào hệ thống.
+  Đã dừng giả lập và Metro riêng. 819 ca Jest, lint, typecheck và xuất gói Android đạt.
+- `d9c317f0` · 32 ca Edge với fixture cho Support, gồm tìm theo mã hiển thị có dấu #.
+- `47dfe854` · `nwsRealHttpsBrowserAndPostgres` đạt cho PERSONAL và BUSINESS với
+  bản Web bật riêng `VITE_PRE_INTAKE_TEST=true`. Xác nhận hủy trước tiếp nhận, từ chối hủy
+  muộn, xung đột khi hủy lại và kiểm tra ràng buộc của nghĩa vụ gốc. Cả hai đều UNPAID.
+- `6b9fb7bb` · `claimIntakeBrowserUsesRealMerchantStaffAndPostgres` đạt. Sau tiếp nhận
+  Claim, hai phiên Merchant và CSKH mở cùng ticket từ hàng đợi, phản hồi, giải quyết,
+  đề nghị xem xét, mở lại, giải quyết lần hai và đóng. Đọc lại CLOSED, đối chiếu các
+  sự kiện trong PostgreSQL. Không có hành động bồi thường.
+- `4f746cfd` · BL501-GOAL3-1 trên nhánh thử riêng kết hợp với Goal 2.5 `994874ab`
+  thất bại ở lần đăng nhập Operations cho bàn giao đầu tiên sau ba phân công Web.
+  Trình duyệt chờ `/ops-auth/me` hết 90 giây. Chưa xác định mã HTTP cho đăng nhập.
+  Đã xác minh `BL501_FIN02_FIVE_REVOKED_VERIFIED` và dọn tài nguyên riêng.
+  Không còn lượt. Chưa đến POD, thu hộ, nộp quỹ, đối soát hoặc chi mô phỏng.
+  `9fb99d3e` bổ sung phân biệt mã trạng thái ba bước đăng nhập, 10 ca kiểm thử đạt.
+- `0c0bb47e` · Nhánh thử kết hợp với Goal 2.5 `628c466c` đã qua 14 kiểm thử host
+  HTTPS và ba kiểm tra danh mục CI cục bộ. Edge đạt 45 ca phân công và quyết toán.
+  Ba ca giao lại ban đầu bỏ qua đã đạt khi bật riêng `VITE_DISPATCH_REATTEMPT_ENABLED`
+  cho kiểm thử giao diện. Chưa xác định nguyên nhân lỗi đăng nhập của lô đã đóng.
+
+Các ca trình duyệt dùng API giả lập chỉ chứng minh thao tác giao diện.
+
+#### FIN-02 đến FIN-05 · BL501-GOAL3-9 · 30/12/2026
+
+[PR #248](https://github.com/phamquoainam/logistics-capstone-project/pull/248)
+ở `7a63b274` trên `fd5c51f6`. [CI](https://github.com/phamquoainam/logistics-capstone-project/actions/runs/52666330377)
+đạt 8/8. Đồng bộ nhóm còn chờ merge và hậu kiểm trên develop.
+
+Lượt 2–8 đều đóng trước khi hoàn tất bàn giao cho quầy. Lượt 9 dùng lô mới
+trên HTTPS và PostgreSQL TEST cô lập. Ca
+`IdentityGrantApplicationTests#businessCodThroughFinalAssignmentWithOriginalReceipt`
+đạt, không bỏ qua bước nào trong cấu hình BL501_THREE và BL501-END-TO-END-1.
+
+- Web đạt 7/7. Android xác minh ba biên nhận thu hộ và sáu POD. Đã thu hồi
+  năm quyền FIN-02 trước khi chuyển sang quầy.
+- PostgreSQL ghi đúng một đề nghị, một biên nhận 1.037.034 ₫ và một ca đóng.
+  Android đọc lại đúng mã biên nhận của Web. Đã thu hồi cả sáu quyền FIN-03.
+- Đối soát từ chối đóng sớm. Hai dòng khớp vào quyết toán, một dòng HOLD
+  ở ngoài quyết toán. Tổng 691.356 ₫, khấu trừ 106.000 ₫, chi mô phỏng 585.356 ₫.
+- Merchant đọc ba vận đơn trên Web. API sao kê khớp cùng quyết toán và
+  từ chối sau thu hồi. Đã đóng quyền Finance và dọn tài nguyên riêng.
+
+Lượt này chưa kiểm tra chênh lệch tiền đếm tại quầy hoặc hoàn cước DEC-09.
+Kết quả chỉ áp dụng cho lô TEST trên nhánh PR.
+
+Lượt TEST chênh lệch riêng dừng sau khi Web xác minh ba phân công.
+Công cụ đọc một phân công yêu cầu tệp không có trong luồng xuất giao theo lô.
+Đã thu hồi 5/5 quyền FIN-02 trước khi mở quầy. Chưa thu, nộp hoặc kiểm đếm
+trong lượt này. Kết quả đối soát của lô trước giữ nguyên.
+
+Lượt kiểm đếm thứ hai trên lô mới đạt. Ba khoản cùng khai 345.678 ₫.
+Android, Web và PostgreSQL khớp một đề nghị, một biên nhận và một ca đóng.
+Tổng khai và đếm đều là 1.037.034 ₫, chấp nhận 1.028.034 ₫. Sổ giữ riêng
+9.000 ₫ thiếu và 9.000 ₫ thừa. Thu hồi 5/5 quyền FIN-02 trước khi mở quầy,
+6/6 quyền FIN-03 sau khi đóng ca. Không chạy quyết toán trên lô này.
+
+<a id="goal3-noncod"></a>
+#### CUR-05 và CUR-07 · Kiểm tra không COD ngày 30/12/2026
+
+Các lượt độc lập tại `7a63b274` của [PR #248](https://github.com/phamquoainam/logistics-capstone-project/pull/248)
+dùng dữ liệu tổng hợp trên PostgreSQL TEST cô lập. Hai lượt đầu dừng ở công cụ
+nghiệm thu. Mỗi lượt tiếp theo dùng lô, chứng thư và quyền tạm riêng.
+
+- **CUR-05** · Web đặt một đơn cá nhân hai kiện, xuất PDF và đổi lịch lên
+  phiên bản 2. PostgreSQL khớp. Java kiểm tra SHA từ sai thư mục và từ chối
+  chạy trước khi phân công. Đã thu hồi 8/8 quyền tạm và khóa hai tài khoản.
+  Còn kiểm tra quét, mất mạng, khởi động lại, gửi lại và nhận tại trạm.
+- **CUR-07** · Hai kiện đã qua tiếp nhận, vận chuyển và bàn giao tại trạm.
+  Android đăng nhập thành công. Công cụ tìm phân công ở Trang chủ khi chưa
+  mở tab Nhiệm vụ. Chưa có POD, báo thất bại hoặc quyết định giao lại trong
+  lượt này. Đã thu hồi 55/55 quyền tạm. Bản sửa công cụ nhận đúng sáu vị trí
+  kiện trên ba bố cục ngoại tuyến. Cần xác minh lại cùng mã kiện trên Android,
+  Web điều phối và PostgreSQL.
+
+Hai lượt đầu đã đóng. Trong hai lượt tiếp theo, Web đặt đơn thành công.
+Backend của Pickup từ chối cấu hình thiếu profile TEST. Đã thu hồi 8/8 quyền,
+khóa hai tài khoản và xác minh không còn phiên. Ở lô giao lại, Android xác
+nhận POD cho kiện đầu và nhận biên nhận giao thất bại cho kiện thứ hai.
+Web điều phối chưa đăng nhập thành công. Chưa có quyết định giao lại hoặc
+POD tiếp theo. Đã thu hồi 55/55 quyền. Cả hai lô được dọn độc lập.
+
+Ở lượt Pickup thứ ba, Web đã phân công thành công. Tiến trình bị ngắt trước khi
+ghi kết quả nhận tại trạm. PostgreSQL tạm đã bị dọn. Đã đóng máy ảo, Metro và
+khóa TEST. Thiếu bằng chứng đọc lại từng quyền sau thu hồi.
+
+Ở lượt giao lại thứ ba, Android ghi POD cho kiện đầu và báo vắng người nhận
+cho kiện thứ hai. PostgreSQL xác nhận kiện thứ hai chưa giao thành công và
+chưa có lần giao lại. Web hết thời gian chờ phản hồi đăng nhập. Đã thu hồi
+55/55 quyền và dọn lô TEST. Chưa có bằng chứng POD sau giao lại trên lô này.
+
+Ở lượt giao lại thứ tư, Android ghi nhận POD đầu và báo vắng người nhận
+trên kiện thứ hai. Trình duyệt mất kết nối khi lấy CSRF trước khi gửi
+đăng nhập. Đã thu hồi 55/55 quyền. Không có quyết định giao lại ở lượt này.
+
+Lượt giao lại thứ năm bị ngắt khi Android đang xử lý lượt giao đầu.
+JVM và PostgreSQL tạm đã dừng trước khi có biên bản thu hồi. Không có
+kết quả cho phân công kế tiếp hoặc POD sau giao lại. Đã dọn thiết bị,
+Metro, chứng thư riêng và ClamAV. Chưa xác minh được số quyền thu hồi.
+
+**CUR-07 · Giao lại lần 6 PASS trên 7a63b274.** Android ghi nhận POD
+kiện đầu và biên nhận vắng người nhận cho kiện thứ hai. Operations đăng
+nhập một lần, duyệt giao lại đúng kiện. PostgreSQL xác nhận liên kết với
+phân công gốc và biên nhận, cùng vận đơn, trạm và Courier. Android giao
+thành công trên phân công mới. Hai kiện có hai POD hợp lệ và hai kết quả
+giao cuối. Đã thu hồi 55/55 quyền, đóng thiết bị và dọn lô. Kết quả chỉ
+áp dụng cho giao lại, chưa kết luận toàn bộ CUR-07.
+
+Ở lượt Pickup thứ tư, Android chặn quét trùng nhãn đầu, đưa nhãn thứ hai
+vào hàng đợi và hiển thị trạng thái chờ đồng bộ. Sau khi gỡ chuyển tiếp cổng,
+công cụ chưa quan sát được thông báo mất kết nối. Chưa xác minh khôi phục,
+đồng bộ và nhận tại trạm. Đã thu hồi 8/8 quyền, khóa cả hai tài khoản và
+xác minh không còn phiên hoặc mã làm mới có hiệu lực.
+Lượt thứ năm đã chờ đóng kết nối cũ sau khi gỡ chuyển tiếp. Bộ kiểm tra
+vẫn không quan sát được thông báo mất kết nối. Đã thu hồi 8/8 quyền,
+khóa hai tài khoản và xác nhận không còn phiên.
+
+Lượt Pickup thứ sáu chặn nhãn trùng, ngắt chuyển tiếp API và kiểm tra
+không còn kết nối. Android giữ một nhãn chờ với số lần đối soát bằng 0.
+Sau khi khởi động lại, ứng dụng đồng bộ và xác nhận lấy hàng. Công cụ
+không tìm được duy nhất thẻ bàn giao và nút đối soát trong cùng một ảnh
+cây giao diện. Chưa kiểm biên nhận tại trạm hoặc tra cứu của khách hàng.
+Đã thu hồi 8/8 quyền, khóa hai tài khoản và kiểm tra không còn phiên.
+Ở lượt Pickup thứ bảy, Web đặt đơn thành công. Công cụ dừng trước khi
+gửi lệnh phân công vì chưa nhận được tín hiệu sẵn sàng từ Web điều phối.
+Đã thu hồi 8/8 quyền. Thử nghiệm ngoại tuyến xác minh cách đọc thẻ trên
+Android nhưng chưa chứng minh trạm nhận hàng trong lô này.
+Lượt thứ tám đã khởi tạo phiên Web, đăng nhập một lần và phân công
+thành công. Công cụ Android từ chối mã phạm vi cũ trước bước quét.
+Đã thu hồi 8/8 quyền. Đối chiếu phạm vi được chuyển lên trước khi mở lô.
+
+**CUR-05 · Pickup lần 9 PASS trên 7a63b274.** Web đặt đơn cá nhân hai kiện
+và phân công thành công. Android chặn quét trùng, lưu một nhãn chờ khi API
+mất kết nối, chưa ghi lần đối soát nào. Sau khi khởi động lại và đồng bộ,
+Courier xác nhận lấy đủ hàng. Thẻ chờ và thẻ đã nhận cùng phân công và hai
+kiện. Web trạm nhận hàng. PostgreSQL xác nhận hai lần quét, một lần lấy,
+một biên nhận và hai phiên bản custody cùng bằng 2. Cước vẫn UNPAID.
+Khách hàng mở và tải lại trang, cùng sự kiện tiếp nhận tại trạm và thời điểm
+ghi trong PostgreSQL. Đã thu hồi 8/8 quyền, khóa hai tài khoản, không còn
+phiên hoặc mã làm mới. Chưa kết luận toàn bộ CUR-05.
+
+Ở lô trả trạm riêng, Courier xác nhận và đọc lại cùng biên nhận. PostgreSQL
+xác minh chưa chuyển kiện ở bước này. Operations đăng nhập, quét và nhận
+đúng một kiện. Quyền giữ kiện chuyển về trạm đúng một lần, không có POD,
+giao lại hay thay đổi tài chính. Sau khi thu hồi sớm một quyền, Android bị
+từ chối đọc, không phát sinh chuyển kiện mới. Đã thu hồi 58/58 quyền.
+Kết quả toàn lượt **FAIL**. Phép kiểm cuối của bộ kiểm thử giao thành công
+`DeliveryAssignmentNativePostgresCases.assertDeliveryFacts` đòi phiên bản 2
+của từng kiện đã giao. Lô trả trạm không có bản ghi giao thành công.
+
+**Kiểm tra giao diện ngoại tuyến trên Android 14.** Với các thành phần ở
+`7a63b274`, QA 50 mở Nhiệm vụ, chọn đúng kiện khi thứ tự trên màn hình đảo
+ngược, chụp hai ảnh bằng camera máy ảo và báo thất bại giữa hai lần chụp.
+Kiện đã chọn xuất hiện trong phân công mới một kiện. QA 51 đi từ Trang chủ
+đến hàng đợi Pickup trống, tải lại, đọc cả hai mã kiện và mở camera. Hai ca
+dùng dữ liệu mẫu, không đăng nhập hoặc gửi lệnh đến Backend. Kết quả này
+bổ sung bằng chứng giao diện C11. Mẫu C13 chỉ có đối chiếu Web vì
+`ReturnHandoverHttp` dành bước xác nhận hoàn cho khách hàng và trạm.
+
+#### FIN-03 và FIN-06 · Giới hạn bằng chứng tài chính
+
+- Bộ 113 ca giao diện đã đạt gồm 33 ca `cashier-count.spec.ts`. Các ca này
+  kiểm tra hiển thị thiếu và thừa riêng, từ chối bù trừ và bảo toàn khóa
+  khi mất phản hồi. Lượt 9 kiểm đếm khớp tiền. Dòng HOLD trong đối soát
+  không chứng minh đã kiểm đếm thiếu hoặc thừa tiền tại quầy.
+- `CodCorrectionHttp` tách thao tác của Courier và Cashier. Ở `7a63b274`,
+  chưa có triển khai `Admission.assignedPreview` cho phiên chạy thực và
+  ứng dụng Courier chỉ hiển thị kết quả đếm. Không kích hoạt thu bù hoặc
+  xác nhận trả tiền thừa bằng quyền đọc.
+- Bộ kiểm thử Finance Charges đạt 26/26, gồm ba ca H2 cho
+  `JdbcSimulatedFreightRefundsTests`. [Hợp đồng Finance Charges](../../contracts/finance-charges-authority/README.md)
+  giới hạn migration hoàn cước V98.7 ở cơ sở dữ liệu TEST riêng. Chưa có
+  nguồn hủy hợp lệ sau thu tại trạm và trước dịch vụ, cặp quyền duyệt và
+  thực thi độc lập, hoặc quyền ghi cơ sở dữ liệu theo phạm vi. Chưa chạy
+  hoàn cước DEC-09 xuyên hệ thống. Ngày 30/12, Nam hoãn thực thi ca này
+  trong đợt nộp hiện tại. Giữ BLOCKED theo phạm vi FR-F04 và M5.3-05.
+  Trong phép thử H2 bổ sung, hai phê duyệt độc lập tranh cùng khoản thu
+  53.000 ₫ bằng hai khóa khác nhau. Một giao dịch ghi biên nhận, giao dịch
+  kia bị từ chối. Tra theo từng khóa chỉ trả biên nhận của giao dịch đã ghi.
+  Chưa xác minh số dư qua phiên Finance thực trên cùng đơn hủy.
