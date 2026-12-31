@@ -52,6 +52,7 @@ final class PickupDispatchContext implements PickupEligibility {
     }
 
     @Override public Optional<Roster> currentRoster() { return roster.get(); }
+    @Override public boolean continuousPickup() { return coverage.continuousPickup(); }
 
     private static void requireSelection(Object resource, View orders, Snapshot selected) {
         orders.requireCurrent(resource);
@@ -83,9 +84,11 @@ final class PickupDispatchContext implements PickupEligibility {
         // Network lock only on new work so a replay does not need a still-open merchant slot.
         try {
             var result = coverage.withPickupNetwork(booking, route, slot.ref().id(), slot.ref().version(), locked -> {
-                var decision = PickupSlotSelection.current(resource, locked, route, slot, network, booking);
+                var decision = PickupSlotSelection.current(resource, locked, route, slot, network, booking,
+                        continuousPickup());
                 if (!decision.matches(selected)) throw unavailable();
-                return new Coverage(selected.request(), decision.coverage(), decision.slot(), List.of(decision.station()));
+                return new Coverage(selected.request(), decision.coverage(), decision.slot(), List.of(decision.station()),
+                        continuousPickup());
             });
             booking.requireCurrent(resource);
             if (result == null || !booked.equals(orders.bookedRoute(resource))) throw unavailable();

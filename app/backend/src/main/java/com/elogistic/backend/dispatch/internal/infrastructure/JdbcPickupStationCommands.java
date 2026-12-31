@@ -260,7 +260,8 @@ public final class JdbcPickupStationCommands implements CourierPickupReads, Cour
                 if (!load.verifiedNonCodPickup(resource, selected)
                         || PickupAssignmentPolicy.coverage(selected, eligibility.currentCoverage(resource, load.orders, selected))
                             != PickupAssignmentPolicy.Result.ELIGIBLE
-                        || !PickupAssignmentPolicy.coversSlot(selected, station(resource))) throw new ScopeChanged();
+                        || !PickupAssignmentPolicy.coversSlot(selected, station(resource), "TEST".equals(environment)
+                            && eligibility.continuousPickup())) throw new ScopeChanged();
                 session.check(resource);
                 verified = true;
             }

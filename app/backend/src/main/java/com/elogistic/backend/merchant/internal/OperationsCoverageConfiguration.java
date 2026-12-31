@@ -2,6 +2,7 @@ package com.elogistic.backend.merchant.internal;
 
 import com.elogistic.backend.merchant.api.OperationsCoverageReads;
 import com.elogistic.backend.merchant.internal.infrastructure.JdbcOperationsCoverageReads;
+import com.elogistic.backend.platform.api.TestOperationsCalendar;
 import java.util.Set;
 import javax.sql.DataSource;
 import org.springframework.context.annotation.Bean;
@@ -23,6 +24,7 @@ public class OperationsCoverageConfiguration {
             && env.getProperty("merchant.network-coverage-write.enabled", Boolean.class, false)
             && !env.acceptsProfiles(Profiles.of("production", "prod"));
         return new JdbcOperationsCoverageReads(source, enabled, mode, "TEST".equals(mode)
-            && env.getProperty("shipping.pilot.pickup-calendar-enabled", Boolean.class, false));
+            && env.getProperty("shipping.pilot.pickup-calendar-enabled", Boolean.class, false),
+            TestOperationsCalendar.enabled(env));
     }
 }

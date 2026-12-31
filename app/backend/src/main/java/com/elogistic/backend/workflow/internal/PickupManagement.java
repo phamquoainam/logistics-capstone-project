@@ -79,8 +79,9 @@ public final class PickupManagement {
         coverage.lockPickupNetwork(access,service,initial.environment());
         var state = orders.current(sender,access);
         var snapshot = state.latest().snapshot();
-        if (state.cancelled() || snapshot.request().version()!=expected
-                || !access.canChange(state) && access.recovery(state)==null) throw stale();
+        if (state.cancelled() || snapshot.request().version()!=expected) throw stale();
+        access.recoveryOnly = !access.canChange(state);
+        if (access.recoveryOnly && access.recovery(state)==null) throw stale();
         return workflow.schedule(access,access,service,page,snapshot);
     }
 
@@ -92,6 +93,7 @@ public final class PickupManagement {
         var current = state.latest().snapshot();
         if (state.cancelled() || current.request().version()!=command.expected()
                 || access.canChange(state) || access.recovery(state)==null) throw stale();
+        access.recoveryOnly = true;
         var next = access.replacement(holder,current);
         var recorded = access.lock.history(history,state.original())
                 .consent(access.guard(current),current,next,sender.actor(),command.key());
@@ -110,8 +112,10 @@ public final class PickupManagement {
             OperationsCoverageReads.PickupAccess, CarrierNetworkReads.Access {
         private final Command command;
         private PickupRequestLock lock;
+        private boolean recoveryOnly;
 
         Action(Command command) { this.command = command; }
+        @Override public boolean futureOnly() { return recoveryOnly; }
 
         @Override public void requireSender(Object resource, Sender actual) {
             if (thread!=Thread.currentThread() || resource!=holder || !sender.equals(actual)
@@ -191,7 +195,8 @@ public final class PickupManagement {
             return coverage.withPickupNetwork(this,service,ref.id(),ref.version(),locked -> {
                 var proposed = locked.current(resource).slot();
                 var slot = new Slot(ref,proposed.startsAt(),proposed.endsAt(),ZoneId.of(proposed.zone()));
-                var decision = PickupSlotSelection.current(resource,locked,service,slot,network,this);
+                var decision = PickupSlotSelection.current(resource,locked,service,slot,network,this,
+                        coverage.continuousPickup());
                 var next = PickupRequestChanges.replacement(current,decision).orElseThrow(PickupManagement::stale);
                 // A newer revision of the same slot already includes this request in its occupied seats.
                 if (!current.slot().ref().id().equals(ref.id())) {

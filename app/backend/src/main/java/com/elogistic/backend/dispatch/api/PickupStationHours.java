@@ -19,6 +19,10 @@ public final class PickupStationHours {
 
     /** Check the full half-open slot against the Station version and the local intervals from V45. */
     public static boolean covers(SiteDetail site, Instant start, Instant end) {
+        return covers(site, start, end, false);
+    }
+
+    public static boolean covers(SiteDetail site, Instant start, Instant end, boolean continuousPickup) {
         if (site == null || site.id() == null || site.id().equals(new UUID(0, 0))
                 || !"STATION".equals(site.type()) || !"ACTIVE".equals(site.state())
                 || site.version() < 1 || site.timezone() == null || site.effectiveFrom() == null
@@ -29,10 +33,12 @@ public final class PickupStationHours {
             var zone = ZoneId.of(site.timezone());
             var from = start.atZone(zone);
             var until = end.atZone(zone);
-            if (!from.toLocalDate().equals(until.toLocalDate())) return false;
             // Wall clock containment alone is ambiguous across an offset change.
             var change = zone.getRules().nextTransition(start);
             if (change != null && !change.getInstant().isAfter(end)) return false;
+            // The last half-open slot belongs entirely to the start day, even when it ends at midnight.
+            if (continuousPickup) return from.toLocalDate().equals(until.minusNanos(1).toLocalDate());
+            if (!from.toLocalDate().equals(until.toLocalDate())) return false;
 
             var intervals = site.operatingHours().get(from.getDayOfWeek().name().substring(0, 3));
             if (intervals == null || intervals.size() > 2) return false;

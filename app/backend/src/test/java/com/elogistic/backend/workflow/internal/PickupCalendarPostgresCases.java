@@ -70,6 +70,42 @@ public final class PickupCalendarPostgresCases {
         assertTrue(ids.isEmpty());
     }
 
+    public static void continuousDay(DataSource source, AdminCommandAdmission authority, UUID request, UUID station,
+                                     LocalDate date, org.flywaydb.core.Flyway migration) {
+        var calendar=calendar(source,authority);
+        var before=readDay(source,authority,request,station,date);
+        var midnight=date.atStartOfDay(ZoneId.of(before.zoneId())).toInstant();
+        BiFunction<Integer,String,Window> window=(hour,service)->new Window(before.stationVersion(),date,0,
+                "Isolated continuous operations",null,"ARGO-SIM-COVERAGE-1","SIM-A1",service,
+                midnight.plusSeconds(hour*3600L),midnight.plusSeconds((hour+2)*3600L),10);
+        BiFunction<UUID,Window,Receipt> publish=(key,w)->authority.executeNetwork(request,
+                actor->calendar.write(actor,station,key,w));
+        var last=window.apply(22,"ROAD_STANDARD");
+        assertEquals(VALIDATION_FAILED,assertThrows(Failure.class,()->publish.apply(randomUUID(),last)).code());
+        assertEquals(1,migration.migrate().migrationsExecuted);
+        migration.validate();
+        assertEquals(0,migration.migrate().migrationsExecuted);
+        var spill=window.apply(23,"ROAD_ECO");
+        assertEquals(VALIDATION_FAILED,assertThrows(Failure.class,()->publish.apply(randomUUID(),spill)).code());
+        var key=randomUUID();
+        var other=CompletableFuture.supplyAsync(()->publish.apply(key,last));
+        var first=publish.apply(key,last);
+        var second=other.join();
+        assertEquals(first.targetId(),second.targetId());
+        assertNotEquals(first.replayed(),second.replayed());
+        for(int hour=0;hour<24;hour+=2) {
+            for(String service:java.util.List.of("ROAD_STANDARD","ROAD_ECO","ROAD_EXPRESS")) {
+                var slot=window.apply(hour,service);
+                if (!slot.equals(last)) assertFalse(publish.apply(randomUUID(),slot).replayed());
+            }
+        }
+        var slots=readDay(source,authority,request,station,date).slots();
+        assertEquals(36,slots.size());
+        assertEquals(12,slots.stream().map(s->s.startsAt()).distinct().count());
+        assertTrue(slots.stream().allMatch(s->s.capacity()==10 && s.booked()==0));
+        assertEquals(3,slots.stream().filter(s->s.endsAt().equals(midnight.plusSeconds(86400))).count());
+    }
+
     public static void verify(DataSource source, AdminCommandAdmission authority, UUID request, UUID station) {
         var calendar = calendar(source,authority);
         var jdbc = new JdbcTemplate(source);

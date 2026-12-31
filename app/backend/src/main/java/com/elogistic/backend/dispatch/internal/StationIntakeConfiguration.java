@@ -33,6 +33,7 @@ public class StationIntakeConfiguration {
             (shipment,parcels)->cancellation.requireNotCancelled(
                 org.springframework.transaction.support.TransactionSynchronizationManager.getResource(source),shipment,parcels);
         return new JdbcStationIntake(source,clock,enabled,mode,operations.getIfAvailable(),handling,business,
-            java.util.Optional.ofNullable(check),roadCalendar);
+            java.util.Optional.ofNullable(check),roadCalendar,
+            com.elogistic.backend.platform.api.TestOperationsCalendar.enabled(env));
     }
 }

@@ -1,5 +1,11 @@
 # Traceability Matrix (living document)
 
+### Goal 4 · Continuous operations on isolated TEST (2027-01-01)
+
+- Owner-approved exception for the isolated road demo. Apply `continuous-operations-test` V122 after V121 and opt in with `shipping.pilot.continuous-operations-enabled=true` only on the TEST/SANDBOX service-booking stack. Standard deployments omit both. No new grants or historical edits.
+- Intake accepts out-of-hours scans. Receipt recovery and the 16:00 service cutoff retain the original SLA. Publish twelve prospective two-hour windows per full local day through Admin, ending at next midnight. Align Courier slots across the three services, with ten bookings per shared physical window. An already published interval may be booked until its exclusive end. V113 recovery proposals stay future-only.
+- Evidence in `StationIntakeCalendarTests`, `RoadBookingTests`, `PickupQuoteSnapshotTests`, `PickupSlotSelectionTests`, `PickupDispatchContextTests` and `IdentityGrantApplicationTests.roadServiceBookingIsolated` (V121 refusal, V122 upgrade, duplicate publication race and 36 service slots). Deployment, genuine booking, receiving and custody require separate runtime evidence.
+
 ### Goal 2.5 · Operational completeness and business integration
 
 | Workflow | Verification and limits |

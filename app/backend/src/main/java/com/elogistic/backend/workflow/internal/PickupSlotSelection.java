@@ -3,6 +3,7 @@ package com.elogistic.backend.workflow.internal;
 import com.elogistic.backend.dispatch.api.CarrierNetworkReads;
 import com.elogistic.backend.dispatch.api.CarrierNetworkReads.SiteDetail;
 import com.elogistic.backend.merchant.api.OperationsCoverageReads.LockedPickupNetwork;
+import com.elogistic.backend.merchant.api.OperationsCoverageReads.PickupWindowAccess;
 import java.util.ArrayList;
 import com.elogistic.backend.dispatch.api.PickupStationHours;
 import com.elogistic.backend.merchant.api.OperationsCoverageReads.BookedService;
@@ -53,6 +54,11 @@ final class PickupSlotSelection {
 
     static Optional<Decision> serviceWindow(BookedService route, PublishedService published, Slot requested,
                                             Offer current, Instant serverNow) {
+        return serviceWindow(route, published, requested, current, serverNow, false);
+    }
+
+    private static Optional<Decision> serviceWindow(BookedService route, PublishedService published, Slot requested,
+                                                   Offer current, Instant serverNow, boolean continuousPickup) {
         if (route == null || published == null || requested == null || current == null || serverNow == null
                 || !route.equals(published.booked()) || !requested.equals(current.slot())
                 || !sameCode(route.datasetVersion(), current.datasetVersion())
@@ -74,7 +80,7 @@ final class PickupSlotSelection {
             if (!valid(site.id()) || !seen.add(site.id()) || site.version() < 1
                     || !current.areaCode().equals(site.areaCode())) return Optional.empty();
             if (site.effectiveFrom() == null || serverNow.isBefore(site.effectiveFrom())
-                    || !PickupStationHours.covers(site, requested.start(), requested.end())) continue;
+                    || !PickupStationHours.covers(site, requested.start(), requested.end(), continuousPickup)) continue;
             if (receiver != null || !requested.zone().getId().equals(site.timezone())) return Optional.empty();
             receiver = new Ref(site.id(), site.version());
         }
@@ -104,7 +110,7 @@ final class PickupSlotSelection {
 
     static List<Slot> candidates(BookedService route,
             com.elogistic.backend.merchant.api.OperationsCoverageReads.Schedule schedule,
-            CarrierNetworkReads network, CarrierNetworkReads.Access actor, UUID station) {
+            CarrierNetworkReads network, CarrierNetworkReads.Access actor, UUID station, boolean continuousPickup) {
         if (schedule.slots().isEmpty()) return List.of();
         var sites = stations(route, network, actor);
         var results = new ArrayList<Slot>();
@@ -120,7 +126,9 @@ final class PickupSlotSelection {
             }
             var offer = new Offer(route.datasetVersion(), route.originAreaCode(), route.serviceCode(),
                     slot, source.effectiveFrom(), source.effectiveTo(), sites.size(), sites);
-            select(route, schedule.publication(), slot, offer, schedule.observedAt())
+            if ((!continuousPickup || actor instanceof PickupWindowAccess access && access.futureOnly())
+                    && !schedule.observedAt().isBefore(slot.start())) continue;
+            serviceWindow(route, schedule.publication(), slot, offer, schedule.observedAt(), continuousPickup)
                     .filter(d -> d.station().equals(new Ref(source.stationId(), source.stationVersion())))
                     .ifPresent(d -> results.add(slot));
         }
@@ -131,6 +139,11 @@ final class PickupSlotSelection {
      * list from the caller. The owning workflow rechecks before committing a command. */
     static Decision current(Object physical, LockedPickupNetwork locked, BookedService booked, Slot wanted,
                             CarrierNetworkReads network, CarrierNetworkReads.Access access) {
+        return current(physical, locked, booked, wanted, network, access, false);
+    }
+
+    static Decision current(Object physical, LockedPickupNetwork locked, BookedService booked, Slot wanted,
+                            CarrierNetworkReads network, CarrierNetworkReads.Access access, boolean continuousPickup) {
         if (physical == null || locked == null || booked == null || wanted == null
                 || network == null || access == null) throw unavailable();
         access.requireNetworkFacts();
@@ -149,8 +162,9 @@ final class PickupSlotSelection {
         var offer = new Offer(booked.datasetVersion(), booked.originAreaCode(), booked.serviceCode(), wanted,
                 slot.effectiveFrom(), slot.effectiveTo(), sites.size(), sites);
         if (!(access instanceof com.elogistic.backend.merchant.api.OperationsCoverageReads.BookedPickupAccess)
+                && (!continuousPickup || access instanceof PickupWindowAccess actor && actor.futureOnly())
                 && !checked.observedAt().isBefore(wanted.start())) throw unavailable();
-        var selected = serviceWindow(booked, checked.publication(), wanted, offer, checked.observedAt())
+        var selected = serviceWindow(booked, checked.publication(), wanted, offer, checked.observedAt(), continuousPickup)
                 .orElseThrow(PickupSlotSelection::unavailable);
         if (!selected.station().id().equals(slot.stationId())
                 || selected.station().version() != slot.stationVersion()) throw unavailable();
@@ -163,7 +177,7 @@ final class PickupSlotSelection {
     static PickupSelection.Offer forPricing(Object resource, LockedPickupNetwork locked, BookedService service,
                                             PilotQuotes.Route route, PickupSelection.Choice choice,
                                             CarrierNetworkReads network, CarrierNetworkReads.Access actor,
-                                            FreshPickupBookings orders) {
+                                            FreshPickupBookings orders, boolean continuousPickup) {
         if (resource == null || locked == null || service == null || route == null || choice == null
                 || actor == null || orders == null || route.dropOffCode() != null
                 || !sameCode(service.datasetVersion(), route.datasetVersion())
@@ -175,7 +189,7 @@ final class PickupSlotSelection {
         var slot = source.slot();
         var wanted = new Slot(new Ref(choice.slotId(), choice.slotVersion()), slot.startsAt(), slot.endsAt(),
                 ZoneId.of(slot.zone()));
-        var selected = current(resource, locked, service, wanted, network, actor);
+        var selected = current(resource, locked, service, wanted, network, actor, continuousPickup);
         orders.requireVacancy(resource, wanted.ref(), (physical, ref) -> {
             if (physical != resource || !wanted.ref().equals(ref)) throw unavailable();
             actor.requireNetworkFacts();

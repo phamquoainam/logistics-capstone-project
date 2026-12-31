@@ -7,6 +7,7 @@ import com.elogistic.backend.orders.internal.infrastructure.JdbcSenderPickupRequ
 import com.elogistic.backend.orders.internal.infrastructure.JdbcFreshPickupBookings;
 import com.elogistic.backend.orders.internal.infrastructure.JdbcPickupRequestReads;
 import com.elogistic.backend.pricing.api.PickupPolicy;
+import com.elogistic.backend.platform.api.TestOperationsCalendar;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import com.elogistic.backend.orders.internal.infrastructure.JdbcDeliveryRestrictionReads;
 import com.elogistic.backend.pricing.api.BusinessQuotes;
@@ -54,7 +55,8 @@ public class DeliveryRestrictionConfiguration {
     @ConditionalOnProperty(name="shipping.pilot.pickup-enabled", havingValue="true")
     FreshPickupBookings freshPickupBookings(DataSource source, Environment env, PickupPolicy policy,
                                              JdbcDeliveryRestrictionReads restrictions) {
-        return new JdbcFreshPickupBookings(source, policy.environment(), () -> pickupVersion(env,policy), restrictions);
+        return new JdbcFreshPickupBookings(source, policy.environment(), () -> pickupVersion(env,policy), restrictions,
+                TestOperationsCalendar.enabled(env));
     }
 
     @Bean @Profile("identity")

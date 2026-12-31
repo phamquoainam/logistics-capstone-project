@@ -8,9 +8,14 @@ import java.util.List;
 
 /** Owner evidence for new work. Each issuer retains private rechecks until commit. */
 public interface PickupEligibility extends PickupCourierSchedule {
-    record Coverage(Ref request, Ref decision, Slot slot, List<Ref> activeStations) {
+    record Coverage(Ref request, Ref decision, Slot slot, List<Ref> activeStations, boolean continuousPickup) {
+        public Coverage(Ref request, Ref decision, Slot slot, List<Ref> activeStations) {
+            this(request, decision, slot, activeStations, false);
+        }
         public Coverage { activeStations = List.copyOf(activeStations); }
     }
+
+    default boolean continuousPickup() { return false; }
 
     Coverage currentCoverage(Object resource, View orders, Snapshot selected);
 }
