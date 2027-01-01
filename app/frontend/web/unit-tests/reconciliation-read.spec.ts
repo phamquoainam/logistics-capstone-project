@@ -457,6 +457,16 @@ test('preview refuses contradictory money, missing digest, stale day or extra ev
   }
 });
 
+test('preview accepts a server DEMO cutoff only inside the selected Vietnam business day', () => {
+  for (const demoCutoff of ['2026-12-16T17:00:01Z', '2026-12-17T16:59:59.999999Z']) {
+    expect(previewSummary({ ...summary, demoCutoff }, businessDate).demoCutoff).toBe(demoCutoff);
+  }
+  for (const demoCutoff of [null, undefined, 0, '2026-12-16T16:59:59Z', '2026-12-17T17:00:00Z',
+    '2026-12-17T01:00:00', '2026-12-17T25:00:00Z', '2026-12-17T01:00:00.1111111Z']) {
+    expect(() => previewSummary({ ...summary, demoCutoff }, businessDate)).toThrow('RESPONSE_INVALID');
+  }
+});
+
 test('preview sends only the selected day and drops data after expiry or a cacheable response', async () => {
   const reply = () => Response.json(summary, { headers: { 'Cache-Control': 'no-store' } });
   const { calls, client } = transport(reply);

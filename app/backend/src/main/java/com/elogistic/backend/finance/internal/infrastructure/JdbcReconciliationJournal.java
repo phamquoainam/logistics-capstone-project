@@ -28,6 +28,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 final class JdbcReconciliationJournal {
     private final ReconciliationReadTransaction reads;
     private final JdbcTemplate jdbc;
+    private final ReconciliationCutoffs cutoffs;
 
     private final com.elogistic.backend.finance.api.ReconciliationDeliveryEvidence.Cancellations cancellations;
 
@@ -37,6 +38,13 @@ final class JdbcReconciliationJournal {
 
     JdbcReconciliationJournal(DataSource source, String environment,
             com.elogistic.backend.finance.api.ReconciliationDeliveryEvidence.Cancellations cancellations) {
+        this(source,environment,cancellations,null);
+    }
+
+    JdbcReconciliationJournal(DataSource source,String environment,
+            com.elogistic.backend.finance.api.ReconciliationDeliveryEvidence.Cancellations cancellations,
+            ReconciliationCutoffs cutoffs) {
+        this.cutoffs=cutoffs;
         this.cancellations=cancellations;
         reads = new ReconciliationReadTransaction(source,environment);
         jdbc = new JdbcTemplate(source);
@@ -88,17 +96,23 @@ final class JdbcReconciliationJournal {
         List<Checks> verify(Scope scope, CodReconciliationDay day, List<Obligation> obligations);
     }
 
+    CodReconciliationDay window(CodReconciliationAccess.Assignment assignment,CodReconciliationDay daily,
+                                com.elogistic.backend.finance.api.CodReconciliationReceipts.Original close) {
+        return cutoffs==null ? daily : cutoffs.window(jdbc,assignment,daily,close);
+    }
+
     /** Bind owning readers once at composition. READ may share Identity's writable connection, but issues no writes. */
     CodReconciliationPreview previews(java.time.ZoneId businessZone, Sources sources) {
         java.util.Objects.requireNonNull(businessZone);
         java.util.Objects.requireNonNull(sources);
         return (access, organization, date) -> reads.preview(access, organization, (resource, assignment) -> {
-            var day = new CodReconciliationDay(date, businessZone);
+            var day = window(assignment,new CodReconciliationDay(date,businessZone),null);
             var input = load(organization, day);
             var verified = sources.verify(new Scope(resource,access,assignment,input.observations()), day, input.obligations());
             var summary = ReconciliationSnapshot.preview(resource, access, assignment, day,
                     input.obligations(), input.observations(), input.cashiers(), verified);
             if (!input.equals(load(organization, day))) throw new Unavailable();
+            if (cutoffs!=null) cutoffs.remember(assignment,summary);
             return summary;
         });
     }

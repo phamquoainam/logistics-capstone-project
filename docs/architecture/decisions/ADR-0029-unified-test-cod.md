@@ -3,7 +3,7 @@
 Owner decision, 2027-01-01. Accepted for Goal 4.1 LOCAL/TEST implementation.
 This amendment covers only the explicit TEST profile on its own restored V122
 database. It does not change defaults on earlier installations, add a user
-grant, authorize commercial payments or change the DEC-19 daily cutoff.
+grant, authorize commercial payments or change the default DEC-19 daily cutoff.
 
 ## Beneficiary and ownership
 
@@ -43,7 +43,15 @@ team delegation unchanged. No equivalent organization grant is needed
 for a verified Personal owner.
 
 The baseline still closes a Vietnam business day only after its exclusive
-end. No manual cutoff, simulated clock, DEC-09 activation or additional
+end. The owner approved one exception for the isolated unified TEST profile at
+`https://localhost:44443` with V125. Both the configured demo origin and
+the deployment origin must match. The current-day Finance preview captures
+PostgreSQL time as an exclusive end. Only its actor and beneficiary may
+close that snapshot. A superseded or lost preview requires another preview.
+An uncertain close requires lookup of its original receipt first.
+One period per beneficiary and business date remains the limit. The next
+period starts at the previous early cutoff. Late items carry forward.
+There is no client-selected time, simulated clock, DEC-09 activation or additional
 counter payment flow. See [Spec017](../../../specs/017-cod-collection-cashier-remittance/spec.md)
 and [Spec019](../../../specs/019-cod-reconciliation-merchant-settlement/design.md).
 Migration tests and channel tests are separate from same-shipment acceptance.

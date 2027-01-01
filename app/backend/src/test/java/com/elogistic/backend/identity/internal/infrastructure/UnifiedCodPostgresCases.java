@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 final class UnifiedCodPostgresCases {
     static void cancelDropOff(javax.sql.DataSource source, UUID customer, String database) {
+        cutoffGuards(source);
         var login=S003CustomerBrowserRuntime.operationsCustomerControlCredentials();
         var admission=new BusinessContactPostgresCases(source,customer,login.password(),java.time.Clock.systemUTC())
                 .customerAdmission();
@@ -122,7 +123,54 @@ final class UnifiedCodPostgresCases {
         ownerStatements.validate();
         assertEquals(0,ownerStatements.migrate().migrationsExecuted);
         assertEquals(before,jdbc.queryForObject(authority,String.class));
-        return ownerStatements;
+        var cutoff=Flyway.configure().configuration(ownerStatements.getConfiguration()).target("125");
+        params.put("unifiedCodTestDatabase","wrong");
+        assertThrows(FlywayException.class,()->cutoff.placeholders(params).load().migrate());
+        params.put("unifiedCodTestDatabase",db.name());
+        var periods=cutoff.placeholders(params).load();
+        assertEquals(1,periods.migrate().migrationsExecuted);
+        periods.validate();
+        assertEquals(0,periods.migrate().migrationsExecuted);
+        assertEquals(history,jdbc.queryForObject(snapshot,String.class));
+        assertTrue(jdbc.queryForObject("""
+            SELECT NOT has_function_privilege('finance.guard_reconciliation_window()','EXECUTE')
+             AND NOT has_table_privilege('finance.cod_reconciliation_period','UPDATE,DELETE,TRUNCATE,TRIGGER')
+             AND EXISTS (SELECT FROM pg_trigger WHERE tgrelid='finance.cod_reconciliation_period'::regclass
+                      AND tgname='cod_reconciliation_complete' AND tgdeferrable AND tginitdeferred)
+            """,Boolean.class));
+        return periods;
+    }
+
+    // Roll back the header probe. It is not evidence for a real reconciliation.
+    private static void cutoffGuards(javax.sql.DataSource source) {
+        var jdbc=new JdbcTemplate(source);
+        var tx=new org.springframework.transaction.support.TransactionTemplate(
+                new org.springframework.jdbc.datasource.DataSourceTransactionManager(source));
+        var owner=jdbc.queryForObject("SELECT id FROM finance.cod_beneficiary ORDER BY id LIMIT 1",UUID.class);
+        var actor=UUID.randomUUID();
+        var end=jdbc.queryForObject("SELECT clock_timestamp()",java.sql.Timestamp.class).toInstant();
+        var zone=java.time.ZoneId.of("Asia/Ho_Chi_Minh");
+        var date=end.atZone(zone).toLocalDate();
+        var start=date.atStartOfDay(zone).toInstant();
+        var digest="ab".repeat(32);
+        String insert="""
+            INSERT INTO finance.cod_reconciliation_period
+              (id,organization_id,business_date,zone_id,starts_at,ends_at,policy_version,
+               assignment_id,assignment_version,revision,snapshot_digest,line_count,matched_vnd,actor_id,
+               original_key,audit_id)
+            VALUES (gen_random_uuid(),?,?,'Asia/Ho_Chi_Minh',?,?,'DEC-19',
+                    gen_random_uuid(),1,1,decode(?,'hex'),1,0,?,gen_random_uuid(),gen_random_uuid())
+            """;
+        var denied=assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
+                ()->jdbc.update(insert,owner,date,java.sql.Timestamp.from(start),java.sql.Timestamp.from(end),digest,actor));
+        assertTrue(denied.getMessage().contains("RECONCILIATION_PREVIEW_REQUIRED"));
+        tx.executeWithoutResult(status->{
+            var marker=owner+"/"+actor+"/"+digest+"/"+(end.getEpochSecond()*1_000_000+end.getNano()/1000);
+            jdbc.queryForObject("SELECT set_config('finance.demo_preview',?,true)",String.class,marker);
+            assertTrue(jdbc.queryForObject(insert+" RETURNING demo_cutoff",Boolean.class,owner,date,
+                    java.sql.Timestamp.from(start),java.sql.Timestamp.from(end),digest,actor));
+            status.setRollbackOnly();
+        });
     }
 
     // roadServiceBookingIsolated already provisioned verified TEST owners at V122.

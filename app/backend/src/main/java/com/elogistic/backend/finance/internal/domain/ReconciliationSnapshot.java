@@ -131,7 +131,7 @@ public final class ReconciliationSnapshot {
         var view = classifyAll(resource, issuer, assignment, day, obligations, rows, actors, verified);
         int matched = Math.toIntExact(view.entries().stream().filter(e -> e.result() == Result.MATCHED).count());
         return new CodReconciliationPreview.Summary(assignment.organizationId(), day.date(), view.entries().size(),
-                matched, view.matchedVnd(), view.digest());
+                matched, view.matchedVnd(), view.digest(), day.early() ? day.cutoff() : null);
     }
 
     private static Snapshot classifyAll(Object resource, CodReconciliationAccess issuer,
@@ -196,10 +196,10 @@ public final class ReconciliationSnapshot {
             if (proof.resolution().isEmpty()) return Result.DISCREPANCY;
             if (!day.knownBeforeCutoff(proof.resolution().orElseThrow().time())) return Result.AFTER_CUTOFF;
         }
-        var earliest = CodReconciliationDay.earliestMatchDay(day.zone(), proof.parcels(), proof.pods(),
-                proof.delivered().orElseThrow(), line.collection().time(),
-                line.submission().orElseThrow().time(), line.count().orElseThrow().time());
-        return earliest.date().isAfter(day.date()) ? Result.AFTER_CUTOFF : Result.MATCHED;
+        // Cash was already projected as of the exclusive cutoff. Delivery and each POD may be recorded later.
+        return day.knownBeforeCutoff(proof.delivered().orElseThrow())
+                && proof.pods().values().stream().allMatch(day::knownBeforeCutoff)
+                ? Result.MATCHED : Result.AFTER_CUTOFF;
     }
 
     private static IllegalArgumentException invalid() {

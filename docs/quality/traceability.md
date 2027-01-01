@@ -9803,3 +9803,8 @@ provisioning, rejection, replay, audit and revocation. The upgrade test checks
 that the function authority and current grants survive V124. `CodHistoryTests` and
 `MerchantStatementReadTests` cover the read boundary. These are scoped
 checks, not evidence of a complete Booking-to-Statement run.
+
+V125 uses the same isolated upgrade suite. `ReconciliationJournalTests`
+covers the preview boundary, carry-forward and midnight. `SettlementPeriodTests`
+checks settlement regressions. `ReconciliationReceiptHttpTests` and
+`reconciliation-read.spec.ts` exercise the optional cutoff contract.

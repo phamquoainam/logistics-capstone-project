@@ -263,7 +263,8 @@ public class ReconciliationJournalTests {
                 closed_at timestamp with time zone default clock_timestamp(),xmin bigint default 1);
             ALTER TABLE finance.cod_reconciliation_line ADD (
                 shipment_id uuid, collection_id uuid,request_id uuid,count_receipt_id uuid,discrepancy_id uuid,
-                evidence_digest binary(32),expected_vnd bigint,collected_vnd bigint,accepted_vnd bigint,exclusion_reason text);
+                evidence_digest binary(32),expected_vnd bigint,collected_vnd bigint,accepted_vnd bigint,exclusion_reason text,
+                xmin bigint default 1);
             CREATE TABLE finance.cod_discrepancy_revision(
                 id uuid,case_id uuid,revision bigint,obligation_id uuid,source_ref uuid,source_version bigint,
                 reason_code text,decision text,actor_id uuid,original_key uuid,audit_id uuid);
@@ -308,7 +309,6 @@ public class ReconciliationJournalTests {
         var secondCash=countedShipment(second,secondParcel);
         var heldCash=countedShipment(held,heldParcel);
         closeSchema();
-        db.execute("alter table finance.cod_reconciliation_line add xmin bigint default 1");
         review(second,2,reviewer,false,true,false);
         var checks=new JdbcReconciliationSources(source,access->{
             var receipt=access.requireCurrent(TransactionSynchronizationManager.getResource(source));
@@ -367,6 +367,114 @@ public class ReconciliationJournalTests {
         // A later clearance cannot change a closed period.
         review(held,3,reviewer,false,false,false);
         assertEquals(accepted,tx.execute(s->JdbcSettlementPeriod.closed(db,day.zone(),org,day.date())));
+    }
+
+    @Test void earlyCutoffRequiresBothExactOriginsAndTheUnifiedTestComposition() {
+        var env=new org.springframework.mock.env.MockEnvironment();
+        assertFalse(UnifiedCodConfiguration.demoCutoff(env));
+        String demo="https://localhost:44443";
+        env.setProperty("finance.unified.demo-cutoff-origin",demo);
+        env.setProperty("G4_ORIGIN",demo);
+        assertThrows(IllegalStateException.class,()->UnifiedCodConfiguration.demoCutoff(env));
+        env.setProperty("shipping.pilot.unified-cod-enabled","true");
+        env.setProperty("shipping.pilot.cod-review-coverage-enabled","true");
+        env.setProperty("shipping.pilot.environment","TEST");
+        env.setProperty("identity.finance-charges.environment","TEST");
+        env.setProperty("identity.finance-charges.enabled","true");
+        env.setProperty("customer.rollout","SANDBOX");
+        assertTrue(UnifiedCodConfiguration.demoCutoff(env));
+        env.setProperty("G4_ORIGIN","https://localhost:34443");
+        assertThrows(IllegalStateException.class,()->UnifiedCodConfiguration.demoCutoff(env));
+        env.setProperty("finance.unified.demo-cutoff-origin","https://localhost:34443");
+        assertThrows(IllegalStateException.class,()->UnifiedCodConfiguration.demoCutoff(env));
+    }
+
+    @Test void earlyPreviewBindsExactDatabaseTimeAndReplaysOnlyAfterACommittedClose() {
+        collect();
+        submit(request,null,day.start());
+        count(request,100,cashier);
+        closeSchema();
+        db.execute("ALTER TABLE finance.cod_reconciliation_period ADD demo_cutoff boolean default true");
+        journal=new JdbcReconciliationJournal(source,"TEST",null,new ReconciliationCutoffs(true));
+        var writer=new JdbcReconciliationClose(source,"TEST",day.zone(),stableChecks,journal);
+        var at=day.start().plusSeconds(3600).plusNanos(123456000);
+        try {
+            testClock.set(at.minusSeconds(1));
+            var stale=reviewed();
+            testClock.set(at);
+            var cmd=reviewed();
+            assertNotEquals(stale.digest(),cmd.digest());
+            assertThrows(Conflict.class,()->tx.execute(s->writer.close(closing,stale)));
+            assertThrows(Conflict.class,()->tx.execute(s->close.close(closing,cmd)));
+            testClock.set(at.plusSeconds(10));
+            // The query must retain new obligations exactly at the boundary for the next close.
+            var late=randomUUID();
+            obligation(late,org);
+            db.update("UPDATE finance.cod_obligation SET created_at=? WHERE id=?",at,late);
+            var receipt=tx.execute(s->writer.close(closing,cmd));
+            assertEquals(1,receipt.lines());
+            assertEquals(100,receipt.matchedVnd());
+            assertEquals(at.plusSeconds(10),receipt.closedAt());
+            assertEquals(at,db.queryForObject("SELECT ends_at FROM finance.cod_reconciliation_period",
+                    java.sql.Timestamp.class).toInstant());
+            assertEquals(receipt,tx.execute(s->close.close(closing,cmd)));
+            assertEquals(receipt.period(),tx.execute(s->JdbcSettlementPeriod.closed(db,day.zone(),org,day.date())).id());
+            var next=new CodReconciliationDay(day.date().plusDays(1),day.zone());
+            var resumed=new ReconciliationCutoffs(false).window(db,closing.issued,next,null);
+            assertEquals(at,resumed.start());
+            assertEquals(next.cutoff(),resumed.cutoff());
+            var summary=tx.execute(s->journal.previews(day.zone(),stableChecks).preview(new Reader(),org,next.date()));
+            assertEquals(1,summary.lineCount());
+            assertEquals(0,summary.matchedCount());
+            assertNull(summary.demoCutoff());
+        } finally { testClock.remove(); }
+    }
+
+    @Test void midnightInvalidatesAnEarlyPreviewAndRequiresANewDailySnapshot() {
+        collect();
+        submit(request,null,day.start());
+        count(request,100,cashier);
+        closeSchema();
+        journal=new JdbcReconciliationJournal(source,"TEST",null,new ReconciliationCutoffs(true));
+        var writer=new JdbcReconciliationClose(source,"TEST",day.zone(),stableChecks,journal);
+        try {
+            testClock.set(day.cutoff().minusSeconds(1));
+            var early=reviewed();
+            testClock.set(day.cutoff());
+            assertThrows(Conflict.class,()->tx.execute(s->writer.close(closing,early)));
+            var daily=reviewed();
+            assertNotEquals(early.digest(),daily.digest());
+            var receipt=tx.execute(s->writer.close(closing,daily));
+            assertEquals(day.cutoff(),receipt.closedAt());
+            assertEquals(day.cutoff(),db.queryForObject("SELECT ends_at FROM finance.cod_reconciliation_period",
+                    java.sql.Timestamp.class).toInstant());
+        } finally { testClock.remove(); }
+    }
+
+    @Test void exactCutoffExcludesLatePodRecordingAndRolledBackPreviewCannotClose() {
+        collect();
+        submit(request,null,day.start());
+        count(request,100,cashier);
+        closeSchema();
+        journal=new JdbcReconciliationJournal(source,"TEST",null,new ReconciliationCutoffs(true));
+        var writer=new JdbcReconciliationClose(source,"TEST",day.zone(),stableChecks,journal);
+        var at=day.start().plusSeconds(3600);
+        var pod=new CodReconciliationDay.EvidenceTime(day.start(),at);
+        JdbcReconciliationJournal.Sources checks=(scope,period,items)->items.stream()
+                .map(o->new Checks(o,Set.of(parcel),Map.of(parcel,pod),Optional.of(o.time()),
+                        Restriction.CLEAR,o.time(),orgReview,itemReview)).toList();
+        try {
+            testClock.set(at);
+            var preview=journal.previews(day.zone(),checks);
+            var summary=tx.execute(s->preview.preview(new Reader(),org,day.date()));
+            assertEquals(at,summary.demoCutoff());
+            assertEquals(0,summary.matchedCount());
+            testClock.set(at.plusSeconds(1));
+            assertEquals(1,tx.execute(s->preview.preview(new Reader(),org,day.date())).matchedCount());
+            var rolledBack=tx.execute(s->{ var cmd=reviewed(); s.setRollbackOnly(); return cmd; });
+            assertThrows(Conflict.class,()->tx.execute(s->writer.close(closing,rolledBack)));
+            assertEquals(0,db.queryForObject("SELECT count(*) FROM finance.cod_reconciliation_period",Integer.class));
+        } finally { testClock.remove(); }
     }
 
     @Test void closesOnePeriodAndRecoversOnlyTheOriginalReceipt() {

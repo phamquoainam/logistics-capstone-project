@@ -1,12 +1,16 @@
 package com.elogistic.backend.finance.api;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
 
 /** Read-only projection for an open day. A digest identifies reviewed inputs and never authorizes closing. */
 public interface CodReconciliationPreview {
     record Summary(UUID organization, LocalDate day, int lineCount, int matchedCount,
-                   long matchedVnd, String digest) {
+                   long matchedVnd, String digest, Instant demoCutoff) {
+        public Summary(UUID organization, LocalDate day, int lineCount, int matchedCount, long matchedVnd, String digest) {
+            this(organization, day, lineCount, matchedCount, matchedVnd, digest, null);
+        }
         public Summary {
             if (organization == null || organization.equals(new UUID(0,0)) || day == null
                     || lineCount < 1 || matchedCount < 0 || matchedCount > lineCount

@@ -73,8 +73,17 @@ class UnifiedCodConfiguration extends JdbcReviewedFreightCharges {
         return new JdbcReconciliationSources(db,collected,pending,Optional.of(reviews.store));
     }
 
-    @Bean JdbcReconciliationJournal unifiedReconciliationJournal(DataSource db,ReconciliationDeliveryEvidence.Cancellations cancelled) {
-        return new JdbcReconciliationJournal(db,"TEST",cancelled);
+    static boolean demoCutoff(Environment env) {
+        String origin=env.getProperty("finance.unified.demo-cutoff-origin");
+        if (origin==null || origin.isEmpty()) return false;
+        if (!active(env) || !"https://localhost:44443".equals(origin) || !origin.equals(env.getProperty("G4_ORIGIN")))
+            throw new IllegalStateException("UNIFIED_DEMO_TARGET_REQUIRED");
+        return true;
+    }
+
+    @Bean JdbcReconciliationJournal unifiedReconciliationJournal(DataSource db,
+            ReconciliationDeliveryEvidence.Cancellations cancelled,Environment env) {
+        return new JdbcReconciliationJournal(db,"TEST",cancelled,new ReconciliationCutoffs(demoCutoff(env)));
     }
 
     @Bean CodReconciliationPreview unifiedReconciliationPreview(JdbcReconciliationJournal journal,JdbcReconciliationSources sources) {

@@ -32,7 +32,9 @@ public final class ReconciliationPreviewHttp {
         this.previews = Objects.requireNonNull(previews);
     }
 
-    record Preview(String businessDate, int lineCount, int matchedCount, String matchedVnd, String snapshotDigest) {
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    record Preview(String businessDate, int lineCount, int matchedCount, String matchedVnd, String snapshotDigest,
+                   String demoCutoff) {
         @Override public String toString() { return "ReconciliationPreview[redacted]"; }
     }
 
@@ -49,7 +51,8 @@ public final class ReconciliationPreviewHttp {
         if (result == null || !organization.equals(result.organization()) || !day.equals(result.day()))
             throw new CodReconciliationReceipts.Unavailable();
         return response(200).body(new Preview(day.toString(), result.lineCount(), result.matchedCount(),
-                Long.toString(result.matchedVnd()), result.digest()));
+                Long.toString(result.matchedVnd()), result.digest(),
+                result.demoCutoff() == null ? null : result.demoCutoff().toString()));
     }
 
     @ExceptionHandler(Exception.class)

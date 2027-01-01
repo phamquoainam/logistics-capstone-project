@@ -6,6 +6,13 @@ DESIGN_CANDIDATE / runtime NOT_IMPLEMENTED. [Spec](spec.md), [tasks](tasks.md).
 
 BE: Eligibility recheck/unique closed membership/cutoff/dispute/payout evidence.
 
+Goal 4.1 TEST exception per [ADR-0029](../../docs/architecture/decisions/ADR-0029-unified-test-cod.md).
+Only the enabled 44443 preview for today returns optional `demoCutoff`
+(UTC instant, exclusive). The UI displays it in Vietnam time before confirmation.
+Close accepts the original snapshot digest, never a timestamp supplied by the user.
+V125 binds the window and prevents overlap. Settlement reads the persisted bounds.
+Authorization, review, deduction and payout separation are unchanged.
+
 FE: Finance preview/close/approve; Merchant đối chiếu/chứng từ/dispute; source app/frontend/web, native app/frontend/shipper-mobile chỉ khi applicable.
 
 Data: Closed snapshot bất biến; payout/adjustment mới tham chiếu gốc. Một artifact/chín domain; domain api/internal, workflow chỉ public API. Identity không phụ thuộc compile-time vòng sang Merchant; authority bridge phải được review trước code; không sửa ArchUnit để cho import nội bộ.

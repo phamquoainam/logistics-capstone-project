@@ -41,10 +41,12 @@ export function businessDate(value: unknown): value is string {
 
 export type ReconciliationPreview = Readonly<{
   businessDate: string; lineCount: number; matchedCount: number; matchedVnd: string; snapshotDigest: string;
+  demoCutoff?: string;
 }>;
 
 export function previewSummary(value: unknown, day: string): ReconciliationPreview {
-  if (!businessDate(day) || !shape(value, 'businessDate lineCount matchedCount matchedVnd snapshotDigest')
+  const fields = 'businessDate lineCount matchedCount matchedVnd snapshotDigest';
+  if (!businessDate(day) || !(shape(value, fields) || shape(value, fields + ' demoCutoff'))
     || value.businessDate !== day || !amount(value.matchedVnd)
     || typeof value.snapshotDigest !== 'string' || !/^[0-9a-f]{64}$/.test(value.snapshotDigest)
     || typeof value.lineCount !== 'number' || !Number.isInteger(value.lineCount)
@@ -53,6 +55,13 @@ export function previewSummary(value: unknown, day: string): ReconciliationPrevi
     || value.matchedCount < 0 || value.matchedCount > value.lineCount
     || BigInt(value.matchedVnd) < BigInt(value.matchedCount)
     || value.matchedCount === 0 && value.matchedVnd !== '0') throw invalid();
+  if (Object.hasOwn(value, 'demoCutoff')) {
+    const time = value.demoCutoff;
+    if (typeof time !== 'string' || !/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,6})?Z$/.test(time)
+      || !businessDate(time.slice(0, 10)) || new Intl.DateTimeFormat('sv-SE', {
+        timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit',
+      }).format(new Date(time)) !== day) throw invalid();
+  }
   return value as ReconciliationPreview;
 }
 

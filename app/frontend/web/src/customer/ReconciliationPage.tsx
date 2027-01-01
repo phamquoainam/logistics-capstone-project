@@ -178,6 +178,8 @@ function Preview({ data, close }: { data: ReconciliationPreview; close?: () => v
       </div>
       <div><span>Tổng tạm khớp</span><strong>{vnd(data.matchedVnd)}</strong></div>
     </header>
+    {data.demoCutoff && <p className="rc-reference">Kỳ demo tính đến trước <time dateTime={data.demoCutoff}>
+      {clock.format(new Date(data.demoCutoff))}</time> (giờ Việt Nam). Các khoản phát sinh từ mốc này chuyển sang kỳ sau.</p>}
     <p className="rc-reference">Còn {amount.format(data.lineCount - data.matchedCount)} vận đơn chưa khớp. Số liệu có thể thay đổi trước khi chốt kỳ.</p>
     {close && <div className="rc-confirm">
       <label><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />

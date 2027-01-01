@@ -308,9 +308,15 @@ final class JdbcSettlementPeriod implements CodSettlementPreview, CodSettlementP
             var digest = rs.getBytes("snapshot_digest");
             int expected = rs.getInt("line_count");
             long total = rs.getLong("matched_vnd");
+            var start=rs.getTimestamp("starts_at").toInstant();
+            var end=rs.getTimestamp("ends_at").toInstant();
+            var midnight=date.atStartOfDay(zone).toInstant();
+            var next=date.plusDays(1).atStartOfDay(zone).toInstant();
             if (id==null || digest==null || digest.length!=32 || total<=0 || expected<=0
-                    || !date.atStartOfDay(zone).toInstant().equals(rs.getTimestamp("starts_at").toInstant())
-                    || !date.plusDays(1).atStartOfDay(zone).toInstant().equals(rs.getTimestamp("ends_at").toInstant()))
+                    || start.isAfter(midnight) || !end.isAfter(midnight) || end.isAfter(next)
+                    || (end.isBefore(next) && !Boolean.TRUE.equals(jdbc.queryForObject(
+                        "SELECT demo_cutoff FROM finance.cod_reconciliation_period WHERE id=?",Boolean.class,id)))
+                    || (start.isBefore(midnight) && !start.equals(ReconciliationCutoffs.start(jdbc,organization,date,zone))))
                 throw unavailable();
             Set<UUID> obligations = new HashSet<>(), shipments = new HashSet<>();
             var lines = new LinkedHashSet<ClosedLine>();
