@@ -2346,6 +2346,10 @@ REQUIRED[BASE + 'finance.internal.infrastructure.JdbcOriginalCodReceiptsTests'] 
     'unconfirmedCashOrMismatchedAmountNeverProvesPayment',
 ]
 REQUIRED[BASE + 'finance.internal.infrastructure.ReconciliationJournalTests'] = [
+    'earlyCutoffRequiresBothExactOriginsAndTheUnifiedTestComposition',
+    'earlyPreviewBindsExactDatabaseTimeAndReplaysOnlyAfterACommittedClose',
+    'exactCutoffExcludesLatePodRecordingAndRolledBackPreviewCannotClose',
+    'midnightInvalidatesAnEarlyPreviewAndRequiresANewDailySnapshot',
     'unifiedJournalExcludesConfirmedCancellationsAndRejectsConflictingCash',
     'batchSourceNeedsCompleteIndependentOpening',
     'closesEligibleLinesWhenAnotherShipmentIsOnHold',
@@ -2750,6 +2754,7 @@ REQUIRED[BASE + 'workflow.internal.web.NonCodCollectionModeTestHostTests'] = [
     'rejectsCodMissingReleaseWrongBindingAndLateRevocation',
 ]
 REQUIRED[BASE + 'workflow.internal.web.ReconciliationReceiptHttpTests'] = [
+    'previewOnlyDisclosesTheServerCutoffAndRejectsCallerSelectedTime',
     'blocksAmbiguousSelectorsAndCallerSuppliedAuthorityBeforeLookup',
     'blocksInvalidPageAndDisallowsSupplyingReceiptKeysToHistory',
     'closeNeverAcceptsCallerTotalsDuplicateKeysQueryOrInvalidAuthorization',
