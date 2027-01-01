@@ -35,6 +35,13 @@ ownership or current scoped Merchant entitlements. Approval and simulated
 payment are separate acts by different people. A successful payment requires
 a committed receipt. Never derive net payout from a client total.
 
+V124 enables the existing offline TEST operator to grant or revoke
+`cod.statement.read` for the active initial owner of an active TEST
+Merchant. A grant requires an existing organization-level dashboard grant.
+The migration assigns nothing, preserves function privileges and leaves
+team delegation unchanged. No equivalent organization grant is needed
+for a verified Personal owner.
+
 The baseline still closes a Vietnam business day only after its exclusive
 end. No manual cutoff, simulated clock, DEC-09 activation or additional
 counter payment flow. See [Spec017](../../../specs/017-cod-collection-cashier-remittance/spec.md)

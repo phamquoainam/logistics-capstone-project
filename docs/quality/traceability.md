@@ -9798,6 +9798,8 @@ bổ sung bằng chứng giao diện C11. Mẫu C13 chỉ có đối chiếu Web
 Spec005, Spec017 and Spec019. V123 upgrade and baseline rejection are covered
 by `IdentityGrantApplicationTests.unifiedCodPreservesTestBaseline`.
 `roadServiceBookingIsolated` covers service variants, multi-parcel Booking,
-replay and pre-intake cancellation. `CodHistoryTests` and
+replay and pre-intake cancellation. It also verifies V124 owner-only statement
+provisioning, rejection, replay, audit and revocation. The upgrade test checks
+that the function authority and current grants survive V124. `CodHistoryTests` and
 `MerchantStatementReadTests` cover the read boundary. These are scoped
 checks, not evidence of a complete Booking-to-Statement run.
