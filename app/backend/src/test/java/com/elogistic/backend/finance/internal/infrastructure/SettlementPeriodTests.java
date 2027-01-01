@@ -22,6 +22,7 @@ import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.support.TestPropertySourceUtils;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -30,6 +31,36 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Isolated V97 query contract. H2 aliases do not prove PostgreSQL locking or signed admission. */
 public class SettlementPeriodTests {
+    @Test void unifiedFinanceUsesOneJournalAndRequiresExplicitTestActivation() {
+        for (boolean enabled : List.of(false,true)) {
+            try (var context=new org.springframework.context.annotation.AnnotationConfigApplicationContext()) {
+                var env=context.getEnvironment();
+                env.setActiveProfiles("customer","identity","postgres","test");
+                TestPropertySourceUtils.addInlinedPropertiesToEnvironment(context,
+                        "shipping.pilot.unified-cod-enabled="+enabled,"shipping.pilot.cod-review-coverage-enabled=true",
+                        "identity.finance-charges.enabled=true","identity.finance-charges.environment=TEST",
+                        "shipping.pilot.environment=TEST","customer.rollout=SANDBOX");
+                context.registerBean(javax.sql.DataSource.class,()->source);
+                context.registerBean(com.elogistic.backend.finance.api.CodBeneficiaryScope.PayoutPlan.class,
+                        ()->(a,b,c,d,e,f,g)->{ throw new SecurityException(); });
+                context.registerBean(com.elogistic.backend.finance.api.ReconciliationDeliveryEvidence.class,
+                        ()->a->{ throw new SecurityException(); });
+                context.registerBean(com.elogistic.backend.finance.api.ReconciliationDeliveryEvidence.PendingReads.class,
+                        ()->a->{ throw new SecurityException(); });
+                context.registerBean(com.elogistic.backend.finance.api.ReconciliationDeliveryEvidence.Cancellations.class,
+                        ()->(a,b)->{ throw new SecurityException(); });
+                context.register(UnifiedCodConfiguration.class);
+                context.refresh();
+                for (var port : List.of(JdbcReconciliationJournal.class,JdbcControlRevisions.class,
+                        JdbcDiscrepancyResolutions.class,JdbcFreightDeductionApproval.class,JdbcSettlementPeriod.class,
+                        JdbcSettlementApproval.class,JdbcSettlementPayout.class,JdbcSettlementHistory.class,
+                        JdbcSimulatedPayoutReceipts.class)) {
+                    assertEquals(enabled?1:0,context.getBeanNamesForType(port).length,port.getName());
+                }
+            }
+        }
+    }
+
     private final JdbcDataSource source = new JdbcDataSource();
     private final JdbcTemplate db = new JdbcTemplate(source);
     private final UUID org=randomUUID(), period=randomUUID(), first=randomUUID(), second=randomUUID();

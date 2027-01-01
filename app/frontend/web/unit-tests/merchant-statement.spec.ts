@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { shipmentCod, statementDetail, statementList, statementOnDate } from '../src/customer/merchant-statement-data';
+import { codHistory, shipmentCod, statementDetail, statementList, statementOnDate } from '../src/customer/merchant-statement-data';
 import { parseBusinessContexts, businessPermissions } from '../src/customer/business-data';
 import { createCustomerClient } from '../src/customer/client';
 
@@ -155,5 +155,40 @@ test('uses same-origin authenticated POST, refuses cacheable data and never retr
     expect(calls).toHaveLength(5);
     expect(calls[4].path).toBe('/api/v1/customer/organizations/' + organization + '/cod-statements/shipment');
     expect(calls[4].init).toMatchObject({ method: 'POST', cache: 'no-store', body: JSON.stringify(selector) });
+    await expect(client.readStatement(context, { page: 0 })).rejects.toThrow('RESOURCE_NOT_FOUND');
+    await expect(client.readStatement(null, { page: -1 })).rejects.toThrow('VALIDATION_FAILED');
+    await expect(client.readStatement(null, { page: 0, account: settlement } as { page: number })).rejects.toThrow('VALIDATION_FAILED');
+    expect(calls).toHaveLength(5);
+    await expect(client.readStatement(null, { page: 0 })).rejects.toThrow('RESOURCE_NOT_FOUND');
+    expect(calls[5].path).toBe('/api/v1/customer/cod-statements/history');
+    expect(calls[5].init).toMatchObject({ method: 'POST', cache: 'no-store', body: '{"page":"0"}' });
   } finally { client.dispose(); }
+});
+
+test('personal reads never accept organization facts or a collection on a cancelled obligation', () => {
+  const personal = { ...header, organization: null };
+  expect(statementList([personal], null, businessDate)).toEqual([personal]);
+  expect(() => statementList([header], null, businessDate)).toThrow('RESPONSE_INVALID');
+  expect(() => statementDetail({ ...detail, summary: personal }, organization, settlement)).toThrow('RESPONSE_INVALID');
+  const cancelled = { organization: null, shipment: shipment.reference, amountVnd: shipment.amountVnd, collected: false,
+    remitted: false, reconciliation: 'CANCELLED', settlement: null, businessDate: null, payment: null };
+  expect(shipmentCod(cancelled, null, shipment.reference)).toEqual(cancelled);
+  expect(() => shipmentCod({ ...cancelled, collected: true }, null, shipment.reference)).toThrow('RESPONSE_INVALID');
+});
+
+test('history requires exact gross and net, a single owner, unique rows and no private fields', () => {
+  const totals = { collectedVnd: '53000', pendingReconciliationVnd: '0', heldVnd: '0', pendingSettlementVnd: '0',
+    pendingPayoutVnd: '50000', paidVnd: '0', deductionsVnd: '3000' };
+  const cash = { shipment: shipment.reference, recordedAt: '2026-12-18T00:00:00Z', grossVnd: '53000',
+    reconciliation: 'MATCHED', businessDate, payment: null, netVnd: null, deductionsVnd: null };
+  const transfer = { shipment: null, recordedAt: '2026-12-19T02:00:00Z', grossVnd: '53000',
+    reconciliation: null, businessDate, payment: 'AWAITING_RESULT', netVnd: '50000', deductionsVnd: '3000' };
+  const page = { organization: null, page: 0, total: 2, totals, transactions: [transfer, cash] };
+  expect(codHistory(page, null, 0)).toEqual(page);
+  for (const bad of [{ ...page, organization }, { ...page, totals: { ...totals, paidVnd: '50000' } },
+    { ...page, transactions: [cash, cash] }, { ...page, transactions: [cash, { ...transfer, netVnd: '53000' }] },
+    { ...page, transactions: [{ ...cash, reconciliation: 'HOLD' }, transfer] },
+    { ...page, transactions: [{ ...cash, accountId: organization }, transfer] }, { ...page, page: 1 }, { ...page, total: 3 }]) {
+    expect(() => codHistory(bad, null, 0)).toThrow('RESPONSE_INVALID');
+  }
 });

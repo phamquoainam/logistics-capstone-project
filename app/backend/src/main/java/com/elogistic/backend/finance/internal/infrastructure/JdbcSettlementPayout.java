@@ -65,6 +65,16 @@ final class JdbcSettlementPayout implements CodSettlementPayout {
         if (command==null || command.command().action()!=Action.PAYOUT) throw unavailable();
         var result=request(access,new Request(command.command().organization(),command.settlement(),
                 command.reference(),command.revision(),command.digest(),command.command().key()));
+        return receipt(command,result);
+    }
+
+    CodSettlementReceipts.Receipt recoverOriginal(CodSettlementAccess access, CodSettlementReceipts.Original command) {
+        if (command==null || command.command().action()!=Action.PAYOUT) throw unavailable();
+        return receipt(command,recover(access,new Request(command.command().organization(),command.settlement(),
+                command.reference(),command.revision(),command.digest(),command.command().key())));
+    }
+
+    private static CodSettlementReceipts.Receipt receipt(CodSettlementReceipts.Original command, Receipt result) {
         var stage=switch (result.status()) {
             case AWAITING_RESULT -> Stage.PAYOUT_REQUESTED;
             case PAID -> Stage.SUCCEEDED;

@@ -117,7 +117,7 @@ public final class JdbcCourierCodCollections implements CourierCodCollections {
               AND o.policy_version=? AND o.currency='VND' AND o.amount_vnd=?
             """, collection, load.evidence().attempt().id(), load.delivery().courierId(), command.key(),
                 command.cash().confirmed(), command.method().name(), terms.obligation().id(),
-                terms.obligation().version(), booking.shipmentId(), environment, booking.organizationId(),
+                terms.obligation().version(), booking.shipmentId(), environment, CodBeneficiaries.resolve(jdbc, booking),
                 booking.quoteId(), booking.operationKey(), booking.policyVersion(), command.cash().received().minorUnits());
         if (inserted != 1) throw denied();
         for (var pod : load.evidence().pods()) {

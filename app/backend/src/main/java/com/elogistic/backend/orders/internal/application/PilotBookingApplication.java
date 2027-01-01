@@ -29,7 +29,7 @@ public final class PilotBookingApplication implements PilotShipments {
         store.insert(result);
         drafts.save(d, new ShippingDrafts.Draft(id, a.accountId(), "BOOKED", d.input(), version + 1, d.createdAt(), now),
             "confirmPilotBooking", a.requestId());
-        store.receipt(a.accountId(), key, new PilotShipmentStore.BookingReceipt(id, version, quoteId, shipmentId), bookedAt);
+        store.receipt(a.accountId(), key, new PilotShipmentStore.BookingReceipt(id, version, quoteId, shipmentId), bookedAt, q.codSelection());
         a.requireCurrent();
         a.meaningfulAction();
         return result;

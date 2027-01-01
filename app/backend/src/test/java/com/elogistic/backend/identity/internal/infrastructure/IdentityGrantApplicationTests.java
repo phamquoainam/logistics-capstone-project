@@ -334,6 +334,7 @@ class IdentityGrantApplicationTests {
     @Test void stationReleasePrivateEvidenceFragmentPreservesExistingAuthorityAndHistory()throws Exception{StationReleaseStoragePostgresCases.verify(POSTGRES);}
     @Test void workforceStationReleasePermissionsRemainNativeScopedAndPreserveAcl()throws Exception{StationReleasePermissionPostgresCases.verify(POSTGRES);}
     @Test void workforceAssignmentCatalogPurposeAndExistingIdentityTruth()throws Exception{new AssignmentPermissionCompatibilityPostgresCases(POSTGRES).forwardCatalogPurposeAndExistingIdentityTruth();}
+    @Test void unifiedCodPreservesTestBaseline() throws Exception { UnifiedCodPostgresCases.upgrade(POSTGRES); }
     @Test void roadServiceBookingIsolated() throws Exception {
         new NetworkRegistryPostgresCases(POSTGRES).roadBookings();
     }

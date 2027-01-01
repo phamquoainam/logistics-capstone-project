@@ -39,7 +39,8 @@ public final class SettlementReceiptHttp {
         @Override public String toString() { return "SettlementReceiptView[redacted]"; }
     }
 
-    @PostMapping(value="/api/v1/finance-operations/organizations/{organizationId}/settlements/receipt",
+    @PostMapping(value={"/api/v1/finance-operations/organizations/{organizationId}/settlements/receipt",
+            "/api/v1/finance-operations/beneficiaries/{organizationId}/settlements/receipt"},
             consumes="application/json",produces="application/json")
     public ResponseEntity<View> lookup(@PathVariable String organizationId, HttpServletRequest http) {
         var session=guard.authenticate(http);

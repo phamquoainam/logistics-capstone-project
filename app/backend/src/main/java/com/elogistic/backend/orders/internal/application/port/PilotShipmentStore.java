@@ -10,4 +10,9 @@ public interface PilotShipmentStore {
     Instant bookingTimestamp(Instant requestedAt);
     void insert(Shipment shipment);
     void receipt(UUID owner,UUID key,BookingReceipt receipt,Instant now);
+    default void receipt(UUID owner,UUID key,BookingReceipt receipt,Instant now,
+                         com.elogistic.backend.pricing.api.BusinessQuotes.CodSelection cod) {
+        if (cod != null) throw new IllegalStateException("COD_BOOKING_UNAVAILABLE");
+        receipt(owner,key,receipt,now);
+    }
 }

@@ -29,13 +29,20 @@ public final class JdbcPendingCodDeliveries implements PendingReads {
     }
 
     private List<UUID> members(Pending due) {
-        var ids = jdbc.query("""
+        var personal = due.personalAccount()!=null;
+        var ids = jdbc.query(personal ? """
+            SELECT p.id FROM orders.pilot_shipment s
+            JOIN orders.pilot_parcel p ON p.shipment_id=s.id
+            JOIN orders.pilot_booking_receipt b ON b.shipment_id=s.id AND b.quote_id=s.quote_id AND b.owner_id=s.owner_id
+            WHERE s.id=? AND s.owner_id=? AND s.owner_type='PERSONAL' AND s.organization_id IS NULL AND s.quote_id=?
+              AND b.operation_key=? ORDER BY p.id
+            """ : """
             SELECT p.id FROM orders.pilot_shipment s
             JOIN orders.pilot_parcel p ON p.shipment_id=s.id
             JOIN orders.organization_booking_receipt b ON b.target_id=s.id AND b.quote_id=s.quote_id
             WHERE s.id=? AND s.organization_id=? AND s.owner_type='BUSINESS' AND s.quote_id=?
               AND b.operation_key=? ORDER BY p.id
-            """, (r,n) -> r.getObject(1,UUID.class),due.shipment(),due.organization(),due.quote(),due.bookingKey());
+            """, (r,n) -> r.getObject(1,UUID.class),due.shipment(),personal ? due.personalAccount() : due.organization(),due.quote(),due.bookingKey());
         if (ids.isEmpty() || new HashSet<>(ids).size()!=ids.size() || ids.contains(null)
                 || ids.contains(new UUID(0,0))) throw new Unavailable();
         return List.copyOf(ids);

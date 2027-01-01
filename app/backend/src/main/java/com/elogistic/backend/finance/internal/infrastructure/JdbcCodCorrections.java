@@ -149,7 +149,7 @@ final class JdbcCodCorrections implements CodCorrections {
                     WHERE resolved.case_id=d.case_id AND resolved.revision>1)))
                AND d.xmin IS DISTINCT FROM pg_current_xact_id_if_assigned()::xid
                AND o.organization_id=? AND o.id=? AND o.environment='TEST' AND o.currency='VND'
-               AND o.policy_version='BUSINESS_COD_CASH_V1' AND o.amount_vnd=c.received_vnd
+               AND o.policy_version IN ('BUSINESS_COD_CASH_V1','PERSONAL_COD_CASH_V1') AND o.amount_vnd=c.received_vnd
                AND a.station_id=? AND a.environment='TEST' AND h.shift_id=? AND h.revision=?
                AND h.environment='TEST' AND h.shift_action='OPEN' AND NOT h.closed
             """,(rs,n) -> {

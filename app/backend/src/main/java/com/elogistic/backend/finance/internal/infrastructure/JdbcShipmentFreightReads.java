@@ -40,7 +40,7 @@ public final class JdbcShipmentFreightReads implements ShipmentFreightReads {
               + (rs.getBoolean(2) ? " AND NOT EXISTS (SELECT FROM finance.cod_settlement_deduction d WHERE d.charge_id=o.id)" : "")
               + (rs.getBoolean(3) ? """
                      AND NOT EXISTS (SELECT FROM finance.cod_review_evidence e
-                         WHERE e.organization_id=o.organization_id AND e.shipment_id=o.shipment_id
+                         WHERE (e.organization_id=o.organization_id OR o.owner_type='PERSONAL') AND e.shipment_id=o.shipment_id
                            AND e.kind='BALANCE' AND (e.paid_vnd>0 OR e.deducted_vnd>0))
                     """ : ""));
         var rows = jdbc.queryForList("""

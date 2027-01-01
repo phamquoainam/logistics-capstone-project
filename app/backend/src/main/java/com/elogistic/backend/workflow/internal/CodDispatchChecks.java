@@ -66,12 +66,13 @@ public final class CodDispatchChecks {
         try {
             var booking = orders.requireComplete(scope, environment, items);
             var selection = booking.selection();
-            var edition = BusinessCodQuotePolicy.Edition.BUSINESS_COD_CASH_V1;
+            var edition = booking.personalAccountId() == null ? BusinessCodQuotePolicy.Edition.BUSINESS_COD_CASH_V1
+                    : BusinessCodQuotePolicy.Edition.PERSONAL_COD_CASH_V1;
             if (!shipment.equals(booking.shipment()) || !ids.equals(booking.parcels())
                     || !environment.equals(selection.environment()) || !edition.name().equals(selection.policyVersion())
                     || selection.amountVnd() > edition.maximumVnd) throw unavailable();
             scope.requireCurrent(scope.holder);
-            var bound = new BookedLoad(shipment, booking.organization(), booking.quote(), booking.operation(),
+            var bound = new BookedLoad(shipment, booking.organization(), booking.personalAccountId(), booking.quote(), booking.operation(),
                     environment, edition.name(), new Money(selection.amountVnd(), selection.currency()), ids);
             finance.requireUncollected(resource -> {
                 scope.requireCurrent(resource);

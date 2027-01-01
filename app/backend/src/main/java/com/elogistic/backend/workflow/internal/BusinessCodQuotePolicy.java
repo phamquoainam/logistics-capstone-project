@@ -18,7 +18,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * Additional checks for a new Business COD Drop-off only. Pricing must already
+ * Additional checks for a new Business COD booking. Pricing must already
  * have resolved the real route, parcels, tariff, contract and usable Quote.
  * The original-key receipt path precedes these new-Booking checks.
  */
@@ -27,7 +27,7 @@ final class BusinessCodQuotePolicy {
 
     /** Limits belong to the approved policy edition, never to the generic money type. */
     enum Edition {
-        BUSINESS_COD_CASH_V1(10_000_000L);
+        BUSINESS_COD_CASH_V1(10_000_000L), PERSONAL_COD_CASH_V1(5_000_000L);
 
         final long maximumVnd;
         Edition(long maximumVnd) { this.maximumVnd = maximumVnd; }
@@ -61,6 +61,10 @@ final class BusinessCodQuotePolicy {
 
     /** Supplied by server configuration. No default edition, tenant, amount or activation. */
     static BusinessQuotes.CodPolicy pricing(String environment, Supplier<Policy> policies) {
+        return pricing(environment,policies,() -> false);
+    }
+    static BusinessQuotes.CodPolicy pricing(String environment, Supplier<Policy> policies,
+                                             java.util.function.BooleanSupplier unified) {
         if (!("LOCAL".equals(environment) || "TEST".equals(environment)) || policies == null)
             throw new IllegalArgumentException("COD_POLICY_INVALID");
         return new BusinessQuotes.CodPolicy() {
@@ -70,6 +74,8 @@ final class BusinessCodQuotePolicy {
                 return authorized;
             }
             public BusinessQuotes.CodSelection issue(BusinessQuotes.Access access, Quote priced, long amount, Instant now) {
+                if (priced.pickupSelection() != null && !unified.getAsBoolean())
+                    throw new IllegalStateException("COD_PICKUP_DISABLED");
                 var issued = atQuote(finance(access), priced, policies.get(), amount, now);
                 var policy = issued.policy();
                 return new BusinessQuotes.CodSelection(issued.amount().minorUnits(), issued.amount().currency(),
@@ -79,6 +85,7 @@ final class BusinessCodQuotePolicy {
                 var scope = finance(access);
                 requireScope(scope, stored);
                 var terms = stored.codSelection();
+                if (stored.pickupSelection() != null && !unified.getAsBoolean()) throw new IllegalStateException("COD_PICKUP_DISABLED");
                 if (terms == null || !environment.equals(terms.environment()) || policies.get() == null)
                     throw new IllegalStateException("COD_QUOTE_UNAVAILABLE");
                 selection(stored, environment);
@@ -109,7 +116,7 @@ final class BusinessCodQuotePolicy {
     /** Reconstitute from Pricing's stored row, never from a client echo. */
     static Selection selection(Quote quote, String environment) {
         var value = quote.codSelection();
-        if (value == null || !value.environment().equals(environment))
+        if (value == null || !value.environment().equals(environment) || !Edition.BUSINESS_COD_CASH_V1.name().equals(value.policyVersion()))
             throw new IllegalStateException("COD_QUOTE_UNAVAILABLE");
         var issued = new Policy(Edition.valueOf(value.policyVersion()), value.validFrom(), value.validUntil());
         if (!issued.applies(quote.createdAt())) throw new IllegalStateException("COD_QUOTE_UNAVAILABLE");
@@ -214,7 +221,10 @@ final class BusinessCodQuotePolicy {
         if (policy == null || !policy.applies(now) || !policy.applies(quote.createdAt())
                 || now.isBefore(quote.createdAt()) || quote.expiresAt() == null || !now.isBefore(quote.expiresAt())
                 || !Objects.equals(quote.consumedBy(), consumedBy) || quote.route() == null
-                || quote.route().dropOffCode() == null || quote.route().dropOffCode().isBlank())
+                || policy.edition() != Edition.BUSINESS_COD_CASH_V1
+                || "LOCAL".equals(quote.route().classification())
+                || (quote.pickupSelection() == null ? quote.route().dropOffCode() == null || quote.route().dropOffCode().isBlank()
+                    : quote.route().dropOffCode() != null || !quote.pickupSelection().areaCode().equals(quote.route().originCode())))
             throw new IllegalStateException("COD_QUOTE_UNAVAILABLE");
         access.requireCurrent();
     }

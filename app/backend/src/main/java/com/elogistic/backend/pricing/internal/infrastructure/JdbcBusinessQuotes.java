@@ -40,7 +40,7 @@ public final class JdbcBusinessQuotes implements BusinessQuotes {
         if (cod==null) throw fail(PILOT_DISABLED);
         return cod;
     }
-    private static CodSelection selection(ResultSet row) throws SQLException {
+    static CodSelection selection(ResultSet row) throws SQLException {
         // V87–V90 predate COD. A row after V91 must not lose its selection when the policy is off.
         var columns = row.getMetaData();
         for (int i=1; i<=columns.getColumnCount(); i++) {
@@ -120,7 +120,6 @@ public final class JdbcBusinessQuotes implements BusinessQuotes {
         long total=0;for(var l:lines)total=Math.addExact(total,l.feeVnd());UUID target=UUID.randomUUID();var route=in.route();String kid=protection.activeKey();
         var schedule = pickup.issue(a, route, in.pickup(), rules, now);
         if (schedule != null) {
-            if (in.codAmountVnd() != null) throw fail(VALIDATION_FAILED);
             total = Math.addExact(total, schedule.surchargeVnd());
         }
         Instant expires=now.plusSeconds(rules.ttlSeconds());
@@ -128,7 +127,7 @@ public final class JdbcBusinessQuotes implements BusinessQuotes {
         if(in.codAmountVnd()!=null){
             var priced=new Quote(target,org(a),in.facilityId(),a.actorAccountId(),in.preparationId(),
                     in.preparationVersion(),c.id(),c.version(),rules.version(),route,in.parcels(),lines,total,
-                    "SIMULATION_NOT_TAX_INVOICE",now,expires,null);
+                    "SIMULATION_NOT_TAX_INVOICE",now,expires,null,null,schedule);
             selected=Objects.requireNonNull(codPolicy().issue(a,priced,in.codAmountVnd(),now));
             if(selected.amountVnd()!=in.codAmountVnd())throw fail(VALIDATION_FAILED);
         }
@@ -139,11 +138,7 @@ public final class JdbcBusinessQuotes implements BusinessQuotes {
                     route.datasetVersion(),route.originCode(),route.destinationCode(),route.classification(),route.dropOffCode(),
                     JSON.writeValueAsString(in.parcels()),JSON.writeValueAsString(lines),total,Timestamp.from(now),
                     Timestamp.from(expires),key,kid,hash));
-            if (selected == null) {
-                one(JdbcPilotQuoteStore.QuoteInsert.BUSINESS.write(jdbc, schedule, args.toArray()));
-            } else {
-                one(JdbcPilotQuoteStore.QuoteInsert.BUSINESS.writeCod(jdbc, selected, args.toArray()));
-            }
+            one(JdbcPilotQuoteStore.QuoteInsert.BUSINESS.write(jdbc, schedule, selected, args.toArray()));
             one(jdbc.update("INSERT INTO pricing.organization_quote_receipt VALUES(?,?,?,?,?,?,?,?,?)",org(a),a.actorAccountId(),key,in.facilityId(),target,in.preparationVersion(),kid,hash,Timestamp.from(now)));
         }finally{Arrays.fill(hash,(byte)0);}
         var issued=get(a,target);

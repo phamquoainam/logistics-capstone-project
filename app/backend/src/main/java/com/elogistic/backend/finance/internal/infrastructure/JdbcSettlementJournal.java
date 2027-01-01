@@ -56,10 +56,10 @@ final class JdbcSettlementJournal {
             String params=String.join(",",java.util.Collections.nCopies(window.size(),"?"));
             jdbc.query("""
                     SELECT a.receipt_id,a.organization_id,a.shipment_id,a.obligation_id,a.revision,a.amount_vnd,
-                           a.charge_vnd,a.paid_vnd,a.deducted_vnd,d.settlement_id
+                           a.charge_vnd,a.paid_vnd,a.deducted_vnd,d.settlement_id,o.owner_type
                       FROM finance.freight_transaction a
                       JOIN finance.pilot_shipping_obligation o ON o.id=a.obligation_id
-                       AND o.organization_id=a.organization_id AND o.shipment_id=a.shipment_id
+                       AND o.shipment_id=a.shipment_id
                        AND o.amount_vnd=a.charge_vnd
                       LEFT JOIN finance.cod_settlement_deduction d ON d.evidence_id=a.receipt_id
                      WHERE a.organization_id=? AND a.receipt_id IN (%s) AND a.policy='DEC-19'
@@ -67,14 +67,19 @@ final class JdbcSettlementJournal {
                             AND d.approved_vnd=a.amount_vnd AND d.charge_vnd=a.charge_vnd
                             AND d.paid_vnd=a.paid_vnd AND d.deducted_vnd=a.deducted_vnd))
                        AND a.source_receipt_ref IS NOT NULL AND a.recorded_at<=clock_timestamp()
-                       AND o.created_at<=a.recorded_at AND o.owner_type='BUSINESS'
-                       AND o.policy_version='BR13-BUSINESS-LOCAL-01' AND o.currency='VND'
+                       AND o.created_at<=a.recorded_at AND o.currency='VND'
+                       AND ((o.owner_type='BUSINESS' AND o.organization_id=a.organization_id
+                               AND o.policy_version='BR13-BUSINESS-LOCAL-01')
+                            OR (o.owner_type='PERSONAL' AND o.organization_id IS NULL
+                               AND o.policy_version='BR13-LOCAL-PILOT-01'))
                        AND o.payer='SENDER' AND o.method='CASH_ON_HANDOVER' AND o.state='UNPAID'
                        AND a.xmin IS DISTINCT FROM CAST(pg_current_xact_id_if_assigned() AS xid)
                        AND o.xmin IS DISTINCT FROM CAST(pg_current_xact_id_if_assigned() AS xid)
                        AND NOT EXISTS (SELECT FROM finance.freight_transaction newer
                                         WHERE newer.obligation_id=a.obligation_id AND newer.revision>a.revision)
                     """.formatted(params),rs -> {
+                if ("PERSONAL".equals(rs.getString("owner_type")))
+                    JdbcFreightDeductionReview.requirePersonalOwner(jdbc,period.organization(),rs.getObject("obligation_id",UUID.class));
                 var line=expected.remove(rs.getObject("receipt_id",UUID.class));
                 if (line==null || !line.organization().equals(rs.getObject("organization_id",UUID.class))
                         || !included.remove(rs.getObject("shipment_id",UUID.class))

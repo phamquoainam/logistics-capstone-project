@@ -24,7 +24,8 @@ import static com.elogistic.backend.workflow.internal.web.ReconciliationHttpGuar
 @RestController
 @Profile("customer & identity & postgres & test & !production & !prod & !migration & !demo")
 @ConditionalOnProperty(name="finance.reconciliation.resolution.enabled", havingValue="true")
-@RequestMapping(value="/api/v1/finance-operations/organizations/{organizationId}/reconciliation/exceptions",
+@RequestMapping(value={"/api/v1/finance-operations/organizations/{organizationId}/reconciliation/exceptions",
+        "/api/v1/finance-operations/beneficiaries/{organizationId}/reconciliation/exceptions"},
         consumes="application/json", produces="application/json")
 public final class DiscrepancyResolutionHttp {
     public interface Admission {

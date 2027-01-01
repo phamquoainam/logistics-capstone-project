@@ -18,7 +18,8 @@ import static com.elogistic.backend.workflow.internal.web.ReconciliationHttpGuar
 /** FIN-E-REVIEW-INGRESS-TEST-1. Metadata only, no body-supplied review result. */
 @RestController @Profile("customer & identity & postgres & test & !production & !prod & !demo & !migration")
 @ConditionalOnProperty(name="finance.reconciliation.review-evidence.enabled",havingValue="true")
-@RequestMapping(value="/api/v1/finance-operations/organizations/{organizationId}/reconciliation/review-evidence",
+@RequestMapping(value={"/api/v1/finance-operations/organizations/{organizationId}/reconciliation/review-evidence",
+            "/api/v1/finance-operations/beneficiaries/{organizationId}/reconciliation/review-evidence"},
     consumes="application/json",produces="application/json")
 public final class ReconciliationReviewEvidenceHttp {
     public interface Admission {

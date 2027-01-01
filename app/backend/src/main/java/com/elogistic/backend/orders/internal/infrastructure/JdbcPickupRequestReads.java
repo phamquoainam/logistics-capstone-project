@@ -247,9 +247,8 @@ public final class JdbcPickupRequestReads implements PickupRequestReads {
                    AND jsonb_typeof(s.draft_snapshot #> '{sender,address,locality}')='string'
                    AND jsonb_typeof(s.draft_snapshot #> '{sender,address,administrativeArea}')='string'
                 """, (row, n) -> {
-            // Reject unknown quote extensions, including COD. The Pickup extension
-            // alone is bound to the consumed Quote by V88 require_pickup_booking.
-            if (!JdbcDeliveryRestrictionReads.knownBookingFormat(row.getString("owner_type"),
+            // Pickup is bound to its original quote. Validate financial terms without exposing them here.
+            if (!JdbcDeliveryRestrictionReads.knownPickupFormat(row.getString("owner_type"),
                     row.getString("base_quote"), booking.shipmentId(), booking.quoteId().toString(),
                     locked.parcels().size())) throw unavailable();
             return new PickupAddress(row.getString("line"), row.getString("locality"), row.getString("area"));
@@ -339,7 +338,7 @@ public final class JdbcPickupRequestReads implements PickupRequestReads {
                    AND s.quote_snapshot #>> '{pickupSelection,environment}'=slot.environment
                    AND slot.environment=? AND s.quote_snapshot #>> '{pickupSelection,policyVersion}'=?
                 """, (row, n) -> {
-            if (!JdbcDeliveryRestrictionReads.knownBookingFormat(row.getString("owner_type"),
+            if (!JdbcDeliveryRestrictionReads.knownPickupFormat(row.getString("owner_type"),
                     row.getString("base_quote"), booking.shipmentId(), booking.quoteId().toString(),
                     current.parcels().size())) throw unavailable();
             return new BookedRoute(booking, row.getString("dataset_version"), row.getString("service_code"),

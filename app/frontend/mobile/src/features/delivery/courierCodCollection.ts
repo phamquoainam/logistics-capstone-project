@@ -29,6 +29,12 @@ function same(left: Reference, right: Reference) {
   return left.id === right.id && left.version === right.version;
 }
 
+function validPolicy(policy: unknown, expected: unknown): policy is string {
+  return typeof expected === 'number' && Number.isSafeInteger(expected) && expected > 0
+    && ((policy === 'BUSINESS_COD_CASH_V1' && expected <= 10_000_000)
+      || (policy === 'PERSONAL_COD_CASH_V1' && expected <= 5_000_000));
+}
+
 function amount(value: Vnd) {
   requireFact(value.currency === 'VND' && Number.isSafeInteger(value.minorUnits)
     && value.minorUnits >= 1 && value.minorUnits <= 10_000_000);
@@ -46,8 +52,7 @@ function loadBinding({ terms, delivery }: Pick<CourierCodFacts, 'terms' | 'deliv
   const { shipmentId, policyVersion } = terms;
   const { siteId, courierId } = delivery;
   requireFact(deliveryUuid(shipmentId) && delivery.shipmentId === shipmentId && deliveryUuid(siteId)
-    && deliveryUuid(courierId) && typeof policyVersion === 'string' && policyVersion.length
-    && policyVersion.trim() === policyVersion && !/\p{Cc}/u.test(policyVersion));
+    && deliveryUuid(courierId) && validPolicy(policyVersion, terms.expected.minorUnits));
   const obligation = reference(terms.obligation), assignment = reference(delivery.assignment);
   const ids = [...terms.bookedParcelIds].sort();
   requireFact(ids.length && new Set(ids).size === ids.length && ids.every(deliveryUuid));
@@ -153,7 +158,7 @@ export function originalCodRequest({ requested, original }: CourierCodLookup) {
   requireFact(Object.isFrozen(requested) && Object.isFrozen(facts) && Object.isFrozen(original)
     && Object.isFrozen(original.request) && Object.isFrozen(original.request.headers)
     && deliveryUuid(facts.assignment.id) && deliveryUuid(facts.shipmentId) && deliveryUuid(key)
-    && releaseVersion(facts.obligation.version) && facts.policyVersion === 'BUSINESS_COD_CASH_V1'
+    && releaseVersion(facts.obligation.version) && validPolicy(facts.policyVersion, facts.expected)
     && matchesOriginal(requested, original));
   return original.request;
 }
@@ -225,7 +230,7 @@ export function parseCourierCodDetail(value: unknown, headers: ResponseHeaders, 
   responseFields(value, headers, [...commonFields, 'parcelIds', 'expectedVnd', 'policyVersion']);
   requireFact(deliveryUuid(value.assignmentId) && releaseVersion(value.assignmentVersion)
     && value.shipmentId === shipment && deliveryUuid(value.obligationId) && releaseVersion(value.obligationVersion)
-    && headers.etag === `"${value.obligationVersion}"` && value.policyVersion === 'BUSINESS_COD_CASH_V1'
+    && headers.etag === `"${value.obligationVersion}"` && validPolicy(value.policyVersion, value.expectedVnd)
     && value.currency === 'VND' && value.method === 'SIMULATED_CASH' && typeof value.expectedVnd === 'number'
     && Array.isArray(value.parcelIds) && value.parcelIds.every(deliveryUuid));
   const { load, completed } = parseCourierReleaseWorkspace(release, value.assignmentId);

@@ -1,24 +1,39 @@
 .merchant-statement {display:grid;gap:16px;grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere}
 .merchant-statement h1,.merchant-statement p {margin:0}
-.merchant-statement header p {margin-top:6px;color:var(--quiet)}
+.merchant-statement header p {margin-top:4px;color:var(--quiet)}
 .merchant-statement form,.merchant-statement .pw-panel-heading,.merchant-statement dl {display:flex;gap:16px;flex-wrap:wrap}
-.merchant-statement form {padding:18px 22px;align-items:end}
+.merchant-statement form {padding:16px 24px;align-items:end}
 .merchant-statement label {display:grid;gap:6px;min-width:0;font-size:14px;font-weight:600}
 .merchant-statement input {box-sizing:border-box;min-width:0;width:100%;padding:9px 12px;border:1px solid var(--pw-muted);border-radius:6px;color:inherit;font:inherit}
 .merchant-statement input:focus-visible,.merchant-statement button:focus-visible {outline:3px solid var(--pw-navy);outline-offset:3px}
 .merchant-statement button,.merchant-statement input {min-height:44px}
 .merchant-statement [role=status]:empty {display:none}
-.merchant-statement dl {margin:0;padding:18px 22px}
+.merchant-statement dl {margin:0;padding:16px 24px}
 .merchant-statement dl div {flex:1 1 185px;min-width:0}
 .merchant-statement dt {font-size:14px;color:var(--quiet)}
-.merchant-statement dd {margin:5px 0 0;font-size:20px;font-weight:600;font-variant-numeric:tabular-nums}
-.merchant-statement .pw-panel>p {padding:12px 22px;font-size:14px;color:var(--quiet)}
+.merchant-statement dd {margin:4px 0 0;font-size:20px;font-weight:600;font-variant-numeric:tabular-nums}
+.merchant-statement .pw-panel>p {padding:12px 24px;font-size:14px;color:var(--quiet)}
 .merchant-statement table {width:100%;table-layout:fixed;border-collapse:collapse;font-size:14px}
-.merchant-statement :is(td,th) {padding:12px 22px;text-align:left;border-bottom:1px solid var(--pw-border)}
-.merchant-statement th[scope=row] {font-weight:400}
+.merchant-statement :is(td,th) {padding:12px 24px;text-align:left;border-bottom:1px solid var(--pw-border)}
+.customer-portal .merchant-statement table th[scope=row] {
+  white-space:normal;
+  overflow-wrap:anywhere;
+  font-size:13px;
+  font-weight:400;
+  color:var(--ink);
+  background:white;
+}
+.customer-portal .merchant-statement :is(th[scope=row],.cod-ledger) a {
+  color:var(--ink);
+  text-decoration:underline;
+  text-decoration-color:var(--quiet);
+  text-underline-offset:3px;
+  overflow-wrap:anywhere;
+  white-space:normal;
+}
 .merchant-statement tr>:last-child {text-align:right;font-variant-numeric:tabular-nums;width:38%}
 @media(max-width:540px) {
-  .merchant-statement form,.merchant-statement .pw-panel-heading,.merchant-statement dl {padding:14px}
+  .merchant-statement form,.merchant-statement .pw-panel-heading,.merchant-statement dl {padding:16px}
   .merchant-statement :is(td,th) {padding:12px 10px}
   .merchant-statement form>* {width:100%}
 }
@@ -42,4 +57,68 @@
 @media(max-width:1000px) {
   .merchant-statement .statement-detail { grid-template-columns:minmax(0,1fr); gap:12px; }
   .merchant-statement .statement-detail > :is(.pw-panel,.se-column) { grid-area:auto; }
+}
+
+.merchant-statement .cod-heading,
+.merchant-statement .cod-ledger footer {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:12px;
+}
+.merchant-statement .cod-balances {
+  display:grid;
+  grid-template-columns:minmax(200px,1fr) minmax(0,3fr);
+  align-items:center;
+}
+.merchant-statement .cod-balances header {
+  padding:20px 24px;
+  display:grid;
+  gap:8px;
+}
+.merchant-statement .cod-balances h2 {font-size:16px;font-weight:500;margin:0}
+.merchant-statement .cod-balances header strong {font-size:clamp(24px,2vw,32px);font-weight:600;line-height:1.3}
+.merchant-statement .cod-balances dl {
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:20px;
+  padding:20px 24px;
+  border-left:1px solid var(--rule);
+}
+.customer-portal .merchant-statement .cod-balances dl>div dd {font-size:16px;font-weight:500}
+.merchant-statement .cod-balances [data-held=true] dd,
+.merchant-statement .cod-ledger .cod-amount [data-status=HOLD] {color:var(--argo-warning)}
+.merchant-statement .cod-balances p {grid-column:1/-1;border-top:1px solid var(--rule)}
+.merchant-statement .cod-ledger ul {list-style:none;margin:0;padding:0}
+.merchant-statement .cod-ledger li {
+  display:grid;
+  grid-template-columns:minmax(140px,1fr) minmax(0,2fr) minmax(152px,1fr);
+  align-items:center;
+  gap:16px;
+  padding:16px 24px;
+  border-top:1px solid var(--rule);
+}
+.merchant-statement .cod-ledger li>div {display:grid;gap:4px;justify-items:start;min-width:0}
+.merchant-statement .cod-ledger li>.cod-amount {justify-items:end;text-align:right}
+.merchant-statement .cod-ledger time,
+.merchant-statement .cod-ledger small,
+.merchant-statement .cod-ledger .cod-amount span {font-size:13px;color:var(--quiet)}
+.merchant-statement .cod-ledger .cod-amount [data-status=PAID] {color:var(--argo-success)}
+.merchant-statement .cod-ledger .cod-amount [data-status=FAILED] {color:var(--argo-error)}
+.merchant-statement .cod-ledger li .sd-link {text-align:left;margin:0;padding:0}
+.merchant-statement .cod-ledger footer {padding:16px 24px;border-top:1px solid var(--rule)}
+@media(max-width:1100px) {
+  .merchant-statement .cod-balances {grid-template-columns:minmax(0,1fr)}
+  .merchant-statement .cod-balances header {padding-bottom:0}
+  .merchant-statement .cod-balances dl {border:none}
+}
+@media(max-width:760px) {
+  .merchant-statement .cod-balances dl {grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+  .merchant-statement .cod-balances header,.merchant-statement .cod-balances dl,
+  .merchant-statement .cod-ledger li,.merchant-statement .cod-ledger footer {padding:16px}
+  .merchant-statement .cod-balances header {padding-bottom:0}
+  .merchant-statement .cod-ledger li {grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .merchant-statement .cod-ledger li>div:nth-child(2) {grid-column:1/-1;grid-row:2}
+  .merchant-statement .cod-ledger li a {font-size:13px}
 }

@@ -9,6 +9,8 @@ import com.elogistic.backend.workflow.internal.BusinessCodQuotePolicy.Policy;
 import com.elogistic.backend.workflow.internal.BusinessCodQuotePolicy.Selection;
 import java.time.Clock;
 import java.util.function.Supplier;
+import java.util.function.Consumer;
+import com.elogistic.backend.orders.api.TerminalDeliveryFacts.BookingView;
 import com.elogistic.backend.dispatch.api.PickupAssignmentHistory;
 import com.elogistic.backend.orders.api.FreshPickupBookings;
 import com.elogistic.backend.orders.api.PickupRequestReads.Current;
@@ -42,21 +44,32 @@ public final class FreshDeliveryBaselineWorkflow {
                              Clock clock, BusinessObligations.CodBookings finance) {
         if (!BusinessCodQuotePolicy.selection(booked.quote(), environment).equals(stored))
             throw new IllegalStateException("COD_FRESH_BOOKING_MISMATCH");
+        return initializeFreshCod(booked.id(), operation, receipt ->
+                recordMerchantCod(operation,booked,access,stored,environment,currentPolicy,clock,finance,receipt));
+    }
+
+    Terms initializeFreshCod(UUID shipment, UUID operation, java.util.function.Function<BookingView,Terms> record) {
         var result = new java.util.concurrent.atomic.AtomicReference<Terms>();
-        terminal.initializeFresh(booked.id(), operation, receipt -> {
+        terminal.initializeFresh(shipment, operation, receipt -> {
             if (result.get() != null) throw new IllegalStateException("COD_DUPLICATE_INITIALIZATION");
             assignments.initializeFresh(receipt);
-            result.set(finance.recordFresh((resource, reference) -> {
-                var ids = booked.parcels().stream().map(p -> p.id()).toList();
-                var terms = new Terms(reference, booked.id(), stored.amount(), stored.policy().edition().name(), ids);
-                BusinessCodQuotePolicy.requireFreshTerms(resource, access, operation, receipt, booked,
-                        currentPolicy.get(), stored, terms, clock.instant());
-                return new BookedLoad(booked.id(), booked.organizationId(), stored.quoteId(), operation,
-                        environment, terms.policyVersion(), terms.expected(), terms.bookedParcelIds());
-            }));
+            result.set(record.apply(receipt));
         });
         if (result.get() == null) throw new IllegalStateException("COD_BASELINES_REQUIRED");
         return result.get();
+    }
+
+    Terms recordMerchantCod(UUID operation, Shipment booked, BusinessObligations.Access access,
+                            Selection stored, String environment, Supplier<Policy> currentPolicy,
+                            Clock clock, BusinessObligations.CodBookings finance, BookingView receipt) {
+        return finance.recordFresh((resource, reference) -> {
+            var ids = booked.parcels().stream().map(p -> p.id()).toList();
+            var terms = new Terms(reference, booked.id(), stored.amount(), stored.policy().edition().name(), ids);
+            BusinessCodQuotePolicy.requireFreshTerms(resource, access, operation, receipt, booked,
+                    currentPolicy.get(), stored, terms, clock.instant());
+            return new BookedLoad(booked.id(), booked.organizationId(), stored.quoteId(), operation,
+                    environment, terms.policyVersion(), terms.expected(), terms.bookedParcelIds());
+        });
     }
 
     /** Join the original sender transaction. The issuer retains its CHANGE lock and
@@ -64,6 +77,12 @@ public final class FreshDeliveryBaselineWorkflow {
     void recordFreshPickup(PickupRequestLock lock, Object resource, UUID operation, Snapshot expected,
                            PickupSlotSelection.Decision quoted, PickupAssignmentHistory.FreshBooking access,
                            PickupAssignmentHistory.Factory history, FreshPickupBookings requests) {
+        recordFreshPickup(lock,resource,operation,expected,quoted,access,history,requests,null);
+    }
+
+    void recordFreshPickup(PickupRequestLock lock, Object resource, UUID operation, Snapshot expected,
+                           PickupSlotSelection.Decision quoted, PickupAssignmentHistory.FreshBooking access,
+                           PickupAssignmentHistory.Factory history, FreshPickupBookings requests, Consumer<BookingView> cod) {
         if (resource == null || operation == null || operation.equals(new UUID(0, 0))
                 || expected == null || expected.request().version() != 1 || quoted == null || !quoted.matches(expected)
                 || lock == null || access == null || history == null || requests == null)
@@ -86,7 +105,7 @@ public final class FreshDeliveryBaselineWorkflow {
                     throw new IllegalStateException("PICKUP_RECEIPT_MISMATCH");
                 admission.requireFresh(resource, operation, verified.snapshot());
                 // Dispatch binds only the original receipt verified inside this transaction.
-                initializeFreshPickup(resource, operation, verified, quoted, access, lock.history(history, verified));
+                initializeFreshPickup(resource, operation, verified, quoted, access, lock.history(history, verified), cod);
                 completed[0] = true;
             });
             if (!completed[0]) throw new IllegalStateException("PICKUP_BASELINE_UNAVAILABLE");
@@ -105,6 +124,12 @@ public final class FreshDeliveryBaselineWorkflow {
     void initializeFreshPickup(Object resource, UUID operation, Current orders,
                                PickupSlotSelection.Decision quoted, PickupAssignmentHistory.FreshBooking access,
                                PickupAssignmentHistory history) {
+        initializeFreshPickup(resource,operation,orders,quoted,access,history,null);
+    }
+
+    private void initializeFreshPickup(Object resource, UUID operation, Current orders,
+                               PickupSlotSelection.Decision quoted, PickupAssignmentHistory.FreshBooking access,
+                               PickupAssignmentHistory history, Consumer<BookingView> cod) {
         var snapshot = orders.snapshot();
         if (resource == null || operation == null || operation.equals(new UUID(0, 0))
                 || snapshot.request().version() != 1 || quoted == null || !quoted.matches(snapshot)
@@ -128,6 +153,10 @@ public final class FreshDeliveryBaselineWorkflow {
             access.requireNewBooking(resource, snapshot);
             assignments.initializeFresh(booking);
             booking.requireCurrent(resource);
+            if (cod != null) {
+                cod.accept(booking);
+                booking.requireCurrent(resource);
+            }
             // Do not pass the issuer's longer-lived authorization to Dispatch.
             // Private source guards remain the responsibility of their owners.
             var issuer = Thread.currentThread();

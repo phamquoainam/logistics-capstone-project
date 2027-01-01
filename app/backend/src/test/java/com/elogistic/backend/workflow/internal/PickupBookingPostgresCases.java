@@ -63,6 +63,7 @@ public final class PickupBookingPostgresCases {
     private final AtomicBoolean interrupt = new AtomicBoolean();
     private final AtomicReference<Snapshot> issued = new AtomicReference<>();
     private final FreshDeliveryBaselineWorkflow baselines;
+    private final CodDispatchConfiguration unifiedConfig;
     private final PickupBookingWorkflow workflow;
     private final JdbcDeliveryRestrictionReads restrictions;
     private final Map<String,byte[]> keys;
@@ -86,6 +87,9 @@ public final class PickupBookingPostgresCases {
         this(source,customer,org,slot,null);
     }
     private PickupBookingPostgresCases(DataSource source, UUID customer, UUID org, UUID slot,RoadService selected) {
+        this(source,customer,org,slot,selected,false);
+    }
+    private PickupBookingPostgresCases(DataSource source, UUID customer, UUID org, UUID slot,RoadService selected,boolean unified) {
         service=new BookedService(route.datasetVersion(),selected==null?"ROAD_STANDARD":selected.name(),"SIM-A1","SIM-A2");
         this.source = source;
         this.customer = customer;
@@ -97,8 +101,10 @@ public final class PickupBookingPostgresCases {
         byte[] key = new byte[32];
         new java.security.SecureRandom().nextBytes(key);
         keys = Map.of("v1",key);
+        unifiedConfig = unified ? unifiedPolicy() : null;
         restrictions = new JdbcDeliveryRestrictionReads(source,true,() ->
-                Optional.of(new DeliveryRestrictionReads.Policy("M3-OPS09A-LOCAL-20261204","1")));
+                Optional.of(new DeliveryRestrictionReads.Policy("M3-OPS09A-LOCAL-20261204","1")),5,
+                unifiedConfig == null ? terms -> Optional.empty() : unifiedConfig.codRestrictionPolicy());
         var terminal = new JdbcTerminalDeliveryFacts(source,"TEST",() -> true);
         var baselines = new JdbcCurrentDeliveryFacts(source,new JdbcDestinationDeliveryFacts(source,true,"TEST"),
                 terminal,"TEST",() -> true);
@@ -466,6 +472,173 @@ public final class PickupBookingPostgresCases {
             assertTrue(System.nanoTime()<deadline,"Pickup slot boundary not reached");
             Thread.sleep(150);
         }
+    }
+
+    private CodDispatchConfiguration unifiedPolicy() {
+        var now = clock.instant().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+        var env = new MockEnvironment().withProperty("shipping.pilot.environment","TEST")
+                .withProperty("customer.rollout","SANDBOX")
+                .withProperty("shipping.pilot.cod-dispatch-enabled","true")
+                .withProperty("shipping.pilot.cod-booking-enabled","true")
+                .withProperty("shipping.pilot.unified-cod-enabled","true")
+                .withProperty("shipping.pilot.cod-policy-reference","BUSINESS_COD_CASH_V1")
+                .withProperty("shipping.pilot.cod-policy-from",now.minusSeconds(120).toString())
+                .withProperty("shipping.pilot.cod-policy-until",now.plusSeconds(3600).toString());
+        env.setActiveProfiles("test","postgres","customer","identity");
+        Map.of("delivery-restrictions","M3-OPS09A-LOCAL-20261204","current-delivery-facts","M4-CURRENT-DELIVERY-FACTS-20261206")
+                .forEach((key,reference) -> {
+                    env.setProperty("shipping.pilot."+key+"-enabled","true");
+                    env.setProperty("shipping.pilot."+key+"-policy-reference",reference);
+                    env.setProperty("shipping.pilot."+key+"-policy-version","1");
+                });
+        return new CodDispatchConfiguration(env,clock);
+    }
+
+    public static void unifiedCod(DataSource source, UUID customer, List<UUID> orgs) throws Exception {
+        var jdbc = new JdbcTemplate(source);
+        for (var product : RoadService.values()) {
+            var slot = jdbc.queryForObject("""
+                SELECT slot_id FROM merchant.pickup_slot_revision WHERE service_code=? AND revision=1
+                  AND (starts_at AT TIME ZONE zone_id)::date=(statement_timestamp() AT TIME ZONE zone_id)::date+6
+                  AND extract(hour from starts_at AT TIME ZONE zone_id)=8
+                """,UUID.class,product.name());
+            var fixture = new PickupBookingPostgresCases(source,customer,orgs.getFirst(),slot,product,true);
+            fixture.verifyUnified(product);
+        }
+        System.out.println("UNIFIED_COD_BOOKINGS=12 PARCELS=24 COVERAGE=12");
+    }
+
+    private void verifyUnified(RoadService product) throws Exception {
+        var config = unifiedConfig;
+        var writer = UnifiedBookingCoverage.bookings(source);
+        var personalCod = config.personalCodBooking(baselines,writer);
+        var merchantPolicy = config.businessCodQuotePolicy();
+        var merchantCod = config.businessCodBooking(baselines,writer,merchantPolicy);
+        var rates = tx.execute(s -> policy());
+        var personalHttp = personalHttp(new PilotQuoteApplication(store,clock,true,rates,personalCod));
+        var businessHttp = businessHttp(new JdbcBusinessQuotes(source,store,clock,true,rates,merchantPolicy));
+        businessHttp.codBooking(merchantCod);
+        org.springframework.test.util.ReflectionTestUtils.setField(personalHttp,"personalCod",personalCod);
+        org.springframework.test.util.ReflectionTestUtils.setField(businessHttp,"unifiedCod",personalCod);
+        org.springframework.test.util.ReflectionTestUtils.setField(workflow,"personalCod",personalCod);
+        org.springframework.test.util.ReflectionTestUtils.setField(workflow,"merchantCod",merchantCod);
+        for (boolean pickup : List.of(false,true)) {
+            for (boolean merchant : List.of(false,true)) {
+                long amount = merchant ? 10_000_000L : 5_000_000L;
+                var body = new HashMap<String,Object>();
+                body.put("originCode","SIM-A1");
+                body.put("destinationCode","SIM-A2");
+                body.put("ordinaryGoodsConfirmed",true);
+                body.put("codAmountVnd",amount);
+                if (pickup) body.put("pickup",choice);
+                if (product != RoadService.ROAD_STANDARD) body.put("serviceCode",product.name());
+                Ref draft;
+                if (merchant) {
+                    var ready = scoped(a -> preparations.create(a,new BusinessPreparations.Input(null,"WEB",
+                            randomUUID().toString(),"Unified",null,contact,contact,boxes),randomUUID()));
+                    draft = new Ref(ready.id(),ready.version());
+                } else {
+                    var ready = tx.execute(s -> new ShippingDraftApplication(drafts,
+                            new ProtectedShippingDraftFingerprints(keys,"v1"),clock).create(new Personal(),
+                            new ShippingDrafts.Input("Unified",null,contact,contact,boxes),randomUUID()));
+                    draft = new Ref(ready.id(),ready.version());
+                }
+                var id = draft.id().toString();
+                var quoteKey = randomUUID();
+                var request = command(quoteKey,draft,body);
+                var view = merchant ? businessHttp.quote(organization.toString(),id,request).getBody()
+                        : personalHttp.quote(id,request).getBody();
+                assertEquals(amount,view.get("codAmountVnd"));
+                assertEquals(pickup,view.containsKey("pickup"));
+                assertEquals(true,view.get("usable"));
+                var quote = merchant ? ((BusinessQuotes.Quote)view.get("quote")).id() : ((PilotQuotes.Quote)view.get("quote")).id();
+                var operation = randomUUID();
+                UUID shipment = null;
+                for (int attempt=0;attempt<2;attempt++) {
+                    var submit = command(operation,draft,Map.of("quoteId",quote));
+                    var booked = merchant ? businessHttp.book(organization.toString(),id,submit).getBody()
+                            : personalHttp.book(id,submit).getBody();
+                    assertEquals(amount,booked.get("codAmountVnd"));
+                    assertEquals(pickup,booked.containsKey("pickup"));
+                    UUID target = merchant ? ((BusinessShipments.Shipment)booked.get("shipment")).id()
+                            : ((PilotShipments.Shipment)booked.get("shipment")).id();
+                    if (shipment != null) assertEquals(shipment,target);
+                    shipment = target;
+                }
+                assertEquals(1,jdbc.queryForObject("""
+                    SELECT count(*) FROM finance.cod_obligation o
+                      JOIN finance.cod_beneficiary b ON b.id=o.organization_id
+                      JOIN finance.cod_review_evidence e ON e.obligation_id=o.id AND e.kind='COVERAGE' AND e.revision=1
+                      JOIN orders.pilot_shipment s ON s.id=o.shipment_id AND s.quote_id=o.quote_id
+                      JOIN pricing.pilot_quote q ON q.id=o.quote_id AND q.consumed_by=s.id
+                      JOIN finance.pilot_shipping_obligation f ON f.shipment_id=s.id AND f.quote_id=q.id
+                     WHERE s.id=? AND o.booking_operation_key=? AND o.amount_vnd=? AND o.policy_version=?
+                       AND b.kind=? AND coalesce(b.organization_id,b.account_id)=?
+                       AND o.amount_vnd=(q.cod_selection->>'amountVnd')::bigint
+                       AND q.cod_selection=s.quote_snapshot->'codSelection'
+                       AND q.pickup_selection IS NOT DISTINCT FROM s.quote_snapshot->'pickupSelection'
+                       AND s.total_vnd=q.total_vnd AND q.total_vnd=f.amount_vnd AND f.state='UNPAID'
+                       AND (SELECT count(*) FROM orders.pilot_parcel p WHERE p.shipment_id=s.id)=2
+                       AND (SELECT count(*) FROM orders.delivery_restriction_revision r WHERE r.shipment_id=s.id
+                              AND r.policy_reference=o.policy_version AND r.revision=1)=2
+                       AND (SELECT count(*) FROM orders.pickup_request_revision r WHERE r.shipment_id=s.id)=?
+                       AND NOT EXISTS (SELECT FROM finance.cod_collection c WHERE c.obligation_id=o.id)
+                    """,Integer.class,shipment,operation,amount,merchant?"BUSINESS_COD_CASH_V1":"PERSONAL_COD_CASH_V1",
+                        merchant?"MERCHANT":"PERSONAL",merchant?organization:customer,pickup?1:0));
+                if (pickup) verifyPickupCodCancellation(personalHttp,businessHttp,merchant,shipment,amount);
+            }
+        }
+    }
+
+    private void verifyPickupCodCancellation(PilotShippingHttp personalHttp, BusinessShippingHttp merchantHttp,
+                                             boolean merchant, UUID shipment, long amount) throws Exception {
+        var org = organization.toString();
+        var id = shipment.toString();
+        var original = new Ref(shipment,1);
+        var key = randomUUID();
+        var before = merchant ? merchantHttp.pickupStatus(org,id,version(1)).getBody()
+                : personalHttp.pickupStatus(id,version(1)).getBody();
+        assertTrue(before.changeAllowed());
+        assertFalse(before.cancelled());
+        var code = jdbc.queryForObject("SELECT code FROM orders.pilot_shipment WHERE id=?",String.class,shipment);
+        var occupied = """
+                SELECT count(*) FROM orders.pickup_request_revision r
+                JOIN merchant.pickup_slot_revision occupied ON occupied.slot_id=r.slot_id AND occupied.revision=r.slot_version
+                JOIN merchant.pickup_slot_revision target ON target.slot_id=? AND target.revision=?
+                 AND occupied.station_id=target.station_id AND occupied.starts_at=target.starts_at AND occupied.ends_at=target.ends_at
+                WHERE r.operation<>'CANCEL' AND NOT EXISTS (SELECT FROM orders.pickup_request_revision later
+                    WHERE later.request_id=r.request_id AND later.revision>r.revision)
+                """;
+        int seats = jdbc.queryForObject(occupied,Integer.class,choice.slotId(),choice.slotVersion());
+        assertTrue(seats>0 && seats<=10);
+        var cancel = command(key,original,Map.of());
+        var receipt = merchant ? merchantHttp.cancelPickup(org,id,cancel).getBody()
+                : personalHttp.cancelPickup(id,cancel).getBody();
+        assertEquals(2,receipt.version());
+        assertEquals(SenderPickupRequests.Operation.CANCEL,receipt.operation());
+        var retry = command(key,original,Map.of());
+        assertEquals(receipt,merchant ? merchantHttp.cancelPickup(org,id,retry).getBody()
+                : personalHttp.cancelPickup(id,retry).getBody());
+        assertEquals("PRECONDITION_STALE",assertThrows(RuntimeException.class,() -> {
+            var stale = command(randomUUID(),original,Map.of());
+            if (merchant) merchantHttp.cancelPickup(org,id,stale);
+            else personalHttp.cancelPickup(id,stale);
+        }).getMessage());
+        var after = merchant ? merchantHttp.pickupStatus(org,id,version(2)).getBody()
+                : personalHttp.pickupStatus(id,version(2)).getBody();
+        assertTrue(after.cancelled());
+        assertFalse(after.changeAllowed());
+        assertEquals(seats-1,jdbc.queryForObject(occupied,Integer.class,choice.slotId(),choice.slotVersion()));
+        assertEquals(1,jdbc.queryForObject("""
+                SELECT count(*) FROM finance.cod_cancellation c
+                JOIN finance.cod_obligation o ON o.id=c.obligation_id AND o.shipment_id=c.shipment_id
+                JOIN orders.pilot_shipment s ON s.id=c.shipment_id
+                JOIN orders.pickup_request_revision r ON r.shipment_id=s.id AND r.operation_key=c.revision_id
+                WHERE s.id=? AND s.code=? AND o.amount_vnd=? AND o.revision=1 AND r.operation_key=?
+                  AND r.operation='CANCEL' AND r.revision=2 AND r.recorded_at=c.recorded_at
+                  AND (SELECT count(*) FROM orders.pickup_request_revision p WHERE p.shipment_id=s.id)=2
+                  AND NOT EXISTS (SELECT FROM finance.cod_collection x WHERE x.obligation_id=o.id)
+                """,Integer.class,shipment,code,amount,key));
     }
 
     public static void roadPickup(DataSource source,UUID customer,List<UUID> orgs) throws Exception {

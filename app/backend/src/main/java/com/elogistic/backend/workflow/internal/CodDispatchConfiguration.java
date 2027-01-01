@@ -65,11 +65,32 @@ class CodDispatchConfiguration {
         return active;
     }
 
+    private boolean unified() {
+        return "TEST".equals(environment) && enabled("unified-cod") && settings.acceptsProfiles(Profiles.of("test & !migration & !demo"));
+    }
+
+    private Policy personalPolicy() {
+        if (!unified()) throw new IllegalStateException("PERSONAL_COD_DISABLED");
+        var active = bookingPolicy();
+        return new Policy(Edition.PERSONAL_COD_CASH_V1,active.from(),active.until());
+    }
+
+    @Bean
+    @Profile("postgres & test & !prod & !production & !migration & !demo")
+    @ConditionalOnProperty(name = {PREFIX + "cod-booking-enabled", PREFIX + "unified-cod-enabled"}, havingValue = "true")
+    PersonalCodBooking personalCodBooking(FreshDeliveryBaselineWorkflow baselines, BusinessObligations.CodBookings finance) {
+        personalPolicy();
+        return new PersonalCodBooking(this::personalPolicy,clock,baselines,finance);
+    }
+
     @Bean
     Function<BusinessQuotes.CodSelection, Optional<DeliveryRestrictionReads.Policy>> codRestrictionPolicy() {
         // Orders repeats this check on the pinned transaction, including before commit.
-        return BusinessCodQuotePolicy.restrictions(environment,
+        var merchant = BusinessCodQuotePolicy.restrictions(environment,
                 () -> policy.equals(currentPolicy()) ? policy : null, clock);
+        var personal = BusinessCodQuotePolicy.restrictions(environment,this::personalPolicy,clock);
+        return terms -> Edition.PERSONAL_COD_CASH_V1.name().equals(terms.policyVersion())
+                ? personal.apply(terms) : merchant.apply(terms);
     }
 
     @Bean
@@ -144,7 +165,7 @@ class CodDispatchConfiguration {
     @Profile("postgres & !prod & !production & !migration & !demo")
     @ConditionalOnProperty(name = PREFIX + "cod-booking-enabled", havingValue = "true")
     BusinessQuotes.CodPolicy businessCodQuotePolicy() {
-        return BusinessCodQuotePolicy.pricing(environment, this::bookingPolicy);
+        return BusinessCodQuotePolicy.pricing(environment, this::bookingPolicy,this::unified);
     }
 
     @Bean

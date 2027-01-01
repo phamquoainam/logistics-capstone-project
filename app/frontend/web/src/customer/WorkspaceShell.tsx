@@ -1,7 +1,7 @@
 import Brand from '../Brand';
 import { ShipmentNoticeEntry } from './ShipmentNotices';
 import type { BusinessContext } from './business-data';
-import { showStatements } from './merchant-statement-target';
+import { showStatements, unifiedCod } from './merchant-statement-target';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
@@ -161,7 +161,11 @@ export function WorkspaceShell({ subject, children, business, noticeContextReady
         {business ? <><NavLink to={"/merchant/" + business.organizationId + "/overview"}><Icon name="home" /><span>Tổng quan</span></NavLink>{(business.permissions.includes('shipment.draft.write') || business.permissions.includes('shipment.import')) && <Link to={"/merchant/" + business.organizationId + (business.permissions.includes('shipment.draft.write') ? "/create" : "/imports")} className={/\/(create|imports)\/?$/.test(location.pathname) ? 'active' : undefined} aria-current={/\/(create|imports)\/?$/.test(location.pathname) ? 'page' : undefined}><Icon name="plus" /><span>Tạo vận đơn</span></Link>}{<BusinessManagementNavigation key={business.organizationId} business={business} />}<NavLink to={"/merchant/" + business.organizationId + "/facilities"}><Icon name="business" /><span>Kho & Điểm lấy hàng</span></NavLink>{business.permissions.includes('shipment.draft.read') && <><NavLink to={"/merchant/" + business.organizationId + "/lookup"}><Icon name="search" /><span>Tra cứu & Báo giá</span></NavLink><NavLink to={"/merchant/" + business.organizationId + "/labels"}><Icon name="label" /><span>In nhãn & Tiện ích</span></NavLink></>}<NavLink to={"/merchant/" + business.organizationId + "/support"}><Icon name="help" /><span>Hỗ trợ & Khiếu nại</span></NavLink></> : <>
         <Link to="/personal/overview" aria-current={location.pathname === '/personal' || location.pathname.startsWith('/personal/overview') ? 'page' : undefined} className={location.pathname === '/personal' || location.pathname.startsWith('/personal/overview') ? 'active' : undefined}><Icon name="home" /><span>Tổng quan</span></Link>
         {workspaceModules.filter(item => !['billing', 'addresses'].includes(item.path)).map(item => item.path === 'shipments' ? <ManagementNavigation key="management" /> : <NavLink key={item.path} to={'/personal/' + item.path} aria-label={item.title} title={item.title}><Icon name={item.icon} /><span className="pw-long">{item.title}</span><span className="pw-short" aria-hidden="true">{{ create:'Tạo đơn', lookup:'Tra cứu', labels:'In nhãn', support:'Hỗ trợ', billing:'Cước', addresses:'Địa chỉ' }[item.path]}</span></NavLink>)}
-      </>}{business && showStatements(business) && <NavLink to={'/merchant/' + business.organizationId + '/statements'}><Icon name="label" /><span>Bản kê COD</span></NavLink>}
+      </>}
+      {(business ? showStatements(business) : unifiedCod()) &&
+        <NavLink to={business ? '/merchant/' + business.organizationId + '/statements' : '/personal/statements'}>
+          <Icon name="receipt" /><span>{unifiedCod() ? 'Tài chính & COD' : 'Bản kê COD'}</span>
+        </NavLink>}
       {business && <NavLink to={'/merchant/' + business.organizationId + '/team'}><Icon name="user" /><span>Nhân sự & Phân quyền</span></NavLink>} </nav>{business && <div className="pw-member"><span className="pw-avatar" aria-hidden="true">{avatar}</span><strong>{subject.displayName}</strong></div>}<Link className="pw-sidebar-foot" to="/support"><Icon name="help" /><span>Trung tâm trợ giúp</span><Icon name="arrow" /></Link>
     </aside>
     <div className="pw-content" inert={sidebar}>

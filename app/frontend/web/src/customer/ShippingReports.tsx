@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ComponentProps } from 'react';
-import { Link, useLocation, useSearchParams } from 'react-router-dom';
+import { unifiedCod } from './merchant-statement-target';
+import { Link, Navigate, useLocation, useSearchParams } from 'react-router-dom';
 import { customerClient, CustomerApiError } from './client';
 import type { PilotCatalog, PilotShipmentView } from './client';
 import { metricDefinitions, receiptNote, type ShippingReport } from './analytics-data';
@@ -116,6 +117,7 @@ export function ShippingFees() {
   const returnState = { analyticsReturn: location.pathname + '?' + returnParameters };
   function update(values: Record<string, string>) { const next = new URLSearchParams(raw); next.delete('page'); for (const [key, v] of Object.entries(values)) { if (v) next.set(key, v); else next.delete(key); } source.change(next); }
   function csv() { const rows = [['ARGOPOST LOCAL/TEST SIMULATION — Không phải biên nhận hay hóa đơn'], ['Bộ lọc', source.query], ['Thời điểm dữ liệu UTC', data!.generatedAt], ['Phạm vi', `Trang ${data!.shipments.page + 1}; ${data!.shipments.items.length}/${data!.shipments.total} vận đơn`], ['Mã vận đơn', 'Ngày Booking giờ VN', 'Dịch vụ', 'Người trả', 'Cước xác nhận VND', 'UNPAID khi đặt đơn (VND)', 'Trạng thái']]; for (const s of data!.shipments.items) rows.push([s.code, shipmentDate(s.bookedAt), s.service, 'SENDER', s.confirmedFeeVnd, s.unpaidVnd, s.status]); return '\uFEFF' + rows.map(row => row.map(csvCell).join(',')).join('\r\n') + '\r\n'; }
+  if (panel === 'cod' && unifiedCod()) return <Navigate to="/personal/statements" replace />;
   return <section className="sr-page sf-page"><header className="sr-header"><div><h1>Cước & Thanh toán</h1><p>Cước tại thời điểm đặt đơn. Số tiền chưa phản ánh các lần hủy hoặc thanh toán sau đó.</p></div>{data && <CsvDownload text={csv} filename={'argopost-fees-page-' + (data.shipments.page + 1) + '.csv'} disabled={!data.shipments.items.length} />}</header>
     <nav className="sr-sections" aria-label="Nội dung cước và thanh toán">{Object.entries(feePanels).map(([key, title]) => <button key={key} aria-current={panel === key ? 'page' : undefined} onClick={() => { const next = new URLSearchParams(raw); next.set('panel', key); source.change(next); }}>{title}</button>)}</nav>
     {!enabled ? <Missing title={panel === 'payments' ? 'Chưa kích hoạt thanh toán' : panel === 'adjustments' ? 'Chưa mở điều chỉnh / hoàn cước' : panel === 'cod' ? 'COD cá nhân chưa được hỗ trợ' : 'Tra soát cước chưa được mở'}>{panel === 'payments' ? 'Thanh toán trực tuyến và lịch sử thu tiền chưa được mở. UNPAID cho biết cước chưa thanh toán khi đặt đơn.' : panel === 'adjustments' ? 'Chưa có khoản điều chỉnh hoặc hoàn cước được phê duyệt. Cước đã xác nhận được giữ nguyên.' : panel === 'cod' ? 'Dịch vụ hiện tại chưa hỗ trợ thu hộ COD, đối soát hoặc chi trả tiền hàng.' : 'Gửi yêu cầu tra soát cước trực tuyến chưa được mở. Bạn có thể xem lại chi tiết tính cước theo từng vận đơn.'}</Missing> : <><Filters source={source} fees />{!value ? <Failure source={source} /> : <><div className="sr-freshness"><span>Theo kỳ Booking · Cập nhật {shipmentDate(data!.generatedAt)}</span><button className="sd-link" onClick={source.refresh}>Làm mới</button></div>

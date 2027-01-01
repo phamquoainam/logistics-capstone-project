@@ -7,6 +7,12 @@ import com.elogistic.backend.finance.api.CodSettlementReceipts.Receipt;
 public interface CodSettlementPayout {
     Receipt requestApproved(CodSettlementAccess access, Original command);
 
+    /** Explicit TEST simulation only. Post and recover each require a fresh payer admission. */
+    interface Simulation {
+        void post(CodSettlementAccess access,Receipt intent);
+        Receipt recover(CodSettlementAccess access,Original original);
+    }
+
     final class Conflict extends IllegalStateException {
         public Conflict(String reason) { super(reason); }
     }

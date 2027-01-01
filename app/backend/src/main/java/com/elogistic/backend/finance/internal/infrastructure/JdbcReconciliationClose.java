@@ -28,8 +28,13 @@ final class JdbcReconciliationClose implements CodReconciliationClose {
 
     JdbcReconciliationClose(DataSource source, String environment, ZoneId zone,
                             JdbcReconciliationJournal.Sources sources) {
+        this(source,environment,zone,sources,new JdbcReconciliationJournal(source,environment));
+    }
+
+    JdbcReconciliationClose(DataSource source, String environment, ZoneId zone,
+                            JdbcReconciliationJournal.Sources sources, JdbcReconciliationJournal journal) {
         transactions = new ReconciliationReadTransaction(source,environment);
-        journal = new JdbcReconciliationJournal(source,environment);
+        this.journal = Objects.requireNonNull(journal);
         this.zone = Objects.requireNonNull(zone);
         this.sources = Objects.requireNonNull(sources);
         jdbc = new JdbcTemplate(source);

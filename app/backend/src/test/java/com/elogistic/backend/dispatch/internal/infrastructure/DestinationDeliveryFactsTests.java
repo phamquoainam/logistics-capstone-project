@@ -127,6 +127,22 @@ class DestinationDeliveryFactsTests {
         owner(c,()->raw(sample).replace("\"custodyVersion\":3","\"custodyVersion\":4"));
         rejects(ELIGIBILITY_UNAVAILABLE,()->p.detail(access,site,parcel,v->v.page()));
     }
+    @Test void unifiedTestRequiresFinalLinehaulEvidenceForEvenPickupVersions()throws Exception{
+        var c=resource();
+        var complete=raw(page(true)).replace("\"custodyVersion\":3","\"custodyVersion\":4");
+        owner(c,()->complete);
+        var enabled=new JdbcDestinationDeliveryFacts(source,true,"TEST",true);
+        var local=new JdbcDestinationDeliveryFacts(source,true,"LOCAL",true);
+        var held=enabled.detail(access,site,parcel,v->v.page().items().getFirst());
+        assertTrue(held.receivedPickup());
+        assertNotNull(held.receiving());
+        assertFalse(held.pickupArrival());
+        rejects(ELIGIBILITY_UNAVAILABLE,()->local.detail(access,site,parcel,v->v.page()));
+        rejects(ELIGIBILITY_UNAVAILABLE,()->port().detail(access,site,parcel,v->v.page()));
+        owner(c,()->complete.replace("\"completedLegs\":1","\"completedLegs\":2"));
+        rejects(ELIGIBILITY_UNAVAILABLE,()->enabled.detail(access,site,parcel,v->v.page()));
+    }
+
     @Test void unknownDuplicateTrailingAndMissingJsonCannotBecomeAValidSource()throws Exception{
         var c=resource();var original=raw(page(true));
         for(String value:List.of(original.replaceFirst("\\{","{\"eligible\":true,"),original+" {}",original.replace("\"custodyVersion\":3","\"custodyVersion\":null"),

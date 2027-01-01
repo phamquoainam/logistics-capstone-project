@@ -528,8 +528,9 @@ export const staffClient = createStaffClient();
 export const financePorts: Ports = { fetch: (...args) => fetch(...args), now: () => Date.now(),
   lock: work => navigator.locks ? navigator.locks.request('argopost.finance.session', work) : Promise.reject(new CustomerApiError('UNSUPPORTED_BROWSER')) };
 
-export function reconciliationSession(organization: string, ports: Ports = financePorts) {
-  const path = 'finance-operations/organizations/' + requireId(organization);
+export function reconciliationSession(organization: string, ports: Ports = financePorts, personal = false) {
+  const path = (personal ? 'finance-operations/beneficiaries/' : 'finance-operations/organizations/') + requireId(organization);
+  const assignedKey = (key?: string) => key === undefined ? crypto.randomUUID() : requireId(key);
   let access: { token: string; expires: number; accountId: string } | undefined;
   const { request, csrf, session } = staffTransport(ports, 'FINANCE', 'finance-auth', () => { access = undefined; });
   let reviewed: ReconciliationPreview | undefined;
@@ -689,19 +690,19 @@ export function reconciliationSession(organization: string, ports: Ports = finan
       const item = ownPending();
       return item && 'action' in item ? { date: item.data.businessDate, action: item.action } : undefined;
     },
-    prepareSettlement: (summary: SettlementPreview) => {
+    prepareSettlement: (summary: SettlementPreview, key?: string) => {
       if (!access || access.expires <= ports.now()) throw new CustomerApiError('SESSION_INVALID', 401);
       if (pending.has(access.accountId) || ownReference() || !estimate || estimate !== summary || BigInt(estimate.netVnd) < 0n) throw invalid();
-      const command: Instruction = { key: crypto.randomUUID(), account: access.accountId, data: estimate, action: 'PREPARE' };
+      const command: Instruction = { key: assignedKey(key), account: access.accountId, data: estimate, action: 'PREPARE' };
       pending.set(command.account, command);
       return submitSettlement(command, false);
     },
-    advanceSettlement: (action: 'APPROVE' | 'PAYOUT', data: Settlement) => {
+    advanceSettlement: (action: 'APPROVE' | 'PAYOUT', data: Settlement, key?: string) => {
       if (!access || access.expires <= ports.now()) throw new CustomerApiError('SESSION_INVALID', 401);
       if (pending.has(access.accountId) || ownReference() || !history || history !== data
           || (action === 'APPROVE' ? data.events.at(-1)?.stage !== 'PREPARED'
             : action !== 'PAYOUT' || data.events.at(-1)?.stage !== 'APPROVED' || data.netVnd === '0')) throw invalid();
-      const command: Instruction = { key: crypto.randomUUID(), account: access.accountId, data, action };
+      const command: Instruction = { key: assignedKey(key), account: access.accountId, data, action };
       pending.set(command.account, command);
       return submitSettlement(command, false);
     },
@@ -730,10 +731,10 @@ export function reconciliationSession(organization: string, ports: Ports = finan
       const item = ownPending();
       return item && 'summary' in item ? item.summary.businessDate : undefined;
     },
-    close: (summary: ReconciliationPreview) => {
+    close: (summary: ReconciliationPreview, key?: string) => {
       if (!access || access.expires <= ports.now()) throw new CustomerApiError('SESSION_INVALID', 401);
       if (pending.has(access.accountId) || ownReference() || !reviewed || reviewed !== summary) throw invalid();
-      const command = { key: crypto.randomUUID(), summary, account: access.accountId };
+      const command = { key: assignedKey(key), summary, account: access.accountId };
       pending.set(command.account, command);
       reviewed = undefined;
       return submit('close', command);

@@ -263,6 +263,11 @@ final class NetworkRegistryPostgresCases {
                 System.out.println("ROAD_FLOW_POD=8 TRACKING=4 NOTICE=4");
             }
             if(road && !recovery) com.elogistic.backend.workflow.internal.PickupBookingPostgresCases.roadPickup(source,customer,roadOrgs);
+            if (continuous != null) {
+                UnifiedCodPostgresCases.migrate(db,continuous);
+                com.elogistic.backend.workflow.internal.PickupBookingPostgresCases.unifiedCod(source,customer,roadOrgs);
+                UnifiedCodPostgresCases.cancelDropOff(source,customer,db.name());
+            }
         }
     }
 

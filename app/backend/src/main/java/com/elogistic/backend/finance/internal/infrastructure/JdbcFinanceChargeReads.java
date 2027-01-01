@@ -103,7 +103,7 @@ public final class JdbcFinanceChargeReads implements FinanceChargeReads {
         Charge charge = get(access, id);
         Object physical = current(access);
         // The old schema provides a booking snapshot only. Never invent a zero payment from UNPAID.
-        Optional<Balance> reviewed = history == null || charge.organizationId() == null
+        Optional<Balance> reviewed = history == null
             ? Optional.empty() : history.freightBalance(source, charge);
         if (cancelledBeforeService) {
             if (reviewed.isPresent()) throw new Failure(SERVICE_UNAVAILABLE);

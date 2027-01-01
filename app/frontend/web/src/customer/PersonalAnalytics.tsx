@@ -8,6 +8,7 @@ import { metricDefinitions, receiptNote } from './analytics-data';
 import type { AnalyticsMetric, AnalyticsReport, MetricId } from './analytics-data';
 import { AnalyticsParcelChart, AnalyticsRouteChart, AnalyticsSparkline, AnalyticsStatusDonut, AnalyticsTimeChart } from './AnalyticsCharts';
 import { AnalyticsPeriodPicker } from './AnalyticsPeriodPicker';
+import { unifiedCod } from './merchant-statement-target';
 import { ShipmentProgress } from './ShipmentProgress';
 import './analytics.css';
 
@@ -134,7 +135,9 @@ function Overview({ data, drill, parameters, change, fees, setFees }: { data: An
 function AnalyticsCapabilities() {
   return <details className="an-capabilities"><summary>Phạm vi số liệu & thông tin cần chú ý</summary><div>
       <section><h2>Vận chuyển & giao hàng</h2><p>Đang vận chuyển, giao thành công, giao thất bại, hoàn hàng và ngoại lệ kiện: chưa có nguồn dữ liệu được hỗ trợ. Biểu đồ hiện thống kê vận đơn đã đặt, không phải hiệu suất giao hàng.</p></section>
-      <section><h2>Thanh toán & COD</h2><p>Cước đã thanh toán và COD dự kiến/đã thu/đã chuyển trả: chưa hỗ trợ. UNPAID không phải xác nhận đã thu tiền; chưa có thao tác thanh toán.</p></section>
+      <section><h2>Thanh toán & COD</h2>{unifiedCod()
+        ? <p>Xem tiền thu hộ, khấu trừ và các kỳ quyết toán tại <Link to="/personal/statements">Tài chính & COD</Link>.</p>
+        : <p>Cước đã thanh toán và COD dự kiến/đã thu/đã chuyển trả: chưa hỗ trợ. UNPAID không phải xác nhận đã thu tiền; chưa có thao tác thanh toán.</p>}</section>
       <section><h2>Đơn cần chú ý & thông báo</h2><p>Chưa kết nối nguồn yêu cầu xử lý, thông báo trạng thái, phụ phí, kết quả hỗ trợ và nhắc thanh toán. Chưa thể xác nhận số lượng hoặc khẳng định không có vấn đề.</p><Link to="/personal/action-required">Xem phạm vi xử lý</Link></section>
     </div></details>;
 }

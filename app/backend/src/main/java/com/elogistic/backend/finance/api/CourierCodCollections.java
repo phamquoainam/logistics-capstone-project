@@ -192,12 +192,23 @@ public interface CourierCodCollections {
         void requireReceipt(Recorded receipt);
     }
 
-    /** Server-issued Business Drop-off facts. The caller never supplies the amount or eligible set. */
-    record BookedLoad(UUID shipmentId, UUID organizationId, UUID quoteId, UUID operationKey,
+    /** Server-issued Booking facts for one verified beneficiary. The caller never supplies the amount or eligible set. */
+    record BookedLoad(UUID shipmentId, UUID organizationId, UUID personalAccountId, UUID quoteId, UUID operationKey,
                       String environment, String policyVersion, Money quoted, List<UUID> parcelIds) {
+        public BookedLoad(UUID shipmentId, UUID organizationId, UUID quoteId, UUID operationKey,
+                          String environment, String policyVersion, Money quoted, List<UUID> parcelIds) {
+            this(shipmentId, organizationId, null, quoteId, operationKey, environment, policyVersion, quoted, parcelIds);
+        }
+
         public BookedLoad {
             requireId(shipmentId);
-            requireId(organizationId);
+            boolean personal = personalAccountId != null;
+            if (personal == (organizationId != null)
+                    || !(personal ? "PERSONAL_COD_CASH_V1" : "BUSINESS_COD_CASH_V1").equals(policyVersion)
+                    || personal && !"TEST".equals(environment)
+                    || !"VND".equals(quoted.currency()) || quoted.minorUnits() > (personal ? 5_000_000 : 10_000_000))
+                throw new IllegalArgumentException("COD_BENEFICIARY_INVALID");
+            requireId(personal ? personalAccountId : organizationId);
             requireId(quoteId);
             requireId(operationKey);
             requireCode(environment);

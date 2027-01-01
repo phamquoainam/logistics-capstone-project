@@ -38,7 +38,7 @@ public final class JdbcCodReconciliationDeliveryReads implements CodReconciliati
           AND e.custody_version=a.custody_version AND r.custody_version=a.custody_version
           AND EXISTS (SELECT 1 FROM orders.pilot_shipment sh
                        JOIN orders.pilot_parcel p ON p.shipment_id=sh.id
-                      WHERE sh.id=a.shipment_id AND sh.organization_id=? AND sh.owner_type='BUSINESS'
+                      WHERE sh.id=a.shipment_id AND %s
                         AND p.id=a.parcel_id)
           AND EXISTS (SELECT 1 FROM orders.cod_delivery_attempt g
                       WHERE g.id=? AND g.obligation_id=? AND g.revision=1
@@ -60,7 +60,10 @@ public final class JdbcCodReconciliationDeliveryReads implements CodReconciliati
     private List<Timing> read(Collection binding) {
         try {
             completions.available();
-            return jdbc.query(QUERY, rows -> {
+            boolean personal = binding.personalAccount() != null;
+            var owner = personal ? "sh.owner_id=? AND sh.organization_id IS NULL AND sh.owner_type='PERSONAL'"
+                    : "sh.organization_id=? AND sh.owner_type='BUSINESS'";
+            return jdbc.query(QUERY.formatted(owner), rows -> {
                 var remaining = new HashSet<>(binding.items());
                 var result = new ArrayList<Timing>();
                 while (rows.next()) {
@@ -75,7 +78,8 @@ public final class JdbcCodReconciliationDeliveryReads implements CodReconciliati
                 }
                 if (!remaining.isEmpty()) throw new Unavailable();
                 return List.copyOf(result);
-            }, "TEST", binding.shipment(), binding.courier(), binding.organization(), binding.group(), binding.obligation());
+            }, "TEST", binding.shipment(), binding.courier(), personal ? binding.personalAccount() : binding.organization(),
+                    binding.group(), binding.obligation());
         } catch (DataAccessException | IllegalArgumentException invalid) {
             throw new Unavailable();
         }

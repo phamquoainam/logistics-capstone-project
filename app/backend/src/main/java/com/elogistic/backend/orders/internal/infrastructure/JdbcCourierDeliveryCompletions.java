@@ -125,7 +125,7 @@ public final class JdbcCourierDeliveryCompletions implements CourierDeliveryComp
                AND jsonb_typeof(s.draft_snapshot #> '{recipient,address,locality}')='string'
                AND jsonb_typeof(s.draft_snapshot #> '{recipient,address,administrativeArea}')='string'
             """, (row, index) -> {
-                if (!JdbcDeliveryRestrictionReads.knownBookingFormat(row.getString("owner_type"),
+                if (!JdbcDeliveryRestrictionReads.knownDeliveryFormat(row.getString("owner_type"),
                         row.getString("quote"), binding.shipmentId(), row.getString("quote_id"),
                         row.getLong("parcel_count"))) throw fail(SOURCE_UNAVAILABLE);
                 return new DeliveryAddress(row.getString("line"), row.getString("locality"), row.getString("area"));
@@ -341,7 +341,7 @@ public final class JdbcCourierDeliveryCompletions implements CourierDeliveryComp
     private List<StationParcelReads.Binding> codMembers(UUID shipment) {
         return jdbc.query("""
                 SELECT p.id FROM orders.pilot_parcel p JOIN orders.pilot_shipment s ON s.id=p.shipment_id
-                WHERE s.id=? AND s.owner_type='BUSINESS' AND s.booking_state='CONFIRMED'
+                WHERE s.id=? AND s.owner_type IN ('PERSONAL','BUSINESS') AND s.booking_state='CONFIRMED'
                   AND s.quote_snapshot->'codSelection'->>'environment'=?
                 """,(r,n)->new StationParcelReads.Binding(r.getObject(1,UUID.class),shipment),shipment,environment)
                 .stream().sorted(Comparator.comparing(StationParcelReads.Binding::parcelId)).toList();

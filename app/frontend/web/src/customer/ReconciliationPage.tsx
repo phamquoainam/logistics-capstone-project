@@ -4,6 +4,8 @@ import InternalShell from '../internal/InternalShell';
 import CodOverview from './CodOverview';
 import FinanceReviewActions from './FinanceReviewActions';
 import { CustomerApiError } from './client';
+import { financeUuid } from './finance-charges-data';
+import { unifiedFinance } from './reconciliation-target';
 import { reconciliationSession } from './staff-client';
 import { settlementFreight } from './settlement-history';
 import type { SettlementCommand, SettlementReceipt, Settlement, SettlementPreview } from './settlement-history';
@@ -264,6 +266,9 @@ function History({ client, expire, tab, day }: { client: Client; expire: () => v
   const [receipt, setReceipt] = useState<Period>();
   const [prepared, setPrepared] = useState<SettlementReceipt>();
   const [closing, setClosing] = useState<'close' | 'settlement' | 'lookup'>();
+  const [operationKey, setOperationKey] = useState('');
+  const issued = unifiedFinance ? operationKey.trim() : undefined;
+  const keyValid = !unifiedFinance || financeUuid(issued);
   const unresolved = client.pendingSettlement();
   const pending = client.pendingDate();
   const [result, setResult] = useState<{ selection: Selection; data: HistoryPage }>();
@@ -272,7 +277,7 @@ function History({ client, expire, tab, day }: { client: Client; expire: () => v
   const [retry, setRetry] = useState<Request>();
   const sequence = useRef(0);
   const heading = useRef<HTMLDivElement>(null);
-  function clear() { setPrepared(undefined); setReceipt(undefined); setPreview(undefined); setSettlement(undefined); setEstimate(undefined); setResult(undefined); setError(''); setRetry(undefined); }
+  function clear() { setOperationKey(''); setPrepared(undefined); setReceipt(undefined); setPreview(undefined); setSettlement(undefined); setEstimate(undefined); setResult(undefined); setError(''); setRetry(undefined); }
   useEffect(() => {
     const invalidate = () => { sequence.current++; };
     const hide = () => {
@@ -289,7 +294,7 @@ function History({ client, expire, tab, day }: { client: Client; expire: () => v
     setClosing(command ? 'settlement' : 'lookup');
     try {
       const value = await (!command ? client.recoverSettlement() : command.action === 'PREPARE'
-        ? client.prepareSettlement(command.data) : client.advanceSettlement(command.action, command.data));
+        ? client.prepareSettlement(command.data, issued) : client.advanceSettlement(command.action, command.data, issued));
       if (serial !== sequence.current || document.hidden) return;
       if (!value) { setError('Chưa tìm thấy biên nhận. Hãy giữ trang này mở và tra lại sau.'); return; }
       setDate(value.businessDate);
@@ -299,7 +304,7 @@ function History({ client, expire, tab, day }: { client: Client; expire: () => v
       if (serial !== sequence.current) return;
       const status = failure instanceof CustomerApiError ? failure.status : undefined;
       if (status === 401) expire();
-      else if (status === 403) setError('Bạn chưa có quyền thực hiện thao tác này tại tổ chức đã chọn.');
+      else if (status === 403) setError('Bạn chưa có quyền thực hiện thao tác này cho người hưởng đã chọn.');
       else if (client.pendingSettlement()) setError('Chưa xác minh được kết quả. Hãy tra biên nhận lệnh gốc.');
       else if (status === 409) setError('Dữ liệu đã thay đổi. Kiểm tra lịch sử quyết toán và tính lại số ròng.');
       else setError('Không thể xử lý quyết toán. Hãy kiểm tra lại kỳ và các khoản khấu trừ.');
@@ -314,7 +319,7 @@ function History({ client, expire, tab, day }: { client: Client; expire: () => v
     clear();
     setClosing(summary ? 'close' : 'lookup');
     try {
-      const value = await (summary ? client.close(summary) : client.recover());
+      const value = await (summary ? client.close(summary, issued) : client.recover());
       if (serial === sequence.current && !document.hidden) {
         setDate(value.businessDate);
         setView('history');
@@ -366,15 +371,15 @@ function History({ client, expire, tab, day }: { client: Client; expire: () => v
       const status = failure instanceof CustomerApiError ? failure.status : undefined;
       if (status === 401) { expire(); return; }
       if (status === 403 || status === 404) setError(selection.view === 'settlement' || selection.view === 'settlementPreview'
-        ? 'Không thể truy cập quyết toán. Hãy kiểm tra quyền xem của bạn tại tổ chức này.'
-        : 'Bạn không có quyền xem kỳ đối soát của tổ chức này.');
+        ? 'Không thể truy cập quyết toán. Hãy kiểm tra quyền xem của bạn cho người hưởng này.'
+        : 'Bạn không có quyền xem kỳ đối soát của người hưởng này.');
       else if (status === 400 || failure instanceof CustomerApiError && failure.code === 'VALIDATION_FAILED')
         setError('Hãy chọn ngày nghiệp vụ hợp lệ.');
       else {
         setError(selection.view === 'settlementPreview' ? 'Chưa tính được số ròng. Kiểm tra ngày và kỳ đối soát đã chốt rồi thử lại.'
           : selection.view === 'settlement' ? 'Chưa xác minh được quyết toán. Hãy tra cứu lại trước khi kết luận về kết quả chi.'
           : selection.view === 'preview'
-          ? 'Chưa xác minh được số liệu kỳ mở. Nếu kỳ đã chốt, hãy tra cứu lịch sử.'
+          ? 'Chưa xác minh được kỳ mở. Hãy kiểm tra chứng từ thu, nộp, đóng ca và hồ sơ kiểm soát của từng vận đơn. Nếu kỳ đã chốt, hãy tra cứu lịch sử.'
           : 'Chưa xác minh được kỳ đã chốt. Kiểm tra ngày nghiệp vụ hoặc thử lại.');
         setRetry(selection);
       }
@@ -386,7 +391,7 @@ function History({ client, expire, tab, day }: { client: Client; expire: () => v
     }
   }
   return <section className="fc-workbench rc-workbench">
-    <header><h1>{tab === 'settlement' ? 'Quyết toán và chi trả' : tab === 'settlementPreview' ? 'Quyết toán Merchant'
+    <header><h1>{tab === 'settlement' ? 'Quyết toán và chi trả' : tab === 'settlementPreview' ? 'Dự tính quyết toán'
       : tab === 'exceptions' ? 'Chênh lệch và khoản tạm giữ' : tab === 'freight' ? 'Điều chỉnh cước' : tab === 'review' ? 'Hồ sơ đối chứng' : 'Đối soát COD'}</h1><p>{canPreview ? 'Xem trước kỳ mở hoặc tra cứu kỳ đã chốt theo ngày nghiệp vụ ở Việt Nam.'
       : 'Tra cứu số tiền và chứng từ tại thời điểm chốt kỳ theo ngày nghiệp vụ ở Việt Nam.'}</p></header>
     {(tab === 'review' || tab === 'freight') && <FinanceReviewActions client={client} expire={expire} view={tab} />}
@@ -419,6 +424,15 @@ function History({ client, expire, tab, day }: { client: Client; expire: () => v
       </select></label>
       <button className="cp-primary" type="submit" disabled={busy || !!closing}>Tra cứu</button>
     </form>
+    {unifiedFinance && !pending && !unresolved && !closing && !busy && (
+      (preview && closeEnabled) || (estimate && prepareEnabled && BigInt(estimate.netVnd) >= 0n)
+      || (settlement && ((settlement.events.at(-1)?.stage === 'PREPARED' && approveEnabled)
+        || (settlement.events.at(-1)?.stage === 'APPROVED' && settlement.netVnd !== '0' && payoutEnabled)))
+    ) && <label className="rc-key">Mã thao tác chốt kỳ hoặc quyết toán
+      <input autoComplete="off" value={operationKey} maxLength={36} aria-describedby="rc-key-hint"
+        aria-invalid={!!operationKey && !keyValid} onChange={event => setOperationKey(event.target.value)} />
+      <span id="rc-key-hint">{operationKey && !keyValid ? 'Mã phải là UUID gồm 36 ký tự.' : 'Nhập mã được phân công để mở thao tác xác nhận.'}</span>
+    </label>}
     <div tabIndex={-1} ref={heading} aria-busy={busy || !!closing} aria-label="Kết quả tra cứu" role="region">
       {closing ? <p role="status">{closing === 'close' ? 'Đang chốt kỳ…' : closing === 'settlement' ? 'Đang xử lý quyết toán…' : 'Đang tra biên nhận…'}</p>
         : busy ? <p role="status">{view === 'settlementPreview' ? 'Đang tính số ròng…'
@@ -435,9 +449,9 @@ function History({ client, expire, tab, day }: { client: Client; expire: () => v
         <div className="rc-confirm"><button type="button" className="ap-secondary"
           onClick={() => void change({ view: 'settlement', date: prepared.businessDate })}>Xem lịch sử quyết toán</button></div>
       </section> : estimate ? <SettlementEstimate data={estimate}
-        prepare={prepareEnabled && !pending && !unresolved ? () => void processSettlement({ action: 'PREPARE', data: estimate }) : undefined} />
+        prepare={prepareEnabled && keyValid && !pending && !unresolved ? () => void processSettlement({ action: 'PREPARE', data: estimate }) : undefined} />
         : settlement === null ? <p role="status">Chưa có quyết toán cho ngày {formatDay(date)}.</p>
-        : settlement ? <SettlementHistory data={settlement} advance={pending || unresolved ? undefined
+        : settlement ? <SettlementHistory data={settlement} advance={!keyValid || pending || unresolved ? undefined
           : action => void processSettlement({ action, data: settlement })} /> : receipt ? <section className="rc-period" aria-label="Biên nhận chốt kỳ">
         <header><div><h2><span role="status">Đã chốt kỳ {formatDay(receipt.businessDate)}</span></h2>
           <p>{clock.format(new Date(receipt.closedAt))} · {amount.format(receipt.lineCount)} vận đơn</p></div>
@@ -448,7 +462,7 @@ function History({ client, expire, tab, day }: { client: Client; expire: () => v
           onClick={() => void change({ view: 'history', date: receipt.businessDate, period: receipt, cursors: [] })}>
           Xem vận đơn trong kỳ</button></div>
       </section> : preview ? <Preview data={preview}
-        close={closeEnabled && !pending && !unresolved ? () => void finish(preview) : undefined} /> : result ? <Ledger key={result.selection.date + result.selection.view} {...result} change={change} /> : <p>Chọn ngày và nhấn Tra cứu để xem kết quả.</p>}
+        close={closeEnabled && keyValid && !pending && !unresolved ? () => void finish(preview) : undefined} /> : result ? <Ledger key={result.selection.date + result.selection.view} {...result} change={change} /> : <p>Chọn ngày và nhấn Tra cứu để xem kết quả.</p>}
     </div>
     {tab !== 'review' && tab !== 'freight'
       && <FinanceReviewActions client={client} expire={expire} view={tab} />}
@@ -458,7 +472,36 @@ function History({ client, expire, tab, day }: { client: Client; expire: () => v
 export default function ReconciliationPage({ organization, loginForm }: {
   organization: string; loginForm: (login: (email: string, password: string) => Promise<void>) => ReactNode;
 }) {
-  const [client] = useState(() => reconciliationSession(organization));
+  const [personal, setPersonal] = useState(false);
+  const [scope, setScope] = useState(organization);
+  const [target, setTarget] = useState(unifiedFinance ? '' : organization);
+  if (!target) return <InternalShell portal="finance" contextLabel="FINANCE" name="Đối soát COD" path="/finance/reconciliation"
+    authenticated={false} logoutLabel="Đăng xuất Finance">
+    <section className="fc-workbench rc-workbench">
+      <header><h1>Đối soát COD</h1><p>Chọn người hưởng theo hồ sơ được phân công trước khi đăng nhập Finance.</p></header>
+      <form className="fc-filters" onSubmit={event => { event.preventDefault(); if (financeUuid(scope.trim())) setTarget(scope.trim()); }}>
+        <label>Người hưởng<select value={personal ? 'PERSONAL' : 'MERCHANT'} onChange={event => {
+          const selected = event.target.value === 'PERSONAL';
+          setPersonal(selected);
+          setScope(selected ? '' : organization);
+        }}>
+          <option value="MERCHANT">Doanh nghiệp</option><option value="PERSONAL">Cá nhân</option>
+        </select></label>
+        <label>{personal ? 'Mã người hưởng' : 'Mã tổ chức'}<input autoComplete="off" required maxLength={36}
+          aria-invalid={!!scope && !financeUuid(scope.trim())} value={scope} onChange={event => setScope(event.target.value)} /></label>
+        <button className="cp-primary" disabled={!financeUuid(scope.trim())} type="submit">Tiếp tục</button>
+      </form>
+      {scope && !financeUuid(scope.trim()) && <p role="alert">Nhập đúng mã UUID gồm 36 ký tự.</p>}
+    </section>
+  </InternalShell>;
+  return <ScopedSession organization={target} personal={personal} loginForm={loginForm} reset={() => setTarget('')} />;
+}
+
+function ScopedSession({ organization, personal, loginForm, reset }: {
+  organization: string; personal: boolean; loginForm: (login: (email: string, password: string) => Promise<void>) => ReactNode;
+  reset: () => void;
+}) {
+  const [client] = useState(() => reconciliationSession(organization, undefined, personal));
   const [params] = useSearchParams();
   const tab = params.get('view'), day = params.get('day');
   const [expires, setExpires] = useState<number>();
@@ -486,6 +529,8 @@ export default function ReconciliationPage({ organization, loginForm }: {
     authenticated={!!expires} environment={expires ? 'TEST' : undefined} busy={busy}
     logoutLabel="Đăng xuất Finance" logout={expires ? () => void logout() : undefined}>
     {error && <p role="alert">{error}</p>}
+    {unifiedFinance && <div className="rc-scope"><span>{personal ? 'Cá nhân' : 'Doanh nghiệp'} · <code>{organization}</code></span>
+      {!expires && !busy && <button type="button" className="ap-secondary" onClick={reset}>Đổi người hưởng</button>}</div>}
     {busy ? <p role="status">Đang đăng xuất…</p> : expires
       ? tab === 'overview' && canPreview && !client.pendingDate() && !client.pendingSettlement() && !client.pendingReview()
         ? <CodOverview client={client} expire={expire} />

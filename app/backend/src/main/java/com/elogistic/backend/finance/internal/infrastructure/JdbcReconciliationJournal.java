@@ -29,7 +29,15 @@ final class JdbcReconciliationJournal {
     private final ReconciliationReadTransaction reads;
     private final JdbcTemplate jdbc;
 
+    private final com.elogistic.backend.finance.api.ReconciliationDeliveryEvidence.Cancellations cancellations;
+
     JdbcReconciliationJournal(DataSource source, String environment) {
+        this(source,environment,null);
+    }
+
+    JdbcReconciliationJournal(DataSource source, String environment,
+            com.elogistic.backend.finance.api.ReconciliationDeliveryEvidence.Cancellations cancellations) {
+        this.cancellations=cancellations;
         reads = new ReconciliationReadTransaction(source,environment);
         jdbc = new JdbcTemplate(source);
     }
@@ -156,7 +164,9 @@ final class JdbcReconciliationJournal {
             var observations = new ArrayList<Observation>();
             var cashiers = new HashMap<UUID, UUID>();
             while (rs.next()) {
-                if (!"BUSINESS_COD_CASH_V1".equals(rs.getString("policy_version"))
+                if (!("BUSINESS_COD_CASH_V1".equals(rs.getString("policy_version"))
+                        || (cancellations!=null && "PERSONAL_COD_CASH_V1".equals(rs.getString("policy_version"))
+                            && rs.getLong("amount_vnd")<=5_000_000))
                         || !"VND".equals(rs.getString("currency"))) throw new Unavailable();
                 var due = new Obligation(id(rs,"organization_id"),id(rs,"shipment_id"),id(rs,"due_id"),
                         amount(rs,"amount_vnd"),posting(rs,"created_at"));
@@ -168,6 +178,17 @@ final class JdbcReconciliationJournal {
                     var cashier = id(rs,"cashier_id");
                     var previous = cashiers.putIfAbsent(receipt.get().receipt(),cashier);
                     if (previous != null && !previous.equals(cashier)) throw new Unavailable();
+                }
+            }
+            if (cancellations != null && !obligations.isEmpty()) {
+                var ids = obligations.stream().map(Obligation::shipment).collect(java.util.stream.Collectors.toSet());
+                var excluded = cancellations.cancelled(reads.current(),java.util.Set.copyOf(ids));
+                if (!ids.containsAll(excluded)) throw new Unavailable();
+                for (int i=obligations.size()-1; i>=0; i--) {
+                    if (!excluded.contains(obligations.get(i).shipment())) continue;
+                    if (observations.get(i).line().isPresent()) throw new Unavailable();
+                    obligations.remove(i);
+                    observations.remove(i);
                 }
             }
             // No open journal is not a verified zero balance.

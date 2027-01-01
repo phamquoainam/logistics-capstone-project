@@ -46,7 +46,8 @@ public final class SettlementHistoryHttp {
         @Override public String toString() { return "History[redacted]"; }
     }
 
-    @PostMapping(value="/api/v1/finance-operations/organizations/{organizationId}/settlements/history",
+    @PostMapping(value={"/api/v1/finance-operations/organizations/{organizationId}/settlements/history",
+            "/api/v1/finance-operations/beneficiaries/{organizationId}/settlements/history"},
             consumes="application/json", produces="application/json")
     public ResponseEntity<History> history(@PathVariable String organizationId,HttpServletRequest http) {
         var session=guard.authenticate(http);

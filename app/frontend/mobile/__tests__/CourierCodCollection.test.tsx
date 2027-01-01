@@ -17,7 +17,7 @@ import { createCourierNativeApiClient } from '../src/platform/api/courierNativeA
 import { CourierDeliveryAssignmentService } from '../src/features/delivery/courierDeliveryAssignmentService';
 import type { CourierAuthSnapshot } from '../src/features/auth/courierAuthSession';
 import { checkCourierCash, checkCourierCodPending, checkCourierCollectionReceipt,
-  parseCourierCodDetail, parseCourierCodReceipt, prepareCourierCodSubmission,
+  originalCodRequest, parseCourierCodDetail, parseCourierCodReceipt, prepareCourierCodSubmission,
   reconcileCourierCod } from '../src/features/delivery/courierCodCollection';
 
 const id = (n: number) => n.toString(16).padStart(8, '0') + '-0000-4000-8000-000000000001';
@@ -30,7 +30,7 @@ function scenario(minorUnits = 125000) {
   const bookedParcelIds = [id(0xffffffff), id(11)];
   const pods = bookedParcelIds.map((parcelId,i) => ({ podId: id(i+20), parcelId, courierId, assignment: { ...assignment }, attempt: { ...attempt } }));
   const parcels = bookedParcelIds.map((parcelId,i) => ({ parcelId, movementId, custodyVersion: 4 + 2*i }));
-  const terms = { obligation: { id: id(8), version: 1 }, shipmentId, policyVersion: 'TEST-1',
+  const terms = { obligation: { id: id(8), version: 1 }, shipmentId, policyVersion: 'BUSINESS_COD_CASH_V1',
     bookedParcelIds, expected: { minorUnits, currency: 'VND' as const } };
   const pending = { terms, delivery: { shipmentId, courierId, siteId, assignment: { ...assignment }, parcels },
     evidence: { attempt: { ...attempt }, pods }, method: 'SIMULATED_CASH' as const };
@@ -251,6 +251,28 @@ function wire() {
   };
   return { read, submit, detail, headers, receipt, details, release };
 }
+
+it.each([
+  ['PERSONAL_COD_CASH_V1', 5_000_000],
+  ['BUSINESS_COD_CASH_V1', 10_000_000],
+] as const)('checks the shipment limit for %s against the authorized delivery detail', (policyVersion, limit) => {
+  const { read, detail, release, details } = wire();
+  for (const expectedVnd of [1, limit]) {
+    const value = { ...detail, policyVersion, expectedVnd };
+    expect(read({ ...value, attemptId: null, attemptVersion: null }).state).toBe('AWAITING_POD');
+    const result = read(value);
+    if (result.state !== 'POD_BOUND') throw new Error('Expected accepted POD');
+    const original = prepareCourierCodSubmission(result.pending, release, details, courierId, shipmentId, key,
+      { delivered: true, cashConfirmed: true, enteredVnd: String(expectedVnd) });
+    expect(originalCodRequest({ origin: 'https://courier.example.test', requested: original.intent, original })).toBe(original.request);
+  }
+  for (const expectedVnd of [0, 1.5, limit + 1]) {
+    expect(() => read({ ...detail, policyVersion, expectedVnd })).toThrow();
+    const s = scenario(expectedVnd);
+    s.pending.terms.policyVersion = policyVersion;
+    expect(() => checkCourierCodPending(s.pending, s.release, courierId, shipmentId)).toThrow();
+  }
+});
 
 function testStore(): CodReceiptStore {
   return { pending: jest.fn(async () => []), reserve: jest.fn(async () => {}),

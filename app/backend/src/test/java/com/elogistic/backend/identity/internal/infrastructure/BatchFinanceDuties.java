@@ -7,7 +7,7 @@ import com.elogistic.backend.finance.internal.infrastructure.FreshCodReviewCover
 import com.elogistic.backend.finance.internal.infrastructure.FreshCodReviewCoverage.CaseFile;
 import com.elogistic.backend.finance.internal.infrastructure.FreshCodReviewCoverage.CommittedRemittance;
 import com.elogistic.backend.finance.internal.infrastructure.FreshCodReviewCoverage.ReviewedSources;
-import com.elogistic.backend.finance.internal.infrastructure.ReviewedFreightCharges.Participants;
+import com.elogistic.backend.finance.internal.infrastructure.JdbcReviewedFreightCharges.Participants;
 import com.elogistic.backend.finance.internal.infrastructure.SettlementTestConfiguration;
 import com.elogistic.backend.identity.internal.infrastructure.IsolatedReconciliationIssuer.FreightPermission;
 import com.elogistic.backend.identity.internal.infrastructure.IsolatedReconciliationIssuer.Permission;

@@ -141,6 +141,24 @@ public class ReconciliationJournalTests {
         db.update("insert into finance.cod_count_item values(?,?,?,?,?,?,?)",id,cash,amount,Math.min(100,amount),
                 amount == 100 ? null : randomUUID(), Math.max(0,100-amount), Math.max(0,amount-100));
     }
+    @Test void unifiedJournalExcludesConfirmedCancellationsAndRejectsConflictingCash() {
+        var shipment=db.queryForObject("SELECT shipment_id FROM finance.cod_obligation WHERE id=?",UUID.class,due);
+        obligation(randomUUID(),org);
+        db.update("UPDATE finance.cod_obligation SET policy_version='PERSONAL_COD_CASH_V1'");
+        var unified=new JdbcReconciliationJournal(source,"TEST",(holder,ids)->{
+            assertSame(TransactionSynchronizationManager.getResource(source),holder);
+            assertTrue(ids.contains(shipment));
+            return Set.of(shipment);
+        });
+        assertThrows(Unavailable.class,()->tx.execute(s->journal.read(new Reader(),org,day)));
+        assertEquals(100,tx.execute(s->unified.read(new Reader(),org,day)).expectedVnd());
+        db.update("UPDATE finance.cod_obligation SET amount_vnd=5000001 WHERE id<>?",due);
+        assertThrows(Unavailable.class,()->tx.execute(s->unified.read(new Reader(),org,day)));
+        db.update("UPDATE finance.cod_obligation SET amount_vnd=100");
+        collect();
+        assertThrows(Unavailable.class,()->tx.execute(s->unified.read(new Reader(),org,day)));
+    }
+
     @Test void keepsOutstandingAmountsSeparateAndSkipsAllocatedOrForeignItems() {
         obligation(randomUUID(),randomUUID());
         var paid = randomUUID();

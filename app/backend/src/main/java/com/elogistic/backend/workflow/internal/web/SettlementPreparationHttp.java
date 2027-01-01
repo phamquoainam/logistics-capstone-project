@@ -39,7 +39,8 @@ public final class SettlementPreparationHttp {
         this.preparations=Objects.requireNonNull(preparations);
     }
 
-    @PostMapping(value="/api/v1/finance-operations/organizations/{organizationId}/settlements/prepare",
+    @PostMapping(value={"/api/v1/finance-operations/organizations/{organizationId}/settlements/prepare",
+            "/api/v1/finance-operations/beneficiaries/{organizationId}/settlements/prepare"},
             consumes="application/json",produces="application/json")
     public ResponseEntity<SettlementReceiptHttp.View> prepare(@PathVariable String organizationId, HttpServletRequest http) {
         var session=guard.authenticate(http);

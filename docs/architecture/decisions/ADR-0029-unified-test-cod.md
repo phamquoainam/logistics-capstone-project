@@ -1,0 +1,42 @@
+# ADR-0029 — One COD obligation per shipment in isolated TEST
+
+Owner decision, 2027-01-01. Accepted for Goal 4.1 LOCAL/TEST implementation.
+This amendment covers only the explicit TEST profile on its own restored V122
+database. It does not change defaults on earlier installations, add a user
+grant, authorize commercial payments or change the DEC-19 daily cutoff.
+
+## Beneficiary and ownership
+
+In the enabled profile a verified Personal shipper may book 1–5,000,000 VND
+and an entitled Merchant 1–10,000,000 VND, whole VND per shipment, via
+eligible Pickup or Drop-off. Keep service eligibility, contract, capacity,
+Pickup surcharge and the original Quote snapshot. No COD fee or amendment
+after Booking. Pickup never collects COD. Only successful delivery with all
+required parcel proofs permits one collection. A valid pre-intake cancellation
+excludes that obligation without deleting its history. Conflicting cash
+evidence blocks reconciliation.
+
+V123 in the TEST migration path adds an immutable beneficiary identity.
+Merchant retains its Organization UUID. Personal has a distinct internal UUID
+bound to the verified owner account. The Finance journal's legacy
+`organization_id` identifies the beneficiary in this profile. It is never
+proof of Organization membership. Orders and freight retain real ownership.
+Do not accept a replacement beneficiary from a client. Reject ambiguous
+bindings, missing proof, cross-account reads and revoked access.
+
+## Authority and transaction boundaries
+
+Reuse the FIN-02–05 journals, original receipts, controlled assignments and
+independent CONTROL and BALANCE evidence. On the isolated database, keep
+the established BL501 Finance access boundaries. Runtime gets SELECT and
+INSERT on the new beneficiary registry and SELECT on the cancellation view,
+no new direct mutation of legacy tables. Statement access requires current
+ownership or current scoped Merchant entitlements. Approval and simulated
+payment are separate acts by different people. A successful payment requires
+a committed receipt. Never derive net payout from a client total.
+
+The baseline still closes a Vietnam business day only after its exclusive
+end. No manual cutoff, simulated clock, DEC-09 activation or additional
+counter payment flow. See [Spec017](../../../specs/017-cod-collection-cashier-remittance/spec.md)
+and [Spec019](../../../specs/019-cod-reconciliation-merchant-settlement/design.md).
+Migration tests and channel tests are separate from same-shipment acceptance.

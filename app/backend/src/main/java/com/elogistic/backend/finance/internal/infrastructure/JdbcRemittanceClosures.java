@@ -170,14 +170,14 @@ final class JdbcRemittanceClosures {
         return new Preview(desk, totals, pending);
     }
 
-    private static Recorded requireOriginal(CodTransaction tx, CollectionProof originals, Posted row) {
+    private Recorded requireOriginal(CodTransaction tx, CollectionProof originals, Posted row) {
         var e = row.entry();
         var original = originals.requireOriginal(tx.requireCurrent(), e.courier(), e.collection());
         tx.requireCurrent();
         if (original == null || !e.collection().equals(original.collectionId())
                 || !e.courier().equals(original.original().delivery().courierId())
                 || original.original().delivery().assignment().version() != row.deliveryVersion()
-                || !"BUSINESS_COD_CASH_V1".equals(original.original().terms().policyVersion())
+                || !CodBeneficiaries.supported(original.original().terms().policyVersion(), environment)
                 || original.original().terms().expected().minorUnits() != e.due()) throw unavailable();
         return original;
     }

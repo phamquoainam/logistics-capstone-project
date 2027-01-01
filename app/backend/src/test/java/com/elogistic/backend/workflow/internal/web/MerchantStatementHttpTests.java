@@ -7,6 +7,10 @@ import com.elogistic.backend.orders.api.BusinessPreparations;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
+import java.util.Map;
+import java.util.Set;
+import com.elogistic.backend.identity.api.customer.CustomerAdmission;
+import com.elogistic.backend.identity.api.customer.CustomerRequestContext;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
@@ -156,5 +160,79 @@ class MerchantStatementHttpTests {
         when(scope.permits("cod.statement.read", null)).thenReturn(false);
         http.perform(request("detail", detail)).andExpect(status().isNotFound());
         verify(finance, times(1)).detail(any(), any());
+    }
+
+    @Test void historyRequiresAllThreeOrganizationWideScopesAndRejectsSubstitution() throws Exception {
+        var http = servlet();
+        String page = "{\"page\":\"0\"}";
+        http.perform(request("history", page)).andExpect(status().isNotFound());
+        when(scope.permits("shipment.draft.read", null)).thenReturn(true);
+        http.perform(request("history", page)).andExpect(status().isNotFound());
+        verifyNoInteractions(finance);
+        when(scope.permits("shipment.finance.read", null)).thenReturn(true);
+        var totals = new MerchantStatementReads.Totals("0","0","0","0","0","0","0");
+        when(finance.history(any(), eq(0))).thenReturn(new MerchantStatementReads.History(org, totals, 0, 0, List.of(), null),
+                new MerchantStatementReads.History(randomUUID(), totals, 0, 0, List.of(), null));
+        http.perform(request("history", page)).andExpect(status().isOk()).andExpect(jsonPath("$.totals.heldVnd").value("0"));
+        http.perform(request("history", page)).andExpect(status().isNotFound());
+    }
+
+    @Test void personalAdmitsVerifiedSubjectOnlyAndRejectsOrganizationOrAnotherAccount() throws Exception {
+        var requests = mock(CustomerRequestContext.class);
+        var customer = mock(CustomerAdmission.class);
+        var account = randomUUID();
+        var requestId = randomUUID();
+        var subject = new CustomerAdmission.Subject(account,"Test","test@example.invalid",1,true);
+        var context = new CustomerAdmission.Context(requestId, randomUUID(), subject, Map.of(account, subject));
+        when(requests.current()).thenReturn(new CustomerRequestContext.Request(requestId,"test-access"));
+        when(customer.execute(eq("test-access"),eq(requestId),eq(Set.of()),any())).thenAnswer(call ->
+                call.<Function<CustomerAdmission.Context, ?>>getArgument(3).apply(context));
+        var input = new MerchantStatementHttp(admission, finance, ORIGIN, "TEST", "SANDBOX");
+        var http = MockMvcBuilders.standaloneSetup(new PersonalStatementHttp(customer, requests, finance, input))
+                .setControllerAdvice(new OnboardingHttpErrors()).build();
+        String path = "/api/v1/customer/cod-statements/";
+        Function<String, MockHttpServletRequestBuilder> lookup = body -> post(path + "detail")
+                .contentType("application/json").secure(true).header("Origin", ORIGIN).content(body);
+        http.perform(lookup.apply(detail.replace("}", ",\"account\":\"" + account + "\"}"))).andExpect(status().isBadRequest());
+        http.perform(lookup.apply(detail).queryParam("organization", org.toString())).andExpect(status().isBadRequest());
+        http.perform(lookup.apply(detail).secure(false)).andExpect(status().isForbidden());
+        verifyNoInteractions(admission, customer, finance);
+        when(finance.detail(any(),eq(id))).thenAnswer(call -> {
+            var access = call.<MerchantStatementReads.Personal>getArgument(0);
+            assertEquals(account, access.requireAccount());
+            assertThrows(SecurityException.class, access::requireOrganization);
+            return Optional.of(row.forAccount(account));
+        }).thenReturn(Optional.of(row), Optional.of(row.forAccount(randomUUID())));
+        var success = http.perform(lookup.apply(detail)).andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control","no-store"))
+                .andExpect(jsonPath("$.summary.netVnd").value("50000"))
+                .andExpect(jsonPath("$.summary.organization").doesNotExist()).andReturn();
+        assertFalse(success.getResponse().getContentAsString().contains(account.toString()));
+        http.perform(lookup.apply(detail)).andExpect(status().isNotFound());
+        http.perform(lookup.apply(detail)).andExpect(status().isNotFound());
+        var totals = new MerchantStatementReads.Totals("0","0","0","0","0","0","0");
+        when(finance.history(any(), eq(0))).thenReturn(new MerchantStatementReads.History(null, totals, 0, 0, List.of(), account),
+                new MerchantStatementReads.History(null, totals, 0, 0, List.of(), randomUUID()));
+        var history = post(path + "history").contentType("application/json").secure(true)
+                .header("Origin", ORIGIN).content("{\"page\":\"0\"}");
+        http.perform(history).andExpect(status().isOk()).andExpect(jsonPath("$.account").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.organization").hasJsonPath());
+        http.perform(history).andExpect(status().isNotFound());
+        when(finance.shipment(any(), eq(id))).thenReturn(Optional.of(new MerchantStatementReads.Progress(null, id,
+                "1000", false, false, MerchantStatementReads.Reconciliation.CANCELLED, null, null, null, account)),
+                Optional.of(new MerchantStatementReads.Progress(null, id, "1000", false, false, null, null, null, null, randomUUID())));
+        var shipment = post(path + "shipment").contentType("application/json").secure(true)
+                .header("Origin", ORIGIN).content("{\"shipment\":\"" + id + "\"}");
+        http.perform(shipment).andExpect(status().isOk()).andExpect(jsonPath("$.account").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.reconciliation").value("CANCELLED"));
+        http.perform(shipment).andExpect(status().isNotFound());
+        var unverified = new CustomerAdmission.Subject(account,"Test",null,1,false);
+        var revoked = new CustomerAdmission.Context(requestId,randomUUID(),unverified,Map.of(account,unverified));
+        doAnswer(call -> call.<Function<CustomerAdmission.Context, ?>>getArgument(3).apply(revoked))
+                .when(customer).execute(eq("test-access"),eq(requestId),eq(Set.of()),any());
+        http.perform(lookup.apply(detail)).andExpect(status().isNotFound());
+        verify(finance,times(3)).detail(any(),eq(id));
+        verify(customer,never()).meaningfulAction(any());
+        verifyNoInteractions(admission);
     }
 }

@@ -298,7 +298,7 @@ final class JdbcSettlementPeriod implements CodSettlementPreview, CodSettlementP
                    AND o.organization_id=p.organization_id AND o.amount_vnd=l.expected_vnd
              WHERE p.organization_id=? AND p.business_date=? AND p.zone_id=? AND p.revision=1
                AND p.policy_version='DEC-19' AND p.closed_at>=p.ends_at AND p.closed_at<=?
-               AND o.currency='VND' AND o.environment='TEST' AND o.policy_version='BUSINESS_COD_CASH_V1'
+               AND o.currency='VND' AND o.environment='TEST' AND o.policy_version IN ('BUSINESS_COD_CASH_V1','PERSONAL_COD_CASH_V1')
                AND p.xmin IS DISTINCT FROM CAST(pg_current_xact_id_if_assigned() AS xid)
                AND l.xmin IS DISTINCT FROM CAST(pg_current_xact_id_if_assigned() AS xid)
              ORDER BY l.obligation_id

@@ -38,7 +38,8 @@ public final class ReconciliationCloseHttp {
         this.periods = Objects.requireNonNull(periods);
     }
 
-    @PostMapping(value = "/api/v1/finance-operations/organizations/{organizationId}/reconciliation/close",
+    @PostMapping(value = {"/api/v1/finance-operations/organizations/{organizationId}/reconciliation/close",
+            "/api/v1/finance-operations/beneficiaries/{organizationId}/reconciliation/close"},
             consumes = "application/json", produces = "application/json")
     public ResponseEntity<ReconciliationReceiptHttp.View> close(@PathVariable String organizationId,
                                                                 HttpServletRequest http) {

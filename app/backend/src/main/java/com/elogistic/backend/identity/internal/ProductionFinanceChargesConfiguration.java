@@ -74,7 +74,8 @@ public class ProductionFinanceChargesConfiguration {
                     testRoute(environment, "finance.settlement.payout.enabled"),
                     testRoute(environment, "finance.reconciliation.controls.enabled"),
                     testRoute(environment, "finance.reconciliation.review-evidence.enabled"),
-                    testRoute(environment, "finance.freight.deduction-approval.enabled"));
+                    testRoute(environment, "finance.freight.deduction-approval.enabled"),
+                    testRoute(environment, "finance.reconciliation.resolution.enabled"));
         }catch(Exception unavailable){throw new IllegalStateException("FINANCE_RUNTIME_CONFIGURATION_INVALID");}
         finally{verifiers.values().forEach(k->Arrays.fill(k,(byte)0));encryptors.values().forEach(k->Arrays.fill(k,(byte)0));if(limiter!=null)Arrays.fill(limiter,(byte)0);}
     }

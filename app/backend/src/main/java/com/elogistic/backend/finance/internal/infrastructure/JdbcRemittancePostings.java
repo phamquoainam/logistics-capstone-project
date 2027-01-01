@@ -388,7 +388,7 @@ final class JdbcRemittancePostings {
             if (original == null || !id.equals(original.collectionId())) throw unavailable();
             var confirmation = original.original();
             if (!courier.equals(confirmation.delivery().courierId())
-                    || !"BUSINESS_COD_CASH_V1".equals(confirmation.terms().policyVersion())) throw unavailable();
+                    || !CodBeneficiaries.supported(confirmation.terms().policyVersion(), environment)) throw unavailable();
             // The first claim requires an unused collection. A counted request must own its exact line.
             // A transferred pending amount has no prior count. No implicit new claim for a shortage.
             var matched = jdbc.queryForObject("""

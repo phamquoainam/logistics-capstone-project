@@ -148,3 +148,22 @@ Owner target: L019; source BC-015;BC-087;BC-091;BC-162;BC-188;BC-190; latest Own
 Required behavior: Expected/collected/held/remitted/reconciled/settled distinct; fees/receivables/payables/payout references, statement confirmation and dispute links; invoice source018. Exact routes/DTO/permission/schema CONFIG/DECISION_REQUIRED before code.
 
 **AC-FINANCIAL-PORTAL:** Given valid current actor/resource/state; When thực hiện workflow nguồn; Then Statement totals tie to immutable ledger/allocation/eligible closed snapshots; Merchant acknowledgment not carrier settlement; late data new adjustment; sandbox payout accurately labeled. Negative: wrong owner/revoked/expired/illegal state → no unauthorized effect/private disclosure. Evidence: real source-owner HTTP/PG + browser/channel; TEST-AB-FINANCIAL-PORTAL PLANNED_NOT_EXECUTED. Dependencies: L017;L018;L020.
+
+
+## Beneficiary extension for isolated TEST, 2027-01-01
+
+[ADR-0029](../../docs/architecture/decisions/ADR-0029-unified-test-cod.md)
+extends Merchant settlement to verified Personal owners on the unified TEST path.
+The journal groups by the immutable beneficiary of the original obligation.
+Each Personal read must resolve the authenticated owner. Merchant reads
+require the existing Organization and statement authority. Never aggregate
+these contexts even for the same login. Within each, distinguish gross
+collection, pending reconciliation, HOLD, pending allocation, pending payout,
+deductions and paid net. Preserve references and original payment evidence.
+
+Acceptance requires each of Personal and Merchant using each of Pickup and
+Drop-off on the same persistent environment. Match each original shipment,
+its complete parcel proofs, one collection, remittance, counted amount,
+independent controls, daily period, settlement, simulated payment evidence
+and statement. Verify duplicate and unauthorized requests, recovery and
+HOLD. Never replace a missing step with a different shipment or environment.

@@ -185,9 +185,10 @@ public class PilotFinanceConfiguration {
             throw new IllegalStateException("COD_POLICY_UNAVAILABLE");
         String required=settings.getProperty("shipping.pilot.cod-review-coverage-enabled","false");
         var issuers=providers.stream().limit(2).toList();
-        if ("false".equals(required) && issuers.isEmpty()) return new JdbcBusinessCodBookings(source,mode);
+        boolean unified = "true".equals(settings.getProperty("shipping.pilot.unified-cod-enabled"));
+        if (!unified && "false".equals(required) && issuers.isEmpty()) return new JdbcBusinessCodBookings(source,mode);
         if (!"true".equals(required) || !"TEST".equals(mode) || issuers.size()!=1)
             throw new IllegalStateException("COD_REVIEW_COVERAGE_REQUIRED");
-        return new JdbcBusinessCodBookings(source,mode,java.util.Optional.of(issuers.getFirst()));
+        return new JdbcBusinessCodBookings(source,mode,java.util.Optional.of(issuers.getFirst()),unified);
     }
 }

@@ -27,9 +27,8 @@ final class PickupShipping {
     private PickupShipping() {}
 
     static final Set<String> QUOTE = Set.of("originCode", "destinationCode", "ordinaryGoodsConfirmed");
-    private static final Set<String> PICKUP = Set.of("originCode", "destinationCode", "ordinaryGoodsConfirmed", "pickup");
-
-    private static final Set<String> SERVICE = Set.of("originCode","destinationCode","ordinaryGoodsConfirmed","serviceCode");
+    private static final Set<String> QUOTE_FIELDS = Set.of("originCode","destinationCode","ordinaryGoodsConfirmed",
+            "pickup","serviceCode","codAmountVnd");
 
     static void offers(Map<String,Object> result, Map<RoadService,PilotQuotes.Rules> rates,
                        PilotCoverage coverage,CustomerAdmission.Context context) {
@@ -47,12 +46,9 @@ final class PickupShipping {
         if (!published.isEmpty()) result.put("dropOffOffers",published);
     }
 
-    private static final Set<String> SERVICE_PICKUP = Set.of("originCode","destinationCode","ordinaryGoodsConfirmed","pickup","serviceCode");
-
     static RoadService service(JsonNode body) {
         if (!body.has("serviceCode")) return null;
-        if (!body.get("serviceCode").isString() || !(validShape(body,QUOTE)
-                || body.propertyNames().equals(Set.of("originCode","destinationCode","ordinaryGoodsConfirmed","codAmountVnd","serviceCode"))))
+        if (!body.get("serviceCode").isString() || !validShape(body,QUOTE))
             throw problem(400,"VALIDATION_FAILED");
         return extraService(body.get("serviceCode").asString());
     }
@@ -96,8 +92,16 @@ final class PickupShipping {
 
     static boolean validShape(JsonNode value, Set<String> expected) {
         return value != null && value.isObject() && (value.propertyNames().equals(expected)
-                || QUOTE.equals(expected) && (value.propertyNames().equals(PICKUP) || value.propertyNames().equals(SERVICE)
-                || value.propertyNames().equals(SERVICE_PICKUP)));
+                || QUOTE.equals(expected) && value.propertyNames().containsAll(QUOTE)
+                    && QUOTE_FIELDS.containsAll(value.propertyNames()));
+    }
+
+    static Long codAmount(JsonNode body) {
+        var amount = body.get("codAmountVnd");
+        if (amount == null) return null;
+        if (!amount.isIntegralNumber() || !amount.canConvertToLong() || amount.longValue() <= 0)
+            throw problem(400,"VALIDATION_FAILED");
+        return amount.longValue();
     }
 
     static PickupSelection.Choice choice(JsonNode body) {
@@ -177,6 +181,13 @@ final class PickupShipping {
                 throw problem(503, "PICKUP_UNAVAILABLE");
             throw failure;
         }
+    }
+
+    static Map<String,Object> withCod(Map<String,Object> view, Long amount) {
+        if (amount == null) return view;
+        var result = new java.util.LinkedHashMap<>(view);
+        result.put("codAmountVnd", amount);
+        return result;
     }
 
     static Map<String,Object> quoteView(Object quote, PickupSelection selected, boolean usable, Instant now) {

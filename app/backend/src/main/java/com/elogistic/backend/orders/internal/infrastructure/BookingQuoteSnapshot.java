@@ -12,20 +12,21 @@ final class BookingQuoteSnapshot {
     private BookingQuoteSnapshot() {}
 
     static String encode(PilotQuotes.Quote quote) {
-        return encode(quote, quote.route(), quote.pickupSelection());
+        return encode(quote, quote.route(), quote.pickupSelection(), quote.codSelection());
     }
 
     static String encode(BusinessQuotes.Quote quote) {
-        return encode(quote, quote.route(), quote.pickupSelection());
+        return encode(quote, quote.route(), quote.pickupSelection(), quote.codSelection());
     }
 
-    private static String encode(Object quote, PilotQuotes.Route route, PickupSelection pickup) {
+    private static String encode(Object quote, PilotQuotes.Route route, PickupSelection pickup, BusinessQuotes.CodSelection cod) {
         if (route == null || (pickup == null) != (route.dropOffCode() != null))
             throw new IllegalStateException("BOOKING_METHOD_MISMATCH");
-        if (pickup == null) return JSON.writeValueAsString(quote);
-        if (!pickup.areaCode().equals(route.originCode())) throw new IllegalStateException("BOOKING_ROUTE_MISMATCH");
+        if (pickup == null && cod == null) return JSON.writeValueAsString(quote);
+        if (pickup != null && !pickup.areaCode().equals(route.originCode())) throw new IllegalStateException("BOOKING_ROUTE_MISMATCH");
         ObjectNode snapshot = JSON.valueToTree(quote);
-        snapshot.set("pickupSelection", JSON.valueToTree(pickup));
+        if (pickup != null) snapshot.set("pickupSelection", JSON.valueToTree(pickup));
+        if (cod != null) snapshot.set("codSelection", JSON.valueToTree(cod));
         return JSON.writeValueAsString(snapshot);
     }
 }

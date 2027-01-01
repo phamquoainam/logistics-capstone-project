@@ -133,7 +133,7 @@ public final class CourierCodPending {
         var ids = delivery.parcels().stream().map(ReleasedParcel::parcelId).toList();
         if (!delivery.shipmentId().equals(booked.shipment()) || !ids.equals(booked.parcels())
                 || !environment.equals(selection.environment())) throw denied();
-        return new BookedLoad(delivery.shipmentId(), booked.organization(), booked.quote(), booked.operation(),
+        return new BookedLoad(delivery.shipmentId(), booked.organization(), booked.personalAccountId(), booked.quote(), booked.operation(),
                 environment, selection.policyVersion(), new Money(selection.amountVnd(), selection.currency()), ids);
     }
 

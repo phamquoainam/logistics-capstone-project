@@ -118,7 +118,23 @@ class PilotLabelTests {
             }
         }
         assertThrows(IllegalArgumentException.class, () -> renderer.render(s.code(),s.input(),route,s.parcels()));
-        assertThrows(IllegalArgumentException.class, () -> renderer.render(s.code(),s.input(),route,s.parcels(),pickup,true));
+        var cod = new com.elogistic.backend.pricing.api.BusinessQuotes.CodSelection(1234567,"VND",
+                "PERSONAL_COD_CASH_V1","TEST",java.time.Instant.EPOCH,java.time.Instant.EPOCH.plusSeconds(60));
+        var personal = new PilotQuotes.Quote(q.id(), q.accountId(), q.draftId(), q.draftVersion(), q.tariffVersion(),
+                route,q.parcels(),q.feeLines(),q.totalVnd(),q.taxTreatment(),q.createdAt(),q.expiresAt(),q.consumedBy(),pickup,cod);
+        var combined = new PilotShipments.Shipment(s.id(),s.accountId(),s.code(),s.draftId(),s.draftVersion(),
+                s.bookingState(),s.carrierState(),s.input(),personal,s.totalVnd(),s.createdAt(),s.parcels());
+        for (var bytes : List.of(renderer.render(combined),renderer.render(s.code(),s.input(),route,s.parcels(),pickup,true))) {
+            try (var pdf = Loader.loadPDF(bytes)) {
+                var text = new PDFTextStripper().getText(pdf);
+                assertParcelBarcodes(pdf,s.parcels());
+                assertEquals(2,text.split("Lấy hàng tại địa chỉ người gửi",-1).length - 1);
+                assertEquals(2,text.split("CÓ THU HỘ",-1).length - 1);
+                for (var secret : List.of("1234567","VND","Drop-off",pickup.slotId().toString(),pickup.policyVersion(),
+                        cod.policyVersion(),s.input().recipient().name(),s.input().sender().phone()))
+                    assertFalse(text.contains(secret));
+            }
+        }
         assertThrows(IllegalArgumentException.class, () -> renderer.render(s.code(),s.input(),q.route(),s.parcels(),pickup));
         for (var service : List.of(RoadService.ROAD_ECO, RoadService.ROAD_EXPRESS)) {
             var selection = new PickupSelection(pickup.slotId(), 1, "TEST", "SIM-A1", service.name(),

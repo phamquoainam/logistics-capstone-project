@@ -53,6 +53,36 @@ class PilotQuoteSnapshotTests {
             new Route("ARGO-SIM-COVERAGE-1", "SIM-A1", "SIM-A2", "INTRA", "SIM-DROP-A1"),
             List.of(new Parcel(501, 100, 100, 100)), true);
     }
+    @Test void personalCodKeepsFreightAndRequiresSameActivePolicyAtBooking() {
+        var store = new Store(); var clock = new Time(); var actor = new Actor();
+        var legacy = request();
+        var request = new Request(legacy.draftId(),1,legacy.route(),legacy.parcels(),true,null,null,5_000_000L);
+        var mapper = tools.jackson.databind.json.JsonMapper.builder().build();
+        assertFalse(mapper.writeValueAsString(legacy).contains("codAmountVnd"));
+        assertNotEquals(mapper.writeValueAsString(legacy),mapper.writeValueAsString(request));
+        assertThrows(PilotQuoteFailure.class, () -> new PilotQuoteApplication(store,clock,true)
+                .create(actor,request,UUID.randomUUID()));
+        var end = new java.util.concurrent.atomic.AtomicReference<>(START.plusSeconds(1800));
+        var policy = new CodPolicy() {
+            public long maximumVnd() { return 5_000_000; }
+            public BusinessQuotes.CodSelection issue(long amount, Instant now) {
+                return new BusinessQuotes.CodSelection(amount,"VND","PERSONAL_COD_CASH_V1","TEST",START,end.get());
+            }
+        };
+        var app = new PilotQuoteApplication(store,clock,true,
+                com.elogistic.backend.pricing.internal.domain.PickupPricing.disabled(),policy);
+        var issued = app.create(actor,request,UUID.randomUUID());
+        assertEquals(28_000,issued.totalVnd());
+        assertThrows(PilotQuoteFailure.class, () -> app.get(new Actor(),issued.id()));
+        end.set(START.plusSeconds(2000));
+        assertThrows(PilotQuoteFailure.class, () -> app.consume(actor,issued.id(),issued.draftId(),1,UUID.randomUUID()));
+        assertEquals(0,store.consumes);
+        end.set(START.plusSeconds(1800));
+        var booked = app.consume(actor,issued.id(),issued.draftId(),1,UUID.randomUUID());
+        assertEquals(issued.codSelection(),booked.codSelection());
+        assertEquals(1,store.consumes);
+    }
+
     @Test void laterTariffAffectsNewQuotesWhileIssuedQuoteKeepsPriceUntilTtl() {
         var store = new Store(); var clock = new Time(); var actor = new Actor();
         var app = new PilotQuoteApplication(store, clock, true);

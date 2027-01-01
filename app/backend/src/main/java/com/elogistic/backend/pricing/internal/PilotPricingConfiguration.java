@@ -67,8 +67,9 @@ public class PilotPricingConfiguration {
     }
 
     @Bean PilotQuotes pilotQuotes(JdbcPilotQuoteStore store,Environment env,
-                                   @Qualifier("identityHttpClock") Clock clock, ObjectProvider<PickupPolicy> policy) {
-        return new PilotQuoteApplication(store,clock,enabled(env),pricing(policy.getIfAvailable(),env));
+                                   @Qualifier("identityHttpClock") Clock clock, ObjectProvider<PickupPolicy> policy,
+                                   ObjectProvider<PilotQuotes.CodPolicy> cod) {
+        return new PilotQuoteApplication(store,clock,enabled(env),pricing(policy.getIfAvailable(),env),cod.getIfAvailable());
     }
     @Bean BusinessQuotes businessQuotes(DataSource source,JdbcPilotQuoteStore store,Environment env,
                                        @Qualifier("identityHttpClock") Clock clock, ObjectProvider<PickupPolicy> policy,

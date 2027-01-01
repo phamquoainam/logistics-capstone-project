@@ -1,5 +1,5 @@
 import ReconciliationPage from './ReconciliationPage';
-import { reconciliationTarget } from './reconciliation-target';
+import { reconciliationTarget, reconciliationEnabled } from './reconciliation-target';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useLocation } from 'react-router-dom';
 import InternalShell from '../internal/InternalShell';
@@ -64,8 +64,8 @@ export default function FinanceApp() {
   const { pathname } = useLocation();
   if (pathname === '/finance/cashier' && journalTarget)
     return <CashierDeskPage target={journalTarget} loginForm={login => <FinanceLogin cashier signIn={login} />} />;
-  if (pathname === '/finance/reconciliation' && reconciliationTarget)
-    return <ReconciliationPage organization={reconciliationTarget} key={reconciliationTarget}
+  if (pathname === '/finance/reconciliation' && reconciliationEnabled)
+    return <ReconciliationPage organization={reconciliationTarget ?? ''}
       loginForm={signIn => <FinanceLogin signIn={signIn} />} />;
   return <FinanceChargesPage />;
 }

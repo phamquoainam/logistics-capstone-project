@@ -21,7 +21,11 @@ public interface CodReconciliationDeliveryReads {
     }
 
     record Collection(UUID organization, UUID shipment, UUID obligation, UUID receipt, UUID group,
+                      UUID courier, Instant collectedAt, List<Item> items, UUID personalAccount) {
+        public Collection(UUID organization, UUID shipment, UUID obligation, UUID receipt, UUID group,
                       UUID courier, Instant collectedAt, List<Item> items) {
+            this(organization,shipment,obligation,receipt,group,courier,collectedAt,items,null);
+        }
         public Collection {
             check(organization); check(shipment); check(obligation); check(receipt); check(group); check(courier);
             if (collectedAt == null || items == null || items.isEmpty()) throw new Unavailable();
@@ -52,11 +56,15 @@ public interface CodReconciliationDeliveryReads {
     /** Returns the complete booked set or throws Unavailable. Missing evidence never proves absence. */
     List<Timing> requireCollected(Access access);
 
-    record Pending(UUID organization, UUID shipment, UUID obligation, UUID quote, UUID bookingKey) {
+    record Pending(UUID organization, UUID shipment, UUID obligation, UUID quote, UUID bookingKey, UUID personalAccount) {
+        public Pending(UUID organization, UUID shipment, UUID obligation, UUID quote, UUID bookingKey) {
+            this(organization,shipment,obligation,quote,bookingKey,null);
+        }
         public Pending { check(organization); check(shipment); check(obligation); check(quote); check(bookingKey); }
         @Override public String toString() { return "CodPending[redacted]"; }
     }
 
+    interface Cancellations { java.util.Set<UUID> cancelled(Object resource, java.util.Set<UUID> shipments); }
     interface PendingAccess { Pending requireCurrent(Object resource); }
     interface PendingReads { List<UUID> requirePending(PendingAccess access); }
 

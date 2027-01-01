@@ -24,7 +24,8 @@ import static com.elogistic.backend.workflow.internal.web.ReconciliationHttpGuar
 @RestController
 @Profile("customer")
 @ConditionalOnProperty(name="finance.reconciliation.controls.enabled", havingValue="true")
-@RequestMapping(value="/api/v1/finance-operations/organizations/{organizationId}/reconciliation/controls",
+@RequestMapping(value={"/api/v1/finance-operations/organizations/{organizationId}/reconciliation/controls",
+            "/api/v1/finance-operations/beneficiaries/{organizationId}/reconciliation/controls"},
         consumes="application/json", produces="application/json")
 public final class ReconciliationControlHttp {
     public interface Admission {
