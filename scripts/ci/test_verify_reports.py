@@ -449,8 +449,9 @@ class ReportGuardTests(unittest.TestCase):
         # Three scoped pricing and two Pickup recommendation cases apply to both DB modes.
         # Journey (3), tracking (2), dashboard (3), Pickup (1) and COD statement (1) in both modes.
         # Goal 3 adds six charge/refund cases and one PostgreSQL scoped Support inbox case.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 2553, 17),
-                                      ('postgres', 3275, 5), ('foundation', 5, 0)]:
+        # V125 adds four cutoff journal cases and one HTTP boundary case in both modes.
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 2558, 17),
+                                      ('postgres', 3280, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
