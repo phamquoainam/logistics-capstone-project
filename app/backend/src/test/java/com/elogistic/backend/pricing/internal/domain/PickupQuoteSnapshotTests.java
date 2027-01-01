@@ -56,6 +56,19 @@ class PickupQuoteSnapshotTests {
         assertThrows(PilotQuoteFailure.class, () -> policy.issue(access,route,slot,issued,start.plusSeconds(60)));
     }
 
+    @Test void continuousTestPickupCanIssueAndConsumeUntilSlotEndWithoutExtendingTheRate() {
+        var extended = new PickupRate("ROAD_STANDARD", "T1", free, start, null);
+        var policy = new PickupPricing("TEST",List.of(extended),false,true);
+        var selection = policy.issue(access,route,slot,issued,offer.start());
+        assertTrue(policy.valid(access,route,selection,issued,offer.end().minusNanos(1),
+                offer.start(),offer.start().plusSeconds(900),parcels,lines,53000,issued.taxTreatment()));
+        assertThrows(PilotQuoteFailure.class, () -> policy.valid(access,route,selection,issued,offer.end(),
+                offer.start(),offer.start().plusSeconds(900),parcels,lines,53000,issued.taxTreatment()));
+        assertThrows(PilotQuoteFailure.class, () -> new PickupPricing("TEST",List.of(rate),false,true)
+                .issue(access,route,slot,issued,rate.effectiveTo()));
+        assertThrows(IllegalArgumentException.class, () -> new PickupPricing("LOCAL",List.of(extended),false,true));
+    }
+
     @Test void onlyTestRoadPolicyFollowsPublicationForSameServiceAndWindow() {
         var suffix = "1A2B3C4D-1111-2222-3333-444455556666";
         var standard = new Rules("ARGO-ROAD-STANDARD-"+suffix,27000,3500,39000,5100,500,5000,

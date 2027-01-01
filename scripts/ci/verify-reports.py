@@ -1329,6 +1329,7 @@ DESTINATION_PHYSICAL_UNIT_REQUIRED = {
 }
 REQUIRED.update(DESTINATION_PHYSICAL_UNIT_REQUIRED)
 REQUIRED[BASE + 'dispatch.internal.infrastructure.StationIntakeCalendarTests'] = [
+    'explicitRoadTestOnlyOpensTheOvernightCounter',
     'standardAndMeasuredShareTheHalfOpenTestCalendar',
 ]
 REQUIRED[BASE + 'workflow.internal.DestinationPhysicalChecksTests'] = [
@@ -2842,6 +2843,7 @@ PICKUP_COMPOSITION_REQUIRED = {
         'missingPrerequisiteOrMixedEnvironmentCannotEnablePickup',
     ],
     BASE + 'pricing.internal.domain.PickupQuoteSnapshotTests': [
+        'continuousTestPickupCanIssueAndConsumeUntilSlotEndWithoutExtendingTheRate',
         'onlyTestRoadPolicyFollowsPublicationForSameServiceAndWindow',
         'currentCoverageAndHistoricalFeeMustBothMatchForConsumption',
         'missingAmbiguousAndMismatchedPickupNeverFallBackToDropOff',
@@ -2875,6 +2877,7 @@ PICKUP_COMPOSITION_REQUIRED = {
         'dispatchChecksStayOnTheIssuingThreadAndPhysicalResource',
     ],
     BASE + 'workflow.internal.PickupDispatchContextTests': [
+        'afterHoursDispatchRetainsTheExactCoverageDecision',
         'targetIdentityUsesOnlyTheOriginalOpsContextAndResource',
         'coverageRequiresCurrentBookingAndTheExactOwnerDecision',
         'changedRouteDuringProjectionCannotAuthorizeNewWork',
@@ -2889,6 +2892,7 @@ PICKUP_COMPOSITION_REQUIRED = {
         'readOperationsDoNotIssueConfirmationOrSurviveTheCallback',
     ],
     BASE + 'workflow.internal.PickupSlotSelectionTests': [
+        'continuousCalendarIncludesAnOngoingWindowUntilLocalMidnightOnly',
         'newSalesCloseAtStartWhileExistingPickupCanStillRun',
         'pricingUsesTheLockedServerSlotAndRequiresVacancy',
         'lockedOfferBindsFullStationSetAndSlotRevision',

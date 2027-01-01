@@ -24,6 +24,7 @@ public final class JdbcStationIntake implements StationIntake,com.elogistic.back
     private final com.elogistic.backend.identity.api.staff.OperationalStaffAdmission operations;
     private final PilotHandling handling;private final boolean businessEnabled;
     private final boolean roadCalendar;
+    private final boolean continuous;
     private final Optional<BiConsumer<UUID,List<UUID>>> cancellationCheck;
     private record Facts(UUID id, Instant createdAt, List<UUID> parcels, long version, String state,
                          List<PilotHandling.ParcelState> labels, String ownerType, String station, String domain) {
@@ -50,6 +51,14 @@ public final class JdbcStationIntake implements StationIntake,com.elogistic.back
     public JdbcStationIntake(DataSource source,Clock clock,boolean enabled,String environment,
             com.elogistic.backend.identity.api.staff.OperationalStaffAdmission operations,PilotHandling handling,
             boolean businessEnabled,Optional<BiConsumer<UUID,List<UUID>>> cancellationCheck,boolean roadCalendar) {
+        this(source,clock,enabled,environment,operations,handling,businessEnabled,cancellationCheck,roadCalendar,false);
+    }
+    public JdbcStationIntake(DataSource source,Clock clock,boolean enabled,String environment,
+            com.elogistic.backend.identity.api.staff.OperationalStaffAdmission operations,PilotHandling handling,
+            boolean businessEnabled,Optional<BiConsumer<UUID,List<UUID>>> cancellationCheck,boolean roadCalendar,
+            boolean continuous) {
+        if (continuous && !roadCalendar) throw new IllegalArgumentException("ROAD_CALENDAR_REQUIRED");
+        this.continuous=continuous;
         if ((roadCalendar || cancellationCheck.isPresent()) && !"TEST".equals(environment))
             throw new IllegalArgumentException("INTAKE_TEST_POLICY_REQUIRED");
         this.roadCalendar=roadCalendar;
@@ -75,7 +84,10 @@ public final class JdbcStationIntake implements StationIntake,com.elogistic.back
     }
     private static PilotHandlingFailure fail(PilotHandlingFailure.Code code){return new PilotHandlingFailure(code);}
     static void requireCounterHours(Instant time,boolean roadCalendar,boolean measured) {
-        if (!roadCalendar && !measured) return;
+        requireCounterHours(time,roadCalendar,measured,false);
+    }
+    static void requireCounterHours(Instant time,boolean roadCalendar,boolean measured,boolean continuous) {
+        if (roadCalendar && continuous || !roadCalendar && !measured) return;
         int hour=time.atZone(ZoneId.of("Asia/Ho_Chi_Minh")).getHour();
         if (hour<8 || hour>=18) throw fail(INTAKE_POLICY_BLOCKED);
     }
@@ -154,7 +166,7 @@ public final class JdbcStationIntake implements StationIntake,com.elogistic.back
         if(observed.size()!=required.size()||!new HashSet<>(observed.stream().map(Scan::parcelId).toList()).equals(required))throw fail(PARCEL_SET_INCOMPLETE);
         Instant time=now();
         // The counter cutoff applies to new intake only, after original-key receipt recovery.
-        requireCounterHours(time,roadCalendar,!measurements.isEmpty());
+        requireCounterHours(time,roadCalendar,!measurements.isEmpty(),continuous);
         var result=new Acceptance(UUID.randomUUID(),cargo.id(),station,time,true);
         var policy = switch (cargo.ownerType()) {
             case "PERSONAL" -> "BR13-LOCAL-INTAKE-01";

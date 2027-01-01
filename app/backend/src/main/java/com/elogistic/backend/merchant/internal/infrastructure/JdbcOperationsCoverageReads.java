@@ -34,12 +34,19 @@ public final class JdbcOperationsCoverageReads implements OperationsCoverageRead
     private final boolean enabled;
     private final String environment;
     private final boolean calendar;
+    private final boolean continuousPickup;
 
     public JdbcOperationsCoverageReads(DataSource source, boolean enabled, String environment) {
         this(source, enabled, environment, false);
     }
 
     public JdbcOperationsCoverageReads(DataSource source, boolean enabled, String environment, boolean calendar) {
+        this(source, enabled, environment, calendar, false);
+    }
+
+    public JdbcOperationsCoverageReads(DataSource source, boolean enabled, String environment, boolean calendar,
+                                       boolean continuousPickup) {
+        this.continuousPickup = continuousPickup && enabled && "TEST".equals(environment);
         this.calendar = calendar && "TEST".equals(environment);
         this.source = Objects.requireNonNull(source);
         this.jdbc = new JdbcTemplate(source);
@@ -47,6 +54,8 @@ public final class JdbcOperationsCoverageReads implements OperationsCoverageRead
         this.environment = environment;
         this.enabled = enabled && environment != null && Set.of("LOCAL", "TEST").contains(environment);
     }
+
+    @Override public boolean continuousPickup() { return continuousPickup; }
 
     private Object physical() {
         Object resource = TransactionSynchronizationManager.getResource(source);
@@ -197,7 +206,8 @@ public final class JdbcOperationsCoverageReads implements OperationsCoverageRead
                 transaction.run();
                 if (selected == null) throw fail(SERVICE_UNAVAILABLE);
                 // The participant retains the slot lock through commit. Recheck even for a same-slot revision.
-                if (!(access instanceof BookedPickupAccess) && !databaseTime().now().isBefore(selected.startsAt()))
+                if (!(access instanceof BookedPickupAccess) && (!continuousPickup || access.futureOnly())
+                        && !databaseTime().now().isBefore(selected.startsAt()))
                     throw fail(SERVICE_UNAVAILABLE);
                 var refreshed = resolveBookedService(resource -> {
                     transaction.run();
@@ -274,12 +284,13 @@ public final class JdbcOperationsCoverageReads implements OperationsCoverageRead
                 SELECT slot_id,revision,station_id,station_version,zone_id,starts_at,ends_at,effective_from,effective_to,capacity
                   FROM merchant.pickup_slot_revision s
                  WHERE environment=? AND dataset_version=? AND area_code=? AND service_code=?
-                   AND effective_from<=statement_timestamp() AND statement_timestamp()<starts_at
+                   AND effective_from<=statement_timestamp() AND statement_timestamp()<%s
                    AND NOT EXISTS (SELECT FROM merchant.pickup_slot_revision newer
                                     WHERE newer.slot_id=s.slot_id AND newer.revision>s.revision)
                    %s
                  ORDER BY starts_at,slot_id LIMIT ? OFFSET ?
-                """.formatted(calendar ? "AND merchant.pickup_day_open(s.slot_id,s.revision)" : ""),
+                """.formatted(continuousPickup && !access.futureOnly() ? "ends_at" : "starts_at",
+                        calendar ? "AND merchant.pickup_day_open(s.slot_id,s.revision)" : ""),
                 JdbcOperationsCoverageReads::slot, environment, route.datasetVersion(), route.originAreaCode(),
                 route.serviceCode(), size+1, page*size);
         access.requireService(holder, route);

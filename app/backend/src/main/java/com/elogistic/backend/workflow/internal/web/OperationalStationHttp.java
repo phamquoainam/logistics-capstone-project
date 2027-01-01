@@ -53,7 +53,7 @@ public final class OperationalStationHttp {
             result.put("serviceCode",service.name());
             var events=cargo.handling().events();
             if (events.size()==1 && "CARRIER_ACCEPTED_AT_STATION".equals(events.getFirst().type())) {
-                result.put("firstAttemptDue",service.firstAttemptDue(events.getFirst().occurredAt(),
+                result.put("firstAttemptDue",service.firstAttemptDueForReceipt(events.getFirst().occurredAt(),
                         java.time.ZoneId.of("Asia/Ho_Chi_Minh")));
             }
         }

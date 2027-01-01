@@ -295,7 +295,8 @@ public final class JdbcPickupPool implements PickupPoolReads {
         if (!now().isBefore(selected.slot().end())) return false;
         var site = network.site(authorized::run, selected.station().id());
         if (site == null) throw unavailable();
-        if (!PickupAssignmentPolicy.coversSlot(selected, site)) return false;
+        if (!PickupAssignmentPolicy.coversSlot(selected, site, "TEST".equals(environment)
+                && eligibility.continuousPickup())) return false;
         var coverage = eligibility.currentCoverage(resource, view, selected);
         if (PickupAssignmentPolicy.coverage(selected, coverage) != PickupAssignmentPolicy.Result.ELIGIBLE)
             throw unavailable();

@@ -34,13 +34,20 @@ public interface OperationsCoverageReads {
         throw new CoverageAdministration.Failure(CoverageAdministration.Code.SERVICE_UNAVAILABLE);
     }
 
+    interface PickupWindowAccess extends Access {
+        /** V113 proposals must still be in the future when the command commits. */
+        default boolean futureOnly() { return false; }
+    }
+
     /** Issued for one resolved sender/assignment scope, never granted by an OPS read alone. */
-    interface PickupAccess extends Access {
+    interface PickupAccess extends PickupWindowAccess {
         void requireSlot(Object resource, BookedService route, UUID slotId, long revision);
     }
 
-    /** Only Dispatch revalidating an already committed request may use the ongoing service window. */
+    /** Dispatch revalidating an already committed request does not allocate a seat. */
     interface BookedPickupAccess extends PickupAccess {}
+
+    default boolean continuousPickup() { return false; }
 
     /** Trusted V88 configuration. Capacity here is a limit, never proof of a vacancy. */
     record PickupSlot(UUID id, long revision, UUID stationId, long stationVersion, String zone,
@@ -49,7 +56,7 @@ public interface OperationsCoverageReads {
     record PickupOffer(PublishedService publication, PickupSlot slot, Instant observedAt) {}
 
     /** Discovery is advisory. Quote and Booking must acquire the exact slot lock separately. */
-    interface ScheduleAccess extends Access {
+    interface ScheduleAccess extends PickupWindowAccess {
         void requireService(Object resource, BookedService service);
     }
     record Schedule(PublishedService publication, java.util.List<PickupSlot> slots, Instant observedAt,

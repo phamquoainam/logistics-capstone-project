@@ -76,6 +76,7 @@ final class NetworkRegistryPostgresCases {
             var db = fixture.database();
             db.flyway("latest",realm).migrate();
             fixture.staffOperator();
+            org.flywaydb.core.Flyway continuous = null;
             if (road) {
                 var calendar = ReturnRecipientSchemaPostgresCases.roadServices(db,db.flyway("latest",realm));
                 var integration = org.flywaydb.core.Flyway.configure().configuration(calendar.getConfiguration())
@@ -83,6 +84,13 @@ final class NetworkRegistryPostgresCases {
                 assertEquals(2, integration.migrate().migrationsExecuted);
                 integration.validate();
                 assertEquals(0, integration.migrate().migrationsExecuted);
+                if (!physical) {
+                    var config=integration.getConfiguration();
+                    var locations=new ArrayList<>(Arrays.asList(config.getLocations()));
+                    locations.add(new org.flywaydb.core.api.Location("classpath:continuous-operations-test"));
+                    continuous=org.flywaydb.core.Flyway.configure().configuration(config)
+                            .locations(locations.toArray(org.flywaydb.core.api.Location[]::new)).target("122").load();
+                }
             }
             var source = new DriverManagerDataSource(db.url(),db.runtime(),db.runtimePassword());
             var jdbc = new JdbcTemplate(source);
@@ -170,6 +178,8 @@ final class NetworkRegistryPostgresCases {
                         var reader=fixture.admin(Set.of(AdminReadContext.ENTRY,AdminReadContext.NETWORK),password);
                         NetworkHttpsRuntime.run(source,fixture,password,operator,reader,null,sites.get("A1"));
                     }
+                    if (continuous!=null) com.elogistic.backend.workflow.internal.PickupCalendarPostgresCases
+                            .continuousDay(source,authority,request,sites.get("A1"),day.plusDays(4),continuous);
                 } else {
                     var station = authority.executeNetwork(request,c -> registry.createSite(c,UUID.randomUUID(),
                             new CarrierNetworkCommands.SiteInput("SIM-DROP-A1","STATION",

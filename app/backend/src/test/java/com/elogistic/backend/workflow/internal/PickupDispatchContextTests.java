@@ -58,7 +58,12 @@ class PickupDispatchContextTests {
     }
 
     private PickupDispatchContext context(Ref coverage) {
+        return context(coverage, false, "08:00-09:00");
+    }
+
+    private PickupDispatchContext context(Ref coverage, boolean continuous, String hours) {
         var merchant = new OperationsCoverageReads() {
+            public boolean continuousPickup() { return continuous; }
             public com.elogistic.backend.merchant.api.NetworkCoverageReads.Availability availability(
                     Access a, String from, String to, String service) { return fail("summary"); }
             public <T> T withPickupNetwork(PickupAccess access, BookedService booked, UUID id, long version,
@@ -79,7 +84,7 @@ class PickupDispatchContextTests {
         };
         var network = mock(CarrierNetworkReads.class);
         var station = new SiteDetail(site.id(), "ST", "Test", "STATION", "ACTIVE", site.version(), null, "A",
-                null, null, slot.zone().getId(), Map.of("MON", List.of("08:00-09:00")), List.of("SITE_READ"),
+                null, null, slot.zone().getId(), Map.of("MON", List.of(hours)), List.of("SITE_READ"),
                 start, slot.end(), "SIMULATION", List.of());
         when(network.sites(any(), any())).thenReturn(new SitePage(List.of(station),1,0,100));
         return new PickupDispatchContext(merchant, network, Optional::empty);
@@ -98,6 +103,16 @@ class PickupDispatchContextTests {
         assertThrows(IllegalStateException.class, () -> escaped.requireCurrent(tx));
         assertThrows(IllegalStateException.class, () -> context(ref()).currentCoverage(tx, source, selected));
         assertTrue(context.currentRoster().isEmpty());
+    }
+
+    @Test void afterHoursDispatchRetainsTheExactCoverageDecision() {
+        open();
+        var outside = "10:00-18:00";
+        assertThrows(IllegalStateException.class, () -> context(decision,false,outside).currentCoverage(tx,source,selected));
+        var context = context(decision,true,outside);
+        assertTrue(context.continuousPickup());
+        assertTrue(context.currentCoverage(tx,source,selected).continuousPickup());
+        assertThrows(IllegalStateException.class, () -> context(ref(),true,outside).currentCoverage(tx,source,selected));
     }
 
     @Test void changedRouteDuringProjectionCannotAuthorizeNewWork() {

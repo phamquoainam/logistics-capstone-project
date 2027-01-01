@@ -49,6 +49,9 @@ class RoadBookingTests {
             assertEquals(end,service.firstAttemptDue(cutoff.minusNanos(1000),zone));
             assertEquals(end.plus(Duration.ofDays(1)),service.firstAttemptDue(cutoff,zone));
             assertThrows(IllegalArgumentException.class,()->service.firstAttemptDue(cutoff.plusSeconds(7200),zone));
+            var midnight=Instant.parse("2026-12-31T17:00:00Z");
+            assertEquals(end.plus(Duration.ofDays(1)),service.firstAttemptDueForReceipt(midnight.minusNanos(1),zone));
+            assertEquals(end.plus(Duration.ofDays(1)),service.firstAttemptDueForReceipt(midnight,zone));
         }
     }
 }

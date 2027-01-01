@@ -15,11 +15,19 @@ public final class PickupPricing {
     private final String environment;
     private final List<PickupRate> rates;
     private final boolean publishedRoadRates;
+    private final boolean continuousPickup;
 
     public PickupPricing(String environment, List<PickupRate> rates) {
         this(environment,rates,false);
     }
     public PickupPricing(String environment, List<PickupRate> rates, boolean publishedRoadRates) {
+        this(environment, rates, publishedRoadRates, false);
+    }
+
+    public PickupPricing(String environment, List<PickupRate> rates, boolean publishedRoadRates, boolean continuousPickup) {
+        if (continuousPickup && !"TEST".equals(environment))
+            throw new IllegalArgumentException("ROAD_PICKUP_TEST_REQUIRED");
+        this.continuousPickup = continuousPickup;
         if (publishedRoadRates && (!"TEST".equals(environment) || rates.stream().anyMatch(r -> r.fee().amountVnd()!=0)))
             throw new IllegalArgumentException("ROAD_PICKUP_TEST_REQUIRED");
         this.publishedRoadRates=publishedRoadRates;
@@ -42,7 +50,8 @@ public final class PickupPricing {
         if (rates.isEmpty() || access == null)
             throw new PilotQuoteFailure(PILOT_DISABLED);
         var offer = access.requirePickup(route, choice);
-        if (offer == null || !choice.equals(offer.choice()) || !now.isBefore(offer.start()))
+        if (offer == null || !choice.equals(offer.choice())
+                || !now.isBefore(continuousPickup ? offer.end() : offer.start()))
             throw new PilotQuoteFailure(PRECONDITION_STALE);
         var rate = resolve(offer.serviceCode(), rules, now);
         var fee = rate.issue(offer.serviceCode(), rules, now);

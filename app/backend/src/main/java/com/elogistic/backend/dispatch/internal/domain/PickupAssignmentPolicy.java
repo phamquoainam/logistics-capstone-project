@@ -55,13 +55,15 @@ public final class PickupAssignmentPolicy {
             } else if (request instanceof PickupRequestReads.Current live) {
                 if (!selected.equals(live.snapshot())) result = Result.STALE_SELECTION;
                 else {
-                    result = check(selected, station, courier, dispatch.get(), replacing);
+                    var current = dispatch.get();
+                    result = check(selected, station, courier, current, replacing);
                     if (result == Result.ELIGIBLE) {
                         var site = network.get();
                         if (site == null) result = Result.UNAVAILABLE;
                         else if (!station.equals(site.id()) || site.version() != selected.station().version())
                             result = Result.STALE_SELECTION;
-                        else if (!coversSlot(selected, site))
+                        else if (!coversSlot(selected, site, "TEST".equals(current.environment())
+                                && current.coverage().continuousPickup()))
                             result = Result.OUTSIDE_SCOPE;
                     }
                 }
@@ -120,10 +122,14 @@ public final class PickupAssignmentPolicy {
     }
 
     public static boolean coversSlot(Snapshot selected, SiteDetail site) {
+        return coversSlot(selected, site, false);
+    }
+
+    public static boolean coversSlot(Snapshot selected, SiteDetail site, boolean continuousPickup) {
         return selected != null && site != null && selected.station().id().equals(site.id())
                 && selected.station().version() == site.version()
                 && selected.slot().zone().getId().equals(site.timezone())
-                && PickupStationHours.covers(site, selected.slot().start(), selected.slot().end());
+                && PickupStationHours.covers(site, selected.slot().start(), selected.slot().end(), continuousPickup);
     }
 
     private static boolean validId(UUID id) { return id != null && !id.equals(new UUID(0, 0)); }

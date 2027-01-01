@@ -118,7 +118,7 @@ public final class PickupBookingWorkflow {
         if (schedule == null || schedule.observedAt().isBefore(policy.startsAt())
                 || !schedule.observedAt().isBefore(policy.endsAt())) throw unavailable();
         var candidates = PickupSlotSelection.candidates(service, schedule, network, access,
-                current == null ? null : current.station().id());
+                current == null ? null : current.station().id(), coverage.continuousPickup());
         var refs = candidates.stream().map(Slot::ref).toList();
         var available = requests.vacancies(resource, policy.environment(), policy.version(), refs, (physical, slot) -> {
             if (physical != resource || !refs.contains(slot)) throw unavailable();
@@ -226,7 +226,8 @@ public final class PickupBookingWorkflow {
             var resource = joined();
             var service = sender.requireRoute(resource, preparation, route);
             return coverage.withPickupNetwork(sender, service, choice.slotId(), choice.slotVersion(), locked ->
-                    PickupSlotSelection.forPricing(resource, locked, service, route, choice, network, sender, requests));
+                    PickupSlotSelection.forPricing(resource, locked, service, route, choice, network, sender, requests,
+                            coverage.continuousPickup()));
         }
     }
 
@@ -331,7 +332,8 @@ public final class PickupBookingWorkflow {
                 var lock = PickupRequestLock.acquire(source, holder, request.id(), PickupRequestLock.Mode.CHANGE);
                 var slot = new Slot(new Ref(selection.slotId(), selection.slotVersion()), Instant.parse(selection.startsAt()),
                         Instant.parse(selection.endsAt()), ZoneId.of(selection.zoneId()));
-                var decision = PickupSlotSelection.current(holder, locked, service, slot, network, sender);
+                var decision = PickupSlotSelection.current(holder, locked, service, slot, network, sender,
+                        coverage.continuousPickup());
                 if (!decision.station().equals(new Ref(selection.stationId(),selection.stationVersion()))
                         || !decision.coverage().equals(new Ref(selection.coverageId(),selection.coverageVersion()))) throw unavailable();
                 var result = write.apply(target);

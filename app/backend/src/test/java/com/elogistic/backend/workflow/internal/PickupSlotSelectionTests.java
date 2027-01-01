@@ -92,7 +92,7 @@ class PickupSlotSelectionTests {
         }
         var capacity = new Capacity();
         var quote = PickupSlotSelection.forPricing(physical, r -> config(station),route,selected,choice,
-                network,() -> {},capacity);
+                network,() -> {},capacity,false);
         assertEquals(slot.start(),quote.start());
         assertEquals(slot.end(),quote.end());
         assertEquals(slot.zone(),quote.zone());
@@ -101,12 +101,12 @@ class PickupSlotSelectionTests {
         assertEquals(1,capacity.calls);
         capacity.full = true;
         assertThrows(IllegalStateException.class, () -> PickupSlotSelection.forPricing(physical,
-                r -> config(station),route,selected,choice,network,() -> {},capacity));
+                r -> config(station),route,selected,choice,network,() -> {},capacity,false));
         assertEquals(2,capacity.calls);
         for (var wrong : List.of(new PilotQuotes.Route("V1","A","C","INTRA",null),
                 new PilotQuotes.Route("V1","A","B","INTRA","DROP")))
             assertThrows(IllegalStateException.class, () -> PickupSlotSelection.forPricing(physical,
-                    r -> fail("Foreign route"),route,wrong,choice,network,() -> {},capacity));
+                    r -> fail("Foreign route"),route,wrong,choice,network,() -> {},capacity,false));
         assertEquals(2,capacity.calls);
     }
 
@@ -200,6 +200,41 @@ class PickupSlotSelectionTests {
         assertTrue(PickupSlotSelection.serviceWindow(route,published,slot,offer,slot.start()).isPresent());
         assertTrue(PickupSlotSelection.serviceWindow(route,published,slot,offer,slot.end().minusNanos(1)).isPresent());
         assertTrue(PickupSlotSelection.serviceWindow(route,published,slot,offer,slot.end()).isEmpty());
+    }
+
+    @Test void continuousCalendarIncludesAnOngoingWindowUntilLocalMidnightOnly() {
+        var midnight = now.plusSeconds(17 * 3600);
+        var late = new Slot(ref(), midnight.minusSeconds(3600), midnight, slot.zone());
+        var site = new SiteDetail(station.id(), "ST", "Station", "STATION", "ACTIVE", station.version(), null,
+                "A", null, null, late.zone().getId(), Map.of("MON", List.of("08:00-18:00")), List.of("SITE_READ"),
+                now, null, "SIMULATION", List.of());
+        var network = sites(new SitePage(List.of(site),1,0,100));
+        var publication = publication(now,null);
+        var source = new PickupSlot(late.ref().id(),late.ref().version(),station.id(),station.version(),
+                late.zone().getId(),late.start(),late.end(),now,null,10);
+        for (var time : List.of(late.start(),midnight.minusNanos(1))) {
+            var schedule = new Schedule(publication,List.of(source),time,false);
+            assertEquals(List.of(late), PickupSlotSelection.candidates(route,schedule,network,() -> {},null,true));
+            assertTrue(PickupSlotSelection.candidates(route,schedule,network,() -> {},null,false).isEmpty());
+            LockedPickupNetwork locked = r -> new PickupOffer(publication,source,time);
+            assertEquals(station, PickupSlotSelection.current(physical,locked,route,late,network,() -> {},true).station());
+            assertThrows(IllegalStateException.class, () ->
+                    PickupSlotSelection.current(physical,locked,route,late,network,() -> {},false));
+            class Recovery implements PickupWindowAccess, CarrierNetworkReads.Access {
+                public void requireNetworkFacts() {}
+                public void requireCurrent(Object resource) {}
+                public boolean futureOnly() { return true; }
+            }
+            assertTrue(PickupSlotSelection.candidates(route,schedule,network,new Recovery(),station.id(),true).isEmpty());
+            assertThrows(IllegalStateException.class, () ->
+                    PickupSlotSelection.current(physical,locked,route,late,network,new Recovery(),true));
+        }
+        var expired = new Schedule(publication,List.of(source),midnight,false);
+        assertTrue(PickupSlotSelection.candidates(route,expired,network,() -> {},null,true).isEmpty());
+        assertThrows(IllegalStateException.class, () -> PickupSlotSelection.current(physical,
+                r -> new PickupOffer(publication,source,midnight),route,late,network,() -> {},true));
+        assertFalse(com.elogistic.backend.dispatch.api.PickupStationHours.covers(
+                site,late.start(),midnight.plusNanos(1),true));
     }
 
     @Test void staleSlotOrChangedTimezoneCannotReuseTheDecision() {

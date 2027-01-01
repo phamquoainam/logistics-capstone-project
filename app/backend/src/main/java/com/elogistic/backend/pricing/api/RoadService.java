@@ -49,9 +49,14 @@ public enum RoadService {
     }
 
     public Instant firstAttemptDue(Instant acceptedAt, ZoneId stationZone) {
+        if (!acceptsAt(acceptedAt, stationZone)) throw new IllegalArgumentException("STATION_CLOSED");
+        return firstAttemptDueForReceipt(acceptedAt, stationZone);
+    }
+
+    /** A committed intake already passed its operating calendar. Keep the original SLA cutoff. */
+    public Instant firstAttemptDueForReceipt(Instant acceptedAt, ZoneId stationZone) {
         var local = acceptedAt.atZone(stationZone);
         var time = local.toLocalTime();
-        if (!acceptsAt(acceptedAt, stationZone)) throw new IllegalArgumentException("STATION_CLOSED");
         var date = local.toLocalDate().plusDays(time.isBefore(LocalTime.of(16, 0)) ? 0 : 1);
         return date.plusDays(days).atTime(18, 0).atZone(stationZone).toInstant();
     }

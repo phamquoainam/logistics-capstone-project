@@ -46,9 +46,16 @@ public final class JdbcFreshPickupBookings implements FreshPickupBookings {
     private final JdbcPickupRequestReads reads;
     private final JdbcDeliveryRestrictionReads restrictions;
     private final String environment;
+    private final String bookingCutoff;
 
     public JdbcFreshPickupBookings(DataSource source, String environment, Supplier<Optional<String>> policy,
                                     JdbcDeliveryRestrictionReads restrictions) {
+        this(source, environment, policy, restrictions, false);
+    }
+
+    public JdbcFreshPickupBookings(DataSource source, String environment, Supplier<Optional<String>> policy,
+                                    JdbcDeliveryRestrictionReads restrictions, boolean continuousPickup) {
+        this.bookingCutoff = continuousPickup && "TEST".equals(environment) ? "ends_at" : "starts_at";
         this.reads = new JdbcPickupRequestReads(source, environment, policy);
         this.environment = environment;
         this.restrictions = Objects.requireNonNull(restrictions);
@@ -73,14 +80,14 @@ public final class JdbcFreshPickupBookings implements FreshPickupBookings {
                  WHERE t.slot_id=ANY(?::uuid[]) AND t.environment=?
                    AND NOT EXISTS (SELECT FROM merchant.pickup_slot_revision newer
                                    WHERE newer.slot_id=t.slot_id AND newer.revision>t.revision)
-                   AND t.effective_from<=statement_timestamp() AND statement_timestamp()<t.starts_at
+                   AND t.effective_from<=statement_timestamp() AND statement_timestamp()<t.%s
                    AND t.capacity > (SELECT count(*) FROM orders.pickup_request_revision r
                         JOIN merchant.pickup_slot_revision occupied ON (occupied.slot_id,occupied.revision)=(r.slot_id,r.slot_version)
                         WHERE (occupied.station_id,occupied.area_code,occupied.starts_at,occupied.ends_at) =
                               (t.station_id,t.area_code,t.starts_at,t.ends_at) AND r.operation<>'CANCEL'
                           AND NOT EXISTS (SELECT FROM orders.pickup_request_revision newer
                                 WHERE newer.request_id=r.request_id AND newer.revision>r.revision))
-                """, (row,n) -> new Ref(row.getObject(1,UUID.class),row.getLong(2)), ids, environment);
+                """.formatted(bookingCutoff), (row,n) -> new Ref(row.getObject(1,UUID.class),row.getLong(2)), ids, environment);
         refs.forEach(slot -> access.requireCurrent(holder, slot));
         if (reads.joined() != holder || holder.getConnection() != connection || holder.isRollbackOnly()
                 || !reads.activePolicy().equals(policy)) throw unavailable();
@@ -107,7 +114,7 @@ public final class JdbcFreshPickupBookings implements FreshPickupBookings {
                 SELECT EXISTS (
                     SELECT FROM target t
                      WHERE t.revision=? AND t.environment=?
-                       AND t.effective_from<=clock_timestamp() AND clock_timestamp()<t.starts_at
+                       AND t.effective_from<=clock_timestamp() AND clock_timestamp()<t.%s
                        AND EXISTS (SELECT FROM pg_catalog.pg_locks l
                             WHERE l.pid=pg_catalog.pg_backend_pid() AND l.locktype='advisory'
                               AND l.granted AND l.mode='ExclusiveLock' AND l.objsubid=1
@@ -119,7 +126,7 @@ public final class JdbcFreshPickupBookings implements FreshPickupBookings {
                               (t.station_id,t.area_code,t.starts_at,t.ends_at) AND r.operation<>'CANCEL'
                               AND NOT EXISTS (SELECT FROM orders.pickup_request_revision newer
                                     WHERE newer.request_id=r.request_id AND newer.revision>r.revision)))
-                """, Boolean.class, slot.id(), slot.version(), environment);
+                """.formatted(bookingCutoff), Boolean.class, slot.id(), slot.version(), environment);
         access.requireCurrent(resource, slot);
         if (reads.joined() != holder || holder.getConnection() != connection
                 || !version.equals(reads.activePolicy()) || !Boolean.TRUE.equals(free))

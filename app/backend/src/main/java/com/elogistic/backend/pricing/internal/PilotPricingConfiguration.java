@@ -4,6 +4,7 @@ import com.elogistic.backend.pricing.api.PublicPilotEstimates;
 import com.elogistic.backend.pricing.internal.application.PilotEstimateApplication;
 import com.elogistic.backend.pricing.api.BusinessQuotes;
 import com.elogistic.backend.pricing.api.PickupPolicy;
+import com.elogistic.backend.platform.api.TestOperationsCalendar;
 import com.elogistic.backend.pricing.api.RoadService;
 import com.elogistic.backend.pricing.internal.domain.PickupPricing;
 import com.elogistic.backend.pricing.internal.domain.QuoteSnapshotPolicy.PickupFee;
@@ -54,26 +55,25 @@ public class PilotPricingConfiguration {
         return policy;
     }
 
-    private static PickupPricing pricing(PickupPolicy policy) {
+    private static PickupPricing pricing(PickupPolicy policy, Environment env) {
         if (policy == null) return PickupPricing.disabled();
         var rate = new PickupRate(policy.service(),policy.tariffVersion(),
                 new PickupFee(policy.version(),policy.surchargeVnd()),policy.startsAt(),policy.endsAt());
-        if (!policy.roadOptions()) return new PickupPricing(policy.environment(), List.of(rate));
         var rates = new ArrayList<>(List.of(rate));
-        for (var service : List.of(RoadService.ROAD_ECO, RoadService.ROAD_EXPRESS))
+        if (policy.roadOptions()) for (var service : List.of(RoadService.ROAD_ECO, RoadService.ROAD_EXPRESS))
             rates.add(new PickupRate(service.name(),service.pilotVersion(),
                     new PickupFee(policy.version(),policy.surchargeVnd()),policy.startsAt(),policy.endsAt()));
-        return new PickupPricing(policy.environment(), rates,policy.roadOptions());
+        return new PickupPricing(policy.environment(), rates, policy.roadOptions(), TestOperationsCalendar.enabled(env));
     }
 
     @Bean PilotQuotes pilotQuotes(JdbcPilotQuoteStore store,Environment env,
                                    @Qualifier("identityHttpClock") Clock clock, ObjectProvider<PickupPolicy> policy) {
-        return new PilotQuoteApplication(store,clock,enabled(env),pricing(policy.getIfAvailable()));
+        return new PilotQuoteApplication(store,clock,enabled(env),pricing(policy.getIfAvailable(),env));
     }
     @Bean BusinessQuotes businessQuotes(DataSource source,JdbcPilotQuoteStore store,Environment env,
                                        @Qualifier("identityHttpClock") Clock clock, ObjectProvider<PickupPolicy> policy,
                                        ObjectProvider<BusinessQuotes.CodPolicy> cod) {
-        return new JdbcBusinessQuotes(source,store,clock,enabled(env),pricing(policy.getIfAvailable()),cod.getIfAvailable());
+        return new JdbcBusinessQuotes(source,store,clock,enabled(env),pricing(policy.getIfAvailable(),env),cod.getIfAvailable());
     }
     @Bean PublicPilotEstimates publicPilotEstimates(JdbcPilotQuoteStore store, Environment env,
                                                    @Qualifier("identityHttpClock") Clock clock) {
