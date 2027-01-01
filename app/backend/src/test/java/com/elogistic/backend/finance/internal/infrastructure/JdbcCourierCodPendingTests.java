@@ -88,6 +88,42 @@ class JdbcCourierCodPendingTests {
         assertThrows(IllegalStateException.class, () -> predicate.requireUncollected(resource -> booked));
     }
 
+    @Test void personalTermsBindOneScopeForAllParcels() {
+        var account = randomUUID();
+        var scope = randomUUID();
+        jdbc.execute("CREATE TABLE finance.cod_beneficiary(id UUID, kind VARCHAR, account_id UUID UNIQUE)");
+        jdbc.update("INSERT INTO finance.cod_beneficiary VALUES (?, 'PERSONAL', ?)", scope, account);
+        jdbc.update("UPDATE finance.cod_obligation SET policy_version='PERSONAL_COD_CASH_V1', organization_id=?", scope);
+        current = personal(account, booked.quoted().minorUnits());
+        assertEquals(booked.quoted(), assertInstanceOf(Pending.class, read(delivery)).terms().expected());
+        jdbc.update("UPDATE finance.cod_obligation SET organization_id=?", account);
+        assertEquals(Unavailable.SOURCE_UNAVAILABLE, read(delivery));
+        current = personal(randomUUID(), 300_000);
+        assertThrows(org.springframework.dao.EmptyResultDataAccessException.class, () -> read(delivery));
+        assertThrows(IllegalStateException.class, () -> transaction.execute(s ->
+                writer.recordFresh((resource, ref) -> current)));
+    }
+
+    @Test void rejectMixedOwnerScopeOrWrongCashPolicyAndEnforceBothCeilings() {
+        assertEquals(5_000_000, personal(randomUUID(), 5_000_000).quoted().minorUnits());
+        assertThrows(IllegalArgumentException.class, () -> personal(randomUUID(), 5_000_001));
+        assertThrows(IllegalArgumentException.class, () -> personal(null, 1));
+        assertThrows(IllegalArgumentException.class, () -> new BookedLoad(shipment, booked.organizationId(),
+                randomUUID(), booked.quoteId(), booked.operationKey(), "TEST", "PERSONAL_COD_CASH_V1",
+                booked.quoted(), booked.parcelIds()));
+        assertThrows(IllegalArgumentException.class, () -> new BookedLoad(shipment, booked.organizationId(),
+                booked.quoteId(), booked.operationKey(), "TEST", "PERSONAL_COD_CASH_V1",
+                booked.quoted(), booked.parcelIds()));
+        assertThrows(IllegalArgumentException.class, () -> new BookedLoad(shipment, booked.organizationId(),
+                booked.quoteId(), booked.operationKey(), "TEST", booked.policyVersion(),
+                new Money(10_000_001, "VND"), booked.parcelIds()));
+    }
+
+    private BookedLoad personal(UUID account, long amount) {
+        return new BookedLoad(shipment, null, account, booked.quoteId(), booked.operationKey(),
+                "TEST", "PERSONAL_COD_CASH_V1", new Money(amount, "VND"), booked.parcelIds());
+    }
+
     @Test void freshObligationRoundTripsTheOriginalQuoteAndExactLoad() {
         jdbc.update("DELETE FROM finance.cod_obligation");
         var terms = transaction.execute(tx -> writer.recordFresh((resource, ref) -> {

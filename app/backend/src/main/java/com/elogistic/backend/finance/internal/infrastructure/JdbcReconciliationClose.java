@@ -28,8 +28,13 @@ final class JdbcReconciliationClose implements CodReconciliationClose {
 
     JdbcReconciliationClose(DataSource source, String environment, ZoneId zone,
                             JdbcReconciliationJournal.Sources sources) {
+        this(source,environment,zone,sources,new JdbcReconciliationJournal(source,environment));
+    }
+
+    JdbcReconciliationClose(DataSource source, String environment, ZoneId zone,
+                            JdbcReconciliationJournal.Sources sources, JdbcReconciliationJournal journal) {
         transactions = new ReconciliationReadTransaction(source,environment);
-        journal = new JdbcReconciliationJournal(source,environment);
+        this.journal = Objects.requireNonNull(journal);
         this.zone = Objects.requireNonNull(zone);
         this.sources = Objects.requireNonNull(sources);
         jdbc = new JdbcTemplate(source);
@@ -51,8 +56,8 @@ final class JdbcReconciliationClose implements CodReconciliationClose {
                 return replay(holder,access,assignment,command);
             }
 
-            var day = new CodReconciliationDay(command.day(),zone);
-            if (FinanceBusinessTime.now(jdbc,command.organization()).toInstant().isBefore(day.cutoff()))
+            var day = journal.window(assignment,new CodReconciliationDay(command.day(),zone),command);
+            if (!day.early() && FinanceBusinessTime.now(jdbc,command.organization()).toInstant().isBefore(day.cutoff()))
                 throw new Conflict();
             if (!jdbc.query("""
                     SELECT id FROM finance.cod_reconciliation_period
@@ -109,8 +114,11 @@ final class JdbcReconciliationClose implements CodReconciliationClose {
                 SELECT obligation_id FROM finance.cod_reconciliation_line
                  WHERE period_id=? AND discrepancy_id IS NOT NULL
                 """,UUID.class,original.period()));
-        var resolutions = JdbcReconciliationSources.resolutions(jdbc,command.organization(),
-                new CodReconciliationDay(command.day(),zone),corrections);
+        var window=jdbc.queryForObject("""
+                SELECT starts_at,ends_at FROM finance.cod_reconciliation_period WHERE id=? AND organization_id=?
+                """,(rs,n)->new CodReconciliationDay(command.day(),zone,
+                        rs.getTimestamp(1).toInstant(),rs.getTimestamp(2).toInstant()),original.period(),command.organization());
+        var resolutions = JdbcReconciliationSources.resolutions(jdbc,command.organization(),window,corrections);
         resolutions.values().forEach(r -> actors.add(r.correctionCashier()));
         if (actors.contains(assignment.actorId())) throw new SecurityException();
         access.requireDistinct(holder,command.organization(),List.copyOf(actors));
@@ -139,6 +147,13 @@ final class JdbcReconciliationClose implements CodReconciliationClose {
 
     private void insertPeriod(UUID id, CodReconciliationDay day, Assignment assignment, byte[] digest,
                               Snapshot snapshot, Original command) {
+        if (day.early()) {
+            // V125 compares this transaction-local binding after granting no additional SQL privileges.
+            var marker=assignment.organizationId()+"/"+assignment.actorId()+"/"+snapshot.digest()+"/"
+                    +Math.addExact(Math.multiplyExact(day.cutoff().getEpochSecond(),1_000_000),day.cutoff().getNano()/1000);
+            if (!marker.equals(jdbc.queryForObject("SELECT set_config('finance.demo_preview',?,true)",String.class,marker)))
+                throw new Unavailable();
+        }
         if (jdbc.update("""
             INSERT INTO finance.cod_reconciliation_period
               (id,organization_id,business_date,zone_id,starts_at,ends_at,policy_version,

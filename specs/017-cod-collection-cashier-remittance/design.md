@@ -272,3 +272,43 @@ Các obligation ở spec phải có contract tests/DB assertions tương ứng; 
 ## DES-AB-RECIPIENT-COD
 
 Trace REQ-AB-RECIPIENT-COD. Verified collection receipt/channel; BE/application: Recipient pays locked COD via supported approved/simulated method; receipt ties amount/Shipment/attempt/Courier and collection proof, not remittance/settlement. Data DML giữ domain owner theo từng BC và cross-module contract, không duplicate master/projection authority. Contract result/errors/paging/version/key/permission reviewed before implement; wire/DB names not invented. Tests assert COD immutable to recipient; duplicate collection/payment callback once; no DELIVERED→COLLECTED inference, no real money claim; current guard và failure/replay/recovery, no mock-only success.
+
+### Goal 4.1 — Nguồn chứng từ và quyền đọc COD
+
+Giữ [điều kiện TEST của Spec005](../005-pricing-contracts-quotation/design.md#goal41-quote-design).
+Cờ `shipping.pilot.unified-cod-enabled` mặc định tắt. Phần đọc sao kê còn yêu cầu
+`finance.merchant-statements.enabled=true`, HTTPS, phiên Customer hiện hành và
+các kiểm tra Origin, CSRF. Các cờ giao diện chỉ điều khiển hiển thị.
+
+1. Trong giao dịch Booking, ràng buộc Quote, Shipment, toàn bộ Parcel, biên nhận và
+   `finance.cod_obligation`. V123 trên TEST dùng `finance.cod_beneficiary` để liên kết
+   khóa Finance với đúng một tài khoản `PERSONAL` hoặc tổ chức `MERCHANT`.
+   Cột `organization_id` cũ trong sổ COD tham chiếu khóa Finance. Orders, Pricing
+   và nghĩa vụ cước giữ chủ thể gốc. Không cấp thêm quyền IAM.
+2. Đọc `finance.cod_cancellation` theo nghĩa vụ và vận đơn cho cả chứng từ hủy
+   Pickup và quyết định hủy Drop-off. Giữ bản ghi gốc, chặn thu mới trên đơn đã
+   hủy. Chỉ `finance.cod_collection` cùng các dòng `cod_collection_item` gắn đúng
+   lần giao và POD mới chứng minh đã thu. Không cộng tiền theo số kiện.
+3. Phân biệt biên nhận thu, yêu cầu nộp quỹ, kiểm đếm, chứng từ sửa chênh lệch và
+   kỳ đối soát đã đóng. Khi mất phản hồi tra biên nhận gốc trước khi thử lại.
+   Trạng thái giao hàng, phiếu yêu cầu chi và dữ liệu từ giao diện không xác nhận
+   dòng tiền. Chỉ kết quả chi thành công đã kiểm tra với biên nhận mới là `PAID`.
+4. Đọc tại `/api/v1/customer/cod-statements` cho Personal và
+   `/api/v1/customer/organizations/{organizationId}/cod-statements` cho Merchant.
+   Personal lấy tài khoản từ phiên đã xác minh. Merchant cần `cod.statement.read`
+   toàn tổ chức. Khi đọc lịch sử hoặc tiến độ từng đơn còn cần `shipment.draft.read`
+   và `shipment.finance.read` toàn tổ chức. Các POST sau chỉ đọc, trả `no-store`
+   và không nhận ID tài khoản hay người thụ hưởng trong body.
+
+| Đường dẫn con | Trường duy nhất | Kết quả |
+|---|---|---|
+| `/history` | `page` dạng chuỗi số từ `"0"` | Tổng toàn phạm vi và 20 giao dịch mỗi trang |
+| `/shipment` | `shipment` | Tiền thu hộ, tình trạng thu, nộp, đối soát và liên kết kỳ đã duyệt |
+| `/list` | `businessDate` dạng `YYYY-MM-DD` | Kỳ đã duyệt theo ngày nghiệp vụ Việt Nam nếu có |
+| `/detail` | `settlementId` | Các vận đơn, chứng từ khấu trừ, số gộp, thực nhận và kết quả chi của kỳ |
+
+Lịch sử tách từng lần thu khỏi từng kỳ quyết toán. Tổng đã thu bằng tổng chờ
+đối soát, tạm giữ, chờ quyết toán, khấu trừ, chờ chi và đã chi. Hai khoản chi dùng
+số sau khấu trừ. Chỉ tính khấu trừ một lần ở kỳ đã duyệt, không nhân theo số đơn.
+Chưa rõ kết quả, chi thất bại và số thực nhận bằng 0 có trạng thái riêng. Lỗi
+nguồn hoặc mất quyền phải ẩn kết quả, không thay tiền chưa kiểm chứng bằng số 0.

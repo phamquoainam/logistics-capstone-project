@@ -158,10 +158,10 @@ final class JdbcReconciliationSources implements JdbcReconciliationJournal.Sourc
         var rows = jdbc.query("""
             SELECT o.quote_id,o.booking_operation_key FROM finance.cod_obligation o
             WHERE o.id=? AND o.shipment_id=? AND o.organization_id=? AND o.revision=1
-              AND o.environment='TEST' AND o.currency='VND' AND o.policy_version='BUSINESS_COD_CASH_V1'
+              AND o.environment='TEST' AND o.currency='VND' AND o.policy_version IN ('BUSINESS_COD_CASH_V1','PERSONAL_COD_CASH_V1')
               AND o.amount_vnd=? AND NOT EXISTS (SELECT 1 FROM finance.cod_collection c WHERE c.obligation_id=o.id)
             """, (r,n) -> new ReconciliationDeliveryEvidence.Pending(due.organization(),due.shipment(),due.id(),
-                    r.getObject(1,UUID.class),r.getObject(2,UUID.class)),
+                    r.getObject(1,UUID.class),r.getObject(2,UUID.class),personalAccount(due.id())),
                 due.id(),due.shipment(),due.organization(),due.expectedVnd());
         if (rows.size()!=1 || rows.getFirst().quote()==null || rows.getFirst().bookingKey()==null)
             throw new Unavailable();
@@ -308,6 +308,16 @@ final class JdbcReconciliationSources implements JdbcReconciliationJournal.Sourc
                 control.organization.review,control.obligation.review,resolution);
     }
 
+    private UUID personalAccount(UUID obligation) {
+        var policy=jdbc.queryForObject("SELECT policy_version FROM finance.cod_obligation WHERE id=?",String.class,obligation);
+        if ("BUSINESS_COD_CASH_V1".equals(policy)) return null;
+        if (!"PERSONAL_COD_CASH_V1".equals(policy)) throw new Unavailable();
+        return jdbc.queryForObject("""
+            SELECT b.account_id FROM finance.cod_beneficiary b JOIN finance.cod_obligation o ON o.organization_id=b.id
+             WHERE o.id=? AND b.kind='PERSONAL' AND b.account_id IS NOT NULL AND b.organization_id IS NULL
+            """,UUID.class,obligation);
+    }
+
     private Receipt load(Collection cash) {
         return jdbc.query("""
             SELECT c.attempt_id,i.parcel_id,i.delivery_attempt_id,i.pod_id
@@ -328,7 +338,7 @@ final class JdbcReconciliationSources implements JdbcReconciliationJournal.Sourc
                 }
                 if (items.isEmpty()) throw new Unavailable();
                 return new Receipt(cash.organization(),cash.shipment(),cash.obligation(),cash.collection(),
-                        group,cash.courier(),cash.time().occurredAt(),items);
+                        group,cash.courier(),cash.time().occurredAt(),items,personalAccount(cash.obligation()));
             },cash.collection(),cash.obligation(),cash.courier(),cash.receivedVnd(),
                 java.sql.Timestamp.from(cash.time().occurredAt()));
     }

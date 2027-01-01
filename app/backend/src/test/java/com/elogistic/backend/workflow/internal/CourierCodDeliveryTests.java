@@ -33,7 +33,7 @@ class CourierCodDeliveryTests {
     private final Item first = new Item(2), second = new Item(4);
     private final Evidence evidence = new Evidence(attempt, List.of(second.pod(attempt), first.pod(attempt)));
     private final Confirmation command = new Confirmation(randomUUID(),
-            new Terms(new Reference(randomUUID(), 1), shipment, amount, "test", List.of(first.id, second.id)),
+            new Terms(new Reference(randomUUID(), 1), shipment, amount, "BUSINESS_COD_CASH_V1", List.of(first.id, second.id)),
             new Delivery(shipment, assignment, site, courier, List.of(first.item, second.item)),
             new CashAcknowledgement(amount, true), evidence);
     private final Map<Binding, Parcel> scope = Map.of(first.binding, first.live(), second.binding, second.live());
@@ -120,7 +120,7 @@ class CourierCodDeliveryTests {
         final Load load = new Load();
         final PendingReader finance = new PendingReader();
         final CodSelection selection = new CodSelection(
-                amount.minorUnits(), "VND", "test", "TEST", Instant.EPOCH, Instant.EPOCH.plusSeconds(60));
+                amount.minorUnits(), "VND", "BUSINESS_COD_CASH_V1", "TEST", Instant.EPOCH, Instant.EPOCH.plusSeconds(60));
         List<UUID> booked = List.of(first.id, second.id);
         boolean partial;
         int previews;

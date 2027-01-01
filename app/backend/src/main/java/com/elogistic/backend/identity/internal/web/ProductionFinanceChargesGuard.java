@@ -149,7 +149,8 @@ public final class ProductionFinanceChargesGuard extends OncePerRequestFilter {
             BooleanSupplier close, BooleanSupplier settlement, BooleanSupplier settlementHistory,
             BooleanSupplier settlementReceipt, BooleanSupplier settlementPrepare,
             BooleanSupplier settlementApprove, BooleanSupplier settlementPayout, BooleanSupplier controls,
-            BooleanSupplier reviews,BooleanSupplier freight) {
+            BooleanSupplier reviews,BooleanSupplier freight, BooleanSupplier... resolutionEnabled) {
+        BooleanSupplier resolution=resolutionEnabled.length==1 ? resolutionEnabled[0] : ()->false;
         this.financeSwitches = Map.ofEntries(
                 Map.entry(ProductionStaffRequestAdmission.FinanceAction.READ, read),
                 Map.entry(ProductionStaffRequestAdmission.FinanceAction.PREVIEW, preview),
@@ -164,6 +165,8 @@ public final class ProductionFinanceChargesGuard extends OncePerRequestFilter {
                 Map.entry(ProductionStaffRequestAdmission.FinanceAction.CONTROL_RECEIPT, controls),
                 Map.entry(ProductionStaffRequestAdmission.FinanceAction.REVIEW_RECORD, reviews),
                 Map.entry(ProductionStaffRequestAdmission.FinanceAction.REVIEW_RECEIPT, reviews),
+                Map.entry(ProductionStaffRequestAdmission.FinanceAction.RESOLVE, resolution),
+                Map.entry(ProductionStaffRequestAdmission.FinanceAction.RESOLUTION_RECEIPT, resolution),
                 Map.entry(ProductionStaffRequestAdmission.FinanceAction.FREIGHT_APPROVE, freight),
                 Map.entry(ProductionStaffRequestAdmission.FinanceAction.FREIGHT_RECEIPT, freight));
         this.reconciliation = reconciliation;
@@ -182,6 +185,13 @@ public final class ProductionFinanceChargesGuard extends OncePerRequestFilter {
         this.environment=environment;this.available=Objects.requireNonNull(available);
     }
     <T> T organizationFinance(com.elogistic.backend.identity.api.staff.StaffRequestContext.Request expected,
+                             UUID organization, ProductionStaffRequestAdmission.FinanceAction action, UUID key,
+                             java.util.function.Function<CashierAdmission.Session,T> work) {
+        if (requests.personalBeneficiary()) throw new SecurityException();
+        return beneficiaryFinance(expected,organization,action,key,work);
+    }
+
+    <T> T beneficiaryFinance(com.elogistic.backend.identity.api.staff.StaffRequestContext.Request expected,
                              UUID organization, ProductionStaffRequestAdmission.FinanceAction action, UUID key,
                              java.util.function.Function<CashierAdmission.Session,T> work) {
         if (!"TEST".equals(environment) || reconciliation == null || requests.current() != expected

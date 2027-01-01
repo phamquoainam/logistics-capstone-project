@@ -120,3 +120,24 @@ test('pickup change never trusts a mismatched, cacheable or incomplete receipt',
     expect(f.calls.filter(call => call.path.endsWith('/cancel'))).toHaveLength(1);
   }
 });
+
+for (const pickup of [true, false]) test('Personal COD binds the server amount for ' + (pickup ? 'Pickup' : 'Drop-off'), async () => {
+  const time = { startsAt: '2026-11-03T00:00:00Z', endsAt: '2026-11-03T01:00:00Z', zoneId: 'Asia/Ho_Chi_Minh' };
+  const choice = { slotId: shipmentId, slotVersion: 2 };
+  const { client } = fixture((_path, init) => {
+    expect(JSON.parse(init.body as string)).toEqual({ originCode: 'SIM-A1', destinationCode: 'SIM-A2',
+      ordinaryGoodsConfirmed: true, ...(pickup ? { pickup: choice } : {}), codAmountVnd: 5_000_000 });
+    return Response.json({ quote: pickup ? { ...quote, route: { ...quote.route, dropOffCode: null } } : quote,
+      usable: true, serverTime: quote.createdAt, ...(pickup ? { pickup: { ...time, surchargeVnd: 0 } } : {}),
+      codAmountVnd: 5_000_000 });
+  });
+  try {
+    await client.initialize();
+    const send = (cash: number) => client.createPilotQuote(draftId, 1, 'SIM-A1', 'SIM-A2', true, key,
+      pickup ? { ...time, ...choice } : undefined, undefined, cash);
+    for (const invalid of [0, 1.5, 5_000_001]) await expect(send(invalid)).rejects.toThrow('VALIDATION_FAILED');
+    const result = await send(5_000_000);
+    expect(result.codAmountVnd).toBe(5_000_000);
+    expect(result.quote.totalVnd).toBe(quote.totalVnd);
+  } finally { client.dispose(); }
+});

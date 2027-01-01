@@ -35,7 +35,7 @@ public final class PilotLabelRenderer {
     }
     public byte[] render(PilotShipments.Shipment shipment){
         if(!"CONFIRMED".equals(shipment.bookingState()))throw new IllegalArgumentException("BOOKED_PARCELS_REQUIRED");
-        return render(shipment.code(),shipment.input(),shipment.quote().route(),shipment.parcels(),shipment.quote().pickupSelection());
+        return render(shipment.code(),shipment.input(),shipment.quote().route(),shipment.parcels(),shipment.quote().pickupSelection(),shipment.quote().codSelection()!=null);
     }
     byte[] render(String code,ShippingDrafts.Input input,com.elogistic.backend.pricing.api.PilotQuotes.Route route,List<PilotShipments.Parcel> parcels){
         return render(code,input,route,parcels,false);
@@ -69,8 +69,8 @@ public final class PilotLabelRenderer {
     private byte[] renderLabel(String code, ShippingDrafts.Input input, PilotQuotes.Route route,
                                List<PilotShipments.Parcel> parcels, PickupSelection pickup, LabelKind kind) {
         boolean cod = kind == LabelKind.COD;
-        if (cod && (pickup != null || route.dropOffCode()==null || route.dropOffCode().isBlank()))
-            throw new IllegalArgumentException("COD_DROP_OFF_REQUIRED");
+        if (cod && pickup == null && (route.dropOffCode()==null || route.dropOffCode().isBlank()))
+            throw new IllegalArgumentException("COD_METHOD_REQUIRED");
         // Only the immutable Booking selects the handover method. A later reschedule
         // must not leave a stale slot or Station on an already printed label.
         String handover;

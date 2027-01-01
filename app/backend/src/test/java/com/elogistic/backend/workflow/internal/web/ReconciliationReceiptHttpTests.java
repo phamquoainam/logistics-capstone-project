@@ -407,6 +407,22 @@ class ReconciliationReceiptHttpTests {
         assertThrows(IllegalStateException.class, () -> new ReconciliationPreviewHttp(() -> session,admission(),source,env));
     }
 
+    @Test void previewOnlyDisclosesTheServerCutoffAndRejectsCallerSelectedTime() throws Exception {
+        var source = mock(CodReconciliationPreview.class);
+        var mvc = MockMvcBuilders.standaloneSetup(new ReconciliationPreviewHttp(() -> session,admission(),source,env)).build();
+        var cutoff = java.time.Instant.parse("2026-12-17T15:08:22.036452Z");
+        when(source.preview(access,organization,day)).thenReturn(new Summary(organization,day,2,2,100,digest,cutoff));
+        mvc.perform(preview()).andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"))
+                .andExpect(content().json("""
+                    {"businessDate":"2026-12-17","lineCount":2,"matchedCount":2,
+                     "matchedVnd":"100","snapshotDigest":"%s","demoCutoff":"%s"}
+                    """.formatted(digest,cutoff),org.springframework.test.json.JsonCompareMode.STRICT));
+        mvc.perform(preview().content("""
+                {"businessDate":"2026-12-17","demoCutoff":"2026-12-17T15:08:22Z"}
+                """)).andExpect(status().isBadRequest());
+        verifyNoInteractions(receipts,history);
+    }
+
     @Test void previewRejectsCallerEvidenceWrongScopeAndRevocationWithoutReturningData() throws Exception {
         var source = mock(CodReconciliationPreview.class);
         var mvc = MockMvcBuilders.standaloneSetup(new ReconciliationPreviewHttp(() -> session,admission(),source,env)).build();

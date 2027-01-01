@@ -37,7 +37,8 @@ public final class SettlementApprovalHttp {
         this.approvals=Objects.requireNonNull(approvals);
     }
 
-    @PostMapping(value="/api/v1/finance-operations/organizations/{organizationId}/settlements/approve",
+    @PostMapping(value={"/api/v1/finance-operations/organizations/{organizationId}/settlements/approve",
+            "/api/v1/finance-operations/beneficiaries/{organizationId}/settlements/approve"},
             consumes="application/json",produces="application/json")
     public ResponseEntity<SettlementReceiptHttp.View> approve(@PathVariable String organizationId, HttpServletRequest http) {
         var session=guard.authenticate(http);

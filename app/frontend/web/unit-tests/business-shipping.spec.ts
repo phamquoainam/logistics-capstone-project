@@ -60,3 +60,24 @@ test('Business COD never assumes the requested amount after an inconsistent Quot
     } finally { client.dispose(); }
   }
 });
+
+test('Merchant keeps COD and the selected Pickup slot in one quote', async () => {
+  const time = { startsAt: '2026-11-14T00:00:00Z', endsAt: '2026-11-14T01:00:00Z', zoneId: 'Asia/Ho_Chi_Minh' };
+  const slot = { slotId: sid, slotVersion: 2 };
+  const client = harness(async (_path, init) => {
+    expect(JSON.parse(init.body as string)).toEqual({ originCode: 'SIM-A1', destinationCode: 'SIM-A2',
+      ordinaryGoodsConfirmed: true, pickup: slot, codAmountVnd: 10_000_000 });
+    return reply({ quote: { ...quote, route: { ...quote.route, dropOffCode: null } },
+      usable: true, serverTime: quote.createdAt, pickup: { ...time, surchargeVnd: 0 }, codAmountVnd: 10_000_000 });
+  });
+  try {
+    await client.initialize();
+    const send = (cash: number) => client.createBusinessQuote(context, draft, 'SIM-A1', 'SIM-A2', true, key,
+      { ...time, ...slot }, undefined, cash);
+    await expect(send(10_000_001)).rejects.toThrow('VALIDATION_FAILED');
+    const result = await send(10_000_000);
+    expect(result.pickup?.startsAt).toBe(time.startsAt);
+    expect(result.codAmountVnd).toBe(10_000_000);
+    expect(result.quote.totalVnd).toBe(quote.totalVnd);
+  } finally { client.dispose(); }
+});

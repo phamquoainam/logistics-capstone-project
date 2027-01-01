@@ -177,7 +177,7 @@ public final class JdbcPilotHandling implements PilotHandling {
         if(kinds.size()!=1)throw new PilotHandlingFailure(RESOURCE_NOT_FOUND);
         if("PERSONAL".equals(kinds.getFirst())){
             var cargo=atStation(a,id);
-            return new StationCargo(personal(cargo),false,cargo.shipment().quote().tariffVersion());
+            return new StationCargo(personal(cargo),cargo.shipment().quote().codSelection()!=null,cargo.shipment().quote().tariffVersion());
         }
         if(!businessEnabled)throw new PilotHandlingFailure(INTAKE_POLICY_BLOCKED);
         var s=business(id);a.requireCurrent();

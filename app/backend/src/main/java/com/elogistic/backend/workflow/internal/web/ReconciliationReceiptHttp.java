@@ -54,7 +54,8 @@ public final class ReconciliationReceiptHttp {
         @Override public String toString() { return "ReconciliationView[redacted]"; }
     }
 
-    @PostMapping(value = "/api/v1/finance-operations/organizations/{organizationId}/reconciliation/receipt",
+    @PostMapping(value = {"/api/v1/finance-operations/organizations/{organizationId}/reconciliation/receipt",
+            "/api/v1/finance-operations/beneficiaries/{organizationId}/reconciliation/receipt"},
             consumes = "application/json", produces = "application/json")
     public ResponseEntity<View> lookup(@PathVariable String organizationId, HttpServletRequest http) {
         var session = guard.authenticate(http);
@@ -78,13 +79,15 @@ public final class ReconciliationReceiptHttp {
         @Override public String toString() { return "ReconciliationHistory[redacted]"; }
     }
 
-    @PostMapping(value = "/api/v1/finance-operations/organizations/{organizationId}/reconciliation/history",
+    @PostMapping(value = {"/api/v1/finance-operations/organizations/{organizationId}/reconciliation/history",
+            "/api/v1/finance-operations/beneficiaries/{organizationId}/reconciliation/history"},
             consumes = "application/json", produces = "application/json")
     public ResponseEntity<History> history(@PathVariable String organizationId, HttpServletRequest http) {
         return page(organizationId,http,CodReconciliationHistory.Filter.ALL);
     }
 
-    @PostMapping(value = "/api/v1/finance-operations/organizations/{organizationId}/reconciliation/exceptions",
+    @PostMapping(value = {"/api/v1/finance-operations/organizations/{organizationId}/reconciliation/exceptions",
+            "/api/v1/finance-operations/beneficiaries/{organizationId}/reconciliation/exceptions"},
             consumes = "application/json", produces = "application/json")
     public ResponseEntity<History> exceptions(@PathVariable String organizationId, HttpServletRequest http) {
         return page(organizationId,http,CodReconciliationHistory.Filter.EXCLUDED);

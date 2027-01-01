@@ -148,7 +148,7 @@ public final class JdbcOriginalCodReceipts implements OriginalReceipts {
         var snapshot = persisted(courier, key);
         if (snapshot == null || snapshot.items().isEmpty()) throw unavailable();
         var h = snapshot.header();
-        if (!collection.equals(h.collection()) || !"BUSINESS_COD_CASH_V1".equals(h.policy())) throw unavailable();
+        if (!collection.equals(h.collection()) || !CodBeneficiaries.supported(h.policy(), environment)) throw unavailable();
         final class Binding implements RemittanceDeliveryEvidence.Access {
             boolean live = true;
             boolean checked;

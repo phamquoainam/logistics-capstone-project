@@ -51,6 +51,25 @@ class PickupBookingSnapshotTests {
         assertEquals(0,saved.path("surchargeVnd").asLong());
     }
 
+    @Test void combinedCodAndPickupKeepPrivateProofsAndNeverQualifyAsOrdinaryDelivery() {
+        var personal = new BusinessQuotes.CodSelection(5_000_000,"VND","PERSONAL_COD_CASH_V1","TEST",time,time.plusSeconds(900));
+        var merchant = new BusinessQuotes.CodSelection(10_000_000,"VND","BUSINESS_COD_CASH_V1","TEST",time,time.plusSeconds(900));
+        var p = new Quote(randomUUID(),randomUUID(),randomUUID(),1,"T",pickup,parcels,lines,
+                1000,"tax",time,time.plusSeconds(900),randomUUID(),selected,personal);
+        var b = new BusinessQuotes.Quote(randomUUID(),randomUUID(),null,randomUUID(),randomUUID(),1,
+                randomUUID(),2,"T",pickup,parcels,lines,1000,"tax",time,time.plusSeconds(900),randomUUID(),merchant,selected);
+        var raw = BookingQuoteSnapshot.encode(p);
+        assertEquals(p,json.readValue(raw,Quote.class));
+        assertEquals(b,json.readValue(BookingQuoteSnapshot.encode(b),BusinessQuotes.Quote.class));
+        assertFalse(json.writeValueAsString(p).contains("codSelection"));
+        assertFalse(json.writeValueAsString(b).contains("pickupSelection"));
+        assertFalse(JdbcDeliveryRestrictionReads.knownNonCodFormat("PERSONAL",raw,p.consumedBy(),p.id().toString(),1));
+        assertTrue(JdbcDeliveryRestrictionReads.knownDeliveryFormat("PERSONAL",raw,p.consumedBy(),p.id().toString(),1));
+        assertTrue(JdbcDeliveryRestrictionReads.knownDeliveryFormat("BUSINESS",BookingQuoteSnapshot.encode(b),b.consumedBy(),b.id().toString(),1));
+        assertThrows(IllegalStateException.class, () -> JdbcDeliveryRestrictionReads.knownDeliveryFormat("PERSONAL",
+                raw.replace("PERSONAL_COD_CASH_V1","BUSINESS_COD_CASH_V1"),p.consumedBy(),p.id().toString(),1));
+    }
+
     @Test void dropOffJsonStaysClosedAndOnlyExplicitPickupChangesFingerprintInput() {
         var p = personal(drop,null);
         var b = business(drop,null);

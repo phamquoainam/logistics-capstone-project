@@ -273,9 +273,38 @@ retains the booked slot, verifies that service's current publication and
 counts overlapping work under the existing Courier lock. Collection still
 requires server time inside the booked window.
 
-Business Drop-off may combine a published service with the existing authorized
-COD amount. Pickup and COD are mutually exclusive. Local Bến Nam → Chợ Mới
+Outside the Goal 4.1 TEST opt-in, Business Drop-off may combine a published
+service with the existing authorized COD amount. Pickup and COD remain mutually
+exclusive in that baseline. Local Bến Nam → Chợ Mới
 remains non-COD Drop-off only. Booking, tariff, current contract and Station
 checks apply at their existing transaction boundaries. Existing orders retain
 their original evidence. V109 remains disposable-only. Persistent TEST requires
 a separately scoped forward migration, a verified backup and a restore rehearsal.
+
+<a id="goal41-quote-design"></a>
+### Goal 4.1 — Lựa chọn COD tại Quote
+
+Trong môi trường cô lập, yêu cầu profile `test`, `shipping.pilot.environment=TEST`,
+`customer.rollout=SANDBOX` và `shipping.pilot.unified-cod-enabled=true` (mặc định tắt).
+Giữ các điều kiện kích hoạt COD Booking, Dispatch, Pickup, tuyến và bảng giá hiện có.
+Chính sách phải có hiệu lực ở thời điểm báo giá và khi tạo đơn. Thiếu cấu hình
+hoặc phiên bản không khớp thì từ chối yêu cầu COD.
+
+| Phạm vi | POST tạo báo giá | Phiên bản chính sách |
+|---|---|---|
+| Personal | `/api/v1/customer/shipment-drafts/{id}/quotes` | `PERSONAL_COD_CASH_V1` |
+| Merchant | `/api/v1/merchant-organizations/{organizationId}/shipment-preparations/{id}/quotes` | `BUSINESS_COD_CASH_V1` |
+
+- Catalog trả `codMaximumVnd` theo chủ thể và `pickupCodEnabled` khi có hỗ trợ.
+  Máy chủ vẫn kiểm tra lại quyền, phiên bản bản nháp, tuyến, phương thức và dịch vụ.
+  Giữ cơ chế chọn STANDARD bằng cách bỏ `serviceCode`. Hai mã tùy chọn là
+  `ROAD_ECO` và `ROAD_EXPRESS`. Tuyến có phân loại `LOCAL` vẫn chỉ cho Drop-off non-COD.
+- Trường tùy chọn `codAmountVnd` nhận số nguyên VND theo
+  [giới hạn Spec005](spec.md#goal41-quote). Bỏ trường này khi không thu hộ.
+  Với Pickup, gửi cùng `pickup.slotId` và `pickup.slotVersion` hợp lệ.
+  Thay dịch vụ phải chọn lại khung giờ phù hợp.
+- Pricing lưu `pricing.pilot_quote.cod_selection` gồm số tiền, đồng tiền,
+  phiên bản, môi trường và khoảng hiệu lực. Khi Booking, dùng đúng lựa chọn này
+  trong `quote_snapshot.codSelection`, không nhận số tiền hoặc người thụ hưởng
+  từ body Booking. Giữ kiểm tra idempotency và phục hồi theo biên nhận gốc.
+  Không tính lại giá hay cập nhật hồi tố báo giá và vận đơn đã tạo.

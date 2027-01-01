@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
 import { areaName, serviceLabel } from './pilot-locations';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import type { BusinessContext } from './business-data';
-import { showStatements } from './merchant-statement-target';
+import { showStatements, unifiedCod } from './merchant-statement-target';
 import type { OperationsReport, FinanceReport, ReportDimension, ReportBreakdowns } from './business-report-data';
 import type { OrganizationManagementItem } from './business-management-data';
 import { customerClient, CustomerApiError } from './client';
@@ -38,7 +38,7 @@ function Contributions({ context, selection, facilities, route, raw, close }: { 
 function ReportScope({ finance, context }: { finance: boolean; context: BusinessContext }) {
   return <section className="mr-card mr-dependencies">
     <header><h2>{finance ? 'COD, thanh toán & đối soát' : 'Năng lực chưa có nguồn đo lường'}</h2>
-      {finance && showStatements(context) && <Link className="pw-secondary" to={'/merchant/' + context.organizationId + '/statements'}>Xem bản kê COD</Link>}
+      {finance && showStatements(context) && <Link className="pw-secondary" to={'/merchant/' + context.organizationId + '/statements'}>{unifiedCod() ? 'Tài chính & COD' : 'Xem bản kê COD'}</Link>}
     </header>
     {finance && <p>Báo cáo này chỉ tổng hợp cước vận chuyển tại thời điểm đặt đơn. Tiền thu hộ được đối soát riêng.</p>}
     <div className="mr-dependency-grid">{(finance ? [

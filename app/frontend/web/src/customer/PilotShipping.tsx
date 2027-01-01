@@ -1,4 +1,6 @@
 import { BookingSteps } from './ShipmentEntryFields';
+import { ShipmentCodStatus } from './MerchantStatement';
+import { unifiedCod } from './merchant-statement-target';
 import { ShipmentProgress } from './ShipmentProgress';
 import { ShipmentCancellation } from './ShipmentCancellation';
 import { ShipmentReturn } from './ShipmentReturn';
@@ -24,18 +26,18 @@ export const pilotMoney = (amount: number) => amount.toLocaleString('vi-VN') + '
 function errorMessage(error: unknown) { const code = error instanceof CustomerApiError ? error.code : ''; return ({ PICKUP_SLOT_UNAVAILABLE: 'Khung giờ đã hết chỗ. Hãy cập nhật lịch và chọn giờ khác.', PICKUP_UNAVAILABLE: 'Chưa thể xác nhận lịch lấy hàng. Vui lòng kiểm tra kết quả.', PILOT_DISABLED: 'Pilot chưa được mở trong môi trường này.', UNSUPPORTED_ROUTE: 'Tuyến này không nằm trong bốn tuyến mô phỏng được hỗ trợ.', PARCEL_NOT_ELIGIBLE: 'Kiện hàng vượt giới hạn trọng lượng, kích thước hoặc chu vi của dịch vụ.', ORDINARY_GOODS_REQUIRED: 'Cần xác nhận hàng thông thường; pilot không nhận hàng cấm, nguy hiểm, dễ hỏng hoặc cần điều kiện đặc biệt.', PRECONDITION_STALE: 'Bản nháp đã thay đổi. Hãy tải lại và lấy báo giá mới.', QUOTE_EXPIRED: 'Báo giá đã hết hạn. Hãy lấy báo giá mới.', QUOTE_CONSUMED: 'Báo giá đã được sử dụng. Hãy kiểm tra danh sách vận đơn.', DRAFT_ALREADY_BOOKED: 'Bản nháp này đã được đặt. Hãy kiểm tra danh sách vận đơn.', IDEMPOTENCY_CONFLICT: 'Mã thao tác đã gắn với một yêu cầu khác.', RESOURCE_NOT_FOUND: 'Dữ liệu không còn khả dụng trong tài khoản này.', OUTCOME_UNKNOWN: 'Chưa xác định kết quả. Kiểm tra kết quả trước khi gửi thao tác mới.', RESPONSE_INVALID: 'Không xác thực được dữ liệu trả về.', VALIDATION_FAILED: 'Thông tin chưa hợp lệ. Hãy kiểm tra lại.' } as Record<string, string>)[code] ?? 'Không thể hoàn tất yêu cầu. Vui lòng thử lại sau.'; }
 
 export function PilotBookingPanel({ draft, onEdit, preferredRoute, business, existingQuoteId }: { existingQuoteId?: string; draft: ShippingDraft | BusinessPreparation; business?: BusinessContext; onEdit?: () => void; preferredRoute?: { originCode: string; destinationCode: string } }) {
-  const [catalog, setCatalog] = useState<Omit<PilotCatalog, 'bookingEnabled'> & { bookingEnabled: boolean; codMaximumVnd?: number }>(), [loadError, setLoadError] = useState(''), [revision, setRevision] = useState(0), [origin, setOrigin] = useState(''), [destination, setDestination] = useState(''), [ordinary, setOrdinary] = useState(false);
+  const [catalog, setCatalog] = useState<Omit<PilotCatalog, 'bookingEnabled'> & { bookingEnabled: boolean }>(), [loadError, setLoadError] = useState(''), [revision, setRevision] = useState(0), [origin, setOrigin] = useState(''), [destination, setDestination] = useState(''), [ordinary, setOrdinary] = useState(false);
   const [quote, setQuote] = useState<PilotQuoteView | BusinessQuoteView>(), [remaining, setRemaining] = useState(0), [busy, setBusy] = useState(false), [uncertain, setUncertain] = useState(false), [error, setError] = useState('');
   const [collectCash, setCollectCash] = useState(false);
   const [cashInput, setCashInput] = useState('');
-  const codLimit = business && business.permissions.includes('shipment.finance.read')
+  const codLimit = !business || business.permissions.includes('shipment.finance.read')
     && business.permissions.includes('shipment.book') && business.permissions.includes('shipment.draft.write')
     && business.permissions.includes('shipment.draft.read') && business.permissions.includes('shipment.quote')
     ? catalog?.codMaximumVnd : undefined;
   const amount = collectCash && codLimit && /^[1-9][0-9]*$/.test(cashInput)
     && Number.isSafeInteger(Number(cashInput)) && Number(cashInput) <= codLimit ? Number(cashInput) : undefined;
   const invalidAmount = collectCash && amount === undefined;
-  const quotedCash = quote && 'codAmountVnd' in quote ? quote.codAmountVnd : undefined;
+  const quotedCash = quote?.codAmountVnd;
   const [service, setService] = useState<ExtraService>();
   const [pickup, setPickup] = useState(false);
   const [slot, setSlot] = useState<PickupSlot>();
@@ -45,7 +47,7 @@ export function PilotBookingPanel({ draft, onEdit, preferredRoute, business, exi
     setError('');
   }
   const review = useRef<HTMLDialogElement>(null);
-  const pending = useRef<{ kind: 'quote'; key: string; tariff: string; route: PilotRoute; slot?: PickupSlot; amount?: number } | { kind: 'booking'; key: string; accepted: (PilotQuoteView | BusinessQuoteView)['quote']; pickup?: PickupTime } | undefined>(undefined), running = useRef(false), mounted = useRef(true), navigate = useNavigate();
+  const pending = useRef<{ kind: 'quote'; key: string; tariff: string; route: PilotRoute; slot?: PickupSlot; amount?: number } | { kind: 'booking'; key: string; amount?: number; accepted: (PilotQuoteView | BusinessQuoteView)['quote']; pickup?: PickupTime } | undefined>(undefined), running = useRef(false), mounted = useRef(true), navigate = useNavigate();
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   useEffect(() => { let active = true; setLoadError(''); (business ? customerClient.readBusinessCatalog(business).then(c => { if (!c.quoteEnabled || !c.tariff) throw new CustomerApiError('PILOT_DISABLED'); return { ...c, quoteEnabled: true as const, tariff: c.tariff }; }) : customerClient.readPilotCatalog()).then(c => { if (active) { setCatalog(c); if (!existingQuoteId) { setService(undefined); setSlot(undefined); setPickup(false); setQuote(undefined); setOrigin(preferredRoute?.originCode ?? c.coverage.routes[0]?.originCode ?? ''); setDestination(preferredRoute?.destinationCode ?? c.coverage.routes[0]?.destinationCode ?? ''); } } }).catch(e => { if (active) setLoadError(errorMessage(e)); }); return () => { active = false; }; }, [revision, preferredRoute?.originCode, preferredRoute?.destinationCode, business, existingQuoteId]);
   useEffect(() => {
@@ -77,7 +79,7 @@ export function PilotBookingPanel({ draft, onEdit, preferredRoute, business, exi
   }
 
   async function price() {
-    if (running.current || pending.current || !catalog || !route || !ordinary || invalidAmount || (pickup && collectCash) || (pickup && (!catalog.pickupEnabled || !slot))
+    if (running.current || pending.current || !catalog || !route || !ordinary || invalidAmount || (pickup && collectCash && !catalog.pickupCodEnabled) || (pickup && (!catalog.pickupEnabled || !slot))
         || !selectedTariff || parcelServiceIssues(draft.input.parcels, selectedTariff).length) return;
     running.current = true;
     setBusy(true);
@@ -87,10 +89,10 @@ export function PilotBookingPanel({ draft, onEdit, preferredRoute, business, exi
     pending.current = { kind: 'quote', key, route, slot, amount, tariff: selectedTariff.version };
     try {
       const view = business
-        ? await customerClient.createBusinessQuote(business, draft as BusinessPreparation, origin, destination, ordinary, key, slot ?? amount, service)
-        : await customerClient.createPilotQuote(draft.id, draft.version, origin, destination, ordinary, key, slot, service);
+        ? await customerClient.createBusinessQuote(business, draft as BusinessPreparation, origin, destination, ordinary, key, slot ?? amount, service, slot ? amount : undefined)
+        : await customerClient.createPilotQuote(draft.id, draft.version, origin, destination, ordinary, key, slot, service, amount);
       verifyQuote(view, route, selectedTariff.version, slot);
-      if (('codAmountVnd' in view ? view.codAmountVnd : undefined) !== amount) throw new CustomerApiError('OUTCOME_UNKNOWN');
+      if (view.codAmountVnd !== amount) throw new CustomerApiError('OUTCOME_UNKNOWN');
       if (mounted.current) { pending.current = undefined; setQuote(view); }
     } catch (error) {
       if (mounted.current) rejected(error);
@@ -127,12 +129,12 @@ export function PilotBookingPanel({ draft, onEdit, preferredRoute, business, exi
     setBusy(true);
     setError('');
     const key = crypto.randomUUID();
-    pending.current = { kind: 'booking', key, accepted: quote.quote, pickup: quote.pickup };
+    pending.current = { kind: 'booking', key, amount, accepted: quote.quote, pickup: quote.pickup };
     try {
       const result = await (business
         ? customerClient.confirmBusinessBooking(business, draft as BusinessPreparation, quote.quote.id, key)
         : customerClient.confirmPilotBooking(draft.id, draft.version, quote.quote.id, key));
-      if (!sameQuoteSnapshot(quote.quote, result.shipment.quote) || !samePickup(result.pickup, quote.pickup))
+      if (result.codAmountVnd !== amount || !sameQuoteSnapshot(quote.quote, result.shipment.quote) || !samePickup(result.pickup, quote.pickup))
         throw new CustomerApiError('OUTCOME_UNKNOWN');
       if (mounted.current) {
         pending.current = undefined;
@@ -159,7 +161,7 @@ export function PilotBookingPanel({ draft, onEdit, preferredRoute, business, exi
           ? await customerClient.readBusinessQuote(business, receipt.targetId)
           : await customerClient.readPilotQuote(receipt.targetId);
         verifyQuote(view, request.route, request.tariff, request.slot);
-        if (('codAmountVnd' in view ? view.codAmountVnd : undefined) !== request.amount) throw new CustomerApiError('RESPONSE_INVALID');
+        if (view.codAmountVnd !== request.amount) throw new CustomerApiError('RESPONSE_INVALID');
         if (mounted.current) {
           pending.current = undefined;
           setQuote(view);
@@ -170,11 +172,11 @@ export function PilotBookingPanel({ draft, onEdit, preferredRoute, business, exi
         const receipt = business
           ? await customerClient.businessShippingReceipt(business, 'booking', request.key)
           : await customerClient.pilotBookingReceipt(request.key);
-        const { shipment, pickup: bookedTime } = business
+        const { shipment, pickup: bookedTime, codAmountVnd } = business
           ? await customerClient.readBusinessShipment(business, receipt.targetId)
           : await customerClient.readPilotShipment(receipt.targetId);
         if (('preparationId' in shipment ? shipment.preparationId : shipment.draftId) !== draft.id
-            || !sameQuoteSnapshot(request.accepted, shipment.quote) || !samePickup(bookedTime, request.pickup)) throw new CustomerApiError('RESPONSE_INVALID');
+            || codAmountVnd !== request.amount || !sameQuoteSnapshot(request.accepted, shipment.quote) || !samePickup(bookedTime, request.pickup)) throw new CustomerApiError('RESPONSE_INVALID');
         if (mounted.current) {
           pending.current = undefined;
           navigate((business ? '/merchant/' + business.organizationId : '/personal') + '/shipments/' + shipment.id, { replace: true });
@@ -230,7 +232,11 @@ export function PilotBookingPanel({ draft, onEdit, preferredRoute, business, exi
             const atHome = method === 'pickup';
             return <label key={method}>
               <input type="radio" name="pilot-method" value={method} checked={pickup === atHome} disabled={atHome && local}
-                onChange={() => { setPickup(atHome); setCollectCash(false); setCashInput(''); selectSlot(); }} />
+                onChange={() => {
+                  setPickup(atHome);
+                  if (atHome && !catalog.pickupCodEnabled) { setCollectCash(false); setCashInput(''); }
+                  selectSlot();
+                }} />
               <span>{atHome ? 'Lấy tại địa chỉ người gửi' : 'Gửi tại bưu cục'}</span>
             </label>;
           })}
@@ -242,7 +248,7 @@ export function PilotBookingPanel({ draft, onEdit, preferredRoute, business, exi
           : <p>Gửi tại <strong>{route ? counterName(route.dropOffCode) : 'điểm chưa xác định'}</strong> · Mô phỏng</p>}
         <p className="pw-small">Tối đa {catalog.tariff.maxParcels} kiện; {catalog.tariff.maxActualGrams / 1000} kg/kiện; mỗi chiều {catalog.tariff.maxDimensionMm / 10} cm; L + 2(W + H) ≤ {catalog.tariff.maxGirthMm / 10} cm.</p>{issues.length > 0 && <div className="pb-eligibility" role="alert"><h3>Cần điều chỉnh kiện trước khi báo giá</h3><ul>{issues.map(issue => <li key={issue}>{issue}</li>)}</ul><p>Bản nháp vẫn được giữ. Hãy chỉnh sửa số đo hoặc tách kiện; Backend sẽ kiểm tra lại khi lấy báo giá.</p></div>}
         {local && (pickup || collectCash) && <p role="alert">Tuyến nội tỉnh chỉ nhận đơn gửi tại quầy không thu hộ. Hãy đổi cách gửi hoặc bỏ thu hộ.</p>}
-        {!pickup && codLimit !== undefined && (!local || collectCash) && <>
+        {(!pickup || catalog.pickupCodEnabled) && codLimit !== undefined && (!local || collectCash) && <>
           <label className="ab-checkbox pb-attestation">
             <input type="checkbox" checked={collectCash} onChange={event => {
               setCollectCash(event.target.checked);
@@ -263,6 +269,7 @@ export function PilotBookingPanel({ draft, onEdit, preferredRoute, business, exi
               {amount === undefined ? `Nhập số nguyên từ 1 đến ${pilotMoney(codLimit)}, không dùng dấu phân cách.`
                 : `Thu một lần ${pilotMoney(amount)} khi giao đủ ${draft.input.parcels.length} kiện.`}
               {' '}Tiền mặt mô phỏng, tách riêng với cước vận chuyển.
+              {pickup && ' Bưu tá không thu COD khi lấy hàng.'}
             </p>
           </div>}
         </>}
@@ -308,7 +315,7 @@ export function PilotShipmentDetail() {
 function ShipmentDetail({ id }: { id: string }) {
   const [detailParameters, setDetailParameters] = useSearchParams(), location = useLocation();
   const candidate = (location.state as { analyticsReturn?: unknown } | null)?.analyticsReturn;
-  const analyticsReturn = typeof candidate === 'string' && candidate.length <= 4096 && /^\/personal\/(?:overview(?:\/(?:shipments|status|services|routes|fees|parcels))?|billing|reports)(?:\?[^#]*)?$/.test(candidate) ? candidate : undefined;
+  const analyticsReturn = typeof candidate === 'string' && candidate.length <= 4096 && /^\/personal\/(?:overview(?:\/(?:shipments|status|services|routes|fees|parcels))?|billing|reports|statements)(?:\?[^#]*)?$/.test(candidate) ? candidate : undefined;
   const listReturn = managementReturn((location.state as { managementReturn?: unknown } | null)?.managementReturn);
   const [data, setData] = useState<PilotShipmentView>(), [error, setError] = useState(''), [revision, setRevision] = useState(0), navigate = useNavigate();
   const source = useShipmentHandling(id, !!data, data?.shipment);
@@ -340,6 +347,10 @@ function ShipmentDetail({ id }: { id: string }) {
           {data.shipment.input.instructions && <p className="se-review-note"><strong>Ghi chú:</strong> {data.shipment.input.instructions}</p>}<p className="pw-small">Thông tin được chụp tại Booking; thay đổi sổ địa chỉ không sửa vận đơn này. Customer không thể trực tiếp sửa Tracking hoặc hủy Shipment sau tiếp nhận.</p>
         </> : tab === 4 ? <>
           <h2>Cước xác nhận khi tạo đơn</h2>{data.shipment.quote.feeLines.map(line => <div className="pb-fee-line" key={line.parcelNumber}><span>Kiện {line.parcelNumber}<small>Thực {line.actualGrams / 1000} kg · Tính cước {line.chargeableGrams / 1000} kg</small></span><strong>{pilotMoney(line.feeVnd)}</strong></div>)}<div className="pb-total"><span>Nghĩa vụ người gửi</span><strong>{pilotMoney(data.obligation.amountVnd)}</strong></div><p className="pb-unpaid">{data.obligation.state} · Chưa thu tiền khi tạo đơn</p>
+          {unifiedCod() && data.codAmountVnd !== undefined && <>
+            <div className="pb-fee-line"><span>COD khi giao hàng</span><strong>{pilotMoney(data.codAmountVnd)}</strong></div>
+            <ShipmentCodStatus context={null} shipment={data.shipment.id} expectedVnd={data.codAmountVnd} />
+          </>}
           <button className="sd-link" type="button" onClick={() => focusTab(2)}>Xem hành trình và kiểm tra cước hiện tại</button>
           <small>{data.shipment.quote.tariffVersion} · {data.obligation.policyVersion}</small>
         </> : <><h2>Yêu cầu & Hỗ trợ</h2><p>Trao đổi với bộ phận hỗ trợ về vận đơn này. Yêu cầu hỗ trợ không tự thay đổi snapshot, hành trình hoặc cước.</p><Link className="pw-primary" to={'/personal/support?new=1&shipment=' + data.shipment.id}>Tạo yêu cầu cho vận đơn</Link><p>Hủy chỉ áp dụng trước tiếp nhận khi đủ điều kiện; Carrier xác minh riêng giao lại và hoàn hàng.</p><ShipmentReturn shipment={data.shipment} /><Link className="pw-secondary" to="/personal/support?view=help">Hướng dẫn & các quy trình hỗ trợ</Link></>}

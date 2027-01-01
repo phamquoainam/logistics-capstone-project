@@ -40,7 +40,7 @@ export default function CodOverview({ client, expire }: {
       if (current !== request.current) return;
       const status = failure instanceof CustomerApiError ? failure.status : undefined;
       if (status === 401) expire();
-      else if (status === 403 || status === 404) setError('Không thể truy cập kỳ này. Kiểm tra quyền đối soát tại doanh nghiệp.');
+      else if (status === 403 || status === 404) setError('Không thể truy cập kỳ này. Kiểm tra quyền đối soát cho người hưởng này.');
       else setError('Chưa xác minh được số liệu. Kiểm tra ngày, trạng thái kỳ hoặc thử lại.');
     } finally {
       if (current === request.current) setBusy(false);
@@ -50,7 +50,7 @@ export default function CodOverview({ client, expire }: {
   const rows = data && 'lines' in data ? data.lines : undefined;
   const attention = rows?.filter(row => row.outcome !== 'MATCHED');
   return <section className="cod-overview" aria-busy={busy}>
-    <header><div><h1>Tổng quan thu hộ</h1><p>Đối soát theo ngày nghiệp vụ tại doanh nghiệp được phân công</p></div>
+    <header><div><h1>Tổng quan thu hộ</h1><p>Đối soát theo ngày nghiệp vụ của người hưởng được phân công</p></div>
       <form onSubmit={event => { event.preventDefault(); void load(); }} onChange={() => { setData(undefined); setError(''); }}>
         <label>Ngày nghiệp vụ<input type="date" max="9999-12-31" value={day} required disabled={busy} onChange={e => setDay(e.target.value)} /></label>
         <label>Trạng thái kỳ<select value={closed ? 'closed' : 'open'} disabled={busy} onChange={e => setClosed(e.target.value === 'closed')}>

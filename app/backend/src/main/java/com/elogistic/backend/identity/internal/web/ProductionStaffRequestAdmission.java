@@ -21,8 +21,8 @@ import java.util.UUID;
 public final class ProductionStaffRequestAdmission implements CustomerRequestAdmission,StaffRequestContext {
     enum FinanceAction { READ, PREVIEW, CLOSE, SETTLEMENT, SETTLEMENT_HISTORY, SETTLEMENT_RECEIPT, SETTLEMENT_PREPARE,
         SETTLEMENT_APPROVE, SETTLEMENT_PAYOUT, CONTROL_RECORD, CONTROL_RECEIPT,
-        REVIEW_RECORD, REVIEW_RECEIPT, FREIGHT_APPROVE, FREIGHT_RECEIPT }
-    private record BoundFinance(UUID scope, boolean freight, FinanceAction action, UUID originalKey) {}
+        REVIEW_RECORD, REVIEW_RECEIPT, RESOLVE, RESOLUTION_RECEIPT, FREIGHT_APPROVE, FREIGHT_RECEIPT }
+    private record BoundFinance(UUID scope, boolean freight, FinanceAction action, UUID originalKey, boolean personal) {}
     private record State(Request request, UUID session, HttpServletRequest http, Runnable recheck, BoundFinance finance) {}
 
     /** Match a canonical POST before selecting its own switch. Never infer an action from the body. */
@@ -30,7 +30,9 @@ public final class ProductionStaffRequestAdmission implements CustomerRequestAdm
         var state = current.get();
         var http = financeRequest();
         boolean freight=path.startsWith("/api/v1/finance-operations/freight/");
-        String prefix = freight?"/api/v1/finance-operations/freight/":"/api/v1/finance-operations/organizations/";
+        boolean personal = path.startsWith("/api/v1/finance-operations/beneficiaries/");
+        String prefix = freight ? "/api/v1/finance-operations/freight/" : personal
+                ? "/api/v1/finance-operations/beneficiaries/" : "/api/v1/finance-operations/organizations/";
         int end = prefix.length() + 36;
         if (!"POST".equals(http.getMethod()) || !path.startsWith(prefix) || path.length() <= end) return false;
         var action = freight?switch(path.substring(end)){
@@ -40,6 +42,8 @@ public final class ProductionStaffRequestAdmission implements CustomerRequestAdm
         }:switch (path.substring(end)) {
             case "/reconciliation/receipt", "/reconciliation/history", "/reconciliation/exceptions" -> FinanceAction.READ;
             case "/reconciliation/preview" -> FinanceAction.PREVIEW;
+            case "/reconciliation/exceptions/resolve" -> FinanceAction.RESOLVE;
+            case "/reconciliation/exceptions/receipt" -> FinanceAction.RESOLUTION_RECEIPT;
             case "/reconciliation/close" -> FinanceAction.CLOSE;
             case "/reconciliation/controls/record" -> FinanceAction.CONTROL_RECORD;
             case "/reconciliation/controls/receipt" -> FinanceAction.CONTROL_RECEIPT;
@@ -76,16 +80,23 @@ public final class ProductionStaffRequestAdmission implements CustomerRequestAdm
             case SETTLEMENT_HISTORY, SETTLEMENT_RECEIPT -> FinanceAction.SETTLEMENT;
             default -> action;
         };
-        current.set(new State(state.request(), state.session(), http, check, new BoundFinance(org, freight, proof, original)));
+        current.set(new State(state.request(), state.session(), http, check, new BoundFinance(org, freight, proof, original, personal)));
         return true;
     }
 
     private static boolean command(FinanceAction action) {
-        return action == FinanceAction.CONTROL_RECORD || action == FinanceAction.CONTROL_RECEIPT
+        return action == FinanceAction.RESOLVE || action == FinanceAction.RESOLUTION_RECEIPT
+                || action == FinanceAction.CONTROL_RECORD || action == FinanceAction.CONTROL_RECEIPT
                 || action == FinanceAction.REVIEW_RECORD || action == FinanceAction.REVIEW_RECEIPT
                 || action == FinanceAction.FREIGHT_APPROVE || action == FinanceAction.FREIGHT_RECEIPT
                 || action == FinanceAction.CLOSE || action == FinanceAction.SETTLEMENT_PREPARE
                 || action == FinanceAction.SETTLEMENT_APPROVE || action == FinanceAction.SETTLEMENT_PAYOUT;
+    }
+
+    boolean personalBeneficiary() {
+        var state = current.get();
+        if (state == null || state.finance() == null) throw invalid();
+        return state.finance().personal();
     }
 
     boolean matchesFinance(UUID organization, FinanceAction action, UUID key) {

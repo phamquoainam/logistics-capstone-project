@@ -89,7 +89,7 @@ export default function FinanceReviewActions({ client, expire, view }: {
       <div className="rc-confirm"><label><input type="checkbox" checked={confirmed} disabled={busy}
         onChange={event => setConfirmed(event.target.checked)} />
         <span>{kind === 'RESOLVE' ? 'Tôi đã kiểm tra việc giao nhận tiền điều chỉnh và không tham gia giao nhận.'
-          : kind !== 'FREIGHT' ? 'Tôi đã kiểm tra hồ sơ gốc và kết quả đối chứng của đúng tổ chức.'
+          : kind !== 'FREIGHT' ? 'Tôi đã kiểm tra hồ sơ gốc và kết quả đối chứng của đúng người hưởng.'
           : 'Tôi đã kiểm tra và duyệt toàn bộ cước còn lại đủ điều kiện trong hồ sơ. Chưa phát sinh khấu trừ hoặc chi tiền.'}</span></label>
         <button type="submit" className="cp-primary" disabled={busy || !confirmed || !!receipt}>
           {busy ? 'Đang xác nhận…' : kind === 'RESOLVE' ? 'Giải quyết chênh lệch' : kind === 'FREIGHT' ? 'Duyệt cước khấu trừ' : kind === 'CONTROL' ? 'Ghi nhận kiểm soát' : 'Xác nhận hồ sơ'}</button>

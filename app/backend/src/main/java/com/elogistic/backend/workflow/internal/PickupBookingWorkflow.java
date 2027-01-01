@@ -45,6 +45,12 @@ public final class PickupBookingWorkflow {
         BusinessPreparations.Access preparation();
     }
 
+    private interface MerchantPricing extends BusinessQuotes.Access, BusinessObligations.Access {}
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private BusinessCodBooking merchantCod;
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private PersonalCodBooking personalCod;
+
     private final PickupPolicy policy;
     private final SenderPickupRequests amendments;
     private final DataSource source;
@@ -246,7 +252,7 @@ public final class PickupBookingWorkflow {
 
     BusinessQuotes.Access pricing(Business sender, Ref draft) {
         var pricing = new Pricing(sender, draft);
-        return new BusinessQuotes.Access() {
+        return new MerchantPricing() {
             public UUID actorAccountId() { return sender.actorAccountId(); }
             public UUID requestId() { return sender.requestId(); }
             public UUID organizationId() { return sender.organizationId(); }
@@ -286,7 +292,11 @@ public final class PickupBookingWorkflow {
                     || !"UNPAID".equals(unpaid.state()) || !"VND".equals(unpaid.currency())
                     || unpaid.amountVnd()!=priced.totalVnd() || booked.totalVnd()!=priced.totalVnd()
                     || !consumed.equals(booked.quote())) throw unavailable();
-            return new Confirmed<>(booked, booked.id(), booked.parcels(), consumed.pickupSelection());
+            return new Confirmed<>(booked, booked.id(), booked.parcels(), consumed.pickupSelection(),
+                    consumed.codSelection() == null ? null : receipt -> {
+                        if (personalCod == null) throw unavailable();
+                        personalCod.record(key,booked,sender,receipt);
+                    });
         });
     }
 
@@ -312,11 +322,16 @@ public final class PickupBookingWorkflow {
                     || !"UNPAID".equals(unpaid.state()) || !"VND".equals(unpaid.currency())
                     || unpaid.amountVnd()!=priced.totalVnd() || booked.totalVnd()!=priced.totalVnd()
                     || !consumed.equals(booked.quote())) throw unavailable();
-            return new Confirmed<>(booked, booked.id(), booked.parcels(), consumed.pickupSelection());
+            return new Confirmed<>(booked, booked.id(), booked.parcels(), consumed.pickupSelection(),
+                    consumed.codSelection() == null ? null : receipt -> {
+                        if (merchantCod == null) throw unavailable();
+                        merchantCod.initialize(key,consumed,booked,sender,receipt);
+                    });
         });
     }
 
-    private record Confirmed<T>(T value, UUID id, List<PilotShipments.Parcel> parcels, PickupSelection selection) {}
+    private record Confirmed<T>(T value, UUID id, List<PilotShipments.Parcel> parcels, PickupSelection selection,
+                                java.util.function.Consumer<com.elogistic.backend.orders.api.TerminalDeliveryFacts.BookingView> cod) {}
 
     private <T> T confirm(Sender sender, Ref draft, UUID quote, UUID key, PilotQuotes.Route route,
                           PickupSelection selection, java.util.function.Function<UUID, Confirmed<T>> write) {
@@ -353,7 +368,7 @@ public final class PickupBookingWorkflow {
                         if (!service.equals(sender.requireRoute(holder,draft,route))) throw unavailable();
                     }
                 };
-                delivery.recordFreshPickup(lock, holder, key, expected, decision, proof, history, requests);
+                delivery.recordFreshPickup(lock, holder, key, expected, decision, proof, history, requests, result.cod());
                 return result.value();
             });
         } catch (RuntimeException failure) {

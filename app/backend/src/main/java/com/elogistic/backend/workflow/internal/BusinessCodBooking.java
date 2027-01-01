@@ -10,7 +10,7 @@ import java.util.function.Supplier;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-/** Business Drop-off only. Bind the original Quote to the newly inserted Booking receipt. */
+/** Business COD. Bind the original Quote to the newly inserted Booking receipt. */
 public final class BusinessCodBooking {
     private final String environment;
     private final Supplier<Policy> policies;
@@ -43,6 +43,12 @@ public final class BusinessCodBooking {
 
     public void initialize(UUID key, BusinessQuotes.Quote consumed, BusinessShipments.Shipment booked,
                            BusinessObligations.Access access) {
+        initialize(key,consumed,booked,access,null);
+    }
+
+    void initialize(UUID key, BusinessQuotes.Quote consumed, BusinessShipments.Shipment booked,
+                    BusinessObligations.Access access, com.elogistic.backend.orders.api.TerminalDeliveryFacts.BookingView pickup) {
+        if ((pickup != null) != (consumed.pickupSelection() != null)) throw unavailable();
         if (!TransactionSynchronizationManager.isActualTransactionActive()
                 || !TransactionSynchronizationManager.isSynchronizationActive()
                 || TransactionSynchronizationManager.isCurrentTransactionReadOnly()
@@ -59,7 +65,9 @@ public final class BusinessCodBooking {
                 guard.run();
             }
         });
-        baselines.initializeFreshCod(key, booked, access, selection, environment, policies, clock, finance);
+        if (pickup == null) baselines.initializeFreshCod(key, booked, access, selection, environment, policies, clock, finance);
+        else if (baselines.recordMerchantCod(key,booked,access,selection,environment,policies,clock,finance,pickup) == null)
+            throw unavailable();
         guard.run();
     }
 

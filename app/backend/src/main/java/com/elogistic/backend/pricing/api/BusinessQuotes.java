@@ -55,7 +55,6 @@ public interface BusinessQuotes {
         }
         public Request {
             if (serviceCode == RoadService.ROAD_STANDARD) serviceCode = null;
-            if (pickup != null && codAmountVnd != null) throw new IllegalArgumentException("COD_DROP_OFF_REQUIRED");
             parcels=List.copyOf(parcels);
         }
         @Override public String toString() { return "BusinessQuoteRequest[redacted]"; }
@@ -86,9 +85,10 @@ public interface BusinessQuotes {
                     tariffVersion,route,parcels,feeLines,totalVnd,taxTreatment,createdAt,expiresAt,consumedBy,null,pickup);
         }
         public Quote{
-            if (codSelection != null && (pickupSelection != null || route == null ||
-                    route.dropOffCode() == null || route.dropOffCode().isBlank()))
-                throw new IllegalArgumentException("COD_DROP_OFF_REQUIRED");
+            if (codSelection != null && (route == null ||
+                    (pickupSelection == null ? route.dropOffCode() == null || route.dropOffCode().isBlank()
+                            : route.dropOffCode() != null || !pickupSelection.areaCode().equals(route.originCode()))))
+                throw new IllegalArgumentException("COD_METHOD_INVALID");
             parcels=List.copyOf(parcels);feeLines=List.copyOf(feeLines);}
         @Override public String toString(){return "BusinessQuote[redacted]";}
     }

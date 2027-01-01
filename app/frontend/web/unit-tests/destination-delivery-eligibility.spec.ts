@@ -2,11 +2,13 @@ import { test, expect } from '@playwright/test';
 import { parseEligibilityPage, parseEligibilityDetail } from '../src/customer/destination-delivery-eligibility';
 import { eligibilityFixture, site, parcel, second, shipment } from './fixtures/destination-delivery-eligibility';
 
-test('received Pickup remains visible but cannot become an eligible Drop-off', () => {
+test('Pickup remains ineligible while restrictions are unresolved or only its initial intake exists', () => {
   const page = eligibilityFixture();
   const row = { ...page.items[0], custodyVersion: 4, status: 'UNKNOWN', reasons: ['RESTRICTION_OUTSIDE_POLICY_SCOPE'] };
   expect(parseEligibilityPage({ ...page, items: [row] }, site, 'TEST-DEST', 25).items).toEqual([row]);
-  const invalid = { ...row, status: 'ELIGIBLE', reasons: [] };
+  const restricted = { ...row, status: 'ELIGIBLE' };
+  expect(() => parseEligibilityPage({ ...page, items: [restricted] }, site, 'TEST-DEST', 25)).toThrow('RESPONSE_INVALID');
+  const invalid = { ...row, custodyVersion: 2, status: 'ELIGIBLE', reasons: [] };
   expect(() => parseEligibilityPage({ ...page, items: [invalid] }, site, 'TEST-DEST', 25)).toThrow('RESPONSE_INVALID');
 });
 
@@ -23,8 +25,10 @@ test('eligibility UNKNOWN and every genuine blocker remain distinct and cannot m
 });
 test('eligibility source gaps require missing route while complete clear requires received final Station', () => {
   const v = eligibilityFixture(), row = v.items[0];
+  // A verified Pickup starts at v2. Only the server can confirm its completed line-haul receipt.
+  expect(parseEligibilityPage({ ...v, items: [{ ...row, custodyVersion: 4 }] }, site, 'TEST-DEST', 25).items[0].status).toBe('ELIGIBLE');
   expect(parseEligibilityPage({ ...v, items: [{ ...row, route: null, status: 'UNKNOWN', reasons: ['BOOKED_ROUTE_UNAVAILABLE'] }] }, site, 'TEST-DEST', 25).items[0].route).toBeNull();
-  for (const bad of [{ ...v, items: [{ ...row, route: null }] }, { ...v, site: { ...v.site, type: 'HUB' } }, { ...v, items: [{ ...row, custodyVersion: 1 }] }, { ...v, items: [{ ...row, custodyVersion: 4 }] }, { ...v, items: [{ ...row, route: { ...row.route, destinationAreaCode: 'A3' } }] }]) expect(() => parseEligibilityPage(bad, site, 'TEST-DEST', 25)).toThrow('RESPONSE_INVALID');
+  for (const bad of [{ ...v, items: [{ ...row, route: null }] }, { ...v, site: { ...v.site, type: 'HUB' } }, { ...v, items: [{ ...row, custodyVersion: 1 }] }, { ...v, items: [{ ...row, custodyVersion: 2 }] }, { ...v, items: [{ ...row, route: { ...row.route, destinationAreaCode: 'A3' } }] }]) expect(() => parseEligibilityPage(bad, site, 'TEST-DEST', 25)).toThrow('RESPONSE_INVALID');
 });
 test('eligibility physical totals and ordered cursors never become eligible counts or foreign search results', () => {
   const v = eligibilityFixture(), row = v.items[0], another = { ...row, parcelId: second, barcode: 'AP-P-' + second.replaceAll('-', '') };

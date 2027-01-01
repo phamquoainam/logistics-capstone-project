@@ -65,15 +65,15 @@ export type PickupSlot = PickupTime & { slotId: string; slotVersion: number };
 export type PickupSummary = PickupTime & { surchargeVnd: number };
 export type PickupPage = { items: PickupSlot[]; page: number; hasMore: boolean };
 export type ExtraService = 'ROAD_ECO' | 'ROAD_EXPRESS';
-export type PilotCatalog = { roadOptionsEnabled?: true; dropOffOffers?: Partial<Record<ExtraService, PilotCatalog['tariff']>>; pickupEnabled?: true; simulation: true; serviceCode: 'ROAD_STANDARD'; quoteEnabled: true; bookingEnabled: true; coverage: { datasetVersion: string; namespace: string; provenance: 'SIMULATION'; effectiveFrom: string; areas: { code: string; region: string; label: string; dropOffCode: string }[]; routes: PilotRoute[] }; tariff: { local?: { firstVnd: number; stepVnd: number }; version: string; intraFirstVnd: number; intraStepVnd: number; interFirstVnd: number; interStepVnd: number; stepGrams: number; volumetricDivisor: number; maxParcels: number; maxActualGrams: number; maxDimensionMm: number; maxGirthMm: number; ttlSeconds: number; taxTreatment: 'SIMULATION_NOT_TAX_INVOICE' }; paymentMethod: 'CASH_ON_HANDOVER'; payer: 'SENDER'; paymentCollectionEnabled: false };
+export type PilotCatalog = { codMaximumVnd?: number; pickupCodEnabled?: true; roadOptionsEnabled?: true; dropOffOffers?: Partial<Record<ExtraService, PilotCatalog['tariff']>>; pickupEnabled?: true; simulation: true; serviceCode: 'ROAD_STANDARD'; quoteEnabled: true; bookingEnabled: true; coverage: { datasetVersion: string; namespace: string; provenance: 'SIMULATION'; effectiveFrom: string; areas: { code: string; region: string; label: string; dropOffCode: string }[]; routes: PilotRoute[] }; tariff: { local?: { firstVnd: number; stepVnd: number }; version: string; intraFirstVnd: number; intraStepVnd: number; interFirstVnd: number; interStepVnd: number; stepGrams: number; volumetricDivisor: number; maxParcels: number; maxActualGrams: number; maxDimensionMm: number; maxGirthMm: number; ttlSeconds: number; taxTreatment: 'SIMULATION_NOT_TAX_INVOICE' }; paymentMethod: 'CASH_ON_HANDOVER'; payer: 'SENDER'; paymentCollectionEnabled: false };
 export type PilotQuote = { id: string; accountId: string; draftId: string; draftVersion: number; tariffVersion: string; route: Omit<PilotRoute, 'dropOffCode'> & { dropOffCode: string | null }; parcels: { weightGrams: number; lengthMm: number; widthMm: number; heightMm: number }[]; feeLines: { parcelNumber: number; actualGrams: number; chargeableGrams: number; feeVnd: number }[]; totalVnd: number; taxTreatment: 'SIMULATION_NOT_TAX_INVOICE'; createdAt: string; expiresAt: string; consumedBy: string | null };
-export type PilotQuoteView = { pickup?: PickupSummary; quote: PilotQuote; usable: boolean; serverTime: string };
+export type PilotQuoteView = { codAmountVnd?: number; pickup?: PickupSummary; quote: PilotQuote; usable: boolean; serverTime: string };
 export type BusinessQuote = Omit<PilotQuote, 'accountId' | 'draftId' | 'draftVersion'> & { organizationId: string; facilityId: string | null; creatorAccountId: string; preparationId: string; preparationVersion: number; contractId: string; contractVersion: number };
 export type BusinessQuoteView = { codAmountVnd?: number; pickup?: PickupSummary; quote: BusinessQuote; usable: boolean; serverTime: string };
-export type BusinessCatalog = { codMaximumVnd?: number } & Omit<PilotCatalog, 'quoteEnabled' | 'bookingEnabled' | 'tariff'> & { quoteEnabled: boolean; bookingEnabled: boolean; tariff: PilotCatalog['tariff'] | null; contract: { id: string; organizationId: string; version: number; tariffVersion: string; state: 'ACTIVE' | 'SUSPENDED'; effectiveFrom: string; effectiveTo: string | null } | null };
-export type BusinessShipmentView = { pickup?: PickupSummary; simulation: true; shipment: Omit<PilotShipment, 'accountId' | 'draftId' | 'draftVersion' | 'quote'> & { organizationId: string; facilityId: string | null; creatorAccountId: string; preparationId: string; preparationVersion: number; quote: BusinessQuote }; obligation: Omit<PilotShipmentView['obligation'], 'accountId' | 'policyVersion'> & { organizationId: string; facilityId: string | null; policyVersion: 'BR13-BUSINESS-LOCAL-01' } };
+export type BusinessCatalog = Omit<PilotCatalog, 'quoteEnabled' | 'bookingEnabled' | 'tariff'> & { quoteEnabled: boolean; bookingEnabled: boolean; tariff: PilotCatalog['tariff'] | null; contract: { id: string; organizationId: string; version: number; tariffVersion: string; state: 'ACTIVE' | 'SUSPENDED'; effectiveFrom: string; effectiveTo: string | null } | null };
+export type BusinessShipmentView = { codAmountVnd?: number; pickup?: PickupSummary; simulation: true; shipment: Omit<PilotShipment, 'accountId' | 'draftId' | 'draftVersion' | 'quote'> & { organizationId: string; facilityId: string | null; creatorAccountId: string; preparationId: string; preparationVersion: number; quote: BusinessQuote }; obligation: Omit<PilotShipmentView['obligation'], 'accountId' | 'policyVersion'> & { organizationId: string; facilityId: string | null; policyVersion: 'BR13-BUSINESS-LOCAL-01' } };
 export type PilotShipment = { id: string; accountId: string; code: string; draftId: string; draftVersion: number; bookingState: 'CONFIRMED'; carrierState: 'NOT_ACCEPTED'; input: ShippingDraftInput; quote: PilotQuote; totalVnd: number; createdAt: string; parcels: { id: string; parcelNumber: number; facts: DraftParcel }[] };
-export type PilotShipmentView = { pickup?: PickupSummary; simulation: true; shipment: PilotShipment; obligation: { id: string; accountId: string; shipmentId: string; quoteId: string; amountVnd: number; currency: 'VND'; state: 'UNPAID'; payer: 'SENDER'; method: 'CASH_ON_HANDOVER'; policyVersion: 'BR13-LOCAL-PILOT-01'; createdAt: string } };
+export type PilotShipmentView = { codAmountVnd?: number; pickup?: PickupSummary; simulation: true; shipment: PilotShipment; obligation: { id: string; accountId: string; shipmentId: string; quoteId: string; amountVnd: number; currency: 'VND'; state: 'UNPAID'; payer: 'SENDER'; method: 'CASH_ON_HANDOVER'; policyVersion: 'BR13-LOCAL-PILOT-01'; createdAt: string } };
 export type PilotShipmentPage = { items: PilotShipmentView[]; page: number; size: number; hasNext: boolean };
 export type PilotHandling = { shipmentId: string; state: 'WAITING_FOR_HANDOVER' | 'AT_STATION'; version: 0 | 1; parcels: { parcelId: string; parcelNumber: number; barcode: string; state: 'NOT_ACCEPTED' | 'AT_STATION' }[]; events: { id: string; type: 'CARRIER_ACCEPTED_AT_STATION'; stationCode: string; occurredAt: string; provenance: 'SIMULATION' }[]; labelAvailable: true; simulation: true };
 export type Station = { code: string; datasetVersion: 'ARGO-SIM-COVERAGE-1'; assignmentVersion: number; permission: 'STATION_INTAKE'; acceptanceEnabled: true };
@@ -366,7 +366,7 @@ export function createCustomerClient(ports: Ports = { fetch: (...args) => fetch(
     quoteFacts(v, pickup); return v as BusinessQuote;
   }
   function businessQuoteView(v: unknown, context: BusinessContext): BusinessQuoteView {
-    if (!record(v) || !exact(v, ['quote', 'usable', 'serverTime'], ['pickup','codAmountVnd']) || typeof v.usable !== 'boolean' || !date(v.serverTime)) malformed(); if ('codAmountVnd' in v && (!version(v.codAmountVnd) || 'pickup' in v)) malformed();
+    if (!record(v) || !exact(v, ['quote', 'usable', 'serverTime'], ['pickup','codAmountVnd']) || typeof v.usable !== 'boolean' || !date(v.serverTime)) malformed(); if ('codAmountVnd' in v && (!version(v.codAmountVnd) || v.codAmountVnd > 10_000_000)) malformed();
     const pickup = pickupSummary(v); const q = businessQuote(v.quote, context, !!pickup);
     if ('codAmountVnd' in v && q.creatorAccountId !== access?.accountId) malformed();
     if (v.usable && (q.consumedBy !== null || Date.parse(v.serverTime) < Date.parse(q.createdAt) || Date.parse(v.serverTime) >= Date.parse(q.expiresAt))) malformed(); return { quote: q, usable: v.usable, serverTime: v.serverTime, ...(pickup ? { pickup } : {}), ...(version(v.codAmountVnd) ? { codAmountVnd: v.codAmountVnd } : {}) };
@@ -384,13 +384,24 @@ export function createCustomerClient(ports: Ports = { fetch: (...args) => fetch(
     });
   }
   function businessShipment(v: unknown, context: BusinessContext): BusinessShipmentView {
-    if (!record(v) || !exact(v, ['simulation', 'shipment', 'obligation'], ['pickup']) || v.simulation !== true || !record(v.shipment) || !record(v.obligation)) malformed(); const d = v.shipment, o = v.obligation;
+    if (!record(v) || !exact(v, ['simulation', 'shipment', 'obligation'], ['pickup','codAmountVnd'])
+        || ('codAmountVnd' in v && (!version(v.codAmountVnd) || v.codAmountVnd > 10_000_000)) || v.simulation !== true || !record(v.shipment) || !record(v.obligation)) malformed(); const d = v.shipment, o = v.obligation;
     if (!exact(d, ['id', 'organizationId', 'facilityId', 'creatorAccountId', 'code', 'preparationId', 'preparationVersion', 'bookingState', 'carrierState', 'input', 'quote', 'totalVnd', 'createdAt', 'parcels']) || d.organizationId !== context.organizationId || !['id', 'creatorAccountId', 'preparationId'].every(k => typeof d[k] === 'string' && uuid.test(d[k])) || typeof d.code !== 'string' || d.code !== 'AP-SIM-' + String(d.id).replaceAll('-', '') || !version(d.preparationVersion) || d.bookingState !== 'CONFIRMED' || d.carrierState !== 'NOT_ACCEPTED' || !shippingInput(d.input) || !money(d.totalVnd) || !date(d.createdAt) || !Array.isArray(d.parcels)) malformed();
     const q = businessQuote(d.quote, context, !!pickupSummary(v)); if (q.consumedBy !== d.id || q.facilityId !== d.facilityId || q.creatorAccountId !== d.creatorAccountId || q.preparationId !== d.preparationId || q.preparationVersion !== d.preparationVersion || q.totalVnd !== d.totalVnd
       || !quoteMatchesParcels(q, d.input.parcels) || !matchesBookedParcels(d.parcels, d.input.parcels)) malformed();
     if (!exact(o, ['id', 'organizationId', 'facilityId', 'shipmentId', 'quoteId', 'amountVnd', 'currency', 'state', 'payer', 'method', 'policyVersion', 'createdAt']) || typeof o.id !== 'string' || !uuid.test(o.id) || o.organizationId !== context.organizationId || o.facilityId !== d.facilityId || o.shipmentId !== d.id || o.quoteId !== q.id || o.amountVnd !== q.totalVnd || o.currency !== 'VND' || o.state !== 'UNPAID' || o.payer !== 'SENDER' || o.method !== 'CASH_ON_HANDOVER' || o.policyVersion !== 'BR13-BUSINESS-LOCAL-01' || !date(o.createdAt)) malformed(); return v as BusinessShipmentView;
   }
-  function quoteView(v: unknown): PilotQuoteView { if (!record(v) || !exact(v, ['quote', 'usable', 'serverTime'], ['pickup']) || typeof v.usable !== 'boolean' || !date(v.serverTime)) malformed(); const pickup = pickupSummary(v); const q = pilotQuote(v.quote, state.subject?.accountId, !!pickup); if (v.usable && (q.consumedBy !== null || Date.parse(v.serverTime) >= Date.parse(q.expiresAt))) malformed(); return { quote: q, usable: v.usable, serverTime: v.serverTime, ...(pickup ? { pickup } : {}) }; }
+  function quoteView(v: unknown): PilotQuoteView {
+    if (!record(v) || !exact(v, ['quote', 'usable', 'serverTime'], ['pickup','codAmountVnd'])
+        || typeof v.usable !== 'boolean' || !date(v.serverTime)
+        || ('codAmountVnd' in v && (!version(v.codAmountVnd) || v.codAmountVnd > 5_000_000))) malformed();
+    const pickup = pickupSummary(v);
+    const q = pilotQuote(v.quote, state.subject?.accountId, !!pickup);
+    if (v.usable && (q.consumedBy !== null || Date.parse(v.serverTime) < Date.parse(q.createdAt)
+        || Date.parse(v.serverTime) >= Date.parse(q.expiresAt))) malformed();
+    return { quote: q, usable: v.usable, serverTime: v.serverTime, ...(pickup ? { pickup } : {}),
+      ...(version(v.codAmountVnd) ? { codAmountVnd: v.codAmountVnd } : {}) };
+  }
   function shipmentSnapshot(d: unknown, owner = state.subject?.accountId, pickup = false): PilotShipment {
     if (!record(d) || typeof d.accountId !== "string" || !uuid.test(d.accountId)) malformed();
     if (!exact(d, ['id', 'accountId', 'code', 'draftId', 'draftVersion', 'bookingState', 'carrierState', 'input', 'quote', 'totalVnd', 'createdAt', 'parcels']) || typeof d.id !== 'string' || !uuid.test(d.id) || d.accountId !== owner || typeof d.code !== 'string' || d.code !== 'AP-SIM-' + d.id.replaceAll('-', '') || typeof d.draftId !== 'string' || !uuid.test(d.draftId) || !version(d.draftVersion) || d.bookingState !== 'CONFIRMED' || d.carrierState !== 'NOT_ACCEPTED' || !shippingInput(d.input) || !money(d.totalVnd) || !date(d.createdAt) || !Array.isArray(d.parcels)) malformed();
@@ -399,7 +410,8 @@ export function createCustomerClient(ports: Ports = { fetch: (...args) => fetch(
     return d as PilotShipment;
   }
   function shipmentView(v: unknown): PilotShipmentView {
-    if (!record(v) || !exact(v, ['shipment', 'obligation', 'simulation'], ['pickup']) || v.simulation !== true || !record(v.shipment) || !record(v.obligation)) malformed(); const d = shipmentSnapshot(v.shipment, state.subject?.accountId, !!pickupSummary(v)), o = v.obligation, q = d.quote;
+    if (!record(v) || !exact(v, ['shipment', 'obligation', 'simulation'], ['pickup','codAmountVnd'])
+        || ('codAmountVnd' in v && (!version(v.codAmountVnd) || v.codAmountVnd > 5_000_000)) || v.simulation !== true || !record(v.shipment) || !record(v.obligation)) malformed(); const d = shipmentSnapshot(v.shipment, state.subject?.accountId, !!pickupSummary(v)), o = v.obligation, q = d.quote;
     if (!exact(o, ['id', 'accountId', 'shipmentId', 'quoteId', 'amountVnd', 'currency', 'state', 'payer', 'method', 'policyVersion', 'createdAt']) || typeof o.id !== 'string' || !uuid.test(o.id) || o.accountId !== d.accountId || o.shipmentId !== d.id || o.quoteId !== q.id || o.amountVnd !== q.totalVnd || o.currency !== 'VND' || o.state !== 'UNPAID' || o.payer !== 'SENDER' || o.method !== 'CASH_ON_HANDOVER' || o.policyVersion !== 'BR13-LOCAL-PILOT-01' || !date(o.createdAt)) malformed();
     return v as PilotShipmentView;
   }
@@ -597,19 +609,25 @@ export function createCustomerClient(ports: Ports = { fetch: (...args) => fetch(
       clearEntryProof();
     },
     async confirmRecovery(newPassword: string, key: string): Promise<void> { await withEntryProof('recovery', proof => preauth('recovery-confirm', { ...proof, newPassword }, key, true)); clearEntryProof(); },
-    readStatement: (context: BusinessContext, selector: { businessDate: string } | { settlementId: string } | { shipment: string }) => ports.lock(async () => {
-      if (context.statementRead !== true || !uuid.test(context.organizationId)) throw new CustomerApiError('RESOURCE_NOT_FOUND', 404);
-      const list = 'businessDate' in selector, shipment = 'shipment' in selector;
-      if (shipment && (!context.permissions.includes('shipment.draft.read') || !context.permissions.includes('shipment.finance.read'))) throw new CustomerApiError('RESOURCE_NOT_FOUND', 404);
-      if (Object.keys(selector).length !== 1 || (list ? !/^\d{4}-\d{2}-\d{2}$/.test(selector.businessDate)
-        : !uuid.test(shipment ? selector.shipment : selector.settlementId))) {
-        throw new CustomerApiError('VALIDATION_FAILED');
+    readStatement: (context: BusinessContext | null, selector: { businessDate: string } | { settlementId: string } | { shipment: string } | { page: number }) => ports.lock(async () => {
+      const list = 'businessDate' in selector, shipment = 'shipment' in selector, history = 'page' in selector;
+      if (context !== null && (context.statementRead !== true || !uuid.test(context.organizationId)
+        || (shipment || history) && (!context.permissions.includes('shipment.draft.read') || !context.permissions.includes('shipment.finance.read')))) {
+        throw new CustomerApiError('RESOURCE_NOT_FOUND', 404);
       }
+      if (Object.keys(selector).length !== 1 || (list ? !/^\d{4}-\d{2}-\d{2}$/.test(selector.businessDate)
+        : history ? !Number.isInteger(selector.page) || selector.page < 0 || selector.page > 999999
+        : !uuid.test(shipment ? selector.shipment : selector.settlementId))) throw new CustomerApiError('VALIDATION_FAILED');
+      const subject = state.subject;
       await ensureAccess();
+      if (!subject || subject.accountId !== access?.accountId || subject.securityVersion !== state.subject?.securityVersion)
+        throw new CustomerApiError('SESSION_CHANGED');
       const current = generation, challenge = await csrf();
       if (current !== generation || !access) throw new CustomerApiError('SESSION_CHANGED');
-      const path = 'customer/organizations/' + context.organizationId + '/cod-statements/' + (list ? 'list' : shipment ? 'shipment' : 'detail');
-      const body = list ? { businessDate: selector.businessDate } : shipment ? { shipment: selector.shipment } : { settlementId: selector.settlementId };
+      const prefix = context === null ? 'customer' : 'customer/organizations/' + context.organizationId;
+      const path = prefix + '/cod-statements/' + (list ? 'list' : shipment ? 'shipment' : history ? 'history' : 'detail');
+      const body = list ? { businessDate: selector.businessDate } : shipment ? { shipment: selector.shipment }
+        : history ? { page: String(selector.page) } : { settlementId: selector.settlementId };
       const result = await request(path, 'POST', JSON.stringify(body), {
         Authorization: 'Bearer ' + access.accessToken, 'X-CSRF-Token': challenge,
       }, 4 * 1024 * 1024);
@@ -780,16 +798,19 @@ export function createCustomerClient(ports: Ports = { fetch: (...args) => fetch(
     }),
     readBusinessCatalog: (context: BusinessContext) => ports.lock(async (): Promise<BusinessCatalog> => {
       const { value: v } = await businessPreparationRequest(context, 'shipping-catalog');
-      if (!record(v) || !exact(v, ['simulation', 'serviceCode', 'quoteEnabled', 'bookingEnabled', 'coverage', 'tariff', 'contract', 'paymentMethod', 'payer', 'paymentCollectionEnabled'], ['pickupEnabled','codMaximumVnd','dropOffOffers','roadOptionsEnabled']) || ('codMaximumVnd' in v && !version(v.codMaximumVnd)) || Object.hasOwn(v, 'pickupEnabled') && v.pickupEnabled !== true || v.simulation !== true || v.serviceCode !== 'ROAD_STANDARD' || typeof v.quoteEnabled !== 'boolean' || typeof v.bookingEnabled !== 'boolean' || v.paymentMethod !== 'CASH_ON_HANDOVER' || v.payer !== 'SENDER' || v.paymentCollectionEnabled !== false) malformed();
+      if (!record(v) || !exact(v, ['simulation', 'serviceCode', 'quoteEnabled', 'bookingEnabled', 'coverage', 'tariff', 'contract', 'paymentMethod', 'payer', 'paymentCollectionEnabled'], ['pickupEnabled','codMaximumVnd','pickupCodEnabled','dropOffOffers','roadOptionsEnabled'])
+          || ('codMaximumVnd' in v && (!version(v.codMaximumVnd) || v.codMaximumVnd > 10_000_000))
+          || ('pickupCodEnabled' in v && (v.pickupCodEnabled !== true || !v.codMaximumVnd || v.pickupEnabled !== true)) || Object.hasOwn(v, 'pickupEnabled') && v.pickupEnabled !== true || v.simulation !== true || v.serviceCode !== 'ROAD_STANDARD' || typeof v.quoteEnabled !== 'boolean' || typeof v.bookingEnabled !== 'boolean' || v.paymentMethod !== 'CASH_ON_HANDOVER' || v.payer !== 'SENDER' || v.paymentCollectionEnabled !== false) malformed();
       catalogFacts(v.coverage, v.tariff); serviceFacts(v); const c = v.contract;
       if (c !== null && (!record(c) || !exact(c, ['id', 'organizationId', 'version', 'tariffVersion', 'state', 'effectiveFrom', 'effectiveTo']) || typeof c.id !== 'string' || !uuid.test(c.id) || c.organizationId !== context.organizationId || !version(c.version) || !text(c.tariffVersion, 64) || !['ACTIVE', 'SUSPENDED'].includes(String(c.state)) || !date(c.effectiveFrom) || c.effectiveTo !== null && !date(c.effectiveTo))) malformed();
       if ((v.quoteEnabled || v.bookingEnabled) && (!record(c) || c.state !== 'ACTIVE' || !record(v.tariff) || c.tariffVersion !== v.tariff.version)) malformed(); return v as BusinessCatalog;
     }),
-    createBusinessQuote: (context: BusinessContext, draft: BusinessPreparation, originCode: string, destinationCode: string, ordinaryGoodsConfirmed: boolean, key: string, selection?: PickupSlot | number, service?: ExtraService) => ports.lock(async () => {
+    createBusinessQuote: (context: BusinessContext, draft: BusinessPreparation, originCode: string, destinationCode: string, ordinaryGoodsConfirmed: boolean, key: string, selection?: PickupSlot | number, service?: ExtraService, pickupAmount?: number) => ports.lock(async () => {
       if (draft.organizationId !== context.organizationId || !uuid.test(draft.id)) throw new CustomerApiError('VALIDATION_FAILED');
       const slot = typeof selection === 'number' ? undefined : selection;
-      const codAmountVnd = typeof selection === 'number' ? selection : undefined;
-      if (codAmountVnd !== undefined && (!version(codAmountVnd) || (service && (originCode !== 'SIM-A1' || destinationCode !== 'SIM-A2')))) throw new CustomerApiError('VALIDATION_FAILED');
+      if (pickupAmount !== undefined && !slot) throw new CustomerApiError('VALIDATION_FAILED');
+      const codAmountVnd = typeof selection === 'number' ? selection : pickupAmount;
+      if (codAmountVnd !== undefined && (!version(codAmountVnd) || codAmountVnd > 10_000_000 || (service && (originCode !== 'SIM-A1' || destinationCode !== 'SIM-A2')))) throw new CustomerApiError('VALIDATION_FAILED');
       const r = await businessPreparationRequest(context, 'shipment-preparations/' + draft.id + '/quotes', 'POST', {
         ...quoteBody(originCode, destinationCode, ordinaryGoodsConfirmed, slot, service),
         ...(codAmountVnd === undefined ? {} : { codAmountVnd }),
@@ -953,12 +974,21 @@ export function createCustomerClient(ports: Ports = { fetch: (...args) => fetch(
     }),
     readPilotCatalog: () => ports.lock(async (): Promise<PilotCatalog> => {
       const { value: v } = await pilotRead('shipping-catalog');
-      if (!record(v) || !exact(v, ['simulation', 'serviceCode', 'quoteEnabled', 'bookingEnabled', 'coverage', 'tariff', 'paymentMethod', 'payer', 'paymentCollectionEnabled'], ['pickupEnabled','dropOffOffers','roadOptionsEnabled']) || Object.hasOwn(v, 'pickupEnabled') && v.pickupEnabled !== true || v.simulation !== true || v.serviceCode !== 'ROAD_STANDARD' || v.quoteEnabled !== true || v.bookingEnabled !== true || v.paymentMethod !== 'CASH_ON_HANDOVER' || v.payer !== 'SENDER' || v.paymentCollectionEnabled !== false || !record(v.coverage) || !record(v.tariff)) malformed();
+      if (!record(v) || !exact(v, ['simulation', 'serviceCode', 'quoteEnabled', 'bookingEnabled', 'coverage', 'tariff', 'paymentMethod', 'payer', 'paymentCollectionEnabled'], ['pickupEnabled','codMaximumVnd','pickupCodEnabled','dropOffOffers','roadOptionsEnabled'])
+          || ('codMaximumVnd' in v && (!version(v.codMaximumVnd) || v.codMaximumVnd > 5_000_000))
+          || ('pickupCodEnabled' in v && (v.pickupCodEnabled !== true || !v.codMaximumVnd || v.pickupEnabled !== true))
+          || Object.hasOwn(v, 'pickupEnabled') && v.pickupEnabled !== true || v.simulation !== true || v.serviceCode !== 'ROAD_STANDARD' || v.quoteEnabled !== true || v.bookingEnabled !== true || v.paymentMethod !== 'CASH_ON_HANDOVER' || v.payer !== 'SENDER' || v.paymentCollectionEnabled !== false || !record(v.coverage) || !record(v.tariff)) malformed();
       catalogFacts(v.coverage, v.tariff); serviceFacts(v); return v as PilotCatalog;
     }),
-    createPilotQuote: (draft: string, version: number, originCode: string, destinationCode: string, ordinaryGoodsConfirmed: boolean, key: string, slot?: PickupSlot, service?: ExtraService) => ports.lock(async () => {
-      if (!uuid.test(draft) || !Number.isSafeInteger(version) || version < 1) throw new CustomerApiError('VALIDATION_FAILED'); const result = await pilotWrite('shipment-drafts/' + draft + '/quotes', quoteBody(originCode, destinationCode, ordinaryGoodsConfirmed, slot, service), '"v' + version + '"', key);
-      try { const value = quoteView(result.value); if (value.quote.draftId !== draft || value.quote.draftVersion !== version || value.quote.route.originCode !== originCode || value.quote.route.destinationCode !== destinationCode) malformed(); return value; } catch { throw unknown(); }
+    createPilotQuote: (draft: string, version: number, originCode: string, destinationCode: string, ordinaryGoodsConfirmed: boolean, key: string, slot?: PickupSlot, service?: ExtraService, codAmountVnd?: number) => ports.lock(async () => {
+      if (!uuid.test(draft) || !Number.isSafeInteger(version) || version < 1
+          || (codAmountVnd !== undefined && (!Number.isSafeInteger(codAmountVnd) || codAmountVnd < 1 || codAmountVnd > 5_000_000
+              || (service && (originCode !== 'SIM-A1' || destinationCode !== 'SIM-A2'))))) throw new CustomerApiError('VALIDATION_FAILED');
+      const result = await pilotWrite('shipment-drafts/' + draft + '/quotes', {
+        ...quoteBody(originCode, destinationCode, ordinaryGoodsConfirmed, slot, service),
+        ...(codAmountVnd === undefined ? {} : { codAmountVnd }),
+      }, '"v' + version + '"', key);
+      try { const value = quoteView(result.value); if (value.codAmountVnd !== codAmountVnd || !!value.pickup !== !!slot || value.quote.draftId !== draft || value.quote.draftVersion !== version || value.quote.route.originCode !== originCode || value.quote.route.destinationCode !== destinationCode) malformed(); return value; } catch { throw unknown(); }
     }),
     readPilotQuote: (id: string) => ports.lock(async () => { if (!uuid.test(id)) throw new CustomerApiError('VALIDATION_FAILED'); const r = await pilotRead('shipping-quotes/' + id); const v = quoteView(r.value); if (v.quote.id !== id) malformed(); return v; }),
     pilotQuoteReceipt: (key: string) => ports.lock(async () => { if (!uuid.test(key)) throw new CustomerApiError('VALIDATION_FAILED'); const r = await pilotRead('quote-receipts/' + key); if (!record(r.value) || !exact(r.value, ['targetId', 'outcome']) || typeof r.value.targetId !== 'string' || !uuid.test(r.value.targetId) || r.value.outcome !== 'COMMITTED') malformed(); return { targetId: r.value.targetId }; }),

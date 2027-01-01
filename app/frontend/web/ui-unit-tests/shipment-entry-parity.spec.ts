@@ -93,7 +93,7 @@ test('Merchant without write rights cannot create or request review', async ({ p
 });
 const time = { startsAt: '2027-03-02T02:00:00Z', endsAt: '2027-03-02T03:00:00Z', zoneId: 'Asia/Ho_Chi_Minh' };
 const slot = { ...time, slotId: 'cef169c0-8f30-45a7-aced-479674da6d15', slotVersion: 2 };
-async function shippingFixture(context: BrowserContext, lostBooking = false, expiresSoon = false, lostAssignment = false, pickup = false, cod = false) {
+async function shippingFixture(context: BrowserContext, lostBooking = false, expiresSoon = false, lostAssignment = false, pickup = false, cod = false, pickupCod = false) {
   const api = await fixture(context, false, true, true, cod), qid = '10000000-0000-4000-8000-000000000003', sid = '10000000-0000-4000-8000-000000000004', contractId = '10000000-0000-4000-8000-000000000005';
   let quote: Record<string, unknown>, booked = false, bookings = 0, quotes = 0, assignmentVersion = 0, assignmentWrites = 0;
   const managementRequests: string[] = [], exportRequests: string[] = [], trackingRequests: string[] = [];
@@ -101,7 +101,7 @@ async function shippingFixture(context: BrowserContext, lostBooking = false, exp
   await context.route('**/api/v1/merchant-organizations/**', async route => {
     const req = route.request(), path = new URL(req.url()).pathname, now = Date.now(), base = '/api/v1/merchant-organizations/' + organizationA;
     const reply = (body: unknown, status = 200, etag?: string) => route.fulfill({ status, contentType: 'application/json', headers: { 'Cache-Control': 'no-store', ...(etag ? { ETag: etag } : {}) }, body: JSON.stringify(body) });
-    if (path.endsWith('/shipping-catalog')) return reply({ ...(cod ? { codMaximumVnd: 10000000 } : {}), ...(pickup ? { pickupEnabled: true } : {}), simulation: true, serviceCode: 'ROAD_STANDARD', quoteEnabled: true, bookingEnabled: true, coverage: { datasetVersion: 'ARGO-SIM-COVERAGE-1', namespace: 'ARGO_SIMULATED_ADMIN_1', provenance: 'SIMULATION', effectiveFrom: new Date(now).toISOString(), areas: [{ code: 'SIM-A1', region: 'SIM-REGION-A', label: 'Synthetic origin', dropOffCode: 'SIM-DROP-A1' }, { code: 'SIM-A2', region: 'SIM-REGION-A', label: 'Synthetic destination', dropOffCode: 'SIM-DROP-A2' }], routes: [routeData] }, tariff: { version: 'ARGO-ROAD-TARIFF-1', intraFirstVnd: 25000, intraStepVnd: 3000, interFirstVnd: 38000, interStepVnd: 5000, stepGrams: 500, volumetricDivisor: 5000, maxParcels: 5, maxActualGrams: 20000, maxDimensionMm: 1000, maxGirthMm: 2000, ttlSeconds: 900, taxTreatment: 'SIMULATION_NOT_TAX_INVOICE' }, contract: { id: contractId, organizationId: organizationA, version: 1, tariffVersion: 'ARGO-ROAD-TARIFF-1', state: 'ACTIVE', effectiveFrom: new Date(now - 1000).toISOString(), effectiveTo: null }, paymentMethod: 'CASH_ON_HANDOVER', payer: 'SENDER', paymentCollectionEnabled: false });
+    if (path.endsWith('/shipping-catalog')) return reply({ ...(cod ? { codMaximumVnd: 10000000 } : {}), ...(pickupCod ? { pickupCodEnabled: true } : {}), ...(pickup ? { pickupEnabled: true } : {}), simulation: true, serviceCode: 'ROAD_STANDARD', quoteEnabled: true, bookingEnabled: true, coverage: { datasetVersion: 'ARGO-SIM-COVERAGE-1', namespace: 'ARGO_SIMULATED_ADMIN_1', provenance: 'SIMULATION', effectiveFrom: new Date(now).toISOString(), areas: [{ code: 'SIM-A1', region: 'SIM-REGION-A', label: 'Synthetic origin', dropOffCode: 'SIM-DROP-A1' }, { code: 'SIM-A2', region: 'SIM-REGION-A', label: 'Synthetic destination', dropOffCode: 'SIM-DROP-A2' }], routes: [routeData] }, tariff: { version: 'ARGO-ROAD-TARIFF-1', intraFirstVnd: 25000, intraStepVnd: 3000, interFirstVnd: 38000, interStepVnd: 5000, stepGrams: 500, volumetricDivisor: 5000, maxParcels: 5, maxActualGrams: 20000, maxDimensionMm: 1000, maxGirthMm: 2000, ttlSeconds: 900, taxTreatment: 'SIMULATION_NOT_TAX_INVOICE' }, contract: { id: contractId, organizationId: organizationA, version: 1, tariffVersion: 'ARGO-ROAD-TARIFF-1', state: 'ACTIVE', effectiveFrom: new Date(now - 1000).toISOString(), effectiveTo: null }, paymentMethod: 'CASH_ON_HANDOVER', payer: 'SENDER', paymentCollectionEnabled: false });
     if (pickup && path.endsWith('/pickup-slots')) {
       const req = route.request();
       expect(req.headers()['if-match']).toBe('"v1"');
@@ -114,12 +114,12 @@ async function shippingFixture(context: BrowserContext, lostBooking = false, exp
       if (scheduled) {
         expect(pickup).toBe(true);
         expect(req.postDataJSON()).toEqual({ originCode: 'SIM-A1', destinationCode: 'SIM-A2',
-          ordinaryGoodsConfirmed: true, pickup: { slotId: slot.slotId, slotVersion: slot.slotVersion } });
+          ordinaryGoodsConfirmed: true, ...(pickupCod ? { codAmountVnd: 125000 } : {}), pickup: { slotId: slot.slotId, slotVersion: slot.slotVersion } });
       }
       quotes++; const body = api.body(), parcels = body.parcels as Record<string, unknown>[], created = now - (expiresSoon ? 898000 : 0);
       quote = { id: qid, organizationId: organizationA, facilityId: null, creatorAccountId: account, preparationId: id, preparationVersion: 1, contractId, contractVersion: 1, tariffVersion: 'ARGO-ROAD-TARIFF-1', route: routeData, parcels: parcels.map(({ weightGrams, lengthMm, widthMm, heightMm }) => ({ weightGrams, lengthMm, widthMm, heightMm })), feeLines: [{ parcelNumber: 1, actualGrams: 500, chargeableGrams: 500, feeVnd: 25000 }], totalVnd: 25000, taxTreatment: 'SIMULATION_NOT_TAX_INVOICE', createdAt: new Date(created).toISOString(), expiresAt: new Date(created + 900000).toISOString(), consumedBy: null };
       expect(req.headers()['if-match']).toBe('"v1"'); expect(req.headers()['idempotency-key']).toMatch(/^[a-f0-9-]{36}$/);
-      const amount = !scheduled && cod ? { codAmountVnd: 125000 } : {};
+      const amount = (!scheduled || pickupCod) && cod ? { codAmountVnd: 125000 } : {};
       if (!scheduled) expect(req.postDataJSON()).toEqual({ originCode: 'SIM-A1', destinationCode: 'SIM-A2', ordinaryGoodsConfirmed: true, ...amount });
       return reply({ ...amount, quote: scheduled ? { ...quote, route: { ...routeData, dropOffCode: null } } : quote,
         ...(scheduled ? { pickup: { ...time, surchargeVnd: 0 } } : {}), usable: true, serverTime: new Date(now).toISOString() }, 201);
@@ -367,6 +367,37 @@ test('Pickup Business · only manage the original shipment under current Merchan
   await expect(panel.getByRole('button', { name: 'Hủy lịch lấy hàng' })).toHaveCount(0);
   await expect(panel.getByRole('button', { name: 'Đổi lịch lấy hàng' })).toHaveCount(0);
   expect(writes).toBe(1);
+});
+
+for (const width of [390, 1280]) test(`Merchant Pickup COD keeps the amount and refreshes the slot at ${width}px`, async ({ page, context }, testInfo) => {
+  await page.setViewportSize({ width, height: 860 });
+  const api = await shippingFixture(context, false, false, false, true, true, true);
+  await page.goto('/merchant/' + organizationA + '/create');
+  await fill(page);
+  await page.getByRole('button', { name: 'Xem lại thông tin', exact: true }).click();
+  await page.getByRole('checkbox', { name: /Tôi xác nhận chỉ khai/ }).check();
+  await page.getByRole('checkbox', { name: /Thu hộ người gửi/ }).check();
+  const amount = page.getByLabel('Số tiền thu hộ (VND)');
+  await amount.fill('125000');
+  await page.getByRole('radio', { name: 'Lấy tại địa chỉ người gửi', exact: true }).check();
+  await expect(amount).toHaveValue('125000');
+  const price = page.getByRole('button', { name: 'Lấy báo giá mô phỏng', exact: true });
+  await expect(price).toBeDisabled();
+  await page.getByLabel('Khung giờ lấy hàng').selectOption(slot.slotId);
+  await price.click();
+  await expect(page.locator('.pb-policy-summary')).toContainText('Asia/Ho_Chi_Minh');
+  await expect(page.locator('.pb-quote')).toContainText('125.000 VND');
+  await expect(page.locator('.pb-total')).toContainText('25.000 VND');
+  await expect(page.getByRole('button', { name: 'Xác nhận đặt vận đơn mô phỏng' })).toBeEnabled();
+  expect(await page.locator('.pb-panel').evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  if (process.env.ARGOPOST_LOCAL_BOOKING_PREVIEW === 'true') {
+    await page.locator('.pb-panel').screenshot({ path: testInfo.outputPath('pickup-cod.png') });
+  }
+  await page.getByRole('button', { name: 'Cập nhật lịch' }).click();
+  await expect(price).toBeDisabled();
+  await expect(amount).toHaveValue('125000');
+  await expect(page.locator('.pb-quote')).toHaveCount(0);
+  expect(api.quotes()).toBe(1);
 });
 
 test('Changing handover method clears COD, slot and incompatible quotes', async ({ page, context }) => {

@@ -69,12 +69,7 @@ public final class MerchantStatementHttp {
     @PostMapping(path = "/list", consumes = "application/json", produces = "application/json")
     public ResponseEntity<List<Summary>> list(@PathVariable String organizationId, HttpServletRequest request) {
         var organization = BusinessPreparationHttp.uuid(organizationId);
-        var input = selector(request, "businessDate");
-        LocalDate date;
-        try {
-            date = LocalDate.parse(input);
-            if (date.getYear() < 1 || date.getYear() > 9999 || !date.toString().equals(input)) throw invalid();
-        } catch (java.time.DateTimeException badDate) { throw invalid(); }
+        var date = businessDate(request);
         var found = lookup(organizationId, organization, access -> finance.onDate(access, date));
         if (found.isPresent() && !found.get().businessDate().equals(date)) throw missing();
         return response(found.map(row -> List.of(Summary.from(row))).orElseGet(List::of));
@@ -117,7 +112,36 @@ public final class MerchantStatementHttp {
         }
     }
 
-    private String selector(HttpServletRequest request, String key) {
+    @PostMapping(path = "/history", consumes = "application/json", produces = "application/json")
+    public ResponseEntity<MerchantStatementReads.History> history(@PathVariable String organizationId, HttpServletRequest request) {
+        var organization = BusinessPreparationHttp.uuid(organizationId);
+        int page = page(request);
+        try {
+            return response(admission.execute(organizationId, actor ->
+                    MerchantStatementRead.history(actor.scope(), organization, page, finance)));
+        } catch (SecurityException denied) { throw missing(); }
+        catch (CustomerProfileHttp.HttpProblem error) {
+            if (error.status == 404) throw missing();
+            throw error;
+        }
+    }
+
+    LocalDate businessDate(HttpServletRequest request) {
+        var input = selector(request, "businessDate");
+        try {
+            var date = LocalDate.parse(input);
+            if (date.getYear() < 1 || date.getYear() > 9999 || !date.toString().equals(input)) throw invalid();
+            return date;
+        } catch (java.time.DateTimeException badDate) { throw invalid(); }
+    }
+
+    int page(HttpServletRequest request) {
+        var input = selector(request, "page");
+        if (!input.matches("0|[1-9][0-9]{0,5}")) throw invalid();
+        return Integer.parseInt(input);
+    }
+
+    String selector(HttpServletRequest request, String key) {
         if (!request.isSecure() || !Collections.list(request.getHeaders("Origin")).equals(List.of(origin)))
             throw problem(403, "ORIGIN_REJECTED");
         if (request.getQueryString() != null || request.getHeader("Content-Encoding") != null
@@ -134,9 +158,9 @@ public final class MerchantStatementHttp {
         finally { if (bytes != null) Arrays.fill(bytes, (byte) 0); }
     }
 
-    private static <T> ResponseEntity<T> response(T result) {
+    static <T> ResponseEntity<T> response(T result) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(result);
     }
     private static CustomerProfileHttp.HttpProblem invalid() { return problem(400, "VALIDATION_FAILED"); }
-    private static CustomerProfileHttp.HttpProblem missing() { return problem(404, "RESOURCE_NOT_FOUND"); }
+    static CustomerProfileHttp.HttpProblem missing() { return problem(404, "RESOURCE_NOT_FOUND"); }
 }

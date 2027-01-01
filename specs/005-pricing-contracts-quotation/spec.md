@@ -262,3 +262,30 @@ Owner target: L005; source BC-002;BC-023;BC-138;BC-323; latest Owner portal scop
 Required behavior: Versioned volumetric formula/max(actual,volumetric), exact units/rounding/order of surcharges/discounts; freight payer/COD eligibility/route supported service/promotion; ETA only from actual policy. Exact routes/DTO/permission/schema CONFIG/DECISION_REQUIRED before code.
 
 **AC-QUOTE-FORMULA:** Given valid current actor/resource/state; When thực hiện workflow nguồn; Then Golden fixtures boundaries/expired quote/publish races/private rate isolation; missing rule rejects rather than guesses; unsupported international/immediate not advertised active. Negative: wrong owner/revoked/expired/illegal state → no unauthorized effect/private disclosure. Evidence: real source-owner HTTP/PG + browser/channel; TEST-AB-QUOTE-FORMULA PLANNED_NOT_EXECUTED. Dependencies: L004.
+
+<a id="goal41-quote"></a>
+### Goal 4.1 — Báo giá thu hộ theo chủ vận đơn
+
+Nam duyệt mở rộng COD trong LOCAL/TEST cô lập. Bản tích hợp này chỉ bật khi
+cấu hình rõ trên TEST. Ngoài phạm vi đó giữ nguyên chính sách đã công bố.
+Áp dụng cho REQ-AB-QUOTE-FORMULA, BC-138, BC-322 và BC-323.
+
+| Chủ vận đơn | Điều kiện | COD cho một vận đơn |
+|---|---|---|
+| Personal | Chủ tài khoản đã xác minh, sở hữu bản nháp | 1–5.000.000 VND |
+| Merchant | Tổ chức đang hoạt động, hợp đồng và quyền hợp lệ tại kho | 1–10.000.000 VND |
+
+Cả hai có thể gửi có hoặc không thu hộ, chọn Pickup hoặc Drop-off với STANDARD,
+ECO hoặc EXPRESS khi tổ hợp tuyến, dịch vụ và phương thức đã được công bố.
+Giữ điều kiện hàng hóa, bảng giá, phụ phí Pickup, sức chứa và lịch vận hành
+TEST/DEMO 24/7. Tiền thu hộ tách khỏi cước và giá trị khai báo. Không thêm phí COD.
+
+**Nghiệm thu** cho cả hai chủ thể và hai phương thức bàn giao
+
+- Kiểm tra mức 1 VND và trần tương ứng, cả đơn một kiện và nhiều kiện. Cùng dữ liệu
+  tính cước, bật COD không làm đổi giá vận chuyển. Bỏ lựa chọn COD giữ luồng hiện có.
+- Từ chối giá trị 0, âm, lẻ, vượt trần, dịch vụ chưa công bố, sai chủ, hết quyền,
+  báo giá hết hạn hoặc lịch Pickup không còn hợp lệ. Không tự đổi sang non-COD.
+- Đổi số tiền trước Booking phải báo giá lại. Khi Booking thành công, khóa số tiền
+  cho toàn vận đơn theo [Spec017](../017-cod-collection-cashier-remittance/spec.md).
+  Không sửa COD sau Booking và không kích hoạt DEC-09.

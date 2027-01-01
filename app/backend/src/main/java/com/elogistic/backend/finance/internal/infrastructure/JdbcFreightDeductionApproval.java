@@ -253,7 +253,7 @@ final class JdbcFreightDeductionApproval {
                   JOIN finance.cod_reconciliation_line l ON l.period_id=p.id
                   JOIN finance.cod_obligation booking ON booking.id=l.obligation_id
                        AND booking.organization_id=p.organization_id AND booking.shipment_id=l.shipment_id
-                       AND booking.environment='TEST' AND booking.policy_version='BUSINESS_COD_CASH_V1'
+                       AND booking.environment='TEST' AND booking.policy_version IN ('BUSINESS_COD_CASH_V1','PERSONAL_COD_CASH_V1')
                        AND booking.quote_id=? AND booking.booking_operation_key IS NOT NULL
                        AND booking.booking_operation_key<>CAST('00000000-0000-0000-0000-000000000000' AS uuid)
                   JOIN finance.cod_collection cash ON cash.id=l.collection_id

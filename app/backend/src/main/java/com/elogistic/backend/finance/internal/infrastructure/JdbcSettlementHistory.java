@@ -24,8 +24,14 @@ public final class JdbcSettlementHistory implements CodSettlementHistory, CodSet
     private final JdbcTemplate jdbc;
     private final ZoneId zone;
     private final SettlementStatement.Results results;
+    private final boolean unified;
 
     public JdbcSettlementHistory(DataSource source, String environment, ZoneId zone, SettlementStatement.Results results) {
+        this(source,environment,zone,results,false);
+    }
+
+    JdbcSettlementHistory(DataSource source,String environment,ZoneId zone,SettlementStatement.Results results,boolean unified) {
+        this.unified=unified;
         if (!"TEST".equals(environment)) throw new IllegalStateException("SETTLEMENT_HISTORY_DISABLED");
         this.source=Objects.requireNonNull(source);
         this.zone=Objects.requireNonNull(zone);
@@ -96,7 +102,20 @@ public final class JdbcSettlementHistory implements CodSettlementHistory, CodSet
             throw new IllegalStateException("FREIGHT_BALANCE_UNAVAILABLE");
         var connection = holder.getConnection();
         JdbcSettlementPeriod.requireBound(source, holder, connection, Thread.currentThread());
-        JdbcSettlementPeriod.lockOrganization(jdbc, new CodSettlementAccess.Operation(charge.organizationId(),
+        UUID beneficiary = charge.organizationId();
+        if (beneficiary==null) {
+            if (!unified) return Optional.empty();
+            var scopes=jdbc.queryForList("""
+                SELECT b.id FROM finance.cod_beneficiary b JOIN finance.pilot_shipping_obligation f ON f.owner_id=b.account_id
+                  JOIN finance.cod_obligation o ON o.organization_id=b.id AND o.shipment_id=f.shipment_id AND o.quote_id=f.quote_id
+                 WHERE f.id=? AND f.shipment_id=? AND f.owner_type='PERSONAL' AND f.organization_id IS NULL
+                   AND b.kind='PERSONAL' AND o.policy_version='PERSONAL_COD_CASH_V1' AND o.environment='TEST'
+                """, UUID.class,charge.id(),charge.shipmentId());
+            if (scopes.isEmpty()) return Optional.empty();
+            if (scopes.size()!=1) throw new IllegalStateException("FREIGHT_HISTORY_INVALID");
+            beneficiary=scopes.getFirst();
+        }
+        JdbcSettlementPeriod.lockOrganization(jdbc, new CodSettlementAccess.Operation(beneficiary,
                 CodSettlementAccess.Action.READ, null));
         var rows = jdbc.query("""
             SELECT a.receipt_id, a.revision, a.paid_vnd, a.deducted_vnd, a.amount_vnd, d.settlement_id
@@ -109,7 +128,7 @@ public final class JdbcSettlementHistory implements CodSettlementHistory, CodSet
              ORDER BY a.revision
             """, (rs,n) -> new Approval(rs.getObject(1,UUID.class),rs.getLong(2),rs.getLong(3),
                     rs.getLong(4),rs.getLong(5),rs.getObject(6,UUID.class)),
-            charge.id(),charge.organizationId(),charge.shipmentId(),charge.amountVnd(),java.sql.Timestamp.from(charge.createdAt()));
+            charge.id(),beneficiary,charge.shipmentId(),charge.amountVnd(),java.sql.Timestamp.from(charge.createdAt()));
         if (rows.isEmpty()) return Optional.empty();
         long paid=0, deducted=0, reserved=0, version=0;
         for (var row : rows) {
@@ -121,7 +140,7 @@ public final class JdbcSettlementHistory implements CodSettlementHistory, CodSet
                 if (version!=rows.size()) throw new IllegalStateException("FREIGHT_HISTORY_INVALID");
                 break;
             }
-            var batch=JdbcSettlementJournal.find(jdbc,zone,charge.organizationId(),null,row.settlement())
+            var batch=JdbcSettlementJournal.find(jdbc,zone,beneficiary,null,row.settlement())
                     .orElseThrow(() -> new IllegalStateException("FREIGHT_HISTORY_INVALID"));
             var history=project(batch,results);
             if (!history.deductions().contains(new Deduction(charge.id(),row.evidence(),row.revision(),row.amount())))

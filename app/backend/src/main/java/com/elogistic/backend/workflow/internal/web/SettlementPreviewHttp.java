@@ -43,7 +43,8 @@ public final class SettlementPreviewHttp {
         @Override public String toString() { return "SettlementPreview[redacted]"; }
     }
 
-    @PostMapping(value = "/api/v1/finance-operations/organizations/{organizationId}/settlements/preview",
+    @PostMapping(value = {"/api/v1/finance-operations/organizations/{organizationId}/settlements/preview",
+            "/api/v1/finance-operations/beneficiaries/{organizationId}/settlements/preview"},
             consumes = "application/json", produces = "application/json")
     public ResponseEntity<Preview> preview(@PathVariable String organizationId, HttpServletRequest http) {
         var session = guard.authenticate(http);

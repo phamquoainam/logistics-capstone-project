@@ -6,6 +6,13 @@ DESIGN_CANDIDATE / runtime NOT_IMPLEMENTED. [Spec](spec.md), [tasks](tasks.md).
 
 BE: Eligibility recheck/unique closed membership/cutoff/dispute/payout evidence.
 
+Goal 4.1 TEST exception per [ADR-0029](../../docs/architecture/decisions/ADR-0029-unified-test-cod.md).
+Only the enabled 44443 preview for today returns optional `demoCutoff`
+(UTC instant, exclusive). The UI displays it in Vietnam time before confirmation.
+Close accepts the original snapshot digest, never a timestamp supplied by the user.
+V125 binds the window and prevents overlap. Settlement reads the persisted bounds.
+Authorization, review, deduction and payout separation are unchanged.
+
 FE: Finance preview/close/approve; Merchant đối chiếu/chứng từ/dispute; source app/frontend/web, native app/frontend/shipper-mobile chỉ khi applicable.
 
 Data: Closed snapshot bất biến; payout/adjustment mới tham chiếu gốc. Một artifact/chín domain; domain api/internal, workflow chỉ public API. Identity không phụ thuộc compile-time vòng sang Merchant; authority bridge phải được review trước code; không sửa ArchUnit để cho import nội bộ.
@@ -182,3 +189,86 @@ giữ basis gốc; chỉ advance một lần sau khi đối chiếu committed FI
 close-before-cutoff bị từ chối. Guard V98.9 kiểm hai POD, thu/nộp/đếm/đóng ca,
 thu hồi quyền và cùng real_end; helper không tự advance, renew hoặc sửa timestamp.
 Missing, foreign hoặc expired basis phải chặn; thời gian bảo mật luôn là giờ thực.
+
+## FIN-04 và FIN-05 cho người nhận COD trong TEST
+
+`shipping.pilot.unified-cod-enabled=true` chỉ dùng với các profile
+`customer,identity,postgres,test`, `customer.rollout=SANDBOX`, môi trường
+`shipping.pilot.environment` và `identity.finance-charges.environment` cùng là
+`TEST`. Bật `identity.finance-charges.enabled` và
+`shipping.pilot.cod-review-coverage-enabled` cho cùng cohort từ lúc Booking.
+Từng thao tác còn cần cờ `.enabled` của chính route đó trong
+`finance.reconciliation`, `finance.freight.deduction-approval` hoặc
+`finance.settlement`. Web HTTPS dùng `VITE_UNIFIED_COD=TEST`,
+`VITE_RECONCILIATION_READ=TEST` và các cờ màn hình tương ứng.
+
+Dưới `/api/v1/finance-operations`, dùng `organizations/{id}` cho MERCHANT,
+`beneficiaries/{id}` cho PERSONAL. Giá trị `id` là khóa `finance.cod_beneficiary`,
+bằng mã tổ chức với MERCHANT và khác mã tài khoản với PERSONAL.
+Cước dùng `freight/{id}` của nghĩa vụ cước. Identity xác nhận phân công, Finance
+kiểm loại người nhận và đối chiếu nghĩa vụ, vận đơn cùng báo giá gốc.
+Phiên FINANCE hợp lệ vẫn bắt buộc.
+
+### Tệp do người có thẩm quyền cấp
+
+Gắn chỉ đọc hai tệp JSON bên ngoài ứng dụng bằng đường dẫn tuyệt đối.
+Mọi trường dưới đây đều bắt buộc, kể cả trường nhận null. ID là UUID, thời
+điểm là ISO 8601 UTC, ngày nghiệp vụ là YYYY-MM-DD tại Asia/Ho_Chi_Minh.
+Không lưu hồ sơ thật vào Git. Không suy ra đã cấp quyền từ cờ chạy, không tự
+tạo chứng từ từ số dư dự kiến. Thiếu hồ sơ, trùng đích, hết hạn hoặc thay đổi
+nội dung trong giao dịch đều chặn thao tác liên quan.
+
+- `finance.unified.assignment-file` (tối đa 1 MiB) chứa một object gồm
+  `database` (đúng tên DB TEST), `realm` (realm nhân sự TEST), `people`
+  (object ánh xạ ID tài khoản sang ID người, cả tài khoản phụ và mọi người
+  tham gia) và `duties` (mảng phân công). Mỗi phân công có
+  `assignment, version, actor, kind, beneficiary, action, key, caseId, caseRevision,
+  shipment, freight, from, until, permissions, revoked`. Version dương, actor
+  là tài khoản, kind là PERSONAL hoặc MERCHANT, beneficiary là id nêu trên,
+  khoảng hiệu lực từ from đến trước until, revoked là boolean.
+- `permissions` là mảng. READ cần COD_RECONCILIATION_READ. CLOSE cần thêm
+  COD_RECONCILIATION_CLOSE. REVIEW_RECORD, REVIEW_RECEIPT, CONTROL_RECORD
+  và CONTROL_RECEIPT cần quyền READ và COD_CONTROL_RECORD. RESOLVE và
+  RESOLUTION_RECEIPT cần quyền READ và COD_DISCREPANCY_RESOLVE.
+  SETTLEMENT cần COD_SETTLEMENT_READ. SETTLEMENT_PREPARE, SETTLEMENT_APPROVE
+  và SETTLEMENT_PAYOUT cần quyền đọc này và lần lượt COD_SETTLEMENT_PREPARE,
+  COD_SETTLEMENT_APPROVE, COD_PAYOUT_EXECUTE. FREIGHT_RECEIPT cần
+  FREIGHT_ADJUSTMENT_READ. FREIGHT_APPROVE cần thêm FREIGHT_ADJUSTMENT_APPROVE.
+- Với READ và SETTLEMENT, key là null. Với lệnh ghi dùng khóa thao tác riêng.
+  Khôi phục hồ sơ hoặc cước cần phân công RECEIPT cho đúng khóa gốc.
+  REVIEW, CONTROL và giải quyết chênh lệch cần caseId và caseRevision dương.
+  Các thao tác khác dùng null và 0. Riêng FREIGHT cần shipment và freight,
+  các thao tác khác dùng null cho cả hai.
+- `finance.unified.review-file` (tối đa 2 MiB) là mảng hồ sơ. Mỗi hồ sơ gồm
+  `scope, caseId, caseRevision, day, until, roles, collection, remittance,
+  countReceipt, shift, freight, restrictionsAndDisputes, paymentsAndAdjustments,
+  deductions, beneficiaryDocument, beneficiaryControls, beneficiaryPrior,
+  controlDocument, controls, controlPrior, balanceDocument, balance, coveragePrior`.
+  `scope` gồm `organization, shipment, obligation` tương ứng id người nhận,
+  vận đơn và nghĩa vụ COD. Năm ID sau roles phải khớp lần thu, phiếu nộp,
+  biên nhận đếm, ca đã đóng và nghĩa vụ cước đã ghi trong PostgreSQL.
+  Khi chưa đủ chứng từ thu và nộp, không ghi metadata cho nghĩa vụ đó.
+  Nếu kỳ có nghĩa vụ còn thiếu CONTROL, xem trước và chốt kỳ đều bị chặn.
+  Không loại vận đơn đang chờ để chốt các dòng còn lại.
+- `roles` gồm `organization, controlReviewer, balanceReviewer, collector,
+  submitter, cashier, closer, deductionApprover, payer, assignmentId, version`.
+  Hai reviewer là cùng tài khoản độc lập. Các vai trò dùng ID tài khoản,
+  assignmentId và version thuộc phân công SETTLEMENT_PAYOUT của payer.
+- Ba chứng từ đối chiếu nguồn và từng trường có đuôi Document dùng
+  `{id, version, digest}` riêng. Digest là SHA-256 chữ thường của chứng từ
+  đã thẩm định. Tệp là xác nhận của người cấp về nguồn và nội dung đối chiếu.
+  Ứng dụng kiểm tra liên kết và tính nhất quán với sổ, không tự xác thực
+  chữ ký của tài liệu gốc bên ngoài. Mỗi bộ kiểm soát dùng
+  `{disputed, held, restricted}` kiểu boolean. Nếu bất kỳ cờ nào bật, cả
+  balanceDocument và balance đều null. Nếu đủ điều kiện, balance gồm
+  `charge, paid, deducted` bằng VND lấy từ nguồn đã thẩm định.
+  beneficiaryPrior và controlPrior là số phiên bản kiểm soát liền trước
+  (0 khi chưa có). coveragePrior là phiên bản trước CONTROL (1 lúc đầu).
+
+Ghi REVIEW cho controlDocument trước. Dùng CONTROL xác nhận beneficiaryDocument
+ở cấp người nhận, rồi controlDocument cho từng nghĩa vụ. Ghi REVIEW cho
+balanceDocument khi đủ điều kiện. Dùng đúng biên nhận BALANCE khi duyệt cước
+của dòng MATCHED đã chốt. Việc lập, duyệt và chi mô phỏng dùng từng phân công
+riêng. Tra cứu lịch sử hoặc biên nhận không phát lệnh chi. Giao dịch chi mô
+phỏng ghi ý định, biên nhận mô phỏng và kết quả lần lượt qua các giao dịch
+đã kiểm quyền, không kết nối dịch vụ thanh toán.

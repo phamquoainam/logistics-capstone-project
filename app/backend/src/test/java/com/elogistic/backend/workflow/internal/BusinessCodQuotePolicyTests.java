@@ -52,6 +52,36 @@ class BusinessCodQuotePolicyTests {
                 now,quote.expiresAt(),null,value);
     }
 
+    @Test void pickupCodNeedsExplicitActivationAndExistingMerchantPermissions() {
+        var choice = new com.elogistic.backend.pricing.api.PickupSelection.Choice(randomUUID(),1);
+        var pickup = com.elogistic.backend.pricing.api.PickupSelection.issue(
+                new com.elogistic.backend.pricing.api.PickupSelection.Offer(choice,"ROAD_STANDARD",
+                        java.time.ZoneOffset.UTC,now,now.plusSeconds(600),randomUUID(),1,randomUUID(),1),
+                "TEST","FROM","P1",0L);
+        var route = new com.elogistic.backend.pricing.api.PilotQuotes.Route("V1","FROM","TO","INTRA",null);
+        var priced = new Quote(quote.id(),merchant,facility,actor,draft,1,quote.contractId(),1,quote.tariffVersion(),
+                route,quote.parcels(),quote.feeLines(),quote.totalVnd(),quote.taxTreatment(),now,quote.expiresAt(),null,pickup);
+        var disabled = pricing("TEST",()->policy);
+        assertThrows(IllegalStateException.class, () -> disabled.issue(access,priced,1,now));
+        var enabled = pricing("TEST",()->policy,()->true);
+        var issued = enabled.issue(access,priced,10_000_000,now);
+        assertEquals(10_000_000,issued.amountVnd());
+        access.denied = "shipment.finance.read";
+        assertThrows(SecurityException.class, () -> enabled.issue(access,priced,1,now));
+    }
+
+    @Test void personalCodCapsAndExclusivePolicyWindowRemainSeparateFromMerchantTerms() {
+        var personal = new Policy(Edition.PERSONAL_COD_CASH_V1,now,now.plusSeconds(60));
+        var booking = new PersonalCodBooking(()->personal,java.time.Clock.fixed(now,java.time.ZoneOffset.UTC),null,null);
+        assertEquals(5_000_000,booking.maximumVnd());
+        assertEquals("PERSONAL_COD_CASH_V1",booking.issue(1,now).policyVersion());
+        assertEquals(5_000_000,booking.issue(5_000_000,now).amountVnd());
+        for (long invalid : List.of(0L,-1L,5_000_001L,Long.MAX_VALUE))
+            assertThrows(IllegalStateException.class, () -> booking.issue(invalid,now));
+        assertThrows(IllegalStateException.class, () -> booking.issue(1,personal.until()));
+        assertThrows(IllegalStateException.class, () -> atQuote(access,quote,personal,1,now));
+    }
+
     @Test void pricingFreezesIssuedAmountAndRefusesStaleOrForeignPolicy() {
         var active = new java.util.concurrent.atomic.AtomicReference<>(policy);
         var port = pricing("TEST",active::get);

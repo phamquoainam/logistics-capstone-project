@@ -69,7 +69,7 @@ public final class JdbcCourierCodPending implements PendingReads, BusinessObliga
         var rows = jdbc.query(QUERY, (rs, index) -> new Terms(
                 new Reference(rs.getObject("id", UUID.class), rs.getLong("revision")), booking.shipmentId(),
                 new Money(rs.getLong("amount_vnd"), rs.getString("currency")), booking.policyVersion(),
-                booking.parcelIds()), booking.shipmentId(), booking.organizationId(), booking.quoteId(),
+                booking.parcelIds()), booking.shipmentId(), CodBeneficiaries.resolve(jdbc, booking), booking.quoteId(),
                 booking.operationKey(), environment, booking.policyVersion());
         return rows.size() == 1 && rows.getFirst().expected().equals(booking.quoted()) ? rows.getFirst() : null;
     }

@@ -6,7 +6,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
-/** Private Business Drop-off Booking terms for a released COD load. No HTTP DTO. */
+/** Private COD Booking terms for a released COD load. No HTTP DTO. */
 public interface PendingCodBookings {
     /** Internal routing only. Discovery needs the exact held anchor. The full read
      * needs a current same-site proof for every booked parcel in the same transaction. */
@@ -23,13 +23,17 @@ public interface PendingCodBookings {
         void requireReleased(Object resource, String environment, UUID shipment, List<UUID> parcels);
     }
 
-    record Booking(UUID shipment, UUID organization, UUID quote, UUID operation, CodSelection selection,
+    record Booking(UUID shipment, UUID organization, UUID personalAccountId, UUID quote, UUID operation, CodSelection selection,
                    List<UUID> parcels) {
+        public Booking(UUID shipment, UUID organization, UUID quote, UUID operation, CodSelection selection, List<UUID> parcels) {
+            this(shipment, organization, null, quote, operation, selection, parcels);
+        }
         public Booking {
+            if ((organization == null) == (personalAccountId == null)) throw new IllegalArgumentException("COD_OWNER_INVALID");
             Objects.requireNonNull(selection);
             parcels = parcels.stream().sorted().toList();
             if (parcels.isEmpty() || parcels.stream().distinct().count() != parcels.size()
-                    || List.of(shipment, organization, quote, operation).contains(new UUID(0, 0))
+                    || List.of(shipment, organization == null ? personalAccountId : organization, quote, operation).contains(new UUID(0, 0))
                     || parcels.contains(new UUID(0, 0))) throw new IllegalArgumentException("COD_BOOKING_INVALID");
         }
         @Override public String toString() { return "CodBooking[redacted]"; }

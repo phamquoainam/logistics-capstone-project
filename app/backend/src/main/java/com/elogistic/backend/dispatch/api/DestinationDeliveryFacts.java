@@ -27,6 +27,11 @@ public interface DestinationDeliveryFacts {
             return receiving==null && currentMovementId!=null && !currentMovementId.equals(new UUID(0,0))
                 && custodyVersion>=4 && custodyVersion%2==0 && completedLegs==(custodyVersion-2)/2;
         }
+        /** A Pickup intake alone is never a receiving proof. V112 counts legs after the v2 Station receipt. */
+        public boolean receivedPickup() {
+            return receiving != null && custodyVersion >= 4 && custodyVersion % 2 == 0
+                    && completedLegs == (custodyVersion - 2) / 2;
+        }
         /** TEST V106 retains the current movement, but never offers Pickup intake,
          * Handback or reverse Receiving as a last-mile delivery receipt. */
         public boolean nonDeliveryReceipt() {

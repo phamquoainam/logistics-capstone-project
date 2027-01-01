@@ -11,21 +11,23 @@ import java.util.Set;
 import java.util.UUID;
 
 /** DEC-19 daily cutoff. This calendar neither posts entries nor authorizes a match or a payment. */
-public record CodReconciliationDay(LocalDate date, ZoneId zone) {
+public record CodReconciliationDay(LocalDate date, ZoneId zone, Instant start, Instant cutoff) {
+    public CodReconciliationDay(LocalDate date, ZoneId zone) {
+        this(date,zone,date.atStartOfDay(zone).toInstant(),date.plusDays(1).atStartOfDay(zone).toInstant());
+    }
+
     public CodReconciliationDay {
         Objects.requireNonNull(date);
         Objects.requireNonNull(zone);
-        if (!date.atStartOfDay(zone).isBefore(date.plusDays(1).atStartOfDay(zone))) {
-            throw new IllegalArgumentException("Nonexistent business date");
+        Instant midnight=date.atStartOfDay(zone).toInstant();
+        if (start.isAfter(midnight) || !cutoff.isAfter(midnight)
+                || cutoff.isAfter(date.plusDays(1).atStartOfDay(zone).toInstant())) {
+            throw new IllegalArgumentException("Invalid reconciliation window");
         }
     }
 
-    public Instant start() {
-        return date.atStartOfDay(zone).toInstant();
-    }
-
-    public Instant cutoff() {
-        return date.plusDays(1).atStartOfDay(zone).toInstant();
+    public boolean early() {
+        return cutoff.isBefore(date.plusDays(1).atStartOfDay(zone).toInstant());
     }
 
     /** Use authoritative times. Never fill missing recording times from the clock or the event. */

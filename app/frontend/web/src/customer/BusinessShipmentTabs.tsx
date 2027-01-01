@@ -7,7 +7,7 @@ import type { BusinessContext } from './business-data';
 import { ShipmentPickup } from './ShipmentPickup';
 import { ShipmentReturn } from './ShipmentReturn';
 import { ShipmentCodStatus } from './MerchantStatement';
-import { showStatements } from './merchant-statement-target';
+import { showStatements, unifiedCod } from './merchant-statement-target';
 import './shipment-return.css';
 import { pickupTimeLabel } from './PickupSchedule';
 import { pilotMoney } from './PilotShipping';
@@ -80,8 +80,12 @@ export function BusinessShipmentTabs({ data, context, tab, change, download, bus
         </div>)}
         <div className="pb-total"><span>Cước đã xác nhận</span><strong>{pilotMoney(data.obligation.amountVnd)}</strong></div>
         <p>Giá trị khai báo không phải COD hoặc tiền đã thu. Xem nghĩa vụ cước hiện tại trong Hành trình.</p>
-        {showStatements(context) && context.permissions.includes('shipment.draft.read') && context.permissions.includes('shipment.finance.read') &&
-          <ShipmentCodStatus key={[context.organizationId, context.membershipId, context.authorityVersion, s.id].join(':')} context={context} shipment={s.id} />}
+        {data.codAmountVnd !== undefined && context.permissions.includes('shipment.finance.read') &&
+          <div className="pb-fee-line"><span>COD khi giao hàng</span><strong>{pilotMoney(data.codAmountVnd)}</strong></div>}
+        {showStatements(context) && (!unifiedCod() || data.codAmountVnd !== undefined)
+          && context.permissions.includes('shipment.draft.read') && context.permissions.includes('shipment.finance.read') &&
+          <ShipmentCodStatus key={[context.organizationId, context.membershipId, context.authorityVersion, s.id].join(':')}
+            context={context} shipment={s.id} expectedVnd={data.codAmountVnd} />}
       </>}
       {tab === 'documents' && <><h2>Chứng từ vận đơn</h2><p>Nhãn PDF 100 × 150 mm có mã Code128 cho từng Parcel; giữ đầy đủ trang tiếp nối và nhận diện Local/Test trên tài liệu có thể in/lưu độc lập.</p>{canLabel ? <button type="button" className="pw-primary" disabled={busy} onClick={download}>{busy ? 'Đang tải…' : 'Tải nhãn tất cả kiện'}</button> : <p>Cần quyền đọc nhãn tại kho của vận đơn.</p>}<p>Nhãn không thay thế biên nhận Carrier, chứng từ thanh toán hoặc POD và không xác nhận đã bàn giao hay thu tiền.</p></>}
       {tab === 'support' && <><h2>Yêu cầu & hỗ trợ doanh nghiệp</h2><p>Gửi yêu cầu cho vận đơn này. Yêu cầu hỗ trợ không thay đổi cước, hành trình hay kết quả giao hàng.</p><ShipmentReturn shipment={s} context={context} /><Link className="pw-primary" to={organizationSupportLink(s.organizationId, 'tickets', s.id)}>Mở hỗ trợ doanh nghiệp</Link></>}

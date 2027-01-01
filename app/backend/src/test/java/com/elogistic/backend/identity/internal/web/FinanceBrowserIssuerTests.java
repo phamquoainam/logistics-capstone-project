@@ -18,6 +18,35 @@ import static org.mockito.Mockito.*;
 /** Dispatch tests with the real browser request binder. Mock issuer results do
  * not establish genuine financial source, permission, HTTP or money acceptance. */
 class FinanceBrowserIssuerTests {
+    @Test void unifiedFinanceRejectsRetargetingAliasExpiredAndAmbiguousDuty() {
+        var actor=UUID.randomUUID();
+        var person=UUID.randomUUID();
+        var alias=UUID.randomUUID();
+        var scope=UUID.randomUUID();
+        var key=UUID.randomUUID();
+        var from=java.time.Instant.parse("2026-12-31T00:00:00Z");
+        var action=com.elogistic.backend.identity.api.finance.FinanceDutyAdmission.Action.SETTLEMENT_PAYOUT;
+        var kind=com.elogistic.backend.identity.api.finance.FinanceDutyAdmission.Kind.PERSONAL;
+        var duty=new UnifiedFinanceIssuer.Duty(UUID.randomUUID(),1,actor,kind,scope,action,key,null,0,null,null,
+                from,from.plusSeconds(60),Set.of(UnifiedFinanceIssuer.Permission.COD_SETTLEMENT_READ,
+                UnifiedFinanceIssuer.Permission.COD_PAYOUT_EXECUTE),false);
+        var roster=new UnifiedFinanceIssuer.Roster("argopost_admin_uat_0123456789ab",UUID.randomUUID(),
+                Map.of(actor,person,alias,person),List.of(duty));
+        var target=new com.elogistic.backend.identity.api.finance.FinanceDutyAdmission.Target(action,scope,key,null,0);
+        assertEquals(duty,roster.select(actor,target,true));
+        duty.check(from);
+        assertThrows(SecurityException.class,()->duty.check(from.minusNanos(1)));
+        assertThrows(SecurityException.class,()->duty.check(from.plusSeconds(60)));
+        assertThrows(SecurityException.class,()->roster.select(actor,target,false));
+        assertThrows(SecurityException.class,()->roster.select(alias,target,true));
+        assertThrows(SecurityException.class,()->roster.distinct(actor,List.of(alias)));
+        assertThrows(SecurityException.class,()->roster.distinct(actor,List.of(UUID.randomUUID())));
+        assertThrows(SecurityException.class,()->roster.select(actor,
+                new com.elogistic.backend.identity.api.finance.FinanceDutyAdmission.Target(action,scope,UUID.randomUUID(),null,0),true));
+        var duplicates=new UnifiedFinanceIssuer.Roster(roster.database(),roster.realm(),roster.people(),List.of(duty,duty));
+        assertThrows(SecurityException.class,()->duplicates.select(actor,target,true));
+    }
+
     @SuppressWarnings({"rawtypes","unchecked"})
     @Test void reviewAndFreightKeepDifferentResourceKindsKeysAndOriginalRequest()throws Exception{
         var org=UUID.randomUUID();var obligation=UUID.randomUUID();var key=UUID.randomUUID();

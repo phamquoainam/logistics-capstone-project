@@ -26,5 +26,14 @@ public final class JdbcPilotShipmentStore implements PilotShipmentStore {
         return JdbcBookingTimestamp.resolve(jdbc, requestedAt);
     }
     @Override public void insert(Shipment s){joined();one(jdbc.update("INSERT INTO orders.pilot_shipment(id,owner_id,owner_type,code,draft_id,draft_version,booking_state,carrier_state,draft_snapshot,quote_snapshot,quote_id,total_vnd,created_at) VALUES (?,?,'PERSONAL',?,?,?,?,?,CAST(? AS jsonb),CAST(? AS jsonb),?,?,?)",s.id(),s.accountId(),s.code(),s.draftId(),s.draftVersion(),s.bookingState(),s.carrierState(),JSON.writeValueAsString(s.input()),BookingQuoteSnapshot.encode(s.quote()),s.quote().id(),s.totalVnd(),Timestamp.from(s.createdAt())));for(var p:s.parcels()){var f=p.facts();one(jdbc.update("INSERT INTO orders.pilot_parcel(id,shipment_id,parcel_number,description,quantity,weight_grams,length_mm,width_mm,height_mm,declared_value_vnd) VALUES (?,?,?,?,?,?,?,?,?,?)",p.id(),s.id(),p.parcelNumber(),f.description(),f.quantity(),f.weightGrams(),f.lengthMm(),f.widthMm(),f.heightMm(),f.declaredValueVnd()));}}
-    @Override public void receipt(UUID owner,UUID key,BookingReceipt r,Instant now){joined();one(jdbc.update("INSERT INTO orders.pilot_booking_receipt(owner_id,operation_key,draft_id,draft_version,quote_id,shipment_id,created_at) VALUES (?,?,?,?,?,?,?)",owner,key,r.draft(),r.version(),r.quote(),r.shipment(),Timestamp.from(now)));if(restrictions!=null)restrictions.initializeFresh(r.shipment(),key);}
+    @Override public void receipt(UUID owner,UUID key,BookingReceipt r,Instant now){
+        receipt(owner,key,r,now,null);
+    }
+    @Override public void receipt(UUID owner,UUID key,BookingReceipt r,Instant now,
+                                  com.elogistic.backend.pricing.api.BusinessQuotes.CodSelection cod){
+        joined();
+        if(cod!=null && restrictions==null) throw new IllegalStateException("COD_BOOKING_UNAVAILABLE");
+        one(jdbc.update("INSERT INTO orders.pilot_booking_receipt(owner_id,operation_key,draft_id,draft_version,quote_id,shipment_id,created_at) VALUES (?,?,?,?,?,?,?)",owner,key,r.draft(),r.version(),r.quote(),r.shipment(),Timestamp.from(now)));
+        if(restrictions!=null) restrictions.initializeFresh(r.shipment(),key,cod);
+    }
 }

@@ -289,3 +289,29 @@ Owner target: L017; source BC-082;BC-225; latest Owner portal scope, no new BC I
 Required behavior: Recipient pays locked COD via supported approved/simulated method; receipt ties amount/Shipment/attempt/Courier and collection proof, not remittance/settlement. Exact routes/DTO/permission/schema CONFIG/DECISION_REQUIRED before code.
 
 **AC-RECIPIENT-COD:** Given valid current actor/resource/state; When thực hiện workflow nguồn; Then COD immutable to recipient; duplicate collection/payment callback once; no DELIVERED→COLLECTED inference, no real money claim. Negative: wrong owner/revoked/expired/illegal state → no unauthorized effect/private disclosure. Evidence: real source-owner HTTP/PG + browser/channel; TEST-AB-RECIPIENT-COD PLANNED_NOT_EXECUTED. Dependencies: L015;L018.
+
+### Goal 4.1 — Thu hộ theo vận đơn cho Personal và Merchant
+
+Áp dụng cho REQ-AB-RECIPIENT-COD, BC-082, BC-161, BC-187, BC-225 và BC-285
+trong phạm vi LOCAL/TEST được Nam duyệt. Luồng mở rộng chỉ bật có chủ đích trên TEST.
+Giữ nguyên các giới hạn đối với mọi môi trường khác.
+
+- Dùng [lựa chọn COD đã khóa tại Quote](../005-pricing-contracts-quotation/spec.md#goal41-quote).
+  Số tiền thu hộ cho mỗi vận đơn là 1–5.000.000 VND với Personal và
+  1–10.000.000 VND với Merchant. Người thụ hưởng là chính chủ tài khoản đã xác minh
+  hoặc tổ chức của đơn, không chuyển cho người khác. Không tạo tổ chức thay cho cá nhân.
+- Booking tạo đúng một nghĩa vụ thu hộ cho toàn bộ kiện của vận đơn COD.
+  Đơn non-COD không tạo nghĩa vụ này. Pickup và Drop-off đều giữ chuỗi bàn giao
+  thực tế. Không thu COD lúc lấy hàng, nhận tại trạm hoặc giao thiếu kiện.
+- Courier có phân công còn hiệu lực chỉ ghi nhận thu tiền mặt mô phỏng khi giao
+  thành công, đủ POD hợp lệ và đúng số tiền của vận đơn. Phải có biên nhận thu
+  riêng. Hủy hợp lệ trước nhận hàng vô hiệu hóa nghĩa vụ tương ứng và giữ lịch sử.
+- Giữ phân quyền nộp quỹ, kiểm đếm và xử lý chênh lệch. Áp dụng cutoff DEC-19 và
+  [Spec019](../019-cod-reconciliation-merchant-settlement/spec.md) cho đối soát,
+  tạm giữ đúng nghĩa vụ, quyết toán và chi mô phỏng. Không kích hoạt DEC-09.
+
+**Nghiệm thu** trên cùng vận đơn xuyên suốt Pickup hoặc Drop-off, từ Booking đến
+sao kê. Đối chiếu UI, API và PostgreSQL cho cả hai loại chủ thể, kể cả đơn nhiều
+kiện, hủy, thiếu POD, sai phân công, chênh lệch, truy cập chéo tài khoản và tổ chức.
+Thử đồng thời, gửi lại và phục hồi sau mất phản hồi. Mỗi nghĩa vụ chỉ được thu,
+nộp và phân bổ một lần. Chưa xác nhận kết quả chi thì chưa hiển thị đã chi.

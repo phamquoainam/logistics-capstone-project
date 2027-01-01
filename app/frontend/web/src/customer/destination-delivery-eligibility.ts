@@ -39,7 +39,7 @@ function item(v: unknown, location: EligibilitySite, exact?: string): Eligibilit
   if (v.status !== (blocking ? 'INELIGIBLE' : reasons.length ? 'UNKNOWN' : 'ELIGIBLE')) throw invalid();
   const missingRoute = reasons.some(k => ['PHYSICAL_SOURCE_INCOMPLETE', 'BOOKED_ROUTE_UNAVAILABLE', 'BOOKED_ROUTE_INCOMPLETE'].includes(k));
   if (v.route === null ? !missingRoute : missingRoute || !keys(v.route, ['serviceCode', 'datasetVersion', 'destinationAreaCode']) || !Object.values(v.route).every(text)) throw invalid();
-  if (v.status === 'ELIGIBLE' && (location.type !== 'STATION' || v.custodyVersion < 3 || v.custodyVersion % 2 !== 1 || (v.route as EligibilityItem['route'])?.destinationAreaCode !== location.areaCode)) throw invalid();
+  if (v.status === 'ELIGIBLE' && (location.type !== 'STATION' || v.custodyVersion < 3 || (v.route as EligibilityItem['route'])?.destinationAreaCode !== location.areaCode)) throw invalid();
   return v as EligibilityItem;
 }
 export function parseEligibilityPage(v: unknown, requested: string, code: string, limit: number, after?: string, exact?: string): EligibilityPage {

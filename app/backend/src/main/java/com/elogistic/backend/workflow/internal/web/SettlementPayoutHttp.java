@@ -16,7 +16,7 @@ import org.springframework.core.env.Environment;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-/** TEST only. Record intent only, using a different underlying person from the approver. */
+/** TEST only. Separate the intent, optional simulated posting and receipt recovery transactions. */
 @RestController
 @Profile("customer")
 @ConditionalOnProperty(name="finance.settlement.payout.enabled",havingValue="true")
@@ -29,6 +29,12 @@ public final class SettlementPayoutHttp {
     private final ReconciliationHttpGuard guard;
     private final Admission admission;
     private final CodSettlementPayout payouts;
+    private CodSettlementPayout.Simulation simulation;
+
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    void simulation(CodSettlementPayout.Simulation simulation) {
+        this.simulation=simulation;
+    }
 
     public SettlementPayoutHttp(@Qualifier("financeRequests") StaffRequestContext requests,
                                      Admission admission, CodSettlementPayout payouts, Environment env) {
@@ -37,14 +43,26 @@ public final class SettlementPayoutHttp {
         this.payouts=Objects.requireNonNull(payouts);
     }
 
-    @PostMapping(value="/api/v1/finance-operations/organizations/{organizationId}/settlements/payout",
+    @PostMapping(value={"/api/v1/finance-operations/organizations/{organizationId}/settlements/payout",
+            "/api/v1/finance-operations/beneficiaries/{organizationId}/settlements/payout"},
             consumes="application/json",produces="application/json")
     public ResponseEntity<SettlementReceiptHttp.View> payout(@PathVariable String organizationId, HttpServletRequest http) {
         var session=guard.authenticate(http);
         var original=SettlementReceiptHttp.writeCommand(organizationId,http,Action.PAYOUT);
-        var body=admission.payout(session,original.command(),access ->
-                SettlementReceiptHttp.verified(original,payouts.requestApproved(access,original)));
-        return ReconciliationHttpGuard.response(200).body(Objects.requireNonNull(body));
+        var intent=admission.payout(session,original.command(),access -> {
+            var receipt=payouts.requestApproved(access,original);
+            SettlementReceiptHttp.verified(original,receipt);
+            return receipt;
+        });
+        if (simulation!=null && intent.stage()==com.elogistic.backend.finance.api.CodSettlementHistory.Stage.PAYOUT_REQUESTED) {
+            admission.payout(session,original.command(),access -> {
+                simulation.post(access,intent);
+                return Boolean.TRUE;
+            });
+            var result=admission.payout(session,original.command(),access -> simulation.recover(access,original));
+            return ReconciliationHttpGuard.response(200).body(SettlementReceiptHttp.verified(original,result));
+        }
+        return ReconciliationHttpGuard.response(200).body(SettlementReceiptHttp.verified(original,intent));
     }
 
     @ExceptionHandler(Exception.class)

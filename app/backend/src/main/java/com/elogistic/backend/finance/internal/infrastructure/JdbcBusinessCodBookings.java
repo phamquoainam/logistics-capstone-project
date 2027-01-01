@@ -15,6 +15,7 @@ public final class JdbcBusinessCodBookings implements CodBookings {
     private final DataSource source;
     private final JdbcTemplate jdbc;
     private final String environment;
+    private final boolean unified;
     private final java.util.Optional<FreshCoverage> coverage;
 
     /** TEST composition only. The issuing source keeps its own guards through commit.
@@ -32,7 +33,14 @@ public final class JdbcBusinessCodBookings implements CodBookings {
     }
 
     public JdbcBusinessCodBookings(DataSource source, String environment, java.util.Optional<FreshCoverage> coverage) {
+        this(source, environment, coverage, false);
+    }
+
+    public JdbcBusinessCodBookings(DataSource source, String environment,
+            java.util.Optional<FreshCoverage> coverage, boolean unified) {
         this.coverage=Objects.requireNonNull(coverage);
+        this.unified=unified;
+        if (unified && coverage.isEmpty()) throw unavailable();
         if (coverage.isPresent() && !"TEST".equals(environment)) throw unavailable();
         this.source = Objects.requireNonNull(source);
         this.jdbc = new JdbcTemplate(source);
@@ -49,19 +57,21 @@ public final class JdbcBusinessCodBookings implements CodBookings {
         var terms = new Terms(reference, captured.shipmentId(), captured.quoted(),
                 captured.policyVersion(), captured.parcelIds());
         tx.requireCurrent();
+        if (!unified && captured.personalAccountId() != null) throw unavailable();
+        UUID beneficiary = unified ? CodBeneficiaries.bindFresh(jdbc, captured) : captured.organizationId();
         int count = jdbc.update("""
             INSERT INTO finance.cod_obligation
                 (id,revision,shipment_id,quote_id,organization_id,booking_operation_key,
                  environment,policy_version,amount_vnd,currency)
             VALUES (?,?,?,?,?,?,?,?,?,?)
             """, reference.id(), reference.version(), terms.shipmentId(), captured.quoteId(),
-            captured.organizationId(), captured.operationKey(), environment, terms.policyVersion(),
+            beneficiary, captured.operationKey(), environment, terms.policyVersion(),
             terms.expected().minorUnits(), terms.expected().currency());
         var holder=tx.requireCurrent();
         try {
             if (count!=1) throw unavailable();
             coverage.ifPresent(issuer -> {
-                issuer.bindBooking(holder,captured.organizationId(),terms);
+                issuer.bindBooking(holder,beneficiary,terms);
                 tx.requireCurrent();
                 // A returned callback alone cannot attest that a document was persisted.
                 if (!Boolean.TRUE.equals(jdbc.queryForObject("""
@@ -69,7 +79,7 @@ public final class JdbcBusinessCodBookings implements CodBookings {
                         WHERE organization_id=? AND shipment_id=? AND obligation_id=?
                           AND kind='COVERAGE' AND revision=1 AND environment='TEST'
                           AND policy_version='DEC-19' AND xmin=pg_current_xact_id()::xid)
-                    """,Boolean.class,captured.organizationId(),terms.shipmentId(),reference.id())))
+                    """,Boolean.class,beneficiary,terms.shipmentId(),reference.id())))
                     throw unavailable();
             });
             if (!captured.equals(proof.requireCurrent(tx.requireCurrent(), reference))) throw unavailable();

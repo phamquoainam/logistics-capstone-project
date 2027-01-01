@@ -67,3 +67,8 @@
   .rc-period .rc-reference { padding-inline: 14px; }
   .rc-period .fc-table th[scope=row] { min-width: 160px; }
 }
+
+.rc-key { display: grid; gap: 8px; max-width: 32rem; margin-block: 16px; font-weight: 600; }
+.rc-key input { min-height: 44px; padding-inline: 12px; border: 1px solid currentColor; border-radius: 8px; min-width: 0; }
+.rc-key span { font-size: .875rem; font-weight: 400; }
+.rc-scope { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 16px; overflow-wrap: anywhere; }

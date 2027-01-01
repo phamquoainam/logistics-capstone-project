@@ -457,6 +457,16 @@ test('preview refuses contradictory money, missing digest, stale day or extra ev
   }
 });
 
+test('preview accepts a server DEMO cutoff only inside the selected Vietnam business day', () => {
+  for (const demoCutoff of ['2026-12-16T17:00:01Z', '2026-12-17T16:59:59.999999Z']) {
+    expect(previewSummary({ ...summary, demoCutoff }, businessDate).demoCutoff).toBe(demoCutoff);
+  }
+  for (const demoCutoff of [null, undefined, 0, '2026-12-16T16:59:59Z', '2026-12-17T17:00:00Z',
+    '2026-12-17T01:00:00', '2026-12-17T25:00:00Z', '2026-12-17T01:00:00.1111111Z']) {
+    expect(() => previewSummary({ ...summary, demoCutoff }, businessDate)).toThrow('RESPONSE_INVALID');
+  }
+});
+
 test('preview sends only the selected day and drops data after expiry or a cacheable response', async () => {
   const reply = () => Response.json(summary, { headers: { 'Cache-Control': 'no-store' } });
   const { calls, client } = transport(reply);
@@ -478,7 +488,7 @@ test('preview sends only the selected day and drops data after expiry or a cache
 });
 
 function transport(respond: () => Response = () => Response.json(data, { headers: { 'Cache-Control': 'no-store' } }),
-  account: () => string = () => a) {
+  account: () => string = () => a, personal = false) {
   const calls: { path: string; init: RequestInit }[] = [];
   let now = Date.parse('2026-12-18T08:00:00Z');
   const client = reconciliationSession(org, { now: () => now, lock: work => work(), fetch: async (input, init) => {
@@ -489,7 +499,7 @@ function transport(respond: () => Response = () => Response.json(data, { headers
       expiresAt: new Date(now + 300000).toISOString() });
     if (path.endsWith('/logout')) return new Response(null, { status: 204 });
     return respond();
-  } });
+  } }, personal);
   return { client, calls, expire: () => { now += 300000; } };
 }
 test('R24 uses only a bound Finance session, exact read route and no command key or query', async () => {
@@ -537,6 +547,27 @@ test('R24 discards responses after logout or expiry and refuses cacheable report
 
 const reviewed = { businessDate, lineCount: 2, matchedCount: 0, matchedVnd: '0', snapshotDigest: 'ab'.repeat(32) };
 const safe = (value: unknown, status = 200) => Response.json(value, { status, headers: { 'Cache-Control': 'no-store' } });
+
+test('personal close binds the assigned key and the opaque beneficiary through recovery', async () => {
+  let step = 0;
+  const { client, calls } = transport(() => {
+    if (++step === 1) return safe(reviewed);
+    if (step === 2) throw new TypeError();
+    return safe(period);
+  }, () => a, true);
+  await client.start();
+  const preview = await client.preview(businessDate);
+  expect(() => client.close(preview, '')).toThrow();
+  await expect(client.close(preview, b)).rejects.toMatchObject({ code: 'OUTCOME_UNKNOWN' });
+  expect(await client.recover()).toEqual(period);
+  const actions = calls.filter(c => c.path.includes('finance-operations'));
+  const base = '/api/v1/finance-operations/beneficiaries/' + org + '/reconciliation/';
+  expect(actions.map(c => c.path)).toEqual(['preview', 'close', 'receipt'].map(s => base + s));
+  for (const { init } of actions.slice(1)) {
+    expect(new Headers(init.headers).get('Idempotency-Key')).toBe(b);
+    expect(JSON.parse(String(init.body))).toEqual({ businessDate, snapshotDigest: reviewed.snapshotDigest });
+  }
+});
 
 test('close binds one reviewed snapshot and can only recover the same key after response loss', async () => {
   let phase = 0;

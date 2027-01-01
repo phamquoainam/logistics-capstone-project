@@ -47,22 +47,25 @@ public final class JdbcPreIntakeCancellations implements PreIntakeCancellations,
 
     private boolean lockAndCheck(UUID shipment, List<UUID> parcels) {
         jdbc.execute("SELECT pg_advisory_xact_lock(730021,1)");
-        // The closed writer excludes historical/COD/Pickup Bookings from cancellation.
+        // Only V123 also admits covered COD Drop-off. Pickup owns its separate cancellation receipt.
         // Prove that exclusion without blocking their ordinary Intake or status read.
         var rows=jdbc.query("""
-                SELECT p.id, (s.xmin::text::bigint>g.xmin::text::bigint
+                SELECT p.id, (s.xmin::text::bigint>coalesce(scope.boundary,g.xmin::text::bigint)
                     AND s.xmin<>pg_current_xact_id()::xid
-                    AND to_jsonb(q)->>'cod_selection' IS NULL
+                    AND (to_jsonb(q)->>'cod_selection' IS NULL OR scope.boundary IS NOT NULL)
                     AND to_jsonb(q)->>'pickup_selection' IS NULL
                     AND nullif(btrim(q.drop_off_code),'') IS NOT NULL) AS eligible
                 FROM orders.pilot_shipment s
                 JOIN pricing.pilot_quote q ON q.id=s.quote_id AND q.consumed_by=s.id
                 JOIN orders.pilot_parcel p ON p.shipment_id=s.id
                 JOIN pg_proc g ON g.oid='orders.guard_shipment_action()'::regprocedure
+                CROSS JOIN LATERAL (SELECT substring(obj_description(g.oid,'pg_proc')
+                     FROM '^V123 PRE_INTAKE_CANCEL_TEST ([0-9]{1,10})$')::bigint AS boundary) scope
                 WHERE s.id=? AND s.booking_state='CONFIRMED' AND s.xmin<>pg_current_xact_id()::xid
                   AND (current_database() ~ '^task_c_[a-f0-9]{32}$' OR current_database()=?)
                   AND pg_current_xact_id()::text::bigint<4294967296 AND g.xmin::text::bigint>2
-                  AND obj_description(g.oid,'pg_proc')='V95.21 PRE_INTAKE_CANCEL_TEST'
+                  AND (obj_description(g.oid,'pg_proc')='V95.21 PRE_INTAKE_CANCEL_TEST'
+                       OR (scope.boundary>2 AND scope.boundary<g.xmin::text::bigint))
                   AND NOT g.prosecdef AND NOT has_function_privilege(g.oid,'EXECUTE')
                   AND (SELECT count(*) FROM pg_trigger t WHERE t.tgfoid=g.oid AND t.tgenabled='O'
                         AND t.tgname IN ('action_request','action_item','action_complete',
@@ -77,6 +80,10 @@ public final class JdbcPreIntakeCancellations implements PreIntakeCancellations,
                         WHEN s.owner_type='BUSINESS' AND s.quote_snapshot->'codSelection'=to_jsonb(q)->'cod_selection'
                           AND s.quote_snapshot->'codSelection'->>'policyVersion'='BUSINESS_COD_CASH_V1'
                           THEN 'BUSINESS_COD_CASH_V1'
+                        WHEN scope.boundary IS NOT NULL AND s.owner_type='PERSONAL'
+                          AND s.quote_snapshot->'codSelection'=to_jsonb(q)->'cod_selection'
+                          AND s.quote_snapshot->'codSelection'->>'policyVersion'='PERSONAL_COD_CASH_V1'
+                          THEN 'PERSONAL_COD_CASH_V1'
                       END))
                 ORDER BY p.id
                 """,(rs,n)->Map.entry(rs.getObject(1,UUID.class),rs.getBoolean(2)),shipment,databaseBinding);

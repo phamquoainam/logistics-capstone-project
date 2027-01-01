@@ -18,7 +18,7 @@ final class ReconciliationDeliveryBridge implements ReconciliationDeliveryEviden
         return access -> source.requirePending(resource -> {
             var due = access.requireCurrent(resource);
             return new CodReconciliationDeliveryReads.Pending(due.organization(),due.shipment(),
-                    due.obligation(),due.quote(),due.bookingKey());
+                    due.obligation(),due.quote(),due.bookingKey(),due.personalAccount());
         });
     }
 
@@ -28,7 +28,7 @@ final class ReconciliationDeliveryBridge implements ReconciliationDeliveryEviden
             return new CodReconciliationDeliveryReads.Collection(receipt.organization(), receipt.shipment(),
                     receipt.obligation(), receipt.collection(), receipt.group(), receipt.courier(), receipt.collectedAt(),
                     receipt.items().stream().map(i -> new CodReconciliationDeliveryReads.Item(
-                            i.parcel(), i.attempt(), i.pod())).toList());
+                            i.parcel(), i.attempt(), i.pod())).toList(), receipt.personalAccount());
         });
         return facts.stream().map(row -> new Time(row.parcel(), row.deliveredAt(),
                 row.terminalRecordedAt().isAfter(row.deliveryRecordedAt())

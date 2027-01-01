@@ -24,11 +24,16 @@ public final class JdbcDestinationDeliveryFacts implements DestinationDeliveryFa
         .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
         .enable(DeserializationFeature.FAIL_ON_MISSING_CREATOR_PROPERTIES).enable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES).build();
     private final DataSource source;private final JdbcTemplate jdbc;private final boolean enabled;private final String environment;
+    private final boolean pickupRelease;
     private record Physical(Object holder,Connection connection) {}
     private record Actor(UUID account,UUID session,long security,UUID request) {}
     private record Query(UUID parcelId,UUID after,int limit) {}
     private record Detail(UUID parcelId) {}
     public JdbcDestinationDeliveryFacts(DataSource source,boolean enabled,String environment){
+        this(source,enabled,environment,false);
+    }
+    public JdbcDestinationDeliveryFacts(DataSource source,boolean enabled,String environment,boolean pickupRelease){
+        this.pickupRelease = pickupRelease && "TEST".equals(environment);
         this.source=Objects.requireNonNull(source);this.jdbc=new JdbcTemplate(source);jdbc.setQueryTimeout(5);
         this.environment=environment;this.enabled=enabled&&Set.of("LOCAL","TEST").contains(Objects.toString(environment,""));
     }
@@ -90,7 +95,9 @@ public final class JdbcDestinationDeliveryFacts implements DestinationDeliveryFa
             else if(item.pickupArrival()){
                 if(!"TEST".equals(environment))throw fail(ELIGIBILITY_UNAVAILABLE);
             }
-            else if(item.custodyVersion()%2!=1||item.completedLegs()!=(item.custodyVersion()-1)/2)throw fail(ELIGIBILITY_UNAVAILABLE);
+            else if (!(pickupRelease && item.receivedPickup()) &&
+                    (item.custodyVersion()%2!=1 || item.completedLegs()!=(item.custodyVersion()-1)/2))
+                throw fail(ELIGIBILITY_UNAVAILABLE);
             else if(item.custodyVersion()==1){if(item.currentMovementId()!=null||r!=null)throw fail(ELIGIBILITY_UNAVAILABLE);}
             else{
                 if(!id(item.currentMovementId())||r==null||!id(r.receiptId())||!item.currentMovementId().equals(r.movementId())

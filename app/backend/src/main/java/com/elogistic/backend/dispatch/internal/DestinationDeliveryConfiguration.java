@@ -13,6 +13,8 @@ public class DestinationDeliveryConfiguration {
             &&env.getProperty("shipping.pilot.destination-delivery-read-enabled",Boolean.class,false);
     }
     @Bean DestinationDeliveryFacts destinationDeliveryFacts(DataSource source,Environment env){
-        return new JdbcDestinationDeliveryFacts(source,enabled(env),env.getProperty("shipping.pilot.environment","DISABLED"));
+        return new JdbcDestinationDeliveryFacts(source,enabled(env),env.getProperty("shipping.pilot.environment","DISABLED"),
+                env.matchesProfiles("test & !prod & !production & !demo & !migration")
+                        && env.getProperty("shipping.pilot.unified-cod-enabled",Boolean.class,false));
     }
 }

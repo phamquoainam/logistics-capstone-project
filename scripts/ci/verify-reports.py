@@ -485,6 +485,7 @@ CUSTOMER_ADMISSION_UNIT_REQUIRED['identity.internal.infrastructure.SmtpCustomerD
 CUSTOMER_ADMISSION_UNIT_REQUIRED['orders.internal.domain.ShippingPreparationTests'] = ['normalizesIndependentSnapshotsWithoutClaimingServiceEligibility', 'rejectsInvalidIntegersContactsAndParcelCount', 'preparationValidationDoesNotActivateCandidateCommercialLimits']
 CUSTOMER_ADMISSION_UNIT_REQUIRED['pricing.internal.domain.RoadTariffCalculationTests'] = ['calculatesApprovedPerParcelFeesFromVersionedRulesWithExactUnits', 'enforcesEveryApprovedBoundaryWithoutImplyingPayment']
 CUSTOMER_ADMISSION_UNIT_REQUIRED['pricing.internal.application.PilotQuoteSnapshotTests'] = [
+    'personalCodKeepsFreightAndRequiresSameActivePolicyAtBooking',
     'laterTariffAffectsNewQuotesWhileIssuedQuoteKeepsPriceUntilTtl',
     'ttlRemainsExclusiveAndClockBeforeIssuanceIsDenied',
     'historicalSnapshotDoesNotBypassOwnerRevocationOrDraftVersion',
@@ -1315,6 +1316,7 @@ DESTINATION_PHYSICAL_UNIT_REQUIRED = {
         'initialIntakeAndReceivedFactsStayDistinctWithoutEligibilityOrBusinessWrites',
         'physicalTotalsCannotHideRowsOrInventAnotherPage',
         'isolatedPickupArrivalRequiresOneLegPerPairAndCannotSupplyDeliveryAuthority',
+        'unifiedTestRequiresFinalLinehaulEvidenceForEvenPickupVersions',
         'unknownDuplicateTrailingAndMissingJsonCannotBecomeAValidSource',
         'contradictoryChainReceiptRouteAndVersionMetadataCannotProveHoldings',
         'exactCurrentBindingsAndCallbackLifetimeCannotBeEscaped',
@@ -2263,7 +2265,13 @@ REQUIRED[BASE + 'finance.internal.infrastructure.JdbcCourierCodCollectionsTests'
     'sameKeyDifferentPayloadAndSecondKeyCannotCollectAgain',
     'staleObligationIncorrectCashOrForeignPodPreventsCompletion',
 ]
+REQUIRED[BASE + 'finance.internal.infrastructure.CodHistoryTests'] = [
+    'oneDeductionForTheWholePeriodOnlyConfirmedSuccessPaysAndUnallocatedCashRemainsSeparate',
+    'totalsSpanPagesAndDuplicatesFailClosed',
+]
 REQUIRED[BASE + 'finance.internal.infrastructure.JdbcCourierCodPendingTests'] = [
+    'rejectMixedOwnerScopeOrWrongCashPolicyAndEnforceBothCeilings',
+    'personalTermsBindOneScopeForAllParcels',
     'deniesMissingPermissionWrongSiteOrRevocationDuringRead',
     'deniesUnjoinedReadOnlyWrongIsolationAndEnvironmentWrites',
     'dispatchRequiresAnUncollectedObligationThroughCommitWithoutEscapingTheProof',
@@ -2338,6 +2346,11 @@ REQUIRED[BASE + 'finance.internal.infrastructure.JdbcOriginalCodReceiptsTests'] 
     'unconfirmedCashOrMismatchedAmountNeverProvesPayment',
 ]
 REQUIRED[BASE + 'finance.internal.infrastructure.ReconciliationJournalTests'] = [
+    'earlyCutoffRequiresBothExactOriginsAndTheUnifiedTestComposition',
+    'earlyPreviewBindsExactDatabaseTimeAndReplaysOnlyAfterACommittedClose',
+    'exactCutoffExcludesLatePodRecordingAndRolledBackPreviewCannotClose',
+    'midnightInvalidatesAnEarlyPreviewAndRequiresANewDailySnapshot',
+    'unifiedJournalExcludesConfirmedCancellationsAndRejectsConflictingCash',
     'batchSourceNeedsCompleteIndependentOpening',
     'closesEligibleLinesWhenAnotherShipmentIsOnHold',
     'bindsExactCashParticipantsAndRetainsIndependentPendingLinesWithoutClosing',
@@ -2378,6 +2391,7 @@ REQUIRED[BASE + 'finance.internal.infrastructure.ReconciliationJournalTests'] = 
     'stopsOnIncompleteOrSubstitutedReceiptsAndUnverifiedSources',
 ]
 REQUIRED[BASE + 'finance.internal.infrastructure.SettlementPeriodTests'] = [
+    'unifiedFinanceUsesOneJournalAndRequiresExplicitTestActivation',
     'paysOnlyClearShipmentsFromOneThreeItemRemittance',
     'reviewedSettlementPaysTwoDistinctFreightsOnceAndExcludesHeldShipment',
     'approvalRejectsUnverifiedReplacedOrStaleInputsEvenAtSameNet',
@@ -2492,6 +2506,7 @@ REQUIRED[BASE + 'workflow.internal.web.FinanceReviewIngressHttpTests'] = [
     'freightUsesOnlyTheAdmittedBindingAndOriginalReviewForApprovalAndRecovery',
 ]
 REQUIRED[BASE + 'identity.internal.web.FinanceBrowserIssuerTests'] = [
+    'unifiedFinanceRejectsRetargetingAliasExpiredAndAmbiguousDuty',
     'reviewAndFreightKeepDifferentResourceKindsKeysAndOriginalRequest',
     'controlsRequireSeparateFiniteRecordAndOriginalReceiptIssuers',
     'routesKeepOrganizationActionOriginalKeyAndCurrentBrowserRequest',
@@ -2551,6 +2566,8 @@ REQUIRED[BASE + 'orders.internal.infrastructure.PilotLabelTests'] += [
     'businessCodLabelIndicatesCollectionWithoutContactMoneyOrPaymentClaim',
 ]
 REQUIRED[BASE + 'workflow.internal.BusinessCodQuotePolicyTests'] = [
+    'personalCodCapsAndExclusivePolicyWindowRemainSeparateFromMerchantTerms',
+    'pickupCodNeedsExplicitActivationAndExistingMerchantPermissions',
     'bookingRequiresConsumedSnapshotAndSamePolicyThroughCommit',
     'changingAmountRequiresANewQuoteAndCannotReplaceTheFrozenSelection',
     'deniesOtherMerchantFacilityAndPreparationRevision',
@@ -2717,6 +2734,8 @@ REQUIRED[BASE + 'workflow.internal.OperationsDashboardTests'] = [
     'siteReadRejectsForeignChangedAndExpiredScope',
 ]
 REQUIRED[BASE + 'workflow.internal.web.MerchantStatementHttpTests'] = [
+    'personalAdmitsVerifiedSubjectOnlyAndRejectsOrganizationOrAnotherAccount',
+    'historyRequiresAllThreeOrganizationWideScopesAndRejectsSubstitution',
     'shipmentRequiresBothCurrentScopesAndExactDocument',
     'distinguishesAbsenceFromUnavailableAndExpiresScopedReader',
     'hidesSubstitutedDocumentAndDoesNotLeakFailureDetails',
@@ -2735,6 +2754,7 @@ REQUIRED[BASE + 'workflow.internal.web.NonCodCollectionModeTestHostTests'] = [
     'rejectsCodMissingReleaseWrongBindingAndLateRevocation',
 ]
 REQUIRED[BASE + 'workflow.internal.web.ReconciliationReceiptHttpTests'] = [
+    'previewOnlyDisclosesTheServerCutoffAndRejectsCallerSelectedTime',
     'blocksAmbiguousSelectorsAndCallerSuppliedAuthorityBeforeLookup',
     'blocksInvalidPageAndDisallowsSupplyingReceiptKeysToHistory',
     'closeNeverAcceptsCallerTotalsDuplicateKeysQueryOrInvalidAuthorization',
@@ -2800,6 +2820,7 @@ PICKUP_COMPOSITION_REQUIRED = {
         'policyOrEnvironmentDriftDisablesTheOriginalScope',
     ],
     BASE + 'orders.internal.infrastructure.PickupBookingSnapshotTests': [
+        'combinedCodAndPickupKeepPrivateProofsAndNeverQualifyAsOrdinaryDelivery',
         'privatePersonalAndBusinessSnapshotsRoundTripWithoutPublicDisclosure',
         'dropOffJsonStaysClosedAndOnlyExplicitPickupChangesFingerprintInput',
         'ambiguousMethodSubstitutedOriginAndMissingFeeAreDenied',
@@ -2964,7 +2985,7 @@ PICKUP_COMPOSITION_REQUIRED = {
         'selectionConflictsReturnSafeReasonsWithoutRecordingActivity',
     ],
     BASE + 'workflow.internal.web.PickupShippingTests': [
-        'roadServiceDoesNotReplacePickupOrPermitPickupWithCod',
+        'roadServicePreservesPickupAndExplicitCodWithoutAddingBookingFields',
         'exactSlotChoiceDistinguishesPickupFromLegacyDropOff',
         'invalidOrCallerPricedSelectionsCannotFallBackToDropOff',
         'quoteResponsesHideRoutingProofAndFailuresDoNotExposeInternalData',
@@ -3418,6 +3439,10 @@ REQUIRED[BASE + 'workflow.internal.web.RoadBookingTests'] = [
 REQUIRED[IDENTITY_GRANTS].insert(
     REQUIRED[IDENTITY_GRANTS].index('networkPersistentExceptionsPreserveFinanceAndAuthorization'),
     'roadServiceBookingIsolated',
+)
+REQUIRED[IDENTITY_GRANTS].insert(
+    REQUIRED[IDENTITY_GRANTS].index('roadServiceBookingIsolated'),
+    'unifiedCodPreservesTestBaseline',
 )
 
 if __name__ == '__main__':

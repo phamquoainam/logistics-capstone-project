@@ -67,22 +67,23 @@ public final class JdbcPilotQuoteStore implements PilotQuoteStore {
         private final String dropOff;
         private final String pickup;
         private final String cod;
+        private final String pickupCod;
 
         QuoteInsert(String columns, String values) {
             String prefix = "INSERT INTO pricing.pilot_quote(" + columns;
             dropOff = prefix + ") VALUES (" + values + ")";
             pickup = prefix + ",pickup_selection) VALUES (" + values + ",?::jsonb)";
+            pickupCod = prefix + ",pickup_selection,cod_selection) VALUES (" + values + ",?::jsonb,?::jsonb)";
             cod = prefix + ",cod_selection) VALUES (" + values + ",?::jsonb)";
         }
 
-        int writeCod(JdbcTemplate db, com.elogistic.backend.pricing.api.BusinessQuotes.CodSelection selection, Object... values) {
-            if (this != BUSINESS || selection == null) throw new IllegalArgumentException("BUSINESS_COD_REQUIRED");
-            Object[] bound = Arrays.copyOf(values, values.length + 1);
-            bound[values.length] = JSON.writeValueAsString(selection);
-            return db.update(cod, bound);
-        }
-
-        int write(JdbcTemplate db, PickupSelection selection, Object... values) {
+        int write(JdbcTemplate db, PickupSelection selection, BusinessQuotes.CodSelection terms, Object... values) {
+            if (terms != null) {
+                Object[] bound = Arrays.copyOf(values, values.length + (selection == null ? 1 : 2));
+                if (selection != null) bound[values.length] = pickupJson(selection);
+                bound[bound.length-1] = JSON.writeValueAsString(terms);
+                return db.update(selection == null ? cod : pickupCod, bound);
+            }
             if (selection == null) return db.update(dropOff, values);
             Object[] bound = Arrays.copyOf(values, values.length + 1);
             bound[values.length] = JSON.writeValueAsString(selection);
@@ -106,10 +107,10 @@ public final class JdbcPilotQuoteStore implements PilotQuoteStore {
         throw new IllegalStateException("PILOT_QUOTE_SNAPSHOT_INVALID");
     }
 
-    private static Quote row(ResultSet r,int ignored)throws SQLException{try{return new Quote(r.getObject("id",UUID.class),r.getObject("owner_id",UUID.class),r.getObject("draft_id",UUID.class),r.getLong("draft_version"),r.getString("tariff_version"),new Route(r.getString("coverage_version"),r.getString("origin_code"),r.getString("destination_code"),r.getString("classification"),r.getString("drop_off_code")),Arrays.asList(JSON.readValue(r.getString("parcel_facts"),Parcel[].class)),Arrays.asList(JSON.readValue(r.getString("fee_lines"),Line[].class)),r.getLong("total_vnd"),"SIMULATION_NOT_TAX_INVOICE",r.getTimestamp("created_at").toInstant(),r.getTimestamp("expires_at").toInstant(),r.getObject("consumed_by",UUID.class),JdbcPilotQuoteStore.readPickup(r));}catch(RuntimeException invalid){throw new IllegalStateException("PILOT_QUOTE_SNAPSHOT_INVALID");}}
+    private static Quote row(ResultSet r,int ignored)throws SQLException{try{return new Quote(r.getObject("id",UUID.class),r.getObject("owner_id",UUID.class),r.getObject("draft_id",UUID.class),r.getLong("draft_version"),r.getString("tariff_version"),new Route(r.getString("coverage_version"),r.getString("origin_code"),r.getString("destination_code"),r.getString("classification"),r.getString("drop_off_code")),Arrays.asList(JSON.readValue(r.getString("parcel_facts"),Parcel[].class)),Arrays.asList(JSON.readValue(r.getString("fee_lines"),Line[].class)),r.getLong("total_vnd"),"SIMULATION_NOT_TAX_INVOICE",r.getTimestamp("created_at").toInstant(),r.getTimestamp("expires_at").toInstant(),r.getObject("consumed_by",UUID.class),JdbcPilotQuoteStore.readPickup(r),JdbcBusinessQuotes.selection(r));}catch(RuntimeException invalid){throw new IllegalStateException("PILOT_QUOTE_SNAPSHOT_INVALID");}}
     @Override public Optional<Stored> byKey(UUID owner,UUID key){joined();return jdbc.query("SELECT * FROM pricing.pilot_quote WHERE owner_type='PERSONAL' AND owner_id=? AND operation_key=?",(r,n)->new Stored(row(r,n),r.getString("fingerprint_key_id"),r.getBytes("fingerprint")),owner,key).stream().findFirst();}
     @Override public Optional<Quote> find(UUID owner,UUID id,boolean lock){joined();return jdbc.query("SELECT * FROM pricing.pilot_quote WHERE owner_type='PERSONAL' AND owner_id=? AND id=?"+(lock?" FOR UPDATE":""),JdbcPilotQuoteStore::row,owner,id).stream().findFirst();}
-    @Override public void insert(Quote q,UUID key,String kid,byte[] hash){joined();var r=q.route();if(JdbcPilotQuoteStore.QuoteInsert.PERSONAL.write(jdbc, q.pickupSelection(),
+    @Override public void insert(Quote q,UUID key,String kid,byte[] hash){joined();var r=q.route();if(JdbcPilotQuoteStore.QuoteInsert.PERSONAL.write(jdbc, q.pickupSelection(), q.codSelection(),
                 q.id(),q.accountId(),q.draftId(),q.draftVersion(),q.tariffVersion(),r.datasetVersion(),r.originCode(),r.destinationCode(),r.classification(),r.dropOffCode(),JSON.writeValueAsString(q.parcels()),JSON.writeValueAsString(q.feeLines()),q.totalVnd(),Timestamp.from(q.createdAt()),Timestamp.from(q.expiresAt()),key,kid,hash)!=1)throw new IllegalStateException("PILOT_QUOTE_WRITE_REQUIRED");}
     @Override public void consume(UUID owner,UUID id,UUID shipment,Instant now){joined();if(jdbc.update("UPDATE pricing.pilot_quote SET consumed_by=?,consumed_at=? WHERE owner_id=? AND id=? AND consumed_by IS NULL AND expires_at>?",shipment,Timestamp.from(now),owner,id,Timestamp.from(now))!=1)throw new PilotQuoteFailure(PilotQuoteFailure.Code.QUOTE_CONSUMED);}
     @Override public String toString(){return "JdbcPilotQuoteStore[redacted]";}

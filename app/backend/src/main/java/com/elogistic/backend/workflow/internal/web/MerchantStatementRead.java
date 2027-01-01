@@ -20,6 +20,20 @@ final class MerchantStatementRead {
 
     static Optional<MerchantStatementReads.Progress> shipment(Scope scope, UUID organization, UUID shipment,
             MerchantStatementReads finance) {
+        return shipmentRead(scope, organization, access -> finance.shipment(access, shipment),
+                MerchantStatementReads.Progress::organization).filter(progress -> progress.account() == null
+                        && shipment.equals(progress.shipment()));
+    }
+
+    static MerchantStatementReads.History history(Scope scope, UUID organization, int page,
+            MerchantStatementReads finance) {
+        return shipmentRead(scope, organization, access -> Optional.of(finance.history(access, page)),
+                MerchantStatementReads.History::organization).filter(history -> history.account() == null
+                        && history.page() == page).orElseThrow(MerchantStatementRead::denied);
+    }
+
+    private static <T> Optional<T> shipmentRead(Scope scope, UUID organization,
+            Function<MerchantStatementReads.Access, Optional<T>> query, Function<T, UUID> ownerOf) {
         return read(scope, organization, access -> {
             MerchantStatementReads.Access shipmentAccess = () -> {
                 var org = access.requireOrganization();
@@ -28,11 +42,10 @@ final class MerchantStatementRead {
                 return org;
             };
             shipmentAccess.requireOrganization();
-            var found = finance.shipment(shipmentAccess, shipment);
+            var found = query.apply(shipmentAccess);
             shipmentAccess.requireOrganization();
             return found;
-        }, MerchantStatementReads.Progress::organization)
-                .filter(progress -> shipment.equals(progress.shipment()));
+        }, ownerOf);
     }
 
     private static <T> Optional<T> read(Scope scope, UUID organization,

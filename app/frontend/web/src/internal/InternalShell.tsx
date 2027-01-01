@@ -1,5 +1,5 @@
 import ArgoBrand from '../Brand';
-import { reconciliationTarget } from '../customer/reconciliation-target';
+import { reconciliationEnabled } from '../customer/reconciliation-target';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
@@ -130,7 +130,7 @@ function businessMenu(context: Props['contextLabel'], search: string) {
     ];
     const settlement: OpsEntry[] = [];
     if (journalTarget) fees.push(['/finance/cashier', 'Sổ nộp COD', 'receive']);
-    if (reconciliationTarget) {
+    if (reconciliationEnabled) {
       const route = '/finance/reconciliation';
       if (import.meta.env.VITE_RECONCILIATION_PREVIEW === 'TEST')
         fees.unshift([route + '?view=overview', 'Tổng quan', 'dashboard']);

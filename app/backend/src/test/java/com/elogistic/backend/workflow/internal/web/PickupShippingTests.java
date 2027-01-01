@@ -19,7 +19,7 @@ class PickupShippingTests {
                 + "\"ordinaryGoodsConfirmed\":true" + addition + "}"));
     }
 
-    @Test void roadServiceDoesNotReplacePickupOrPermitPickupWithCod() {
+    @Test void roadServicePreservesPickupAndExplicitCodWithoutAddingBookingFields() {
         var base = Map.of("originCode","SIM-A1","destinationCode","SIM-A2","ordinaryGoodsConfirmed",true);
         for (var code : java.util.List.of("ROAD_ECO","ROAD_EXPRESS")) {
             var body = mapper.valueToTree(base).deepCopy();
@@ -29,7 +29,10 @@ class PickupShippingTests {
             assertEquals(code,PickupShipping.service(json).name());
             assertEquals(new PickupSelection.Choice(id,2),PickupShipping.choice(json));
             json.put("codAmountVnd",345678);
-            assertThrows(CustomerProfileHttp.HttpProblem.class,()->PickupShipping.service(json));
+            assertEquals(code,PickupShipping.service(json).name());
+            assertEquals(new PickupSelection.Choice(id,2),PickupShipping.choice(json));
+            assertEquals(345678L, PickupShipping.codAmount(json));
+            assertFalse(PickupShipping.validShape(json,Set.of("quoteId")));
             json.remove("pickup");
             assertEquals(code,PickupShipping.service(json).name());
             json.put("serviceCode","ROAD_UNKNOWN");
