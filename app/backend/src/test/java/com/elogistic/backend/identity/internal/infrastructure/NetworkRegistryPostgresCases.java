@@ -73,7 +73,7 @@ final class NetworkRegistryPostgresCases {
     }
 
     private void bookings(boolean browser,boolean road,boolean revocation) throws Exception {
-        boolean recovery=road && "true".equals(System.getenv("ARGOPOST_PICKUP_RECOVERY_TEST"));
+        boolean recovery=road && (revocation || "true".equals(System.getenv("ARGOPOST_PICKUP_RECOVERY_TEST")));
         if (revocation) assertTrue(recovery);
         boolean physical=road && ("true".equals(System.getenv("ARGOPOST_ROAD_FLOW_TEST")) || recovery);
         var realm = UUID.randomUUID();

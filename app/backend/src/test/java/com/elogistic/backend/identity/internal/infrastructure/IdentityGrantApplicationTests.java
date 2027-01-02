@@ -339,7 +339,6 @@ class IdentityGrantApplicationTests {
         new NetworkRegistryPostgresCases(POSTGRES).roadBookings();
     }
     @Test
-    @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named="ARGOPOST_PICKUP_RECOVERY_TEST",matches="true")
     void pickupAssignmentRevocationIsolated() throws Exception {
         new NetworkRegistryPostgresCases(POSTGRES).pickupRevocation();
     }

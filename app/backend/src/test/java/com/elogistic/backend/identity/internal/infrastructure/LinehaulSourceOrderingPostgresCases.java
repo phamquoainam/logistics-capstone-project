@@ -150,7 +150,9 @@ final class LinehaulSourceOrderingPostgresCases {
     /** Disposable cohort only. Staff and Courier use real scoped sessions, scans are component inputs. */
     static void pickupRecovery(AdminOnboardingPostgresFixture f,DataSource source,String password,
                                UUID customer,UUID organization,boolean revocation)throws Exception {
-        assertEquals("true",System.getenv("ARGOPOST_PICKUP_RECOVERY_TEST"));
+        // OPS-033 runs only on the disposable V127 fixture and exits before the optional browser flow.
+        if (revocation) assertTrue(f.database().name().matches("argopost_admin_uat_[a-f0-9]{12}"));
+        else assertEquals("true",System.getenv("ARGOPOST_PICKUP_RECOVERY_TEST"));
         var clerkPassword=com.elogistic.backend.testsupport.PostgresTestcontainersSupport.password();
         var team=staffRoad(f,source,password,clerkPassword,true);
         try {
