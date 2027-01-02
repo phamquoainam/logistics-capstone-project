@@ -3,10 +3,15 @@ package com.elogistic.backend.workflow.internal;
 import com.elogistic.backend.dispatch.api.PickupAssignmentHistory;
 import com.elogistic.backend.dispatch.api.PickupCourierSchedule;
 import com.elogistic.backend.dispatch.api.PickupAssignmentCommands;
+import com.elogistic.backend.dispatch.api.PickupAssignmentCommands.Selection;
+import com.elogistic.backend.dispatch.api.PickupAssignmentCommands.Replacement;
+import com.elogistic.backend.dispatch.api.PickupPoolReads;
+import com.elogistic.backend.dispatch.internal.application.FirstPickupAssignment;
 import com.elogistic.backend.identity.api.staff.OperationalStaffAdmission;
 import com.elogistic.backend.identity.api.staff.CourierAdmission;
 import com.elogistic.backend.identity.api.staff.StaffRequestContext;
 import com.elogistic.backend.workflow.internal.web.CourierPickupCommandsHttp;
+import com.elogistic.backend.workflow.internal.web.CourierPickupHttp;
 import com.elogistic.backend.identity.api.customer.CustomerAdmission;
 import com.elogistic.backend.identity.api.customer.CustomerRequestContext;
 import com.elogistic.backend.merchant.internal.infrastructure.JdbcPilotCoverage;
@@ -291,10 +296,12 @@ public final class PickupBookingPostgresCases {
         UUID confirm(PickupCourierSchedule.Roster roster, com.elogistic.backend.dispatch.api.PickupPoolReads.Recovery pending) throws Exception;
     }
 
-    /** Disposable V118 only. Each write goes through the issuing domain on its own transaction. */
+    public record RevocationChecks(CourierAdmission alternate, Callable<Void> cleanup) {}
+
+    /** Disposable V118 or V127 only. Each write goes through the issuing domain on its own transaction. */
     public static void recoverPickup(DataSource source, UUID customer, UUID organization, UUID slot,
             UUID stationId, UUID driver, UUID alternate, OperationalStaffAdmission ops, CourierAdmission courier,
-            SenderConsent sender, DispatcherConfirmation dispatcher) throws Exception {
+            RevocationChecks checks, SenderConsent sender, DispatcherConfirmation dispatcher) throws Exception {
         var pilot = new PickupBookingPostgresCases(source,customer,organization,slot,RoadService.ROAD_ECO);
         var jdbc = pilot.jdbc;
         var op = pilot.tx.execute(s -> pilot.roadPersonal(RoadService.ROAD_ECO));
@@ -352,6 +359,10 @@ public final class PickupBookingPostgresCases {
         assertEquals("PICKUP_STALE_SELECTION", staleSelection.getMessage());
         assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM dispatch.pickup_assignment WHERE request_id=? AND kind='ASSIGN'",Integer.class,request.id()));
         assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM dispatch.pilot_custody WHERE shipment_id=?",Integer.class,shipment));
+        if (checks!=null) {
+            pilot.revokePickup(ops,courier,checks,commands,pool,replace,assignment,alternate,shipment,slots.getFirst());
+            return;
+        }
         var http=pilot.personalHttp(new PilotQuoteApplication(pilot.store,pilot.clock,true,pilot.tx.execute(s->pilot.policy())));
         var id=shipment.toString();
         assertNull(http.pickupStatus(id,pilot.version(1)).getBody().recovery());
@@ -454,6 +465,114 @@ public final class PickupBookingPostgresCases {
         assertEquals(List.of("ASSIGN","ASSIGN","ASSIGN","ASSIGN","BOOK","CLOSE","CLOSE","CONSENT","CONSENT"),jdbc.queryForList(
                 "SELECT kind FROM dispatch.pickup_assignment WHERE request_id=? ORDER BY kind",String.class,request.id()));
         System.out.println("PICKUP_"+outcome+"_CONSENT_CLOSE_REASSIGN=PASS");
+    }
+
+    private void revokePickup(OperationalStaffAdmission ops, CourierAdmission courier, RevocationChecks checks,
+            JdbcPickupStationCommands commands, JdbcPickupPool pool, Selection replace, Ref assignment,
+            UUID alternate, UUID shipment, Slot slot) throws Exception {
+        var station=replace.station();
+        var request=replace.request();
+        var revoke=new Selection(station,request,replace.courierId(),randomUUID(),
+                new Replacement(assignment,"Driver unavailable before pickup",true));
+        var staff=new StaffRequestContext.Request(randomUUID(),"scoped-issued-ops");
+        var operator=new PickupPoolWorkflow(ops,pool);
+        StaffRequestContext driver=()->new StaffRequestContext.Request(randomUUID(),"scoped-source-driver");
+        var reads=new CourierPickupHttp(courier,driver,commands);
+        var attempts=new CourierPickupCommandsHttp(courier,driver,commands);
+        var other=new CourierPickupHttp(checks.alternate(),
+                ()->new StaffRequestContext.Request(randomUUID(),"scoped-alternate-driver"),commands);
+        var previous=assignment.id().toString();
+        var detail=reads.detail(previous,new MockHttpServletRequest()).getBody();
+        assertEquals(shipment,detail.shipmentId());
+        assertTrue(other.list(new MockHttpServletRequest()).getBody().items().isEmpty());
+        class Dispatch {
+            FirstPickupAssignment.Lookup resolve(Selection selection,boolean submit) {
+                return ops.execute(staff.encodedAccess(),randomUUID(),c->commands.resolve(
+                        PickupDispatchContext.dispatcher(ops,c),selection,submit));
+            }
+            long open() {
+                return ops.execute(staff.encodedAccess(),randomUUID(),c->pool.summary(
+                        PickupDispatchContext.dispatcher(ops,c),station).open());
+            }
+        }
+        var dispatch=new Dispatch();
+        long before=dispatch.open();
+        var wrong=new Selection(station,request,alternate,randomUUID(),revoke.replacement());
+        assertEquals(PickupAssignmentCommands.Code.PRECONDITION_STALE,
+                assertThrows(PickupAssignmentCommands.Rejected.class,()->dispatch.resolve(wrong,true)).code());
+        class Abort extends RuntimeException {}
+        assertThrows(Abort.class,()->ops.execute(staff.encodedAccess(),randomUUID(),c->{
+            commands.resolve(PickupDispatchContext.dispatcher(ops,c),revoke,true);
+            throw new Abort();
+        }));
+        assertEquals(FirstPickupAssignment.Missing.VERIFIED_UNUSED,dispatch.resolve(revoke,false));
+        var start=new CyclicBarrier(2);
+        Callable<FirstPickupAssignment.Lookup> submit=()->{
+            start.await(10,TimeUnit.SECONDS);
+            return dispatch.resolve(revoke,true);
+        };
+        FirstPickupAssignment.Receipt saved;
+        try (var workers=Executors.newFixedThreadPool(2)) {
+            var a=workers.submit(submit);
+            var b=workers.submit(submit);
+            saved=assertInstanceOf(FirstPickupAssignment.Receipt.class,a.get(30,TimeUnit.SECONDS));
+            assertEquals(saved,b.get(30,TimeUnit.SECONDS));
+        }
+        assertEquals(new Ref(assignment.id(),assignment.version()+1),saved.assignment());
+        assertEquals(saved,dispatch.resolve(revoke,false));
+        var changedReason=new Selection(station,request,replace.courierId(),revoke.operationKey(),
+                new Replacement(assignment,"Different reason",true));
+        assertEquals("PICKUP_IDEMPOTENCY_CONFLICT",assertThrows(IllegalStateException.class,
+                ()->dispatch.resolve(changedReason,true)).getMessage());
+        assertEquals(before+1,dispatch.open());
+        var row=operator.list(staff,()->new PickupPoolReads.Query(station,null,null,1,request.id())).items().getFirst();
+        assertEquals(slot,row.slot());
+        assertEquals(request,row.request());
+        assertEquals(detail.parcelCount(),row.parcelCount());
+        assertEquals(2,operator.candidates(staff,()->new PickupPoolReads.Candidates(station,request,null,25)).items().size());
+        assertTrue(reads.list(new MockHttpServletRequest()).getBody().items().isEmpty());
+        assertEquals("RESOURCE_NOT_FOUND",assertThrows(RuntimeException.class,
+                ()->reads.detail(previous,new MockHttpServletRequest())).getMessage());
+        assertEquals("RESOURCE_NOT_FOUND",assertThrows(RuntimeException.class,
+                ()->goodsNotReady(attempts,assignment)).getMessage());
+        assertEquals("STATE_CONFLICT",assertThrows(RuntimeException.class,
+                ()->attempts.recover(previous,randomUUID().toString(),new MockHttpServletRequest())).getMessage());
+        var next=assertInstanceOf(FirstPickupAssignment.Receipt.class,dispatch.resolve(
+                new Selection(station,request,alternate,randomUUID()),true)).assignment();
+        assertEquals(1,next.version());
+        assertNotEquals(replace.replacement().previous().id(),next.id());
+        assertEquals(next.id(),other.list(new MockHttpServletRequest()).getBody().items().getFirst().assignmentId());
+        assertEquals(before,dispatch.open());
+        assertEquals(saved,dispatch.resolve(revoke,true));
+        assertEquals(assignment,assertInstanceOf(FirstPickupAssignment.Receipt.class,dispatch.resolve(replace,false)).assignment());
+        assertEquals("PICKUP_STALE_SELECTION",assertThrows(IllegalStateException.class,()->dispatch.resolve(
+                new Selection(station,request,replace.courierId(),randomUUID(),revoke.replacement()),true)).getMessage());
+        awaitDatabaseTime(slot.start());
+        var second=new CourierPickupCommandsHttp(checks.alternate(),
+                ()->new StaffRequestContext.Request(randomUUID(),"scoped-alternate-driver"),commands);
+        goodsNotReady(second,next);
+        var tooLate=new Selection(station,request,alternate,randomUUID(),new Replacement(next,"After execution",true));
+        assertEquals(PickupAssignmentCommands.Code.PRECONDITION_STALE,
+                assertThrows(PickupAssignmentCommands.Rejected.class,()->dispatch.resolve(tooLate,true)).code());
+        assertEquals(List.of("ASSIGN","ASSIGN","BOOK","REVOKE","ASSIGN"),jdbc.queryForList("""
+                SELECT kind FROM dispatch.pickup_assignment WHERE request_id=?
+                ORDER BY assignment_cycle,kind='REVOKE',kind,assignment_version
+                """,String.class,request.id()));
+        assertEquals(detail.parcelCount(),jdbc.queryForObject("""
+                SELECT count(*) FROM dispatch.pickup_assignment a JOIN dispatch.pickup_assignment_item USING (entry_id,shipment_id)
+                WHERE a.kind='REVOKE' AND a.request_id=? AND shipment_id=? AND a.previous_assignment_id=?
+                  AND a.dispatcher_id=? AND a.courier_id=? AND a.operation_key=? AND a.reassignment_reason=?
+                """,Integer.class,request.id(),shipment,assignment.id(),saved.original().dispatcher(),
+                replace.courierId(),revoke.operationKey(),revoke.replacement().reason()));
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM orders.pickup_request_revision WHERE request_id=?",Integer.class,request.id()));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM dispatch.pickup_attempt WHERE assignment_id=?",Integer.class,assignment.id()));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM dispatch.pilot_custody WHERE shipment_id=?",Integer.class,shipment));
+        checks.cleanup().call();
+        for (boolean write:List.of(false,true)) {
+            var denied=assertThrows(RuntimeException.class,()->dispatch.resolve(revoke,write));
+            assertTrue(denied instanceof com.elogistic.backend.identity.api.IdentityCommandFailure
+                    || denied instanceof com.elogistic.backend.dispatch.api.CourierSites.ScopeChanged);
+        }
     }
 
     private void goodsNotReady(CourierPickupCommandsHttp failure, Ref assignment) {

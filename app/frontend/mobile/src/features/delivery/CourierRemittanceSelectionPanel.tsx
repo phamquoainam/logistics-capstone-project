@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { randomUUID } from 'expo-crypto';
 import { useCourierFocus } from '../../platform/useCourierFocus';
-import type { Holder } from './courierRemittanceSubmission';
+import type { CorrectionOffer, Holder } from './courierRemittanceSubmission';
 import { reviewCourierRemittance } from './courierRemittanceReview';
 import { courierTheme } from '../../components/courierTheme';
 import { CourierApiError, type CourierSite } from '../../platform/api/courierNativeApi';
@@ -16,11 +16,12 @@ type List = { station: CourierSite; shift: RemittanceShift | null; shifts: reado
 type Quote = Awaited<ReturnType<Props['service']['reviewRemittance']>>;
 type Receipt = Awaited<ReturnType<Props['service']['remittanceReceipt']>>;
 const money = (vnd: number) => vnd.toLocaleString('vi-VN') + '\u00a0₫';
+const declaredAmount = (value?: string) => value && !/\D/.test(value) ? Number(value) : NaN;
 const holders = { COURIER: 'Tôi đang giữ', CASHIER: 'Thu ngân đang giữ', UNKNOWN: 'Chưa xác định' };
 type State = { kind: 'stations'; epoch: number } | { kind: 'loading' | 'checking' } | { kind: 'error'; message: string }
   | { kind: 'review'; station: CourierSite; quote: Quote; amounts: Record<string, string>; confirming: boolean }
   | { kind: 'receipt'; station: CourierSite; key: string; receipt: Receipt;
-      choice?: { collectionId: string; holder: Holder }; notice?: string }
+      choice?: { collectionId: string; holder: Holder }; notice?: string; offer?: CorrectionOffer }
   | { kind: 'list'; list: List; selected: string[]; selectedOnly: boolean };
 
 function shiftHours(shift: RemittanceShift) {
@@ -135,7 +136,7 @@ export function CourierRemittanceSelectionPanel({ courierId, sites, service }: P
     }
   }
   const entries = state.kind === 'review' ? state.quote.items.map(({ collectionId }) =>
-    ({ collectionId, declaredVnd: Number(state.amounts[collectionId] || NaN) })) : [];
+    ({ collectionId, declaredVnd: declaredAmount(state.amounts[collectionId]) })) : [];
   const valid = entries.length > 0 && entries.every(row => Number.isSafeInteger(row.declaredVnd))
     && Number.isSafeInteger(entries.reduce((sum, row) => sum + row.declaredVnd, 0));
   const review = state.kind === 'review' && valid ? reviewCourierRemittance(state.quote, state.quote, entries) : null;
@@ -206,16 +207,24 @@ export function CourierRemittanceSelectionPanel({ courierId, sites, service }: P
         press={() => void load(list.station, list.shift, list)} />}
     </>}
     {state.kind === 'review' && <>
-      {state.quote.items.map(({ collectionId, dueVnd }) => <View key={collectionId} style={styles.group}>
+      {state.quote.items.map(({ collectionId, dueVnd }, index) => <View key={collectionId} style={styles.group}>
         <Text style={styles.text}>Khoản {collectionId}</Text>
         <Text style={styles.label}>Phải nộp {money(dueVnd)}</Text>
         {state.confirming ? <Text style={styles.text}>Khai nộp {money(Number(state.amounts[collectionId]))}</Text>
           : <TextInput accessibilityLabel={'Số tiền khai nộp ' + collectionId} keyboardType="number-pad"
+            returnKeyType="done" submitBehavior="blurAndSubmit" autoComplete="off" autoCorrect={false}
             placeholder="Số tiền khai nộp (VND)" style={[styles.choice, styles.text]} value={state.amounts[collectionId] ?? ''}
             onChangeText={value => {
-              if (/^[0-9]*$/.test(value)) set(current => current.kind === 'review' && current.quote === state.quote && !current.confirming
+              set(current => current.kind === 'review' && current.quote === state.quote && !current.confirming
                 ? { ...current, amounts: { ...current.amounts, [collectionId]: value } } : current);
             }} />}
+        {!!state.amounts[collectionId] && !Number.isSafeInteger(entries[index].declaredVnd) &&
+          <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.text}>
+            Số tiền không hợp lệ. Chỉ nhập chữ số, không dùng dấu phân cách.
+          </Text>}
+        {review?.lines[index].differs && <Text style={styles.text}>
+          {entries[index].declaredVnd < dueVnd ? 'Khai thiếu ' : 'Khai thừa '}{money(Math.abs(entries[index].declaredVnd - dueVnd))}
+        </Text>}
       </View>)}
       {review ? <>
         <Text style={styles.label}>Tổng khai nộp {money(review.declaredVnd)} · Phải nộp {money(review.dueVnd)}</Text>
@@ -238,7 +247,11 @@ export function CourierRemittanceSelectionPanel({ courierId, sites, service }: P
       </View>
       <Text selectable style={styles.text}>Mã lần nộp{'\n'}<Text style={styles.identifier}>{state.receipt.requestId}</Text></Text>
       {state.notice && <Text accessibilityLiveRegion="polite" style={styles.label}>{state.notice}</Text>}
-      {state.receipt.lines.map(({ collectionId, declaredVnd, count }) => {
+      {state.receipt.lines.map(line => {
+        const { collectionId, declaredVnd, count } = line;
+        if (state.offer && state.offer.collectionId !== collectionId) return null;
+        const correction = service.correctionAction(state.key, line);
+        const shortage = state.offer?.step === 'SUBMIT_SHORTAGE';
         const saved = service.hasHolderCommand(state.key, collectionId);
         const context = state.receipt.lines.length > 1 ? collectionId : undefined;
         const choice = state.choice?.collectionId === collectionId ? state.choice : undefined;
@@ -250,13 +263,40 @@ export function CourierRemittanceSelectionPanel({ courierId, sites, service }: P
             <Text style={styles.text}>Biên nhận{'\n'}<Text style={styles.identifier}>{count.receiptId}</Text></Text>
             <Text style={styles.text}>Đếm {money(count.countedVnd)}{'\n'}Chấp nhận {money(count.acceptedVnd)}</Text>
             <Text style={styles.text}>Còn thiếu {money(count.outstandingVnd)}{'\n'}Dư {money(count.excessVnd)}</Text>
+            {correction && <>
+              {state.offer && <>
+                <Text style={styles.label}>{shortage ? 'Nộp bù' : 'Nhận lại tiền dư'} {money(state.offer.differenceVnd)}</Text>
+                <Text selectable style={styles.text}>Hồ sơ {state.offer.caseId}{'\n'}Ca {state.receipt.shiftId}</Text>
+                <Text style={styles.text}>Chỉ xác nhận sau khi đã {shortage ? 'giao tiền cho' : 'nhận tiền từ'} thu ngân. Bộ phận tài chính sẽ đối chiếu riêng.</Text>
+              </>}
+              <Choice key={state.offer?.caseId ?? correction} collectionId={context}
+                label={state.offer ? shortage ? 'Tôi đã nộp bù' : 'Tôi đã nhận lại tiền dư'
+                  : correction === 'receipt' ? 'Tra biên nhận điều chỉnh' : 'Kiểm tra cách xử lý chênh lệch'}
+                press={() => void run(async active => {
+                  try {
+                    const result = await service.remittanceCorrection(state.key, state.receipt, collectionId,
+                      state.offer ? { item: state.offer, key: randomUUID().toLowerCase() } : correction, active);
+                    if (!('receiptId' in result)) return { ...state, offer: result, notice: undefined };
+                    return { ...state, offer: undefined, notice:
+                      (result.item.step === 'SUBMIT_SHORTAGE' ? 'Đã ghi nhận nộp bù ' : 'Đã nhận lại tiền dư ')
+                      + money(result.item.differenceVnd) + ' · ' + time(result.recordedAt) + '\nBiên nhận ' + result.receiptId
+                      + '\nKhoản ' + collectionId + ' cần bộ phận tài chính đối chiếu.' };
+                  } catch (error) {
+                    if (error instanceof CourierApiError && error.status === 403) throw error;
+                    return { ...state, offer: undefined, notice: service.correctionAction(state.key, line) === 'receipt'
+                      ? 'Chưa xác minh được kết quả. Hãy tra biên nhận điều chỉnh. Không giao hoặc nhận tiền lần nữa.'
+                      : 'Chưa xác minh được bước xử lý chênh lệch. Hãy kiểm tra lại với thu ngân.' };
+                  }
+                })} />
+              {state.offer && <Choice label="Quay lại biên nhận" press={() => revise({ ...state, offer: undefined })} />}
+            </>}
           </> : <>
             <Text style={styles.label}>Chưa có biên nhận kiểm đếm</Text>
             {canSelectCollections(state.station) && !saved && (Object.keys(holders) as Holder[]).map(holder =>
               <Choice key={holder} label={holders[holder]} collectionId={context} checked={choice?.holder === holder}
                 press={() => revise({ ...state, choice: { collectionId, holder } })} />)}
           </>}
-          {canSelectCollections(state.station) && (saved || (!count && choice)) && <Choice key={choice?.holder} collectionId={context}
+          {!state.offer && canSelectCollections(state.station) && (saved || (!count && choice)) && <Choice key={choice?.holder} collectionId={context}
             label={saved ? 'Tra biên nhận khai báo' : 'Xác nhận người giữ tiền'}
             press={() => void run(async active => {
               const result = await service.remittanceHolder(state.key, state.receipt, collectionId,
@@ -276,7 +316,7 @@ export function CourierRemittanceSelectionPanel({ courierId, sites, service }: P
 const { colors, minimumTouchSize } = courierTheme;
 const styles = StyleSheet.create({
   group: { gap: 8, paddingVertical: 8, borderTopWidth: 1, borderColor: colors.border },
-  section: { backgroundColor: colors.surface, padding: 14, gap: 10, borderRadius: 10 },
+  section: { backgroundColor: colors.surface, padding: 16, gap: 12, borderRadius: 16 },
   heading: { fontFamily: 'BeVietnamPro', fontSize: 20, fontWeight: '700', color: colors.ink },
   text: { fontFamily: 'BeVietnamPro', fontSize: 16, color: colors.ink },
   label: { fontFamily: 'BeVietnamPro', fontSize: 16, color: colors.action, fontWeight: '600' },

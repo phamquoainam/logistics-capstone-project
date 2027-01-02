@@ -7,7 +7,7 @@ DESIGN_CANDIDATE / runtime NOT_IMPLEMENTED. [Spec](spec.md), [tasks](tasks.md).
 BE: Eligibility recheck/unique closed membership/cutoff/dispute/payout evidence.
 
 Goal 4.1 TEST exception per [ADR-0029](../../docs/architecture/decisions/ADR-0029-unified-test-cod.md).
-Only the enabled 44443 preview for today returns optional `demoCutoff`
+Only an explicitly enabled TEST preview for today on 44443 or the isolated D04 fixture on 45443 (ADR-0029) returns optional `demoCutoff`
 (UTC instant, exclusive). The UI displays it in Vietnam time before confirmation.
 Close accepts the original snapshot digest, never a timestamp supplied by the user.
 V125 binds the window and prevents overlap. Settlement reads the persisted bounds.

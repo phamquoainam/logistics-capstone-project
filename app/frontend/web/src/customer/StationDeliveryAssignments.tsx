@@ -1,6 +1,7 @@
-import { initialSite } from './operations-access';
+import { initialSite, linkedRecord } from './operations-access';
+import { useLocation } from 'react-router-dom';
 import { readTogether } from './linehaul-refresh';
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from 'react';
 import { operationsClient } from './operations-client';
 import { CustomerApiError } from './client';
 import { assignmentWorkload, deliveryOptions } from './delivery-assignments';
@@ -48,6 +49,7 @@ function message(error: unknown) {
 }
 
 export default function StationDeliveryAssignments() {
+  const { state: hint } = useLocation();
   const session = useSyncExternalStore(operationsClient.subscribe, operationsClient.getSnapshot);
   const principal = operator(session);
   const revokeDialog = useRef<HTMLDialogElement>(null);
@@ -97,6 +99,7 @@ export default function StationDeliveryAssignments() {
       }
     } finally { if (owner.active) setReading(false); }
   }, [principal, report]);
+  const openLinked = useEffectEvent((id: string, code: string) => void open(id, code));
   useEffect(() => {
     const owner = { active: true }; lifetime.current = owner;
     clear();setSites([]);setSite('');setReading(true);renderedPrincipal.current = principal;
@@ -112,10 +115,13 @@ export default function StationDeliveryAssignments() {
       // With several sites, let the dispatcher choose before any scoped read.
       const code = originalSite?.code ?? (result.length === 1 || result[0]?.permissions ? initialSite(result) : '');
       setSite(code);
-      if (code) void list(code); else setReading(false);
+      const target = !prior && linkedRecord(hint, result.find(row => row.code === code)?.id);
+      if (target) openLinked(target, code);
+      else if (code) void list(code);
+      else setReading(false);
     }).catch(failure => { if (owner.active) { report(failure); setReading(false); } });
     return () => { owner.active = false; };
-  }, [principal, clear, list, report, directoryAttempt]);
+  }, [principal, clear, list, report, directoryAttempt, hint]);
   const releaseDenied = useCallback((failure: CustomerApiError) => {
     if (failure.status === 401 || !load) {report(failure);return;}
     // A missing Release action is not automatically a loss of Assignment READ.
@@ -141,11 +147,12 @@ export default function StationDeliveryAssignments() {
     } catch (failure) { if (owner.active && turn === generation.current) report(failure); }
     finally { if (owner.active) setReading(false); }
   }
-  async function open(id: string) {
+  async function open(id: string, code = site) {
     const turn = ++generation.current, owner = lifetime.current; setShowRelease(false);setReleaseBusy(false);setReading(true); setError(''); setLoad(undefined); setEligible(undefined); setCandidates(undefined); setCreating(false); setSelection([]); setCourier(''); setConfirmed(false); setReceipt(undefined);
     try {
-      const result = await operationsClient.readDeliveryAssignment(site, id);
-      const options = writable && result.assignment.state === 'ASSIGNED' ? await operationsClient.deliveryAssignmentCandidates(site) : undefined;
+      const result = await operationsClient.readDeliveryAssignment(code, id);
+      const options = operationsClient.canAct(code, 'DELIVERY_ASSIGNMENT_WRITE') && result.assignment.state === 'ASSIGNED'
+        ? await operationsClient.deliveryAssignmentCandidates(code) : undefined;
       if (owner.active && turn === generation.current) { setLoad(result); setCandidates(options); }
     } catch (failure) { if (owner.active && turn === generation.current) report(failure); }
     finally { if (owner.active) setReading(false); }

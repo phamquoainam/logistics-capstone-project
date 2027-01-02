@@ -886,6 +886,111 @@ describe('released shipment collection mode', () => {
   const reported = { attemptId: id(95), recordedAt: collectedAt };
   const observation = { reason: 'REFUSED', outcome: 'RECIPIENT_REFUSED', site: 'NOT_VERIFIED' } as const;
   const report = { key, observation, confirmed: true } as const;
+  async function beforeCodPayment(partial = false) {
+    const f = setup(true, false, true, true);
+    const awaiting = f.amount({ ...detail, attemptId: null, attemptVersion: null });
+    f.reads.mockImplementation(async (_, item) => {
+      const current = details.find(row => row.parcelId === item.parcelId)!;
+      return partial && item.parcelId !== binding.parcelId ? current : { ...current, acceptedPodId: null };
+    });
+    f.fetchImpl.mockResolvedValueOnce(f.status()).mockResolvedValueOnce(awaiting);
+    const ui = await render(f.panel);
+    await ui.findByText('Mở camera chụp ảnh POD');
+    return { ...f, ui, awaiting };
+  }
+
+  async function reviewCodFailure() {
+    const f = await beforeCodPayment();
+    await fireEvent.press(f.ui.getByText('Không giao được kiện'));
+    for (const name of ['Người nhận từ chối thanh toán COD', 'Người nhận xác nhận không đồng ý trả tiền', 'Chưa kiểm tra tại chỗ'])
+      await fireEvent.press(f.ui.getByRole('radio', { name }));
+    await fireEvent.press(f.ui.getByRole('checkbox', { name: /chưa giao cả 2 kiện và chưa thu tiền/ }));
+    await fireEvent.press(f.ui.getByText('Kiểm tra trước khi gửi'));
+    expect(f.ui.getByText(/Cả đơn COD · 2 kiện/)).toBeOnTheScreen();
+    return f;
+  }
+
+  it('keeps the failure and cash forms closed if any parcel in a COD shipment has a POD', async () => {
+    const { ui, fetchImpl } = await beforeCodPayment(true);
+    expect(ui.queryByText('Không giao được kiện')).toBeNull();
+    expect(ui.queryByLabelText(field)).toBeNull();
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(['POD', 'pending', 'collection', 'mode'])('rechecks the whole COD shipment on a late %s change', async change => {
+    const f = await reviewCodFailure();
+    f.fetchImpl.mockResolvedValueOnce(f.status(change === 'mode' ? { ...mode, mode: 'NON_COD' } : mode));
+    if (change === 'POD') f.reads.mockImplementation(async (_, item) => details.find(row => row.parcelId === item.parcelId));
+    if (change === 'pending') jest.spyOn(f.service, 'pending').mockRejectedValueOnce(new Error('unreadable'));
+    if (change === 'collection') jest.spyOn(f.assignments, 'requireNoCodReceipt').mockRejectedValueOnce(new Error('pending'));
+    await fireEvent.press(f.ui.getByText('Xác nhận giao thất bại'));
+    expect(await f.ui.findByText(/Không thể xác minh quyền/)).toBeOnTheScreen();
+    expect(f.fetchImpl.mock.calls.every(([, init]) => init.method === 'GET')).toBe(true);
+    expect(f.assignments.failureStatus(load, selected)).toBeNull();
+  });
+
+  it('recovers one COD refusal by original key after restart without POD, collection or automatic handback', async () => {
+    const f = await reviewCodFailure();
+    f.fetchImpl.mockResolvedValueOnce(f.status()).mockResolvedValueOnce(f.awaiting).mockRejectedValueOnce(new Error('lost'));
+    const confirmFailure = f.ui.getByText('Xác nhận giao thất bại');
+    await fireEvent.press(confirmFailure);
+    await f.ui.findByText('Tra biên nhận');
+    const posts = f.fetchImpl.mock.calls.filter(([, init]) => init.method === 'POST');
+    expect(posts).toHaveLength(1);
+    const [url, request] = posts[0];
+    expect(url).toBe(f.origin + failurePath);
+    expect(JSON.parse(String(request.body))).toEqual({ siteId, shipmentId, completionVersion: 1, reason: 'COD_PAYMENT_REFUSED',
+      contactOutcome: 'RECIPIENT_REFUSED_COD', siteVerification: 'NOT_VERIFIED', confirmed: true });
+    await f.ui.unmount();
+    const next = setup(true, false, true, true);
+    for (const changed of [[items[0]], [items[0], { ...items[1], binding: { shipmentId, parcelId: id(88) } }]]) {
+      await expect(next.assignments.restoreFailure({ ...load, assignment: { ...load.assignment, items: changed } }, selected))
+        .rejects.toMatchObject({ status: 409, code: 'FAILURE_CONTEXT_CHANGED' });
+    }
+    const sibling = await render(<CourierCollectionFlow assignments={next.assignments} service={next.service}
+      load={load} binding={items[1].binding} onClose={jest.fn()} />);
+    expect(await sibling.findByText(/Mở kiện đã báo/)).toBeOnTheScreen();
+    expect(next.fetchImpl).not.toHaveBeenCalled();
+    await sibling.unmount();
+    const ui = await render(next.panel);
+    next.fetchImpl.mockResolvedValueOnce({ ...next.response(200, 'no-store', reported), url: url + '/receipt' } as Response);
+    await fireEvent.press(await ui.findByText('Tra biên nhận'));
+    expect(await ui.findByText(/Cả đơn COD chưa giao/)).toBeOnTheScreen();
+    expect(next.fetchImpl.mock.calls).toEqual([[url + '/receipt', request]]);
+    const parcelIds = details.map(({ parcelId }) => parcelId);
+    const parcels = parcelIds.map(parcelId => ({ parcelId, ...reference }));
+    const grouped = { ...requestedHandback, parcels: parcels.slice().reverse() };
+    const requestUrl = next.origin + handbackRequestPath;
+    next.fetchImpl.mockResolvedValueOnce({ ...next.response(200, 'no-store', requestedHandback), url: requestUrl } as Response);
+    await fireEvent.press(ui.getByText('Yêu cầu trả về trạm'));
+    await ui.findByText('Tra yêu cầu trả trạm');
+    expect(ui.queryByText('Đã ghi nhận yêu cầu trả trạm')).toBeNull();
+    const original = next.fetchImpl.mock.calls[1][1];
+    expect(JSON.parse(String(original.body))).toEqual({ siteId, shipmentId });
+    for (const wrong of [[parcels[0], parcels[0]], [parcels[0], { ...parcels[1], assignmentVersion: 4 }],
+      [parcels[0], { ...parcels[1], parcelId: items[2].binding.parcelId }]]) {
+      next.fetchImpl.mockResolvedValueOnce({ ...next.response(200, 'no-store', { ...grouped, parcels: wrong }),
+        url: requestUrl + '/receipt' } as Response);
+      await fireEvent.press(ui.getByText('Tra yêu cầu trả trạm'));
+      expect(ui.queryByText('Đã ghi nhận yêu cầu trả trạm')).toBeNull();
+    }
+    next.fetchImpl.mockResolvedValueOnce({ ...next.response(200, 'no-store', grouped), url: requestUrl + '/receipt' } as Response);
+    await fireEvent.press(ui.getByText('Tra yêu cầu trả trạm'));
+    expect(await ui.findByText('Đủ 2 kiện của đơn COD')).toBeOnTheScreen();
+    expect(next.fetchImpl.mock.calls.slice(2)).toEqual(Array(4).fill([requestUrl + '/receipt', original]));
+    await ui.unmount();
+    next.assignments.dispose();
+    const restarted = setup(true, false, true, true);
+    await restarted.assignments.restoreFailure(load, selected);
+    const lookup = () => restarted.assignments.requestHandback(load, selected, 'receipt', () => true);
+    restarted.fetchImpl.mockResolvedValueOnce({ ...restarted.response(200, 'no-store', requestedHandback),
+      url: requestUrl + '/receipt' } as Response).mockResolvedValueOnce({ ...restarted.response(200, 'no-store', grouped),
+      url: requestUrl + '/receipt' } as Response);
+    await expect(lookup()).rejects.toMatchObject({ status: 502 });
+    await expect(lookup()).resolves.toEqual(grouped);
+    expect(restarted.fetchImpl.mock.calls).toEqual(Array(2).fill([requestUrl + '/receipt', original]));
+  });
+
   it('keeps normal non-COD delivery available without borrowing failure authority from another station', async () => {
     const f = setup(true, false, true, true);
     const site = { ...f.snapshot.sites[0], permissions: ['DELIVERY_ASSIGNMENT_READ', 'DELIVERY_CONFIRM'] };
@@ -1019,6 +1124,7 @@ describe('released shipment collection mode', () => {
 
   it('rejects changed handback station parcel version and extra disclosure without retiring the original', async () => {
     for (const body of [{ ...requestedHandback, stationId: id(128) }, { ...requestedHandback, stationVersion: 2 },
+      { ...requestedHandback, parcels: [...requestedHandback.parcels, { parcelId: items[1].binding.parcelId, ...reference }] },
       { ...requestedHandback, parcels: [{ ...requestedHandback.parcels[0], assignmentVersion: 4 }] },
       { ...requestedHandback, historyId: id(129) }, { ...requestedHandback, parcels: [] }]) {
       const f = await failedForHandback();

@@ -164,6 +164,7 @@ test('retrying a failed Carrier detail clears the error after a successful read'
   await page.getByRole('button', { name: 'Thử lại', exact: true }).click();
   const detail = page.getByRole('region', { name: 'Chi tiết điểm Carrier' });
   await expect(detail.getByText(site.id, { exact: true })).toBeVisible();
+  await detail.getByText('Mã tuyến và điểm gửi', { exact: true }).click();
   await expect(detail.getByText(site.outgoing[0].id, { exact: true })).toBeVisible();
   expect(calls.filter(call => call.path === base + '/' + site.id)).toHaveLength(2);
   expect(calls.filter(call => call.path === base)).toHaveLength(1);

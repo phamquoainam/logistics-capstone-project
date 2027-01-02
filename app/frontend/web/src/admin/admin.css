@@ -250,6 +250,9 @@
   .ap-route-links li,.ap-pricing-link { display:flex;align-items:center;gap:16px;justify-content:space-between;flex-wrap:wrap;padding:16px 0;border-block:1px solid var(--ap-border); }
   .ap-route-links li+li { border-top:0; }
   .ap-route-pair { display:flex;align-items:center;gap:8px; }
+  .ap-route-pair strong,.ap-route-links details { min-width:0;overflow-wrap:anywhere; }
+  .ap-route-links summary { cursor:pointer; }
+  .ap-route-links code,.ap-site-facts code { user-select:all;overflow-wrap:anywhere; }
   .ap-route-pair span { color:var(--ap-success);font-size:20px; }
   .ap-pricing-link { margin:16px 0; }
   .ap-pricing-link p { margin-bottom:0; }

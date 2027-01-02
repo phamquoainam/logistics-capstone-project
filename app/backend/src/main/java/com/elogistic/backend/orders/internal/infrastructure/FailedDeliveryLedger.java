@@ -227,7 +227,7 @@ final class FailedDeliveryLedger {
                 SELECT s.*,a.id attempt,a.assignment_id effective_id,a.assignment_version effective_version,
                        a.attempt_number,a.history_version,a.reason,a.contact_outcome,a.site_verification,
                        a.courier_confirmed,a.failed_at,d.id decision,d.kind,d.revision decision_version,d.request_id,
-                       f.source_reference restriction_source,f.revision restriction_version
+                       f.source_reference restriction_source,f.revision restriction_version,f.policy_reference restriction_policy
                   FROM orders.failed_delivery_source s
                   JOIN orders.terminal_delivery_revision t ON t.parcel_id=s.parcel_id AND t.shipment_id=s.shipment_id
                   JOIN orders.terminal_delivery_source catalog ON catalog.reference=t.source_reference
@@ -241,7 +241,13 @@ final class FailedDeliveryLedger {
                    AND catalog.environment=s.environment AND catalog.revision=1
                    AND catalog.policy_reference='M4-CURRENT-DELIVERY-FACTS-20261206' AND catalog.policy_version='1'
                    AND catalog.schema_version='TERMINAL_DELIVERY_SOURCE_1' AND t.revision=1 AND t.observation='NONE'
-                   AND f.policy_reference='M3-OPS09A-LOCAL-20261204' AND f.policy_version='1'
+                   AND (f.policy_reference='M3-OPS09A-LOCAL-20261204' OR (
+                        s.environment='TEST' AND f.source_kind='BOOKING_BASELINE' AND f.revision=1
+                        AND f.policy_reference IN ('BUSINESS_COD_CASH_V1','PERSONAL_COD_CASH_V1')
+                        AND EXISTS (SELECT FROM orders.pilot_shipment b WHERE b.id=s.shipment_id
+                          AND b.quote_snapshot#>>'{codSelection,policyVersion}'=f.policy_reference
+                          AND b.quote_snapshot#>>'{codSelection,environment}'=s.environment)))
+                   AND f.policy_version='1'
                    AND f.restriction_disposition='CLEAR' AND f.hold_disposition='CLEAR'
                    AND f.cancellation_disposition='CLEAR' AND f.return_disposition='CLEAR'
                    AND NOT EXISTS (SELECT FROM orders.terminal_delivery_revision WHERE parcel_id=s.parcel_id AND revision<>1)
@@ -257,7 +263,7 @@ final class FailedDeliveryLedger {
         var clear = new DeliveryRestrictionReads.Check(DeliveryRestrictionReads.Disposition.CLEAR,DeliveryRestrictionReads.Reason.NONE);
         var verified = new DeliveryRestrictionReads.Available(new DeliveryRestrictionReads.Snapshot(item,
                 id(r,"restriction_source"),r.getLong("restriction_version"),
-                new DeliveryRestrictionReads.Policy("M3-OPS09A-LOCAL-20261204","1"),clear,clear,clear,clear));
+                new DeliveryRestrictionReads.Policy(r.getString("restriction_policy"),"1"),clear,clear,clear,clear));
         UUID attempt=id(r,"attempt"), request=id(r,"request_id");
         long version = attempt==null ? 1 : r.getLong("history_version");
         if (id(r,"decision")!=null) version=r.getLong("decision_version");
@@ -278,7 +284,8 @@ final class FailedDeliveryLedger {
     Optional<Receipt> original(FailureInput input) {
         var release=input.release();
         return jdbc.query("""
-                SELECT a.*,s.movement_id,s.custody_version FROM orders.failed_delivery_attempt a
+                SELECT a.*,s.movement_id,s.custody_version,to_jsonb(a)->>'observation_note' note,
+                       (to_jsonb(a)->>'proposed_at')::timestamptz proposal FROM orders.failed_delivery_attempt a
                 JOIN orders.failed_delivery_source s ON s.id=a.source_id
                 WHERE s.environment=? AND a.courier_id=? AND a.original_key=?
                 """,(r,n)->{
@@ -291,6 +298,8 @@ final class FailedDeliveryLedger {
                     || !input.reason().name().equals(r.getString("reason"))
                     || !input.contact().name().equals(r.getString("contact_outcome"))
                     || !input.site().name().equals(r.getString("site_verification"))
+                    || !Objects.equals(input.note(),r.getString("note"))
+                    || !Objects.equals(input.proposedAt(),r.getTimestamp("proposal")==null?null:r.getTimestamp("proposal").toInstant())
                     || input.courierConfirmed()!=r.getBoolean("courier_confirmed"))
                 throw new IllegalArgumentException("IDEMPOTENCY_CONFLICT");
             return new Receipt(id(r,"receipt_id"),new Revision(id(r,"id"),1),
@@ -301,14 +310,22 @@ final class FailedDeliveryLedger {
     void append(FailureInput input,State current) {
         var release=input.release();
         int ordinal=current.evidence()==null?1:current.evidence().failure().confirmedAttempts()+1;
+        var parameters=new ArrayList<Object>(List.of(input.originalKey(),input.expectedHistory().id(),
+                release.binding().shipmentId(),release.binding().parcelId(),release.courierId(),release.assignment().id(),
+                release.assignment().version(),ordinal,input.expectedHistory().version()+1,input.completionVersion(),
+                input.reason().name(),input.contact().name(),input.site().name(),input.courierConfirmed()));
+        // Preserve the V93/V99 statement for historical fixtures without the TEST extension.
+        boolean details=input.note()!=null || input.proposedAt()!=null;
+        if (details) {
+            parameters.add(input.note());
+            parameters.add(input.proposedAt()==null?null:Timestamp.from(input.proposedAt()));
+        }
         jdbc.update("""
                 INSERT INTO orders.failed_delivery_attempt(original_key,source_id,shipment_id,parcel_id,courier_id,
                   assignment_id,assignment_version,attempt_number,history_version,completion_version,reason,
-                  contact_outcome,site_verification,courier_confirmed) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-                """,input.originalKey(),input.expectedHistory().id(),release.binding().shipmentId(),release.binding().parcelId(),
-                release.courierId(),release.assignment().id(),release.assignment().version(),ordinal,
-                input.expectedHistory().version()+1,input.completionVersion(),input.reason().name(),
-                input.contact().name(),input.site().name(),input.courierConfirmed());
+                  contact_outcome,site_verification,courier_confirmed
+                """ + (details?",observation_note,proposed_at":"") + ") VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?"
+                + (details?",?,?":"") + ")",parameters.toArray());
     }
 
     // V74 writes its own POD and terminal rows. Only compare the immutable V93 history here,

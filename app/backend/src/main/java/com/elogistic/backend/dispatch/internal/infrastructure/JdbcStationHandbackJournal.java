@@ -155,7 +155,7 @@ final class JdbcStationHandbackJournal {
             if (holder != resource || actor == null || scope == null || target == null || key == null
                     || (facts == null) == (lookupShipment == null)) throw unavailable();
             if (facts != null && (facts.courier() == null || facts.designation() == null
-                    || !facts.courier().verifiedNonCod() || !facts.designation().equals(facts.courier().original())
+                    || !facts.courier().verifiedHandbackTerms() || !facts.designation().equals(facts.courier().original())
                     || !facts.courier().confirmed().id().equals(target.confirmationId())
                     || !facts.designation().request().equals(target.request())
                     || !facts.designation().station().id().equals(target.station())

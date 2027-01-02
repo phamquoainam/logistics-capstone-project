@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLinehaulSites } from './useLinehaulSites';
+import { useLocation } from 'react-router-dom';
+import { linkedRecord } from './operations-access';
 import { operationsClient } from './operations-client';
 import { CustomerApiError } from './client';
 import type { InventoryItem, InventoryPage } from './station-inventory';
@@ -16,6 +18,7 @@ function errorText(error: unknown) {
   return 'Chưa đọc được nguồn tồn kho. Vui lòng tải lại; dữ liệu chưa khả dụng không được coi là tồn kho trống.';
 }
 export default function StationInventory() {
+  const { state: hint } = useLocation();
   const [barcode, setBarcode] = useState('');
   const [page, setPage] = useState<InventoryPage>(), [detail, setDetail] = useState<InventoryItem>(), [error, setError] = useState('');
   const [busy, setBusy] = useState(true), [cursors, setCursors] = useState<(string | undefined)[]>([undefined]), [index, setIndex] = useState(0), [search, setSearch] = useState('');
@@ -31,7 +34,13 @@ export default function StationInventory() {
   useEffect(() => () => { generation.current++; }, []);
   const { sites, site, setSite, clearSites, retrySites } = useLinehaulSites(
     operationsClient.listInventorySites,
-    () => setBusy(false),
+    code => {
+      const parcel = linkedRecord(hint, operationsClient.currentSites().find(s => s.code === code)?.id);
+      if (!code || !parcel) { setBusy(false); return; }
+      const query = 'AP-P-' + parcel.replaceAll('-', '');
+      setBarcode(query);
+      void load(code, query, [undefined], 0);
+    },
     failure => { setError(errorText(failure)); setBusy(false); },
   );
   function resetScope() {

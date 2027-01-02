@@ -84,7 +84,14 @@ function FacilityDirectory({ context, id }: { context: BusinessContext; id?: str
             <div><dt>Nhập bảng đơn</dt><dd>{site.state === 'ACTIVE' && site.allowedActions.includes('IMPORT_DRAFTS') ? 'Được phép' : 'Không khả dụng'}</dd></div></dl>
           </aside>
         </div>}
-        {detail === 'pickup' && <div className="wf-empty"><h3>Chưa hỗ trợ yêu cầu Pickup</h3><p>Dịch vụ hiện tại chỉ hỗ trợ gửi tại điểm drop-off. Giờ mở cửa của địa điểm không phải lịch lấy hàng của Carrier.</p></div>}
+        {detail === 'pickup' && <div className="wf-empty">
+          <h3>Lấy hàng tại địa chỉ người gửi</h3>
+          <p>Giờ mở cửa của kho chỉ là thông tin liên hệ. Lịch lấy hàng phụ thuộc vào tuyến, dịch vụ và khung giờ còn chỗ khi báo giá.</p>
+          {site.state === 'ACTIVE' && site.allowedActions.includes('CREATE_DRAFT') ? <>
+            <p>Khi tạo đơn, chọn kho này và kiểm tra địa chỉ người gửi. Ở bước báo giá, chọn “Lấy tại địa chỉ người gửi” nếu có.</p>
+            <Link className="pw-secondary" to={'/merchant/' + context.organizationId + '/create'} onClick={e => { if (blocked) e.preventDefault(); }}>Tạo đơn để kiểm tra lịch</Link>
+          </> : <p>Bạn chưa thể tạo đơn tại kho này. Kiểm tra trạng thái kho và quyền tạo bản nháp.</p>}
+        </div>}
         {detail === 'work' && <MerchantFacilityOperations key={site.id} context={context} site={site} onBlockedChange={setWorkBlocked} />}
       </section>
       {detail === 'team' && site.allowedActions.includes('RESPONSIBILITY') && <FacilityTeamEditor key={site.id + ':' + revision} context={context} site={site} blocked={blocked} command={command} />}

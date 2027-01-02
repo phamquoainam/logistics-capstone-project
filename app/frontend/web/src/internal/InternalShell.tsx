@@ -318,7 +318,7 @@ export default function InternalShell({
         {children}
       </main>
       <footer className="iw-footer">
-        <span>{portal === 'admin' ? 'Quản trị theo quyền được cấp' : portal === 'finance' ? 'Business & Finance Execution Plane · ' + contextLabel + ' context' : 'OPS context · Quyền theo địa điểm'}</span>
+        <span>{portal === 'admin' ? 'Quản trị theo quyền được cấp' : portal === 'finance' ? 'Business & Finance Execution Plane · ' + contextLabel + ' context' : 'Quyền vận hành theo điểm'}</span>
         <span>Giờ Việt Nam · UTC+07:00</span>
       </footer>
     </div>

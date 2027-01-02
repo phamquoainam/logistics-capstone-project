@@ -87,15 +87,66 @@ class CourierHandbackDesignationTests {
     }
     @Test void existingOriginalReturnsWithoutRepeatingDesignation() {
         doReturn(Optional.of(saved)).when(originals).receipt(any(),eq(release),eq(key));
+        when(scope.requireAssignedStation(tx,release,expected.attempt(),saved.items().getFirst().history()))
+                .thenReturn(saved.station());
         var result=execute(false);assertFalse(result.created());assertEquals(Optional.of(saved),result.designation());
         verify(originals,never()).input(any(),any(),any());verifyNoInteractions(orders);
     }
-    @Test void nonCodAndCurrentHandbackAuthorityRemainMandatoryOnReceiptLookup() {
+    @Test void bookingProofAndCurrentHandbackAuthorityRemainMandatoryOnReceiptLookup() {
         doReturn(false).when(booking).nonCod(any(),any(),any(),any());
         assertThrows(CourierSites.ScopeChanged.class,()->execute(true));verifyNoInteractions(originals,orders);
         doAnswer(call->{call.<Runnable>getArgument(3).run();return true;}).when(booking).nonCod(any(),any(),any(),any());
         doThrow(new CourierSites.ScopeChanged()).when(scope).requireCurrent(tx);
         assertThrows(CourierSites.ScopeChanged.class,()->execute(true));verifyNoInteractions(originals,orders);
+    }
+    @Test void codAnchorRequiresEveryHeldParcelOnCreationAndReceiptWithoutAnotherDecision() {
+        var sibling=new Release(new Binding(UUID.randomUUID(),release.binding().shipmentId()),release.assignment(),
+                account,release.movementId(),6);
+        var second=new FailedDeliveryCommands.Expected(sibling,new Revision(UUID.randomUUID(),1),
+                new Revision(UUID.randomUUID(),2));
+        var input=List.of(expected,second).stream().sorted(Comparator.comparing(line->line.release().binding().parcelId())).toList();
+        var result=new Designation(saved.request(),saved.station(),saved.shipmentId(),account,
+                input.stream().map(line->new Item(line.release(),line.attempt(),new Revision(line.history().id(),3))).toList());
+        when(booking.codGroup(any(),any(),any())).thenAnswer(call->{
+            call.<Runnable>getArgument(2).run();
+            return Optional.of(List.of(release.binding(),sibling.binding()));
+        });
+        doAnswer(call->call.<Function<DeliveryFailureAccess.Selection,Object>>getArgument(4)
+                .apply(new DeliveryFailureAccess.Selection(sibling,Optional.empty())))
+                .when(selections).withCurrent(eq(actor),eq(station),eq(sibling.binding()),eq(release.assignment()),any());
+        when(scope.requireAssignedStation(tx,sibling,second.attempt(),second.history())).thenReturn(saved.station());
+        for(var item:result.items())
+            when(scope.requireAssignedStation(tx,item.release(),item.attempt(),item.history())).thenReturn(saved.station());
+        for(var line:input)when(originals.input(any(),eq(line.release()),eq(key))).thenReturn(line);
+        when(orders.request(any(),eq(key),eq(input))).thenAnswer(call->{
+            var proof=call.<HandbackDesignationEvidence>getArgument(0);
+            for(var line:input)proof.requireAssignedStation(tx,line.release(),line.attempt(),line.history());
+            proof.requireReceivingStation(tx,saved.station());
+            return result;
+        });
+        assertEquals(new CourierHandbackDesignation.Result(Optional.of(result),true),execute(false));
+        doReturn(Optional.of(saved),Optional.of(result),Optional.of(result))
+                .when(originals).receipt(any(),eq(release),eq(key));
+        assertThrows(CourierSites.ScopeChanged.class,()->execute(true));
+        assertEquals(new CourierHandbackDesignation.Result(Optional.of(result),false),execute(true));
+        doThrow(new CourierSites.ScopeChanged()).when(scope).requireAssignedStation(eq(tx),eq(sibling),any(),any());
+        assertThrows(CourierSites.ScopeChanged.class,()->execute(true));
+        verify(orders,times(1)).request(any(),any(),any());
+        verify(booking,never()).nonCod(any(),any(),any(),any());
+    }
+
+    @Test void anotherReleaseMovementCannotJoinTheHandbackEvenUnderTheSameCourier() {
+        var sibling=new Release(new Binding(UUID.randomUUID(),release.binding().shipmentId()),release.assignment(),
+                account,UUID.randomUUID(),6);
+        when(booking.codGroup(any(),any(),any())).thenAnswer(call->{
+            call.<Runnable>getArgument(2).run();
+            return Optional.of(List.of(release.binding(),sibling.binding()));
+        });
+        doAnswer(call->call.<Function<DeliveryFailureAccess.Selection,Object>>getArgument(4)
+                .apply(new DeliveryFailureAccess.Selection(sibling,Optional.empty())))
+                .when(selections).withCurrent(eq(actor),eq(station),eq(sibling.binding()),eq(release.assignment()),any());
+        assertThrows(CourierSites.ScopeChanged.class,()->execute(false));
+        verifyNoInteractions(originals,orders);
     }
     @Test void changedServerReleaseOrTransactionCannotIssueARequest() {
         when(originals.input(any(),eq(release),eq(key))).thenReturn(new FailedDeliveryCommands.Expected(

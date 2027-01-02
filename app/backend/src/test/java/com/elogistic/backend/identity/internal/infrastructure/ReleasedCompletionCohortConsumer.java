@@ -59,6 +59,9 @@ interface ReleasedCompletionCohortConsumer {
     /** Separate from a successful two-parcel delivery. Only created for an opted-in device consumer. */
     @FunctionalInterface interface RevocationLoad extends NativeLoad {}
 
+    /** Explicit opt-in before a fresh run. A refusal returns one parcel and leaves the other on the Courier. */
+    @FunctionalInterface interface Handback extends DeadlineAware {}
+
     ReleasedCompletionCohortConsumer DEFAULT=(fixture,source,issuer,release,reference,labels,login,password)->
         CourierCompletionWriterPostgresCases.verify(fixture,source,issuer,release,reference,labels);
 }

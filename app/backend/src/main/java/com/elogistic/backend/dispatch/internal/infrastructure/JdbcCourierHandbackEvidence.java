@@ -54,7 +54,7 @@ public final class JdbcCourierHandbackEvidence {
         @Override public String toString() { return "StoredHandback[redacted]"; }
     }
 
-    public record ReceiptSnapshot(Stored row, boolean verifiedNonCod) {
+    public record ReceiptSnapshot(Stored row, boolean verifiedHandbackTerms) {
         @Override public String toString() { return "ReceiptSnapshot[redacted]"; }
     }
 
@@ -67,7 +67,7 @@ public final class JdbcCourierHandbackEvidence {
         void requireRecorded(Object resource, UUID operationKey, Designation expected);
         default ReceiptSnapshot confirmation(Object resource, UUID operationKey, Designation expected) {
             requireRecorded(resource, operationKey, expected);
-            return new ReceiptSnapshot(stored(), original().verifiedNonCod());
+            return new ReceiptSnapshot(stored(), original().verifiedHandbackTerms());
         }
         /** New confirmation only. Prove the entire original Release privately, even for a one-item successor. */
         void requireOriginalRelease(Object resource, DeliveryReattemptLink link, AttemptEvidence second);
@@ -314,12 +314,12 @@ public final class JdbcCourierHandbackEvidence {
             // requireRecorded re-reads the complete COURIER_RECEIPT snapshot and checks the owner.
             // Use the row and mode from that same read. Repeat on every check, including after Orders.
             requireRecorded(resource, operationKey, expected);
-            return new ReceiptSnapshot(saved, snapshot.get("verifiedNonCod").asBoolean());
+            return new ReceiptSnapshot(saved, verifiedTerms(snapshot));
         }
 
         public Committed original() {
             var row = stored();
-            return new Committed(original, snapshot.get("verifiedNonCod").asBoolean(), new StationHandback.Confirmation(
+            return new Committed(original, verifiedTerms(snapshot), new StationHandback.Confirmation(
                     row.id(), request(original), row.courierId(), row.confirmedAt()));
         }
 
@@ -398,10 +398,17 @@ public final class JdbcCourierHandbackEvidence {
         return facts;
     }
 
+    // V99 proves non-COD only. V126 admits a complete, uncollected COD group too.
+    static boolean verifiedTerms(JsonNode response) {
+        if (response == null || !response.isObject()) return false;
+        String key = response.has("verifiedHandbackTerms") ? "verifiedHandbackTerms" : "verifiedNonCod";
+        return response.propertyNames().equals(Set.of("state", "result", "stored", key))
+                && response.get(key).isBoolean() && response.get(key).asBoolean()
+                && "RECORDED".equals(response.get("state").asString());
+    }
+
     private static Stored decode(Designation original, UUID key, JsonNode response) {
-        if (!response.isObject() || !response.propertyNames().equals(Set.of("state", "result", "stored", "verifiedNonCod"))
-                || !response.get("verifiedNonCod").isBoolean() || !response.get("verifiedNonCod").asBoolean()
-                || !"RECORDED".equals(response.get("state").asString())) throw unavailable();
+        if (!verifiedTerms(response)) throw unavailable();
         var result = response.get("result");
         var row = response.get("stored");
         if (!result.isObject() || !result.propertyNames().equals(Set.of("id", "confirmedAt"))

@@ -131,6 +131,7 @@ test('Cashier chỉ đọc đúng trạm, bỏ sổ khi đổi ca hoặc mất q
 
 test('Đếm theo phiếu đã xác minh và tra lệnh gốc sau khi mất phản hồi', ({ page }) => recoverCount(page, 'lost'));
 test('Kiểm lại thời điểm đếm khi quay về sổ sau gián đoạn', ({ page }) => recoverCount(page, 'hidden'));
+test('Tra đúng biên nhận kiểm đếm dù sổ ca không còn khả dụng', ({ page }) => recoverCount(page, 'no-journal'));
 test('Đổi thu ngân không được tra phiếu đếm đang chờ', ({ page }) => recoverCount(page, 'switched'));
 
 test('Thu ngân chỉ tra lời khai gốc sau mất phản hồi và từ chối biên nhận sai', ({ page }) => recoverCount(page, 'attest'));
@@ -138,7 +139,7 @@ test('Thu ngân chỉ tra lời khai gốc sau mất phản hồi và từ chố
 test('Không nhận biên nhận người giữ tiền có thể lưu vào cache khi ghi hoặc tra lại', ({ page }) => recoverCount(page, 'attest-cache'));
 
 test('Thu ngân xác nhận tiền nộp bù đúng đề nghị, mất phản hồi chỉ tra biên nhận', ({ page }) => recoverCount(page, 'correction'));
-async function recoverCount(page: Page, mode: 'correction' | 'attest-cache' | 'attest' | 'lost' | 'hidden' | 'switched') {
+async function recoverCount(page: Page, mode: 'no-journal' | 'correction' | 'attest-cache' | 'attest' | 'lost' | 'hidden' | 'switched') {
   const attestation = mode === 'attest' || mode === 'attest-cache';
   const time = Date.now(), csrf = 'synthetic-cashier-challenge';
   const shift = { id: id(2), version: 3 }, assignment = { id: id(3), version: 1 };
@@ -173,6 +174,7 @@ async function recoverCount(page: Page, mode: 'correction' | 'attest-cache' | 'a
     if (api === path) {
       journals++;
       if (journals === 1) return json({ desk, requests: [row], totals, nextAfter: null });
+      if (mode === 'no-journal') return route.fulfill({ status: 503, headers: { 'Cache-Control': 'no-store' }, json: { code: 'SOURCE_UNAVAILABLE' } });
       return json({ desk, requests: [{ ...row, count: { receiptId: id(8), recordedAt: requested, countedVnd: 50000,
         acceptedVnd: 50000, outstandingVnd: 0, excessVnd: 0, discrepancies: 0 } }],
         totals: { ...totals, pending: 0, pendingVnd: 0, countedVnd: 50000, acceptedVnd: 50000 }, nextAfter: null });
@@ -235,7 +237,7 @@ async function recoverCount(page: Page, mode: 'correction' | 'attest-cache' | 'a
     expect(req.postData()).toBe(sent);
     lookups++;
     return json({ requestId: row.requestId, lines: [{ collectionId: id(7), declaredVnd: 50000,
-      count: { receiptId: id(8), countedAt: mode === 'hidden' ? (lookups === 1 ? desk.end : requested) : stamps[lookups - 1],
+      count: { receiptId: id(8), countedAt: mode === 'no-journal' ? requested : mode === 'hidden' ? (lookups === 1 ? desk.end : requested) : stamps[lookups - 1],
         countedVnd: 50000, acceptedVnd: mode === 'lost' && lookups === 1 ? 1 : 50000,
         outstandingVnd: 0, excessVnd: 0, discrepancy: false } }] });
   });
@@ -291,7 +293,13 @@ async function recoverCount(page: Page, mode: 'correction' | 'attest-cache' | 'a
     await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
     const retry = page.getByRole('button', { name: 'Kiểm tra lại ca' });
     await retry.click();
-    if (mode === 'switched') {
+    if (mode === 'no-journal') {
+      await expect(page.getByRole('alert')).toContainText('Chưa xác minh');
+      await page.getByRole('button', { name: 'Tra biên nhận kiểm đếm gần nhất' }).click();
+      await expect(page.getByRole('region', { name: 'Biên nhận kiểm đếm' })).toContainText(id(8));
+      expect([refreshes, writes, lookups, journals]).toEqual([3, 1, 2, 2]);
+      await expect(page.locator('body')).not.toContainText(key);
+    } else if (mode === 'switched') {
       await expect(page.getByRole('alert')).toContainText('không có quyền');
       expect([refreshes, writes, lookups, journals]).toEqual([2, 1, 0, 1]);
     } else {

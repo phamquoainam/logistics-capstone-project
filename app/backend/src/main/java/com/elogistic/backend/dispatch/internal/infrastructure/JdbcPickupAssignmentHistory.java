@@ -191,7 +191,8 @@ public final class JdbcPickupAssignmentHistory implements PickupAssignmentHistor
                         ON i.entry_id=a.entry_id AND i.shipment_id=a.shipment_id
                      WHERE a.request_id=? AND a.kind IN ('BOOK','ASSIGN')
                        AND (? OR a.kind='BOOK' OR NOT EXISTS (SELECT FROM dispatch.pickup_assignment closed
-                             WHERE closed.kind='CLOSE' AND closed.request_id=a.request_id AND closed.request_revision=a.request_revision))
+                             WHERE closed.request_id=a.request_id AND closed.request_revision=a.request_revision
+                               AND (closed.kind='CLOSE' OR closed.kind='REVOKE' AND closed.recorded_at>=a.recorded_at)))
                      ORDER BY a.entry_id,i.parcel_id
                     """, (r,n) -> new Item(r.getObject(1, UUID.class), r.getString(2), r.getLong(3),
                             r.getObject(4, UUID.class), r.getLong(5), r.getObject(6, UUID.class),

@@ -1,5 +1,5 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
-import { AppState, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { AppState, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { courierTheme } from '../../components/courierTheme';
 import { parseCourierCodDetail, prepareCourierCodSubmission } from './courierCodCollection';
 import { validCompletionReference, type CourierCompletionReference } from './courierDeliveryCompletion';
@@ -126,7 +126,8 @@ function Review({ source, parsedRead }: { source: Current; parsedRead: ReturnTyp
       : <>
         <Text style={styles.label}>Số tiền đã nhận (VND)</Text>
         <TextInput accessibilityLabel="Số tiền đã nhận (VND)" value={entered} style={styles.input}
-          keyboardType="number-pad" autoComplete="off" autoCorrect={false} placeholder="Chỉ nhập chữ số"
+          keyboardType="number-pad" returnKeyType="done" submitBehavior="blurAndSubmit"
+          autoComplete="off" autoCorrect={false} placeholder="Chỉ nhập chữ số"
           onChangeText={value => edit({ entered: value })} />
         {!!entered && !exact && <Text accessibilityLiveRegion="polite" style={styles.label}>
           Số tiền chưa khớp. Kiểm tra lại số tiền đã nhận và chỉ nhập chữ số.
@@ -135,7 +136,7 @@ function Review({ source, parsedRead }: { source: Current; parsedRead: ReturnTyp
           const label = field === 'delivered' ? 'Tôi đã giao đủ kiện trong đơn' : 'Tôi đã nhận đủ tiền mặt mô phỏng';
           return <Pressable key={field + draft.amountRevision} accessibilityRole="checkbox" accessibilityLabel={label}
             accessibilityState={{ checked: draft[field], disabled: !exact }} disabled={!exact}
-            style={styles.control} onPress={() => edit(field)}>
+            style={styles.control} onPress={() => { Keyboard.dismiss(); edit(field); }}>
             <Text style={styles.label}>{draft[field] ? '☑' : '☐'} {label}</Text>
           </Pressable>;
         })}
@@ -159,5 +160,5 @@ const styles = StyleSheet.create({
   control: { minHeight: minimumTouchSize, justifyContent: 'center', paddingVertical: 8 },
   action: { borderRadius: 8, paddingHorizontal: 12, backgroundColor: colors.accent },
   actionText: { fontWeight: '700', fontFamily: 'BeVietnamPro', fontSize: 16, textAlign: 'center', color: colors.ink },
-  disabled: { opacity: 0.55 },
+  disabled: { backgroundColor: colors.border },
 });

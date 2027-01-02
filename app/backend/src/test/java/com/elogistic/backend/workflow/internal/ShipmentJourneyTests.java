@@ -39,6 +39,47 @@ class ShipmentJourneyTests {
         return new Movement(shipment,id,kind,time.plusSeconds(second),site,"A",UUID.randomUUID(),UUID.randomUUID());
     }
 
+    @Test void loadsDistinguishReleasedHeldCompletedAndRevokedWithoutCountingSuccessorTwice() {
+        UUID first=UUID.randomUUID(),second=UUID.randomUUID(),job=UUID.randomUUID();
+        var rows=List.of(new ShipmentMovementReads.Delivery(job,first,a,shipment,time,false,true),
+                new ShipmentMovementReads.Delivery(job,first,b,shipment,time,false,false),
+                new ShipmentMovementReads.Delivery(UUID.randomUUID(),first,a,shipment,time.minusSeconds(1),false,true),
+                new ShipmentMovementReads.Delivery(UUID.randomUUID(),second,a,shipment,time,true,false));
+        var events=List.of(new ShipmentJourney.Fact(a,"STATION_DELIVERY_RELEASE",time,site,"A",null,first),
+                new ShipmentJourney.Fact(b,"STATION_DELIVERY_RELEASE",time,site,"A",null,first),
+                new ShipmentJourney.Fact(a,"DELIVERY_FAILED",time.plusSeconds(2),null,null,null,null),
+                new ShipmentJourney.Fact(b,"DELIVERED",time.plusSeconds(2),null,null,null,null));
+        var loads=OperationsShipmentRegister.loads(rows,Map.of(shipment,events),site);
+        assertEquals(2,loads.size());
+        var courier=loads.getFirst();
+        assertEquals(2,courier.assigned());
+        assertEquals(1,courier.held());
+        assertEquals(1,courier.failed());
+        assertEquals(1,courier.completed());
+        assertEquals(0,courier.remaining());
+        assertEquals("PARTIAL",courier.tasks().getFirst().status());
+        assertEquals("REVOKED",loads.getLast().tasks().getFirst().status());
+        assertEquals(0,loads.getLast().held());
+        assertNull(register.couriers(context,basic));
+        verifyNoInteractions(dispatch);
+    }
+
+    @Test void failureHintsRespectCodAssignmentExpiryAndRights() {
+        var rights=Set.of("DELIVERY_ASSIGNMENT_WRITE","STATION_HANDBACK_READ");
+        var job=UUID.randomUUID();
+        var driver=UUID.randomUUID();
+        for (var reason:List.of("RECIPIENT_ABSENT","RECIPIENT_RESCHEDULED","REFUSED","COD_PAYMENT_REFUSED","COD_PAYMENT_UNAVAILABLE")) {
+            var cod=new Attempt(a,job,driver,1,reason,time,null,null,false);
+            assertEquals(reason.equals("REFUSED")?"HANDBACK":"VERIFY",
+                    OperationsShipmentRegister.failureAction(cod,rights,time));
+            assertEquals("HANDBACK",OperationsShipmentRegister.failureAction(cod,rights,time.plusSeconds(86400)));
+            assertEquals("VERIFY",OperationsShipmentRegister.failureAction(cod,Set.of(),time.plusSeconds(86400)));
+        }
+        var plain=new Attempt(a,job,driver,1,"RECIPIENT_ABSENT",time,null,null,true);
+        assertEquals("REATTEMPT",OperationsShipmentRegister.failureAction(plain,rights,time.plusSeconds(86399)));
+        assertEquals("VERIFY",OperationsShipmentRegister.failureAction(plain,Set.of(),time));
+    }
+
     @Test void mixedParcelQueuesMatchListAndRespectLocalRights(){
         var access=new SiteAccess(basic.site(),List.of("SITE_READ","STATION_INVENTORY_READ","RECEIVING_READ",
                 "DELIVERY_ASSIGNMENT_READ","DELIVERY_ELIGIBILITY_READ"),basic.permissionsUntil());
@@ -46,14 +87,22 @@ class ShipmentJourneyTests {
                 new Event(shipment,b,"DELIVERY_FAILED",time.plusSeconds(2))),List.of(a)));
         when(dispatch.movements(any(),eq(ids))).thenReturn(List.of(move(a,"STATION_DELIVERY_RELEASE",1),
                 move(b,"STATION_DELIVERY_RELEASE",1),move(b,"REATTEMPT",3)));
-        assertEquals(Map.of("hold",1L,"failed",1L,"reattempt",1L),register.exceptionCounts(context,access));
+        var counts=register.exceptionCounts(context,access);
+        for (var key:List.of("hold","failed","reattempt","partial")) assertEquals(1L,counts.get(key));
+        assertEquals(0L,counts.get("delivered"));
         for(var filter:List.of("HOLD","DELIVERY_FAILED","REATTEMPT")){
             var page=register.page(context,access,null,null,filter,null,1);
             assertEquals(1,page.total());
             assertEquals("PARTIAL",page.items().getFirst().status());
         }
-        assertTrue(register.exceptionCounts(context,basic).isEmpty());
+        var restricted=register.exceptionCounts(context,basic);
+        assertEquals(1L,restricted.get("partial"));
+        for (var key:List.of("hold","failed","reattempt")) assertFalse(restricted.containsKey(key));
         var detail=register.detail(context,basic,shipment).orElseThrow();
+        assertEquals("DELIVERY_FAILED",detail.parcels().getFirst().status());
+        assertEquals("REATTEMPT",detail.parcels().getLast().status());
+        assertEquals(List.of("BOOKED","OUT_FOR_DELIVERY","DELIVERY_FAILED","REATTEMPT"),
+                detail.parcels().getLast().timeline().stream().map(OperationsShipmentRegister.Step::status).toList());
         assertNull(detail.codStatus());
         assertTrue(detail.parcels().stream().allMatch(p->p.courierId()==null && p.exception()==null && p.manifestId()==null));
     }

@@ -60,6 +60,19 @@ class UnifiedCodConfiguration extends JdbcReviewedFreightCharges {
         };
     }
 
+    @Bean
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name="finance.reconciliation.corrections.enabled", havingValue="true")
+    UnifiedCorrectionDuties unifiedCorrectionDuties(DataSource db,Environment env) {
+        if (!active(env)) throw new IllegalStateException("CORRECTION_TEST_REQUIRED");
+        return new UnifiedCorrectionDuties(db,env);
+    }
+
+    @Bean
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name="finance.reconciliation.corrections.enabled", havingValue="true")
+    CodCorrections unifiedCorrections(DataSource db,UnifiedCorrectionDuties duties) {
+        return new JdbcCodCorrections(db,"TEST",duties);
+    }
+
     @Bean JdbcDiscrepancyResolutions unifiedDiscrepancies(DataSource db) {
         return new JdbcDiscrepancyResolutions(db,"TEST");
     }
@@ -76,7 +89,8 @@ class UnifiedCodConfiguration extends JdbcReviewedFreightCharges {
     static boolean demoCutoff(Environment env) {
         String origin=env.getProperty("finance.unified.demo-cutoff-origin");
         if (origin==null || origin.isEmpty()) return false;
-        if (!active(env) || !"https://localhost:44443".equals(origin) || !origin.equals(env.getProperty("G4_ORIGIN")))
+        if (!active(env) || !List.of("https://localhost:44443","https://localhost:45443").contains(origin)
+                || !origin.equals(env.getProperty("G4_ORIGIN")))
             throw new IllegalStateException("UNIFIED_DEMO_TARGET_REQUIRED");
         return true;
     }

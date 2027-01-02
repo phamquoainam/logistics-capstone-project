@@ -17,7 +17,7 @@ import static com.elogistic.backend.orders.api.PilotBookingFailure.Code.*;
 public final class JdbcPersonalShipmentManagement implements PersonalShipmentManagement {
     private static final ZoneId ZONE=ZoneId.of("Asia/Ho_Chi_Minh");
     private static final JsonMapper JSON=JsonMapper.builder().build();
-    private static final Set<String> KEYS=Set.of("view","page","size","search","recipient","from","until","status","service","origin","destination","obligation","sort");
+    private static final Set<String> KEYS=Set.of("view","page","size","search","recipient","from","until","status","service","handover","origin","destination","obligation","sort");
     private final DataSource source;
     private final JdbcTemplate jdbc;
     private final PilotShipmentStore shipments;
@@ -31,12 +31,16 @@ public final class JdbcPersonalShipmentManagement implements PersonalShipmentMan
     private record Captured(Summary summary,String total,List<Identity> rows){}
     private record Identity(UUID id,String status){}
     @Override public Page read(ShippingDrafts.Access access,Map<String,String> p){
+        return read(access,p,null);
+    }
+    @Override public Page read(ShippingDrafts.Access access,Map<String,String> p,ShipmentJourneyFilter journey){
         access.requireCurrent();if(!enabled)throw new PilotBookingFailure(PILOT_DISABLED);
         if(!TransactionSynchronizationManager.isActualTransactionActive()||!TransactionSynchronizationManager.hasResource(source))throw new IllegalStateException("MANAGEMENT_ADMISSION_TRANSACTION_REQUIRED");
         if(!KEYS.containsAll(p.keySet())||p.values().stream().anyMatch(Objects::isNull)||!"management".equals(p.get("view")))throw invalid();
         String rawPage=p.getOrDefault("page","0");if(!rawPage.matches("0|[1-9][0-9]{0,2}"))throw invalid();
         int page=Integer.parseInt(rawPage);if(page>500||!"20".equals(p.getOrDefault("size","20")))throw invalid();
         String status=option(p,"status","",Set.of("","WAITING_FOR_HANDOVER","AT_STATION"));
+        String handover=option(p,"handover","",Set.of("","PICKUP","DROP_OFF"));
         String sort=option(p,"sort","NEWEST",Set.of("NEWEST","OLDEST","FEE_DESC","FEE_ASC"));
         String service=option(p,"service","",Set.of("","ROAD_STANDARD","ROAD_ECO","ROAD_EXPRESS"));
         option(p,"obligation","",Set.of("","UNPAID"));
@@ -50,7 +54,7 @@ public final class JdbcPersonalShipmentManagement implements PersonalShipmentMan
             from=first.atStartOfDay(ZONE).toInstant();Instant limit=last.atStartOfDay(ZONE).toInstant();if(limit.isBefore(end))end=limit;
         }catch(DateTimeException malformed){throw invalid();}
         String find=search(p,"search"),recipient=search(p,"recipient");
-        List<Object> args=new ArrayList<>();args.add(Timestamp.from(now));args.add(access.accountId());args.add(Timestamp.from(end));
+        List<Object> args=new ArrayList<>();args.add(access.accountId());args.add(Timestamp.from(end));
         StringBuilder where=new StringBuilder("s.owner_id=? AND s.owner_type='PERSONAL' AND s.booking_state='CONFIRMED' AND s.created_at<?");
         if(from!=null){where.append(" AND s.created_at>=?");args.add(Timestamp.from(from));}
         if(find!=null){where.append(" AND lower(concat_ws(' ',s.code,s.draft_snapshot->>'reference',s.draft_snapshot#>>'{sender,name}',s.draft_snapshot#>>'{sender,phone}',s.draft_snapshot#>>'{recipient,name}',s.draft_snapshot#>>'{recipient,phone}')) LIKE ? ESCAPE '!'");args.add(find);}
@@ -60,6 +64,9 @@ public final class JdbcPersonalShipmentManagement implements PersonalShipmentMan
             args.add(com.elogistic.backend.pricing.api.RoadService.valueOf(service).historyPattern());
         }
         if(!origin.isEmpty()){where.append(" AND s.quote_snapshot#>>'{route,originCode}'=? AND s.quote_snapshot#>>'{route,destinationCode}'=?");args.add(origin);args.add(destination);}
+        ShipmentManagementSelection.handover(where,handover);
+        ShipmentManagementSelection.journey(jdbc,"FROM orders.pilot_shipment s WHERE ",where,args,journey);
+        args.addFirst(Timestamp.from(now));
         String selected=status.isEmpty()?"true":status.equals("AT_STATION")?"accepted":"NOT accepted";
         String ordering=switch(sort){case "OLDEST"->"created_at ASC,id ASC";case "FEE_DESC"->"total_vnd DESC,id ASC";case "FEE_ASC"->"total_vnd ASC,id ASC";default->"created_at DESC,id ASC";};
         String sql="""

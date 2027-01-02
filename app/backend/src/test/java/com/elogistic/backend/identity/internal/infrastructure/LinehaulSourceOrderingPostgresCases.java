@@ -147,17 +147,55 @@ final class LinehaulSourceOrderingPostgresCases {
         return r;
     }
 
-    /** Disposable V107 cohort only. Staff and Courier use real scoped sessions, scans are component inputs. */
+    /** Disposable cohort only. Staff and Courier use real scoped sessions, scans are component inputs. */
     static void pickupRecovery(AdminOnboardingPostgresFixture f,DataSource source,String password,
-                               UUID customer,UUID organization)throws Exception {
-        assertEquals("true",System.getenv("ARGOPOST_PICKUP_RECOVERY_TEST"));
+                               UUID customer,UUID organization,boolean revocation)throws Exception {
+        // OPS-033 runs only on the disposable V127 fixture and exits before the optional browser flow.
+        if (revocation) assertTrue(f.database().name().matches("argopost_admin_uat_[a-f0-9]{12}"));
+        else assertEquals("true",System.getenv("ARGOPOST_PICKUP_RECOVERY_TEST"));
         var clerkPassword=com.elogistic.backend.testsupport.PostgresTestcontainersSupport.password();
         var team=staffRoad(f,source,password,clerkPassword,true);
-        assertEquals(0,roadFlow(f,source,password,team,clerkPassword,customer,organization));
+        try {
+            assertEquals(0,roadFlow(f,source,password,team,clerkPassword,customer,organization,revocation));
+        } finally {
+            if (!team.pickupGrants().isEmpty()) revokePickupGrants(f,source,password,team);
+        }
     }
 
-    record RoadTeam(UUID origin, UUID destination, UUID staff, UUID driver, UUID alternate) {}
+    record RoadTeam(UUID origin, UUID destination, UUID staff, UUID driver, UUID alternate,
+                    List<WorkforceSiteAssignments.Grant> pickupGrants) {}
     private static final String CLERK="road-counter@example.invalid", DRIVER="road-driver@example.invalid";
+    private static final String ALTERNATE="alternate-pickup@example.invalid";
+
+    private static void revokePickupGrants(AdminOnboardingPostgresFixture f,DataSource source,String password,
+                                           RoadTeam team) throws Exception {
+        var sessions=new IdentitySessions(new JdbcIdentitySessionStore(source),new ProtectedSessionCredentials(),(o,r,s,p)->{},Clock.systemUTC());
+        try (var login=sessions.loginIdentity(new IdentitySessionCommands.Login(name(f,f.rootAccount()),password,UUID.randomUUID()))) {
+            var root=login.access();
+            UUID request=UUID.randomUUID();
+            var admin=new JdbcStaffAdministration(source,(operation,id)->{
+                assertEquals(CurrentSessionAdmission.Operation.CURRENT_SESSION,operation);
+                assertEquals(request,id);
+                return new CurrentSessionAdmission.Context(root.sessionId(),root.accountId(),root.authVersion(),root.issuedAt(),root.expiresAt());
+            },Clock.systemUTC(),"TEST");
+            var workforce=new JdbcWorkforceCommands(source,admin,f.protection(),()->false,false,true);
+            var sites=new JdbcWorkforceSiteAssignments(source,false,true,false);
+            while (!team.pickupGrants().isEmpty()) {
+                var grant=team.pickupGrants().getLast();
+                var result=admin.execute(request,grant.accountId(),c->{
+                    var plan=workforce.prepareScope(c,UUID.randomUUID(),new WorkforceCommands.ScopeMutation(
+                        grant.accountId(),grant.version(),"REVOKE_SITE",null,grant.id(),null,null,null,"Isolated Pickup scope cleanup"));
+                    return sites.revoke(StationSortingCommandPostgresCases.grantAccess(c,plan),grant.version());
+                });
+                assertEquals("REVOKED",result.state());
+                team.pickupGrants().removeLast();
+            }
+            assertEquals(0,new JdbcTemplate(source).queryForObject("""
+                    SELECT count(*) FROM dispatch.operational_site_assignment
+                    WHERE account_id IN (?,?,?) AND state='ACTIVE'
+                    """,Integer.class,team.driver(),team.alternate(),team.staff()));
+        }
+    }
 
     static RoadTeam staffRoad(AdminOnboardingPostgresFixture f,DataSource source,String password,
                               String clerkPassword,boolean recovery)throws Exception {
@@ -167,6 +205,7 @@ final class LinehaulSourceOrderingPostgresCases {
         var system=new IdentitySessions(new JdbcIdentitySessionStore(source),new ProtectedSessionCredentials(),(o,r,s,p)->{},Clock.systemUTC());
         UUID staff,driver;
         UUID alternate=null;
+        var grants=new ArrayList<WorkforceSiteAssignments.Grant>();
         try(var root=system.loginIdentity(new IdentitySessionCommands.Login(name(f,f.rootAccount()),password,UUID.randomUUID()))){
             var grant=root.access();UUID request=UUID.randomUUID();
             CurrentSessionAdmission requests=(operation,id)->{
@@ -192,12 +231,12 @@ final class LinehaulSourceOrderingPostgresCases {
             driver=LinehaulPlanningCommandPostgresCases.invite(f,source,password,DRIVER,request,workforce);
             var until=Instant.now().plusSeconds(900);
             if (recovery) {
-                alternate=LinehaulPlanningCommandPostgresCases.invite(f,source,password,"alternate-pickup@example.invalid",request,workforce);
+                alternate=LinehaulPlanningCommandPostgresCases.invite(f,source,password,ALTERNATE,request,workforce);
                 for(String permission:List.of("SITE_READ","PICKUP_ASSIGNMENT_READ","PICKUP_ASSIGNMENT_WRITE"))
-                    LinehaulPlanningCommandPostgresCases.grant(source,request,staff,origin,permission,until,admin,workforce,assignments);
+                    grants.add(LinehaulPlanningCommandPostgresCases.grant(source,request,staff,origin,permission,until,admin,workforce,assignments));
                 for (var person: List.of(driver,alternate))
                     for(String permission:List.of("SITE_READ","PICKUP_TASK_READ","PICKUP_CONFIRM"))
-                        LinehaulPlanningCommandPostgresCases.grant(source,request,person,origin,permission,until,admin,workforce,assignments);
+                        grants.add(LinehaulPlanningCommandPostgresCases.grant(source,request,person,origin,permission,until,admin,workforce,assignments));
             } else {
                 for(String permission:List.of("SITE_READ","STATION_INTAKE","STATION_INVENTORY_READ","STATION_SORT_WRITE",
                         "STATION_MANIFEST_READ","STATION_MANIFEST_WRITE","STATION_MANIFEST_SEAL","TRANSFER_READ","TRANSFER_PREPARE","TRANSFER_HANDOVER"))
@@ -211,14 +250,14 @@ final class LinehaulSourceOrderingPostgresCases {
                     LinehaulPlanningCommandPostgresCases.grant(source,request,driver,site,permission,until,admin,workforce,assignments);
             }
         }
-        return new RoadTeam(origin,destination,staff,driver,alternate);
+        return new RoadTeam(origin,destination,staff,driver,alternate,grants);
     }
 
     static int roadFlow(AdminOnboardingPostgresFixture f,DataSource source,String password,RoadTeam team)throws Exception {
-        return roadFlow(f,source,password,team,password,null,null);
+        return roadFlow(f,source,password,team,password,null,null,false);
     }
     private static int roadFlow(AdminOnboardingPostgresFixture f,DataSource source,String password,
-                                RoadTeam team,String clerkPassword,UUID customer,UUID organization)throws Exception {
+                                RoadTeam team,String clerkPassword,UUID customer,UUID organization,boolean revocation)throws Exception {
         boolean recovery=customer!=null;
         var jdbc=new JdbcTemplate(source);
         UUID staff=team.staff(),driver=team.driver(),alternate=team.alternate();
@@ -226,7 +265,8 @@ final class LinehaulSourceOrderingPostgresCases {
         var sessions=IdentitySessions.staff(new JdbcIdentitySessionStore(source,IdentitySessionStorage.OPS),new ProtectedSessionCredentials(),(o,r,s,p)->{},Clock.systemUTC());
         var drivers=IdentitySessions.staff(new JdbcIdentitySessionStore(source,IdentitySessionStorage.COURIER),new ProtectedSessionCredentials(),(o,r,s,p)->{},Clock.systemUTC());
         try(var login=sessions.loginIdentity(new IdentitySessionCommands.Login(CLERK,clerkPassword,UUID.randomUUID()));
-            var driverLogin=drivers.loginIdentity(new IdentitySessionCommands.Login(DRIVER,password,UUID.randomUUID()))){
+            var driverLogin=drivers.loginIdentity(new IdentitySessionCommands.Login(DRIVER,password,UUID.randomUUID()));
+            var alternateLogin=revocation?drivers.loginIdentity(new IdentitySessionCommands.Login(ALTERNATE,password,UUID.randomUUID())):null){
             var ops=StationSortingCommandPostgresCases.admission(source,login.access());var access=driverLogin.access();
             var courier=new JdbcCourierAdmission(source,token->{assertEquals("scoped-source-driver",token);return new CustomerAccessVerifier.Claim(access.sessionId(),access.accountId(),access.authVersion(),access.issuedAt(),access.expiresAt());},(r,s)->assertEquals(access.sessionId(),s),Clock.systemUTC());
             if (recovery) {
@@ -243,11 +283,25 @@ final class LinehaulSourceOrderingPostgresCases {
                         SELECT window_id,1,environment,dataset_version,area_code,service_code,station_id,station_version,
                                zone_id,transaction_timestamp()+starts,transaction_timestamp()+ends,effective_from,effective_to,capacity
                         FROM merchant.pickup_slot_revision CROSS JOIN
-                          (VALUES ('%s'::uuid,interval '6 seconds',interval '20 seconds'),
-                                  (gen_random_uuid(),interval '20 seconds',interval '26 seconds')) windows(window_id,starts,ends)
+                          (VALUES ('%s'::uuid,interval '6 seconds',interval '%s seconds'),
+                                  (gen_random_uuid(),interval '%s seconds',interval '%s seconds')) windows(window_id,starts,ends)
                         WHERE service_code='ROAD_ECO'
-                        """.formatted(slot));
-                PickupBookingPostgresCases.recoverPickup(source,customer,organization,slot,origin,driver,alternate,dispatcher,courier,
+                        """.formatted(slot,revocation?120:20,revocation?120:20,revocation?126:26));
+                PickupBookingPostgresCases.RevocationChecks checks=null;
+                if (revocation) {
+                    var other=alternateLogin.access();
+                    assertEquals(alternate,other.accountId());
+                    assertNotEquals(access.sessionId(),other.sessionId());
+                    var second=new JdbcCourierAdmission(source,token->{
+                        assertEquals("scoped-alternate-driver",token);
+                        return new CustomerAccessVerifier.Claim(other.sessionId(),other.accountId(),other.authVersion(),other.issuedAt(),other.expiresAt());
+                    },(r,s)->assertEquals(other.sessionId(),s),Clock.systemUTC());
+                    checks=new PickupBookingPostgresCases.RevocationChecks(second,()->{
+                        revokePickupGrants(f,source,password,team);
+                        return null;
+                    });
+                }
+                PickupBookingPostgresCases.recoverPickup(source,customer,organization,slot,origin,driver,alternate,dispatcher,courier,checks,
                         (shipment,target)->S003CustomerBrowserRuntime.runPickupBooking(source,target,shipment,null),
                         (roster,pending)->S003CustomerBrowserRuntime.runPickupBooking(source,null,null,
                             new S003CustomerBrowserRuntime.PickupDispatch(origin,roster,pending,clerkPassword)));

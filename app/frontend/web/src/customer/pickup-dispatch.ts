@@ -18,10 +18,39 @@ type CandidateQuery = Pick<PoolQuery, 'station' | 'limit'> & Pick<OpenPickup, 'r
   & { after?: string; previous?: Pick<PickupReceipt, 'assignmentId' | 'assignmentVersion'> & { courierId: string } };
 export type AssignmentAttempt = Readonly<{ selection: PickupAssignmentSelection; parcelCount: number; end: string }>;
 export type PickupReceipt = Readonly<{ assignmentId: string; assignmentVersion: number; parcelCount: number; assignedAt: string }>;
+export type RevocationReceipt = Omit<PickupReceipt, 'assignedAt'> & { revokedAt: string };
 
 const invalid = (): never => { throw new CustomerApiError('RESPONSE_INVALID'); };
 const reject = (): never => { throw new CustomerApiError('VALIDATION_FAILED'); };
 const positive = (v: unknown): v is number => Number.isSafeInteger(v) && Number(v) > 0;
+
+// The operator may keep this reference. Neither browser storage nor the reference holds the reason.
+export function pickupReference({ selection: s, parcelCount, end }: AssignmentAttempt) {
+  const change = s.replacement;
+  return [change ? change.revoke ? 'REVOKE' : 'REASSIGN' : 'ASSIGN', s.stationId, s.stationVersion,
+    s.requestId, s.requestVersion, s.courierId, s.operationKey, parcelCount, end,
+    ...(change ? [change.previousAssignmentId, change.previousAssignmentVersion] : [])].join('/');
+}
+
+export function pickupLookup(station: PickupStation, reference: string, reason: string): AssignmentAttempt | undefined {
+  const parts = reference.split('/');
+  const [kind, stationId, version, requestId, revision, courierId, operationKey, count, end, previousAssignmentId, prior] = parts;
+  const stationVersion = Number(version), requestVersion = Number(revision), parcelCount = Number(count);
+  if (station.id !== stationId || station.version !== stationVersion || !uuid(requestId) || !uuid(courierId)
+    || !uuid(operationKey) || !positive(requestVersion) || !positive(parcelCount) || !instant(end)) return;
+  const selection = { stationId, stationVersion, requestId, requestVersion, courierId, operationKey };
+  let attempt: AssignmentAttempt = { selection, parcelCount, end };
+  if (kind === 'REVOKE' || kind === 'REASSIGN') {
+    const previousAssignmentVersion = Number(prior);
+    if (!uuid(previousAssignmentId) || !positive(previousAssignmentVersion) || previousAssignmentVersion >= Number.MAX_SAFE_INTEGER
+      || !reason || reason !== reason.trim() || [...reason].length > 250 || /[\p{Cc}\p{Cs}]/u.test(reason)) return;
+    attempt = { ...attempt, selection: { ...selection, replacement: {
+      previousAssignmentId, previousAssignmentVersion, reason, revoke: kind === 'REVOKE' ? true : undefined,
+    } } };
+  }
+  if (pickupReference(attempt) === reference) return attempt;
+}
+
 function displayText(value: unknown): value is string {
   return typeof value === 'string' && !!value && value === value.trim() && [...value].length <= 160
     && !/\p{Cc}/u.test(value);
@@ -97,19 +126,25 @@ function parseCandidates(value: unknown, query: CandidateQuery, actor: string): 
   return { items, nextAfter };
 }
 
-export function parsePickupReceipt(value: unknown, attempt: AssignmentAttempt): PickupReceipt {
-  const receipt = fields(value, ['stationId', 'stationVersion', 'requestId', 'requestVersion', 'operationKey',
-    'courierId', 'assignmentId', 'assignmentVersion', 'parcelCount', 'assignedAt']);
+export function parsePickupReceipt(value: unknown, attempt: AssignmentAttempt): PickupReceipt | RevocationReceipt {
   const { selection } = attempt;
-  const { assignmentId, assignmentVersion, parcelCount, assignedAt } = receipt;
   const prior = selection.replacement;
-  if (!uuid(assignmentId) || assignmentId === prior?.previousAssignmentId || !positive(assignmentVersion)
+  const receipt = fields(value, ['stationId', 'stationVersion', 'requestId', 'requestVersion', 'operationKey',
+    'courierId', 'assignmentId', 'assignmentVersion', 'parcelCount', prior?.revoke ? 'revokedAt' : 'assignedAt']);
+  const { assignmentId, assignmentVersion, parcelCount, assignedAt, revokedAt } = receipt;
+  if (!uuid(assignmentId) || !positive(assignmentVersion)
     || assignmentVersion !== (prior ? prior.previousAssignmentVersion + 1 : 1)
     || !positive(parcelCount) || parcelCount !== attempt.parcelCount
-    || !instant(assignedAt) || !instant(attempt.end) || instantNanos(assignedAt) >= instantNanos(attempt.end)
     || receipt.stationId !== selection.stationId || receipt.stationVersion !== selection.stationVersion
     || receipt.requestId !== selection.requestId || receipt.requestVersion !== selection.requestVersion
     || receipt.operationKey !== selection.operationKey || receipt.courierId !== selection.courierId) return invalid();
+  if (prior?.revoke) {
+    if (assignmentId !== prior.previousAssignmentId || !instant(revokedAt) || !instant(attempt.end)
+      || instantNanos(revokedAt) >= instantNanos(attempt.end)) return invalid();
+    return { assignmentId, assignmentVersion, parcelCount, revokedAt };
+  }
+  if (assignmentId === prior?.previousAssignmentId || !instant(assignedAt) || !instant(attempt.end)
+    || instantNanos(assignedAt) >= instantNanos(attempt.end)) return invalid();
   return { assignmentId, assignmentVersion, parcelCount, assignedAt };
 }
 

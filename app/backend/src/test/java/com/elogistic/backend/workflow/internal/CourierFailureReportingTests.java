@@ -59,6 +59,50 @@ class CourierFailureReportingTests {
                 observation.site(), true);
     }
 
+    @Test void wholeCodLoadRequiresOneReleaseAndRecoversBothOriginalAttempts() {
+        var second=new Binding(randomUUID(),parcel.shipmentId());
+        var members=java.util.List.of(parcel,second);
+        var other=new Release(second,assignment,courier,released.movementId(),3);
+        var companion=new AtomicReference<>(other);
+        var multi=new CourierFailureReporting(new Selections() {
+            public <T> T withCurrent(CourierAccess owner,UUID station,Binding item,Revision load,Function<Selection,T> work) {
+                return work.apply(item.equals(parcel)?resolved:new Selection(companion.get(),Optional.empty()));
+            }
+        },source,admission);
+        when(source.initial(any(),any())).thenAnswer(call->{
+            Release r=call.getArgument(1);
+            call.<Access>getArgument(0).requireCurrent(holder,r);
+            return initial;
+        });
+        when(admission.verifyInitialScope(eq(actor),eq(site),eq(holder),any())).thenReturn(Optional.of(members));
+        when(admission.confirm(any(),any(),any(),any())).thenReturn(receipt);
+        when(admission.recover(any(),any(),any())).thenReturn(receipt);
+        companion.set(new Release(second,assignment,courier,randomUUID(),3));
+        assertThrows(ScopeChanged.class,()->multi.confirm(actor,site,observation));
+        verify(admission,never()).confirm(any(),any(),any(),any());
+        companion.set(other);
+        assertSame(receipt,multi.confirm(actor,site,observation));
+        var captured=org.mockito.ArgumentCaptor.forClass(FailureInput.class);
+        verify(admission,times(2)).confirm(eq(actor),eq(site),captured.capture(),eq(Optional.empty()));
+        var pair=captured.getAllValues();
+        assertEquals(key,pair.getFirst().originalKey());
+        assertNotEquals(key,pair.getLast().originalKey());
+        assertEquals(other,pair.getLast().release());
+        assertSame(receipt,multi.recover(actor,site,observation));
+        for (var input:pair) verify(admission).recover(actor,site,input);
+    }
+
+    @Test void otherRequiresNoteAndOnlyRescheduleAcceptsProposedTime() {
+        assertThrows(IllegalArgumentException.class,()->new FailureInput(key,released,initial,1,
+                Reason.OTHER,ContactOutcome.REACHED_WITHOUT_CONFIRMATION,SiteVerification.OTHER,true));
+        assertThrows(IllegalArgumentException.class,()->new FailureInput(key,released,initial,1,
+                Reason.REFUSED,ContactOutcome.RECIPIENT_REFUSED,SiteVerification.NOT_VERIFIED,true,null,java.time.Instant.EPOCH));
+        assertThrows(IllegalArgumentException.class,()->new FailureInput(key,released,initial,1,
+                Reason.OTHER,ContactOutcome.REACHED_WITHOUT_CONFIRMATION,SiteVerification.OTHER,true,"line1\nline2",null));
+        assertDoesNotThrow(()->new FailureInput(key,released,initial,1,
+                Reason.OTHER,ContactOutcome.REACHED_WITHOUT_CONFIRMATION,SiteVerification.OTHER,true,"Checked on site",null));
+    }
+
     @Test void missingConfirmationOrInvalidVersionNeverReachesTheProvider() {
         assertThrows(IllegalArgumentException.class, () -> new Observation(key, parcel, assignment, 1,
                 observation.reason(), observation.contact(), observation.site(), false));

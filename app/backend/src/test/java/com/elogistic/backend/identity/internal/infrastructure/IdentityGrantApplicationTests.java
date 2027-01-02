@@ -338,6 +338,10 @@ class IdentityGrantApplicationTests {
     @Test void roadServiceBookingIsolated() throws Exception {
         new NetworkRegistryPostgresCases(POSTGRES).roadBookings();
     }
+    @Test
+    void pickupAssignmentRevocationIsolated() throws Exception {
+        new NetworkRegistryPostgresCases(POSTGRES).pickupRevocation();
+    }
     @Test void networkPersistentExceptionsPreserveFinanceAndAuthorization()throws Exception{new NetworkAdministrationPostgresCases(POSTGRES).persistentExceptionsPreserveCurrentFinanceAndAuthorizationBoundaries();}
     @Test void networkSevenPermissionsForwardTestAmendmentPreservesAcl()throws Exception{new NetworkAdministrationPostgresCases(POSTGRES).sevenApprovedPermissionsUseForwardTestAmendmentAndPreserveEveryBoundary();}
     @Test void networkExplicitCurrentAuthorityIsPhysicalAndCommitBound()throws Exception{new NetworkAdministrationPostgresCases(POSTGRES).explicitCurrentNetworkAuthorityIsPhysicalAndCommitBound();}
@@ -3883,7 +3887,9 @@ class IdentityGrantApplicationTests {
             String parcel=data.get("items").get(0).get("record").get("shipment").get("parcels").get(0).get("id").asString();assertEquals("1",intakeJson(httpRead(mvc,query+"&search=AP-P-"+parcel.replace("-",""),owner.access())).get("total").asString());assertEquals("0",intakeJson(httpRead(mvc,query+"&search=%25",owner.access())).get("total").asString());
             var second=intakeJson(httpRead(mvc,query+"&page=1",owner.access()));assertEquals("1",second.get("total").asString());assertEquals(0,second.get("items").size());assertFalse(second.get("hasNext").asBoolean());
             var day=PILOT_NOW.atZone(ZoneId.of("Asia/Ho_Chi_Minh")).toLocalDate();assertEquals("1",intakeJson(httpRead(mvc,query+"&from="+day+"&until="+day.plusDays(1),owner.access())).get("total").asString());assertEquals("0",intakeJson(httpRead(mvc,query+"&from="+day.minusDays(1)+"&until="+day,owner.access())).get("total").asString());
-            for(String invalid:List.of("&status=DELIVERED","&handover=PICKUP","&obligation=PAID","&actorAccountId="+A,"&search=a&search=b"))assertEquals(400,httpRead(mvc,query+invalid,owner.access()).getStatus());assertEquals(0,scalar("SELECT count(*) FROM orders.organization_shipment_assignment"));
+            assertEquals("0",intakeJson(httpRead(mvc,query+"&handover=PICKUP",owner.access())).get("total").asString());
+            assertEquals("1",intakeJson(httpRead(mvc,query+"&handover=DROP_OFF",owner.access())).get("total").asString());
+            for(String invalid:List.of("&status=DELIVERED","&handover=OTHER","&obligation=PAID","&actorAccountId="+A,"&search=a&search=b"))assertEquals(400,httpRead(mvc,query+invalid,owner.access()).getStatus());assertEquals(0,scalar("SELECT count(*) FROM orders.organization_shipment_assignment"));
         }
     }
     @Test void businessManagementAssignmentIsVersionedAuditedAndNeverCarrierTracking()throws Exception{

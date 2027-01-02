@@ -46,6 +46,34 @@ final class ProductionOperationalGuardTests {
             return r;
         }
     }
+    @Test void pickupRevocationAndLookupRequireTestScopeAndBothDispatchFlags() throws Exception {
+        var path=BASE+"/pickup-requests/"+TRIP+"/assignments/revoke";
+        for (var endpoint:List.of(path,path+"/lookup")) {
+            for (var mode:List.of("TEST","LOCAL")) for (int flags=0;flags<4;flags++) {
+                var f=new Fixture(true);
+                boolean assignment=(flags&1)!=0, replacement=(flags&2)!=0;
+                var guard=new ProductionOperationalGuard(f.tokens,f.requests,f.staff,
+                        mock(ProductionAuthenticationHttp.class),mock(StaffInvitationActivation.class),
+                        f.browser,mock(IdentityRateLimiter.class),ORIGIN,mode,()->true,false,
+                        ()->assignment,()->replacement,()->false);
+                var chain=new MockFilterChain();
+                var response=new MockHttpServletResponse();
+                guard.doFilter(f.request("POST",endpoint),response,chain);
+                if (mode.equals("TEST") && assignment && replacement) {
+                    assertNotNull(chain.getRequest());
+                    verify(f.browser).verify("synthetic-cookie","synthetic-challenge",f.session,false);
+                    var query=f.request("POST",endpoint);
+                    query.setQueryString("reason=ignored");
+                    var denied=new MockHttpServletResponse();
+                    guard.doFilter(query,denied,new MockFilterChain());
+                    assertEquals(403,denied.getStatus());
+                } else {
+                    assertNull(chain.getRequest());
+                    assertEquals(403,response.getStatus());
+                }
+            }
+        }
+    }
     @Test void counterRequiresExplicitTestAdmissionForExactlyEightPosts() throws Exception {
         String base=BASE+"/counter/"+TRIP+"/";
         assertThrows(IllegalArgumentException.class,()->new Fixture(true,()->false,()->false,()->false,true,"LOCAL"));

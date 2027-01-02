@@ -100,7 +100,7 @@ function AssignmentPanel({ accountId, service, releaseService, completionService
   function startRead(after?: string) {
     detailRequest.current++; setExpanded(null); setSelectedParcel(null); setDetail(null); setDetailError(null); setDetailBusy(false);
     setBusy(true); setError(null);
-    if (!after) { rowsRef.current = []; setRows([]); setNextAfter(null); }
+    if (!after) { rowsRef.current = []; setRows([]); setNextAfter(null); setSearch(''); }
     void readPage(after);
   }
 
@@ -146,7 +146,12 @@ function AssignmentPanel({ accountId, service, releaseService, completionService
     {!expanded && !error && rows.length > 1 && <TextInput accessibilityLabel="Tìm trong phân công đã tải"
       placeholder="Trạm hoặc mã phân công đã tải" autoCorrect={false} autoCapitalize="none"
       style={styles.search} value={search} onChangeText={setSearch} />}
-    {!busy && !error && !!query && !shown.length && <Text style={styles.caption}>Không có kết quả trong danh sách đã tải.</Text>}
+    {!busy && !error && !expanded && nextAfter && <Text accessibilityLiveRegion="polite" style={styles.caption}>
+      Đã tải {rows.length} phân công. Còn nhiệm vụ ở trang sau.
+    </Text>}
+    {!busy && !error && !!query && !shown.length && <Text accessibilityLiveRegion="polite" style={styles.caption}>
+      {nextAfter ? 'Chưa thấy kết quả. Chọn “Xem thêm nhiệm vụ” để tìm tiếp.' : 'Không có kết quả trong danh sách đã tải.'}
+    </Text>}
     {accountId && service?.canInspectCodReceipts && !selectedParcel && sites.filter(canConfirmCollection)
       .map(station => <CourierCodRecovery key={station.id} service={service} courierId={accountId} station={station} />)}
     {releaseService && !detail && <CourierDeliveryReleaseRecovery service={releaseService} />}

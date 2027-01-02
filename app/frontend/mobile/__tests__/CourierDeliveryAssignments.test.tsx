@@ -256,6 +256,30 @@ describe('own Courier assignment source', () => {
     service.dispose();
   });
 
+  it('retains a search across pages but clears it when retrying a stale assignment from scratch', async () => {
+    const rows = Array.from({ length: 25 }, (_, index) => ({
+      ...summary(), id: `22222222-2222-4222-8222-${String(index).padStart(12, '0')}`,
+    }));
+    const api = {
+      getCourierDeliveryAssignments: jest.fn()
+        .mockResolvedValueOnce(parseCourierDeliveryPage({ items: rows, nextAfter: rows[24].id }, 25))
+        .mockResolvedValueOnce({ items: [summary()], nextAfter: null })
+        .mockResolvedValueOnce({ items: [rows[0]], nextAfter: null }),
+      getCourierDeliveryLoad: jest.fn().mockRejectedValueOnce(new CourierApiError({ status: 412, code: 'PRECONDITION_STALE' })),
+    } as unknown as CourierNativeApiClient;
+    const manager = session(), service = new CourierDeliveryAssignmentService(api, manager);
+    const screen = await render(<CourierDeliveryAssignmentsPanel service={service} accountId={ACCOUNT}
+      securityVersion={1} sites={manager.getSnapshot().sites} refreshSequence={0} />);
+    await fireEvent.changeText(await screen.findByLabelText('Tìm trong phân công đã tải'), '33333333');
+    expect(screen.getByText(/Đã tải 25 phân công/)).toBeOnTheScreen();
+    expect(screen.getByText(/Chưa thấy kết quả/)).toBeOnTheScreen();
+    await fireEvent.press(screen.getByText('Xem thêm nhiệm vụ'));
+    await fireEvent.press(await screen.findByTestId(`delivery-assignment-${ID}`));
+    await fireEvent.press(await screen.findByText('Thử lại'));
+    expect(await screen.findByTestId(`delivery-assignment-${rows[0].id}`)).toBeOnTheScreen();
+    service.dispose();
+  });
+
   it('clears previously visible assignments after detail access is revoked and reloads from the first page', async () => {
     const rows = Array.from({ length: 25 }, (_, index) => ({
       ...summary(), id: index === 0 ? ID : `44444444-4444-4444-8444-${String(index).padStart(12, '0')}`,

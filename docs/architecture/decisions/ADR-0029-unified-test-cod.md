@@ -44,8 +44,10 @@ for a verified Personal owner.
 
 The baseline still closes a Vietnam business day only after its exclusive
 end. The owner approved one exception for the isolated unified TEST profile at
-`https://localhost:44443` with V125. Both the configured demo origin and
-the deployment origin must match. The current-day Finance preview captures
+`https://localhost:44443` with V125. The Goal 4.2B amendment approved by Nam on 2027-01-02
+also permits the isolated D04 fixture at exactly `https://localhost:45443`.
+The default remains off. The configured cutoff origin must match the deployment
+origin exactly. One environment cannot use the other environment's binding. The current-day Finance preview captures
 PostgreSQL time as an exclusive end. Only its actor and beneficiary may
 close that snapshot. A superseded or lost preview requires another preview.
 An uncertain close requires lookup of its original receipt first.

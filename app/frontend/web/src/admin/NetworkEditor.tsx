@@ -2,14 +2,9 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { adminSession, AdminSessionError } from './session';
 import NetworkCoverage from './NetworkCoverage';
 import { identityUuid } from './identity-data';
-import { operatingDays as days, validDailyHours, networkProblem, parseNetworkHistory, parseNetworkReceipt, siteCapabilityCodes } from './network-data';
+import { capabilityNames, operatingDays as days, validDailyHours, networkProblem, parseNetworkHistory, parseNetworkReceipt, siteCapabilityCodes } from './network-data';
 import type { LinkVersion, NetworkHistory, NetworkWrite, SiteCapability, SiteVersion } from './network-data';
 
-const capabilityNames: Record<SiteCapability, string> = {
-  SITE_READ: 'đọc địa điểm',
-  STATION_INTAKE: 'tiếp nhận tại Station',
-  LINEHAUL_RECEIVING: 'tiếp nhận đường dài',
-};
 const localTime = (value: number) => new Date(value - new Date(value).getTimezoneOffset() * 60000).toISOString().slice(0, 19);
 const dateText = (value: string) => new Date(value).toLocaleString('vi-VN');
 const codeOf = (error: unknown) => error instanceof AdminSessionError ? error.code : 'SERVICE_UNAVAILABLE';

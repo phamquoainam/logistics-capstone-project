@@ -215,9 +215,21 @@
   .ops-snapshot, .ops-kpis, .ops-block { margin: 0; }
   .ops-kpis { gap: 0; padding-block: 24px; }
   .ops-kpis div { padding: 0 24px; }
-  .ops-kpis div:nth-child(2) dt:before { background: #3574c5; }
-  .ops-kpis div:nth-child(3) dt:before { background: #a879d2; }
-  .ops-kpis div:nth-child(4) dt:before { background: #e98900; }
+  .ops-kpis dt:before { display: none; }
+  .ops-dashboard :is(dd, td, time) { font-variant-numeric: tabular-nums; }
+  .ops-activity dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 0 24px; margin: 12px 0; }
+  .ops-activity dl > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; border-top: 1px solid var(--rule); }
+  .ops-activity dt a { display: inline-block; padding: 12px 0; color: var(--ink); text-underline-offset: 4px; }
+  .ops-activity dd { margin: 0; font-weight: 600; }
+  .ops-activity time, .ops-priorities time { color: var(--quiet); font-size: 12px; }
+  .ops-priorities time { display: block; }
+  .ops-site-group { display: contents; }
+  .ops-couriers .ops-table :is(summary, code, li) { white-space: normal; overflow-wrap: anywhere; }
+  .ops-couriers summary { padding-block: 12px; cursor: pointer; }
+  .ops-couriers .ops-table code { display: block; font-size: 13px; margin-top: 4px; }
+  .ops-couriers .ops-table li { padding: 8px 0; }
+  .ops-couriers .ops-table th { vertical-align: top; }
+  .ops-couriers .ops-table td { font-weight: 500; }
   .ops-kpis dd { font-size: 32px; letter-spacing: -.03em; margin-top: 10px; }
   .ops-split { gap: 20px; align-items: start; grid-template-columns: minmax(0, 1.7fr) minmax(280px, 1fr); }
   .ops-block { padding: 24px; }
@@ -244,7 +256,13 @@
   .ops-register-detail .ops-package-info { margin: 0; }
   .ops-register-detail .ops-package-info :is(ul, ol) { padding: 0; list-style: none; }
   .ops-register-detail .ops-package-info :is(li, code) { white-space: normal; overflow-wrap: anywhere; }
-  .ops-register-detail li + li { margin-top: 16px; }
+  .ops-register-detail ul > li + li { margin-top: 16px; padding-top: 16px; }
+  .ops-register-detail ol > li { display: flex; gap: 4px 16px; justify-content: space-between; align-items: baseline; flex-wrap: wrap; padding-block: 8px; }
+  .ops-register-detail ol > li time { margin: 0; }
+  .ops-register-detail .ops-package-info summary { cursor: pointer; padding-block: 12px; font-weight: 500; }
+  .ops-register-detail .ops-package-info ul > li { border-inline-start: 0; padding-inline-start: 0; }
+  .ops-register-detail .ops-package-info ul > li > a { display: inline-block; padding-block: 8px; }
+  .ops-register-detail .ops-package-info ul > li p { margin-top: 4px; }
   .ops-block p { color: var(--quiet); font-size: 13px; }
   .ops-loads small a { text-underline-offset: 3px; color: var(--ink); }
   .ops-loads i { background: #3e5342; }

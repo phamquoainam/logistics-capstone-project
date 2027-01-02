@@ -6,6 +6,7 @@ import com.elogistic.backend.identity.api.staff.StaffRequestContext;
 import com.elogistic.backend.workflow.internal.OperationsDashboard;
 import com.elogistic.backend.workflow.internal.OperationsSiteRead;
 import jakarta.servlet.http.HttpServletRequest;
+import com.elogistic.backend.workflow.internal.OperationsShipmentRegister;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -33,15 +34,20 @@ public final class OperationsDashboardHttp {
         this.dashboard = dashboard;
     }
 
-    public record Snapshot(UUID siteId, Map<String,Long> metrics) {}
+    public record Snapshot(UUID siteId, Map<String,Long> metrics, java.time.Instant asOf,
+                           java.util.List<OperationsShipmentRegister.Courier> couriers) {}
 
     @GetMapping("/api/v1/ops/sites/{siteId}/dashboard")
     public ResponseEntity<Snapshot> read(@PathVariable String siteId, HttpServletRequest request) {
         StationSortingHttp.closed(request, Set.of());
         var id = StationSortingHttp.uuid(siteId);
         try {
-            var metrics = sites.execute(requests.current(), id, dashboard::metrics);
-            return ResponseEntity.ok().header("Cache-Control", "no-store").body(new Snapshot(id, metrics));
+            var snapshot=sites.execute(requests.current(),id,(context,access)->{
+                var metrics=dashboard.metrics(context,access);
+                var couriers=dashboard.couriers(context,access);
+                return new Snapshot(id,metrics,java.time.Instant.now(),couriers);
+            });
+            return ResponseEntity.ok().header("Cache-Control", "no-store").body(snapshot);
         } catch (IdentityCommandFailure expired) {
             throw problem(401, "SESSION_INVALID");
         } catch (SecurityException | CourierSites.ScopeChanged denied) {

@@ -8,6 +8,12 @@ import java.util.UUID;
 
 /** Physical correction of one counted item. Independent resolution by Finance follows both receipts. */
 public interface CodCorrections {
+    /** A candidate never conveys authority. The issued assignment is bound to the live transaction. */
+    interface Duties {
+        UUID candidate(UUID station, UUID collection);
+        CodCaseAccess.Assignment requireCurrent(Object resource, UUID actor, Binding binding);
+    }
+
     enum Step {
         SUBMIT_SHORTAGE(Action.COD_CORRECTION_COURIER),
         ACCEPT_SHORTAGE(Action.COD_CORRECTION_CASHIER),

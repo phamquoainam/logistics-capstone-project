@@ -59,7 +59,8 @@ public final class DeliveryReattemptPolicy {
         var restrictions = available.snapshot();
         return switch (evidence.reason()) {
             case REFUSED -> Decision.HAND_BACK_REQUEST_ONLY;
-            case WRONG_ADDRESS, UNREACHABLE, SITE_INACCESSIBLE -> Decision.BLOCKED;
+            case WRONG_ADDRESS, UNREACHABLE, SITE_INACCESSIBLE, INCOMPLETE_ADDRESS, DAMAGED, OTHER,
+                    COD_PAYMENT_UNAVAILABLE, COD_PAYMENT_REFUSED -> Decision.BLOCKED;
             case RECIPIENT_ABSENT, RECIPIENT_RESCHEDULED ->
                     failed.release().courierId().equals(proposedCourierId)
                     && clear(restrictions.restriction()) && clear(restrictions.hold())

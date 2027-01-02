@@ -513,7 +513,14 @@ test('business workspace uses real organization membership without reusing Perso
     const importUrl = businessPage.url(), importedLinks = businessPage.getByRole('link', { name: 'Mở nháp', exact: true });
     await expect(importedLinks).toHaveCount(2);
     const firstDraftHref = await importedLinks.nth(0).getAttribute('href'), secondDraftHref = await importedLinks.nth(1).getAttribute('href');
-    expect(firstDraftHref).toMatch(/\/create\?draft=[a-f0-9-]{36}$/); expect(secondDraftHref).toMatch(/\/create\?draft=[a-f0-9-]{36}$/); expect(firstDraftHref).not.toBe(secondDraftHref);
+    const importJob = new URL(importUrl).searchParams.get('job');
+    expect(importJob).toMatch(/^[a-f0-9-]{36}$/);
+    for (const href of [firstDraftHref, secondDraftHref]) {
+      const draft = new URL(href!, origin).searchParams.get('draft');
+      expect(draft).toMatch(/^[a-f0-9-]{36}$/);
+      expect(href).toBe('/merchant/' + first + '/create?draft=' + draft + '&job=' + importJob);
+    }
+    expect(firstDraftHref).not.toBe(secondDraftHref);
     await businessPage.screenshot({ path: process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/business-import-real.png', fullPage: true, animations: 'disabled' });
     const draftReadPath = (href: string) => 'shipment-preparations/' + new URL(href, origin).searchParams.get('draft');
     await navigateToBusinessRead(draftReadPath(firstDraftHref!), () => importedLinks.nth(0).click());

@@ -2,6 +2,10 @@ import { bookedService } from './pilot-locations';
 import type { ManagementPage, PilotHandling } from './client';
 
 export const intakeStatusLabel = { WAITING_FOR_HANDOVER: 'Chưa tiếp nhận', AT_STATION: 'Đã tiếp nhận tại Station' };
+export const journeyCategories = [
+  ['TRANSIT', 'Đang vận chuyển'], ['COMPLETED', 'Đã giao'], ['RETURNED', 'Đã hoàn hàng'], ['CANCELLED', 'Đã hủy'],
+] as const;
+export const isJourney = (value: string) => journeyCategories.some(([key]) => key === value);
 export const optionalManagementColumns = { contacts: 'Người gửi / người nhận', route: 'Tuyến / dịch vụ', parcels: 'Kiện hàng', fees: 'Cước / nghĩa vụ' };
 export type ManagementColumn = keyof typeof optionalManagementColumns;
 export const detailTabs = ['overview', 'parcels', 'tracking', 'handover', 'fees', 'documents', 'support', 'history'] as const;
@@ -10,7 +14,7 @@ export const shipmentDate = (value: string) => new Date(value).toLocaleString('v
 export function managementReturn(value: unknown): string | undefined {
   if (typeof value !== 'string' || value.length > 4096 || !/^\/personal\/(?:shipments|lookup|labels)(?:\?[^#]*)?$/.test(value)) return undefined;
   const url = new URL(value, 'https://local.invalid');
-  return [...url.searchParams.keys()].every(key => ['page', 'size', 'search', 'recipient', 'from', 'until', 'status', 'service', 'origin', 'destination', 'obligation', 'sort', 'category', 'tab', 'view'].includes(key)) ? value : undefined;
+  return [...url.searchParams.keys()].every(key => ['page', 'size', 'search', 'recipient', 'from', 'until', 'status', 'journey', 'handover', 'service', 'origin', 'destination', 'obligation', 'sort', 'category', 'tab', 'view'].includes(key)) ? value : undefined;
 }
 
 export function csvCell(value: string) {

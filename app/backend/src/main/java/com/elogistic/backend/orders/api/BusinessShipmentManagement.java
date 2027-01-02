@@ -21,6 +21,10 @@ public interface BusinessShipmentManagement {
     record Export(UUID exportId,UUID organizationId,Instant generatedAt,boolean piiIncluded,int rowCount,List<String> columns,List<List<String>> rows){public Export{columns=List.copyOf(columns);rows=rows.stream().map(List::copyOf).toList();}}
     Page read(Access access,Map<String,String> parameters,Consumer<List<FeeBinding>> validateFees);
     default PageV2 readV2(Access access,Map<String,String> parameters,Consumer<List<FeeBinding>> validateFees){throw new IllegalStateException("BUSINESS_HANDLING_UNAVAILABLE");}
+    default PageV2 readV2(Access access,Map<String,String> parameters,Consumer<List<FeeBinding>> validateFees,
+                          ShipmentJourneyFilter journey) {
+        throw new IllegalStateException("JOURNEY_FILTER_UNAVAILABLE");
+    }
     Export export(Access access,Map<String,String> parameters,Consumer<List<FeeBinding>> validateFees);
     Assignment assignment(Access access,UUID shipment);
     Assignment assign(Access access,UUID shipment,UUID assignee,String reason,long expected,UUID key);

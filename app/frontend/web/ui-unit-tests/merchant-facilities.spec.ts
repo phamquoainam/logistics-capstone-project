@@ -30,7 +30,13 @@ test('create uses real contact fields and unknown write must be recovered before
 test('detail separates current contact/hours from responsibility and saving a team grants no rights', async ({ page, context }) => {
   const api = await merchantFacilityFixture(context); await page.goto(base + '/' + siteId); await expect(page.getByRole('heading', { name: 'Synthetic warehouse', exact: true })).toBeVisible(); await expect(page.getByRole('heading', { name: 'Giờ hoạt động', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Nhân viên phụ trách', exact: true }).click(); await expect(page.getByRole('cell', { name: 'Synthetic Customer', exact: true })).toBeVisible(); await page.getByRole('checkbox', { name: 'Synthetic Customer: Chuẩn bị hàng', exact: true }).check(); await page.getByRole('button', { name: 'Lưu trách nhiệm' }).click(); await expect.poll(() => api.state.teamVersion).toBe(1); expect(api.writes.at(-1)?.expected).toBe('"v0"'); expect(api.writes.some(w => /grant|membership/.test(w.path))).toBe(false);
-  await page.getByRole('button', { name: 'Pickup', exact: true }).click(); await expect(page.getByRole('heading', { name: 'Chưa hỗ trợ yêu cầu Pickup' })).toBeVisible(); await expect(page.getByRole('button', { name: /Tạo Pickup|Carrier Accepted|Đã nhận hàng/ })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Pickup', exact: true }).click(); await expect(page.getByRole('heading', { name: 'Lấy hàng tại địa chỉ người gửi' })).toBeVisible();
+  const create = page.getByRole('link', { name: 'Tạo đơn để kiểm tra lịch' });
+  await expect(create).toHaveCount(0);
+  api.state.sites[0].allowedActions.push('CREATE_DRAFT');
+  await page.getByRole('button', { name: 'Làm mới', exact: true }).click();
+  await expect(create).toHaveAttribute('href', '/merchant/' + organizationA + '/create');
+  await expect(page.getByRole('button', { name: /Tạo Pickup|Carrier Accepted|Đã nhận hàng/ })).toHaveCount(0);
 });
 test('refresh clears a revoked directory and mobile editor has unique labelled fields without page overflow', async ({ page, context }, info) => {
   const api = await merchantFacilityFixture(context); await page.goto(base); await expect(page.getByRole('link', { name: 'Synthetic warehouse', exact: true })).toBeVisible(); api.state.denied = true; await page.getByRole('button', { name: 'Làm mới', exact: true }).click(); await expect(page.getByRole('alert')).toContainText('không còn khả dụng'); await expect(page.locator('.wf-card tbody tr')).toHaveCount(0);

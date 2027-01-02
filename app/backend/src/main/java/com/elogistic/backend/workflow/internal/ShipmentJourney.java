@@ -57,6 +57,27 @@ public final class ShipmentJourney {
         return List.copyOf(result);
     }
 
+    public Set<UUID> matching(Access access,String category,Map<UUID,List<UUID>> candidates) {
+        if (!dispatch.available(access)) throw new CustomerDeliveryTracking.Unavailable();
+        var history=facts(access,List.copyOf(candidates.keySet()));
+        var matched=new HashSet<UUID>();
+        candidates.forEach((shipment,parcels)->{
+            var current=new HashMap<UUID,String>();
+            for (var step:timeline(history.byShipment().getOrDefault(shipment,List.of()),parcels))
+                current.put(step.parcelId(),step.status());
+            boolean complete=!parcels.isEmpty() && current.size()==parcels.size();
+            boolean match=switch (category) {
+                case "TRANSIT" -> current.containsValue("IN_TRANSIT") || current.containsValue("OUT_FOR_DELIVERY");
+                case "COMPLETED" -> complete && current.values().stream().allMatch("DELIVERED"::equals);
+                case "RETURNED" -> complete && current.values().stream().allMatch("RETURNED"::equals);
+                case "CANCELLED" -> complete && current.values().stream().allMatch("CANCELLED"::equals);
+                default -> throw new IllegalArgumentException("UNKNOWN_JOURNEY_FILTER");
+            };
+            if (match) matched.add(shipment);
+        });
+        return matched;
+    }
+
     public List<Milestone> afterSales(Access access,UUID shipment,List<UUID> parcels) {
         if (!dispatch.available(access)) throw new CustomerDeliveryTracking.Unavailable();
         var history=facts(access,List.of(shipment));

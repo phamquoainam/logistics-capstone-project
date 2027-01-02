@@ -1,3 +1,5 @@
+import { completionInstant } from './courierDeliveryCompletion';
+
 /** CUR-07 presentation terms. Only Orders verifies these independent observations. */
 export const reasons = {
   RECIPIENT_ABSENT: 'Người nhận vắng mặt',
@@ -6,6 +8,11 @@ export const reasons = {
   UNREACHABLE: 'Chưa liên lạc được với người nhận',
   WRONG_ADDRESS: 'Địa chỉ giao chưa đúng',
   SITE_INACCESSIBLE: 'Không tiếp cận được điểm giao',
+  INCOMPLETE_ADDRESS: 'Địa chỉ giao thiếu thông tin',
+  COD_PAYMENT_REFUSED: 'Người nhận từ chối thanh toán COD',
+  COD_PAYMENT_UNAVAILABLE: 'Người nhận chưa thể thanh toán COD',
+  DAMAGED: 'Hàng bị hư hỏng',
+  OTHER: 'Lý do khác',
 } as const;
 export const outcomes = {
   NO_ANSWER: 'Không có người trả lời',
@@ -14,6 +21,8 @@ export const outcomes = {
   RECIPIENT_CONFIRMED_ABSENCE: 'Người nhận xác nhận đang vắng mặt',
   RECIPIENT_REQUESTED_RESCHEDULE: 'Người nhận đề nghị giao vào lúc khác',
   RECIPIENT_REFUSED: 'Người nhận xác nhận từ chối',
+  RECIPIENT_REFUSED_COD: 'Người nhận xác nhận không đồng ý trả tiền',
+  RECIPIENT_UNABLE_TO_PAY_COD: 'Người nhận xác nhận chưa thể trả tiền',
 } as const;
 export const sites = {
   NOT_VERIFIED: 'Chưa kiểm tra tại chỗ',
@@ -21,6 +30,8 @@ export const sites = {
   ADDRESS_UNCLEAR: 'Chưa xác định được địa chỉ',
   WRONG_ADDRESS: 'Đã xác minh địa chỉ sai',
   INACCESSIBLE: 'Không vào được điểm giao',
+  DAMAGED: 'Đã kiểm tra và thấy hàng hư hỏng',
+  OTHER: 'Tình huống khác tại điểm giao',
   VERIFIED_ON_SITE_NO_ELIGIBLE_RECIPIENT:
     'Tôi đã đến đúng nơi, đã thử liên hệ và kiểm tra tại chỗ. Không có ai đủ điều kiện nhận kiện.',
 } as const;
@@ -32,19 +43,43 @@ export interface FailureObservation {
   reason: FailureReason;
   outcome: ContactOutcome;
   site: SiteVerification;
+  note?: string;
+  proposedAt?: string;
+}
+
+export function proposedTime(value: string): string | null {
+  const match = /^(\d{2})\/(\d{2})\/(\d{4}) (\d{2}):(\d{2})$/.exec(value);
+  if (!match) return null;
+  const [, day, month, year, hour, minute] = match;
+  const local = [year, month, day].join('-') + 'T' + hour + ':' + minute + ':00Z';
+  return completionInstant(local) ? new Date(Date.parse(local) - 7 * 3600000).toISOString() : null;
+}
+
+export function paymentReason(reason: FailureReason) {
+  return reason === 'COD_PAYMENT_REFUSED' || reason === 'COD_PAYMENT_UNAVAILABLE';
 }
 
 /** Advisory check only. Never select a reason for the Courier or infer evidence from a failure. */
-export function observationProblem({ reason, outcome, site }: FailureObservation): string | null {
+export function observationProblem({ reason, outcome, site, note, proposedAt }: FailureObservation): string | null {
   if (!Object.hasOwn(reasons, reason) || !Object.hasOwn(outcomes, outcome) || !Object.hasOwn(sites, site))
     return 'Hãy kiểm tra lại các lựa chọn.';
-  if (site === 'ADDRESS_UNCLEAR') return 'Cần xác minh địa chỉ trước khi tiếp tục.';
+  if (note !== undefined && (typeof note !== 'string' || !note.trim() || note !== note.trim()
+    || note.length > 250 || /[\p{Cc}\p{Zl}\p{Zp}@]|\d(?:[ .()+-]*\d){7}/u.test(note)))
+    return 'Chỉ ghi một dòng tối đa 250 ký tự. Không ghi thông tin cá nhân.';
+  if (reason === 'OTHER' && !note) return 'Hãy mô tả lý do chưa giao được hàng.';
+  if (proposedAt !== undefined && (reason !== 'RECIPIENT_RESCHEDULED' || !completionInstant(proposedAt)))
+    return 'Kiểm tra ngày giờ hẹn giao lại.';
   const direct = outcome === 'RECIPIENT_CONFIRMED_ABSENCE' ? 'RECIPIENT_ABSENT'
     : outcome === 'RECIPIENT_REQUESTED_RESCHEDULE' ? 'RECIPIENT_RESCHEDULED'
+    : outcome === 'RECIPIENT_REFUSED_COD' ? 'COD_PAYMENT_REFUSED'
+    : outcome === 'RECIPIENT_UNABLE_TO_PAY_COD' ? 'COD_PAYMENT_UNAVAILABLE'
     : outcome === 'RECIPIENT_REFUSED' ? 'REFUSED' : null;
-  if (direct && (site === 'WRONG_ADDRESS' || site === 'INACCESSIBLE'))
+  if (direct && ['WRONG_ADDRESS', 'INACCESSIBLE', 'ADDRESS_UNCLEAR', 'DAMAGED', 'OTHER'].includes(site))
     return 'Xác nhận của người nhận mâu thuẫn với thông tin tại điểm giao. Hãy kiểm tra lại.';
   const expected = direct ?? (site === 'WRONG_ADDRESS' ? 'WRONG_ADDRESS'
+    : site === 'ADDRESS_UNCLEAR' ? 'INCOMPLETE_ADDRESS'
+    : site === 'DAMAGED' ? 'DAMAGED'
+    : site === 'OTHER' ? 'OTHER'
     : site === 'INACCESSIBLE' ? 'SITE_INACCESSIBLE'
     : site === 'VERIFIED_ON_SITE_NO_ELIGIBLE_RECIPIENT' ? 'RECIPIENT_ABSENT'
     : outcome === 'NO_ANSWER' || outcome === 'CONNECTION_FAILED' ? 'UNREACHABLE' : null);

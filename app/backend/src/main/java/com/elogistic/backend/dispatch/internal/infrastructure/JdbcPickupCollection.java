@@ -161,16 +161,17 @@ public final class JdbcPickupCollection {
         // uncommitted transfer or an ambiguous key must never release the device's pending key.
         private boolean replacedBeforeAttempt() {
             var evidence = ledger.completeHistory(selected.request().id());
-            if (evidence == null || evidence.assignments() <= assignment.version() || !matchesAssignment()) return false;
+            if (evidence == null || !matchesAssignment()) return false;
             return Boolean.TRUE.equals(jdbc.queryForObject("""
                     SELECT EXISTS (SELECT FROM dispatch.pickup_assignment
-                                    WHERE kind='ASSIGN' AND previous_assignment_id=? AND assignment_version=?
+                                    WHERE previous_assignment_id=? AND assignment_version=?
                                       AND request_id=? AND request_revision=? AND station_id=? AND station_version=?
-                                      AND shipment_id=? AND courier_id<>? AND xmin<>pg_current_xact_id()::xid)
+                                      AND shipment_id=? AND ((kind='ASSIGN' AND courier_id<>?) OR (kind='REVOKE' AND courier_id=?))
+                                      AND xmin<>pg_current_xact_id()::xid)
                        AND NOT EXISTS (SELECT FROM dispatch.pickup_attempt WHERE assignment_id=?)
                     """, Boolean.class, assignment.id(), assignment.version() + 1,
                     selected.request().id(), selected.request().version(), selected.station().id(),
-                    selected.station().version(), shipment, courier, assignment.id()));
+                    selected.station().version(), shipment, courier, courier, assignment.id()));
         }
 
         @Override public void requireRecovery(Object physical, Target expected) {
@@ -224,7 +225,12 @@ public final class JdbcPickupCollection {
 
         private boolean assigned() {
             var evidence = ledger.completeHistory(selected.request().id());
-            return evidence != null && evidence.assignments() == assignment.version() && matchesAssignment();
+            return evidence != null && evidence.assignments() == assignment.version() && matchesAssignment()
+                    && !Boolean.TRUE.equals(jdbc.queryForObject("""
+                        SELECT EXISTS (SELECT FROM dispatch.pickup_assignment a
+                         JOIN dispatch.pickup_assignment r USING (request_id,request_revision)
+                         WHERE a.kind='ASSIGN' AND a.assignment_id=? AND r.kind='REVOKE' AND r.recorded_at>=a.recorded_at)
+                        """, Boolean.class, assignment.id()));
         }
 
         private boolean matchesAssignment() {

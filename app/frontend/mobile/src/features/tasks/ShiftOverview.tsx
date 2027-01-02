@@ -17,8 +17,8 @@ type Props = {
 };
 type Page = { items: readonly { parcelCount: number }[]; nextAfter: string | null };
 function summary(page: Page) {
-  const suffix = page.nextAfter ? '+' : '';
-  return page.items.length + suffix + ' nhiệm vụ · ' + page.items.reduce((n, item) => n + item.parcelCount, 0) + suffix + ' kiện';
+  const counts = page.items.length + ' nhiệm vụ · ' + page.items.reduce((n, item) => n + item.parcelCount, 0) + ' kiện';
+  return page.nextAfter ? 'Trang đầu có ' + counts + ' · Còn trang sau' : counts;
 }
 
 export function ShiftOverview({ appFocused, subject, sites, session, pickup, assignments, take, deliver, handback, fund, trips, handover }: Props) {

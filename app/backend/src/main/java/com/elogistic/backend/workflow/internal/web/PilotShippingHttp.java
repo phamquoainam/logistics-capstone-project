@@ -39,6 +39,13 @@ public final class PilotShippingHttp {
         this.deliveryBaselines = workflow;
     }
 
+    private com.elogistic.backend.workflow.internal.ShipmentJourney journey;
+
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    public void journey(com.elogistic.backend.workflow.internal.ShipmentJourney source) {
+        this.journey=source;
+    }
+
     private static final JsonMapper JSON=JsonMapper.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).build();
     private final CustomerAdmission admission;private final CustomerRequestContext requests;private final ShippingDrafts drafts;private final PilotCoverage coverage;private final PilotQuotes quotes;private final PilotShipments shipments;private final PersonalShipmentManagement management;private final PilotObligations obligations;private final Clock clock;
     public PilotShippingHttp(CustomerAdmission admission,CustomerRequestContext requests,ShippingDrafts drafts,PilotCoverage coverage,PilotQuotes quotes,PilotShipments shipments,PersonalShipmentManagement management,PilotObligations obligations,@Qualifier("identityHttpClock")Clock clock){this.admission=admission;this.requests=requests;this.drafts=drafts;this.coverage=coverage;this.quotes=quotes;this.shipments=shipments;this.management=management;this.obligations=obligations;this.clock=clock;}
@@ -219,7 +226,10 @@ public final class PilotShippingHttp {
         var p=r.getParameterMap();if(p.values().stream().anyMatch(v->v.length!=1))throw problem(400,"VALIDATION_FAILED");
         if(p.containsKey("view")){
             Map<String,String> parameters=new HashMap<>();p.forEach((k,v)->parameters.put(k,v[0]));
-            return execute(s->{var result=management.read(s,Map.copyOf(parameters));return Map.of("schemaVersion","PERSONAL_MANAGEMENT_1","generatedAt",result.generatedAt(),"timeZone","Asia/Ho_Chi_Minh","summary",result.summary(),"total",result.total(),"page",result.page(),"size",20,"hasNext",result.hasNext(),"items",result.items().stream().map(v->Map.of("record",shipmentView(s,v.shipment()),"status",v.status())).toList());});
+            return execute(s->{
+                var filter=CustomerJourneyFilter.extract(parameters,journey,s::requireCurrent);
+                var result=filter==null?management.read(s,Map.copyOf(parameters)):management.read(s,Map.copyOf(parameters),filter);
+                return Map.of("schemaVersion","PERSONAL_MANAGEMENT_1","generatedAt",result.generatedAt(),"timeZone","Asia/Ho_Chi_Minh","summary",result.summary(),"total",result.total(),"page",result.page(),"size",20,"hasNext",result.hasNext(),"items",result.items().stream().map(v->Map.of("record",shipmentView(s,v.shipment()),"status",v.status())).toList());});
         }
         if(!Set.of("page","size","search","status").containsAll(p.keySet()))throw problem(400,"VALIDATION_FAILED");int page=number(r.getParameter("page"),0);if(number(r.getParameter("size"),20)!=20)throw problem(400,"VALIDATION_FAILED");return execute(s->{var result=shipments.list(s,page,r.getParameter("search"),r.getParameter("status"));return Map.of("items",result.items().stream().map(v->shipmentView(s,v)).toList(),"page",page,"size",20,"hasNext",result.hasNext());});
     }

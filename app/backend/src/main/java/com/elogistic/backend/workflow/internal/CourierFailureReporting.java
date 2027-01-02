@@ -13,6 +13,7 @@ import com.elogistic.backend.orders.api.FailedDeliveryReads.Revision;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.SiteVerification;
 import com.elogistic.backend.orders.api.FailureAttemptReads;
 import com.elogistic.backend.orders.api.StationParcelReads.Binding;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -21,7 +22,12 @@ import java.util.UUID;
  * Only observations and the public assignment/parcel references cross the client boundary. */
 public final class CourierFailureReporting {
     public record Observation(UUID key, Binding parcel, Revision assignment, long completionVersion,
-                              Reason reason, ContactOutcome contact, SiteVerification site, boolean confirmed) {
+                              Reason reason, ContactOutcome contact, SiteVerification site, boolean confirmed,
+                              String note, java.time.Instant proposedAt) {
+        public Observation(UUID key, Binding parcel, Revision assignment, long completionVersion,
+                           Reason reason, ContactOutcome contact, SiteVerification site, boolean confirmed) {
+            this(key,parcel,assignment,completionVersion,reason,contact,site,confirmed,null,null);
+        }
         public Observation {
             Objects.requireNonNull(parcel);
             Objects.requireNonNull(assignment);
@@ -55,24 +61,61 @@ public final class CourierFailureReporting {
             var release = selected.effective();
             if (!observed.parcel().equals(release.binding()) || !observed.assignment().equals(release.assignment())
                     || !release.courierId().equals(actor.accountId())) throw new ScopeChanged();
-            Revision history = selected.approval().orElseGet(() -> initial(actor, station, release));
-            var input = new FailureInput(observed.key(), release, history, observed.completionVersion(),
-                    observed.reason(), observed.contact(), observed.site(), observed.confirmed());
-            if (recovery) return admission.recover(actor, station, input);
-            return selected.approval().isPresent() ? admission.confirmReattempt(actor, station, input)
-                    : admission.confirm(actor, station, input, Optional.empty());
+            var first=selected.approval().isEmpty()?initial(actor,station,release):null;
+            var group=first==null?Optional.<List<Binding>>empty():first.cod();
+            if (group.isEmpty() && (observed.reason()==Reason.COD_PAYMENT_REFUSED
+                    || observed.reason()==Reason.COD_PAYMENT_UNAVAILABLE)) throw new ScopeChanged();
+            var members=group.orElse(List.of(observed.parcel()));
+            var inputs=new java.util.ArrayList<FailureInput>();
+            var anchor=input(observed,observed.key(),release,first==null?selected.approval().orElseThrow():first.revision());
+            inputs.add(anchor);
+            for (var item:members) {
+                if (item.equals(observed.parcel())) continue;
+                inputs.add(selections.withCurrent(actor,station,item,observed.assignment(),other->{
+                    var actual=other.effective();
+                    if (!item.equals(actual.binding()) || other.approval().isPresent()
+                            || !actual.assignment().equals(release.assignment())
+                            || !actual.movementId().equals(release.movementId())
+                            || !actual.courierId().equals(release.courierId())) throw new ScopeChanged();
+                    var proof=initial(actor,station,actual);
+                    if (!proof.cod().equals(group)) throw new ScopeChanged();
+                    // V93 keys are unique per Courier. Keep the submitted key on the anchor.
+                    var key=UUID.nameUUIDFromBytes(("AND-038/"+observed.key()+"/"+item.parcelId())
+                            .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    return input(observed,key,actual,proof.revision());
+                }));
+            }
+            Receipt result=null;
+            for (var attempt:inputs) {
+                var saved=recovery?admission.recover(actor,station,attempt)
+                        :selected.approval().isPresent()?admission.confirmReattempt(actor,station,attempt)
+                        :admission.confirm(actor,station,attempt,Optional.empty());
+                if (saved==null) throw new IllegalStateException("MISSING_FAILURE_RECEIPT");
+                if (attempt==anchor) result=saved;
+            }
+            return result;
         });
     }
 
-    private Revision initial(CourierAccess actor, UUID station, Release release) {
+    private static FailureInput input(Observation observed,UUID key,Release release,Revision history) {
+        return new FailureInput(key,release,history,observed.completionVersion(),observed.reason(),
+                observed.contact(),observed.site(),observed.confirmed(),observed.note(),observed.proposedAt());
+    }
+
+    private record Initial(Revision revision,Optional<List<Binding>> cod) {}
+
+    private Initial initial(CourierAccess actor, UUID station, Release release) {
         var thread = Thread.currentThread();
         class Bound implements FailedDeliveryReads.Access {
             boolean active = true;
             Object holder;
+            Optional<List<Binding>> group;
             @Override public void requireCurrent(Object resource, Release target) {
                 if (!active || Thread.currentThread() != thread || resource == null
                         || holder != null && resource != holder || !release.equals(target)) throw new ScopeChanged();
-                admission.verifyInitialScope(actor, station, resource, release);
+                var checked=admission.verifyInitialScope(actor,station,resource,release);
+                if (group!=null && !checked.equals(group)) throw new ScopeChanged();
+                group=checked;
                 holder = resource;
             }
         }
@@ -81,7 +124,7 @@ public final class CourierFailureReporting {
             var revision = orders.initial(proof, release);
             if (proof.holder == null || revision == null || revision.version() != 1) throw new ScopeChanged();
             proof.requireCurrent(proof.holder, release);
-            return revision;
+            return new Initial(revision,proof.group);
         } finally {
             proof.active = false;
         }

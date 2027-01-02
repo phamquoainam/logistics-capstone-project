@@ -89,3 +89,8 @@ export function initialSite(rows: readonly {code: string; permissions?: string[]
   if (hints.length) return hints.length === 1 && rows.some(row => row.code === hints[0]) ? hints[0] : '';
   return rows.length === 1 || !rows[0]?.permissions ? rows[0]?.code ?? '' : '';
 }
+
+// Navigation carries a lookup hint only. Re-read the resource under the fresh directory grant.
+export function linkedRecord(state: unknown, siteId?: string) {
+  return siteId && object(state) && state.siteId === siteId && assignmentUuid(state.targetId) ? state.targetId : undefined;
+}

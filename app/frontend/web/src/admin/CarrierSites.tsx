@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { adminSession, AdminSessionError } from './session';
 import SiteReadiness from './SiteReadiness';
 import NetworkEditor from './NetworkEditor';
-import { operatingDays, validOperatingHours, validSiteClassification } from './network-data';
+import { capabilityNames, operatingDays, validOperatingHours, validSiteClassification } from './network-data';
 import type { SiteCapability } from './network-data';
 
 export type Site = { operatingHours?: Record<string, string[]>; id: string; code: string; name: string; type: 'STATION' | 'HUB'; state: 'ACTIVE' | 'INACTIVE'; version: number; locationText: string; areaCode: string; timezone: string; capabilities: SiteCapability[]; provenance: 'SIMULATION'; outgoing: { id: string; toSiteId: string; serviceCode: string; datasetVersion: string; dropOffCode: string; version?: number }[] };
@@ -67,7 +67,7 @@ export default function CarrierSites({ readOnly = false }: { readOnly?: boolean 
         <div><dt>Địa chỉ</dt><dd>{selected.locationText}</dd></div>
         <div><dt>Vùng · Múi giờ</dt><dd>{selected.areaCode} · {selected.timezone}</dd></div>
         <div><dt>Mã định danh địa điểm</dt><dd><code>{selected.id}</code></dd></div>
-        <div><dt>Chức năng</dt><dd>{selected.capabilities.join(', ') || 'Chưa mở xử lý kiện'}</dd></div>
+        <div><dt>Chức năng</dt><dd>{selected.capabilities.map(capability => capabilityNames[capability]).join(', ') || 'Chưa mở xử lý kiện'}</dd></div>
       </dl>
         </div>
         <div>
@@ -77,9 +77,14 @@ export default function CarrierSites({ readOnly = false }: { readOnly?: boolean 
       {selected.outgoing.length ? <ul className="ap-route-links">{selected.outgoing.map(l => {
         const destination = data?.items.find(item => item.id === l.toSiteId);
         return <li key={l.id}>
-          <div className="ap-route-pair"><strong>{selected.code}</strong><span aria-label="đến">→</span><strong>{destination?.code ?? l.toSiteId}</strong></div>
-          {destination && <div>Định danh điểm đến <code>{l.toSiteId}</code></div>}
-          <div>{l.serviceCode} · {l.datasetVersion} · {l.dropOffCode}<br />Mã liên kết <code>{l.id}</code></div>
+          <div className="ap-route-pair"><strong>{selected.name}</strong><span aria-label="đến">→</span><strong>{destination?.name ?? 'Điểm ngoài trang này'}</strong></div>
+          <details>
+            <summary>Mã tuyến và điểm gửi</summary>
+            <div>Điểm đi <code>{selected.code}</code> · Điểm đến <code>{destination?.code ?? l.toSiteId}</code></div>
+            {destination && <div>Định danh điểm đến <code>{l.toSiteId}</code></div>}
+            <div>Dịch vụ <code>{l.serviceCode}</code> · Phiên bản <code>{l.datasetVersion}</code></div>
+            <div>Điểm gửi <code>{l.dropOffCode}</code> · Mã liên kết <code>{l.id}</code></div>
+          </details>
           <button className="ap-secondary" type="button" disabled={busy} onClick={() => void detail(l.toSiteId)}>Xem điểm đến</button>
         </li>;
       })}</ul> : <p>Chưa có liên kết.</p>}

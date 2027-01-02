@@ -31,9 +31,11 @@ export default function CashierCorrection({ source, station, exit, expire }: {
       else if (offer) setReceipt(await source.confirmCorrection(offer, operation.trim()));
       else setOffer(await source.previewCorrection(caseId.trim()));
     } catch (failure) {
-      if (failure instanceof CustomerApiError && (failure.status === 401 || failure.status === 403)) { expire(); return; }
-      setError(source.pendingCorrection() ? 'Chưa rõ kết quả. Tra biên nhận gốc trước khi tiếp tục.'
-        : 'Chưa xác minh được bước điều chỉnh. Kiểm tra hồ sơ, quyền và chứng từ mới nhất.');
+      if (failure instanceof CustomerApiError && failure.status === 401) { expire(); return; }
+      setError(failure instanceof CustomerApiError && failure.status === 403
+        ? 'Bạn chưa có quyền xử lý hồ sơ này. Kiểm tra lại phân công, trạm và ca.'
+        : source.pendingCorrection() ? 'Chưa rõ kết quả. Giữ trang này mở và tra biên nhận gốc trước khi tiếp tục.'
+          : 'Chưa xác minh được bước điều chỉnh. Kiểm tra hồ sơ, quyền và chứng từ mới nhất.');
       setOffer(undefined); setConfirmed(false);
     } finally { running.current = false; setBusy(false); }
   }
@@ -54,19 +56,22 @@ export default function CashierCorrection({ source, station, exit, expire }: {
           {receipt && <><div><dt>Biên nhận điều chỉnh</dt><dd>{receipt.receiptId}</dd></div>
             <div><dt>Ghi nhận</dt><dd>{new Date(receipt.recordedAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</dd></div></>}
         </dl>}
-        <p>Kiểm tra biên nhận kiểm đếm của khoản thu. Điều chỉnh được ghi riêng, giữ nguyên số đã đếm.</p>
+        <p>Tra mã hồ sơ chênh lệch trên phân công điều chỉnh. Kiểm tra biên nhận kiểm đếm của khoản thu. Điều chỉnh được ghi riêng, giữ nguyên số đã đếm.</p>
       </section>
       <section className="fg-summary">
         <h2>{item ? item.step === 'ACCEPT_SHORTAGE' ? 'Nhận tiền nộp bù' : 'Trả tiền thừa' : 'Kiểm tra phân công'}</h2>
         {item && <div className="fg-highlight">Chênh lệch<strong>{item.differenceVnd.toLocaleString('vi-VN')} ₫</strong></div>}
         {offer && !pending && !receipt && <>
+          <p>Nhập mã thao tác trên phân công của bước này. Kiểm tra đúng khoản thu và số chênh lệch trước khi xác nhận.</p>
           <label>Mã thao tác được phân công<input value={operation} maxLength={36} autoComplete="off" required
             disabled={busy} onChange={e => { setOperation(e.target.value); setConfirmed(false); }} /></label>
           <label className="cc-zero"><input type="checkbox" checked={confirmed} disabled={busy} onChange={e => setConfirmed(e.target.checked)} />
             {offer.step === 'ACCEPT_SHORTAGE' ? 'Tôi đã nhận đủ tiền nộp bù' : 'Tôi đã trả đúng số tiền thừa'}</label>
         </>}
         {error && <p role="alert">{error}</p>}
-        {receipt ? <p role="status">Đã ghi nhận bước của thu ngân. Hồ sơ cần đối chứng độc lập.</p>
+        {receipt ? <p role="status">{receipt.item.step === 'ISSUE_EXCESS'
+          ? 'Đã ghi nhận trả tiền thừa. Chờ nhân viên giao hàng xác nhận đã nhận tiền trước khi chuyển hồ sơ cho Tài chính.'
+          : 'Đã nhận tiền nộp bù. Chuyển biên nhận này cho người đối chứng độc lập tại Tài chính.'}</p>
           : <button type="submit" className="ap-primary" disabled={busy || (!!offer && !pending && !confirmed)}>
             {busy ? 'Đang đối chiếu…' : pending ? 'Tra biên nhận gốc' : offer ? 'Xác nhận điều chỉnh' : 'Tra hồ sơ'}</button>}
       </section>

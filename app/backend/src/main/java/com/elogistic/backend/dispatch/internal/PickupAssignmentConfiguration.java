@@ -66,6 +66,8 @@ public class PickupAssignmentConfiguration {
                 FirstPickupAssignment.Lookup result;
                 try {
                     if (target.replacement() != null) {
+                        if (target.replacement().revoke() && !"TEST".equals(env.getProperty("shipping.pilot.environment")))
+                            throw new Rejected(Code.RESOURCE_NOT_FOUND);
                         requireReplacementEnabled();
                         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                             @Override public void beforeCommit(boolean readOnly) { requireReplacementEnabled(); }

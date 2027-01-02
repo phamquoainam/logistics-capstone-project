@@ -119,21 +119,26 @@ public final class JdbcPickupAssignments {
             if (evidence == null) return Missing.UNAVAILABLE;
             var rows = jdbc.query("""
                     SELECT assignment_id,assignment_version,recorded_at,request_id,request_revision,
-                           station_id,station_version,shipment_id,courier_id,fingerprint
-                    FROM dispatch.pickup_assignment
-                    WHERE dispatcher_id=? AND operation_key=? AND kind='ASSIGN'
-                    """, (r,n) -> new Saved(new Ref(r.getObject(1, UUID.class), r.getLong(2)),
+                           station_id,station_version,shipment_id,courier_id,fingerprint,kind,
+                           (SELECT count(*) FROM dispatch.pickup_assignment_item i WHERE i.entry_id=a.entry_id)
+                    FROM dispatch.pickup_assignment a
+                    WHERE dispatcher_id=? AND operation_key=?
+                    """, (r,n) -> {
+                        if (!(choice.revoking() ? "REVOKE" : "ASSIGN").equals(r.getString(11)))
+                            throw new IllegalStateException("PICKUP_IDEMPOTENCY_CONFLICT");
+                        return new Saved(new Ref(r.getObject(1, UUID.class), r.getLong(2)),
                             r.getTimestamp(3).toInstant(), new Ref(r.getObject(4, UUID.class), r.getLong(5)),
                             new Ref(r.getObject(6, UUID.class), r.getLong(7)), r.getObject(8, UUID.class),
-                            r.getObject(9, UUID.class), r.getBytes(10)), choice.dispatcher(), commandKey);
+                            r.getObject(9, UUID.class), r.getBytes(10), r.getLong(12));
+                    }, choice.dispatcher(), commandKey);
             if (rows.isEmpty()) return Missing.VERIFIED_UNUSED;
             if (rows.size() != 1) throw unavailable();
             var row = rows.getFirst();
             if (!MessageDigest.isEqual(row.digest(), fingerprint))
                 throw new IllegalStateException("PICKUP_IDEMPOTENCY_CONFLICT");
-            // completeHistory independently checked each immutable item set, including this ASSIGN.
-            if (evidence.assignments() < row.assignment().version() || row.assignment().version() != choice.version()
-                    || !Objects.equals(choice.replacement(), replacement(jdbc, row.assignment()))
+            // The current chain may have restarted after a revocation. Verify the original immutable receipt.
+            if (row.assignment().version() != choice.version() || row.parcels() != selected.parcels().size()
+                    || !Objects.equals(choice.replacement(), replacement(jdbc, row.assignment(), choice.revoking()))
                     || !selected.request().equals(row.request())
                     || !selected.station().equals(row.station()) || !selected.booking().shipmentId().equals(row.shipment())
                     || !choice.courier().equals(row.courier())) throw unavailable();
@@ -186,6 +191,47 @@ public final class JdbcPickupAssignments {
             return admission.currentStation(resource, choice);
         }
 
+        @Override public void revoke(UUID key, Choice target) {
+            requireDispatcher(resource, target);
+            if (!target.revoking() || !"TEST".equals(environment) || !key.equals(commandKey)) throw unavailable();
+            var prior = target.replacement().previous();
+            if (!predecessor(jdbc, environment, selected, prior).equals(target.courier()))
+                throw new PickupAssignmentCommands.Rejected(PickupAssignmentCommands.Code.PRECONDITION_STALE);
+            if (!Boolean.FALSE.equals(jdbc.queryForObject("""
+                    SELECT EXISTS (SELECT FROM dispatch.pickup_attempt WHERE shipment_id=?)
+                        OR EXISTS (SELECT FROM dispatch.pickup_assignment WHERE recovery_assignment=?)
+                    """, Boolean.class, selected.booking().shipmentId(), prior.id())))
+                throw new PickupAssignmentCommands.Rejected(PickupAssignmentCommands.Code.STATE_CONFLICT);
+            // Keep the customer's slot and the Courier's existing load locked, without requesting a new shift.
+            if (!admission.verifiedNonCodPickup(resource, target)
+                    || PickupAssignmentPolicy.coverage(selected, admission.currentCoverage(resource, target))
+                        != PickupAssignmentPolicy.Result.ELIGIBLE) throw unavailable();
+            JdbcPickupCourierSchedule.lockCourier(jdbc, target.courier());
+            PickupJdbc.lockLoad(jdbc, selected);
+            requireUnheld();
+            if (!jdbc.queryForObject("SELECT clock_timestamp()", Timestamp.class).toInstant().isBefore(selected.slot().end()))
+                throw new IllegalStateException("PICKUP_SLOT_EXPIRED");
+            requireDispatcher(resource, target);
+            var entry = UUID.randomUUID();
+            if (jdbc.update("""
+                    INSERT INTO dispatch.pickup_assignment
+                        (entry_id,kind,request_id,request_revision,shipment_id,station_id,station_version,
+                         assignment_id,assignment_version,dispatcher_id,courier_id,operation_key,fingerprint,
+                         previous_assignment_id,reassignment_reason)
+                    VALUES (?,'REVOKE',?,?,?,?,?,?,?,?,?,?,?,?,?)
+                    """, entry, selected.request().id(), selected.request().version(), selected.booking().shipmentId(),
+                    selected.station().id(), selected.station().version(), prior.id(), target.version(), target.dispatcher(),
+                    target.courier(), key, fingerprint, prior.id(), target.replacement().reason()) != 1) throw unavailable();
+            ledger.insertItems(entry, selected);
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void beforeCommit(boolean readOnly) {
+                    if (readOnly || !(lookup() instanceof Receipt saved) || !prior.id().equals(saved.assignment().id())
+                            || ledger.completeHistory(selected.request().id()).assignments() != 0) throw unavailable();
+                    requireUnheld();
+                }
+            });
+        }
+
         @Override public void insert(UUID key, Choice target) {
             requireDispatcher(resource, target);
             if (!key.equals(commandKey)) throw unavailable();
@@ -222,7 +268,7 @@ public final class JdbcPickupAssignments {
     }
 
     private record Saved(Ref assignment, java.time.Instant observed, Ref request, Ref station,
-                         UUID shipment, UUID courier, byte[] digest) {}
+                         UUID shipment, UUID courier, byte[] digest, long parcels) {}
     private record Predecessor(UUID dispatcher, UUID courier, byte[] digest) {}
 
     static UUID predecessor(JdbcTemplate jdbc, String environment, Snapshot selected, Ref prior) {
@@ -246,12 +292,16 @@ public final class JdbcPickupAssignments {
     }
 
     static Replacement replacement(JdbcTemplate jdbc, Ref assignment) {
+        return replacement(jdbc, assignment, false);
+    }
+
+    private static Replacement replacement(JdbcTemplate jdbc, Ref assignment, boolean revoke) {
         if (assignment.version() == 1) return null; // Keep V89 reads independent of the forward migration.
         var rows = jdbc.query("""
                 SELECT previous_assignment_id,reassignment_reason FROM dispatch.pickup_assignment
-                 WHERE kind='ASSIGN' AND assignment_id=? AND assignment_version=?
+                 WHERE kind=? AND assignment_id=? AND assignment_version=?
                 """, (r,n) -> new Replacement(new Ref(r.getObject(1, UUID.class), assignment.version() - 1),
-                        r.getString(2)), assignment.id(), assignment.version());
+                        r.getString(2), revoke), revoke ? "REVOKE" : "ASSIGN", assignment.id(), assignment.version());
         if (rows.size() != 1) throw unavailable();
         return rows.getFirst();
     }
@@ -268,7 +318,7 @@ public final class JdbcPickupAssignments {
                 s.parcels().stream().map(p -> p.parcelId().toString()).toList());
         var base = PickupJdbc.digest(values);
         var change = choice.replacement();
-        return change == null ? base : PickupJdbc.digest(List.of("pickup.reassign.v1",
+        return change == null ? base : PickupJdbc.digest(List.of(change.revoke() ? "pickup.revoke.v1" : "pickup.reassign.v1",
                 java.util.HexFormat.of().formatHex(base), change.previous().id(), change.previous().version(), change.reason()));
     }
 

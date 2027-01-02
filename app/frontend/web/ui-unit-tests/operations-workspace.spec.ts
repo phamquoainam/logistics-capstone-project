@@ -294,6 +294,65 @@ test('TEST distinguishes no source and no permission from zero and hides unautho
 
 const shipment = (n: number, status: string) => ({ shipmentId: id(n), shipmentCode: 'AP-SIM-' + id(n).replaceAll('-', ''), status, parcelCount: 1 });
 
+test('supervision and mixed COD shipment keep custody, history and scope distinct for two couriers', async ({ page }) => {
+  const state = await setup(page);
+  state.sites = [state.sites[0]];
+  const at = '2027-01-02T03:00:00Z';
+  const rows = [1, 2].map(i => ({ courierId: id(80 + i), assigned: 2, held: i === 1 ? 1 : null, remaining: i === 1 ? 1 : null,
+    completed: i === 1 ? 1 : 0, failed: i === 1 ? 1 : 0, tasks: [{ kind: 'DELIVERY', id: id(90 + i),
+      status: i === 1 ? 'PARTIAL' : 'ASSIGNED', parcelCount: 2, occurredAt: at }] }));
+  await page.route('**/sites/' + id(1) + '/dashboard', route => route.fulfill({ json: {
+    siteId: id(1), asOf: at, couriers: rows, metrics: { inventory: 0, assignments: 4, booked: 105, partial: 1, failed: 1, delivered: 1, returned: null },
+  } }));
+  const item = { ...shipment(41, 'PARTIAL'), parcelCount: 2 };
+  await page.route('**/shipment-register?*', route => {
+    expect(new URL(route.request().url()).searchParams.get('status')).toBe('DELIVERY_FAILED');
+    return route.fulfill({ json: { siteId: id(1), total: 1, items: [item], nextAfter: null } });
+  });
+  const first = { parcelId: id(42), barcode, status: 'DELIVERED', custody: 'RECIPIENT', stationCode: null,
+    courierId: null, manifestId: null, tripId: null, assignmentId: id(91), pickupRequestId: null,
+    weightGrams: 650, lengthMm: 400, widthMm: 200, heightMm: 80, pod: true, exception: null,
+    attempts: [], nextAction: null, timeline: [{ status: 'DELIVERED', occurredAt: at }] };
+  const second = { ...first, parcelId: id(43), barcode: 'AP-P-' + id(43).replaceAll('-', ''), status: 'DELIVERY_FAILED',
+    timeline: [{ status: 'DELIVERY_FAILED', occurredAt: at }], pod: null, custody: 'COURIER', courierId: id(81),
+    exception: 'DELIVERY_FAILED', attempts: [{ attempt: 1, occurredAt: at, courierId: id(81), reason: 'COD_PAYMENT_REFUSED', proposedAt: null }],
+    nextAction: 'VERIFY' };
+  await page.route('**/shipment-register/' + id(41), route => route.fulfill({ json: {
+    siteId: id(1), shipmentId: item.shipmentId, shipmentCode: item.shipmentCode, status: item.status, codStatus: null,
+    serviceCode: 'ROAD_ECO', parcels: [first, second], timeline: [...first.timeline, ...second.timeline],
+  } }));
+  await page.goto('/ops/dashboard');
+  const activity = page.getByRole('region', { name: 'Tiến độ tại SITE-1' });
+  await expect(activity).toContainText('Đơn mới105');
+  await expect(activity).toContainText('Đơn đã hoàn—');
+  const table = page.getByRole('region', { name: 'Nhân viên giao tại SITE-1' });
+  await expect(table).toContainText(id(81));
+  await expect(table).toContainText(id(82));
+  await expect(table).toContainText('Chưa rõ');
+  await table.locator('summary').first().click();
+  await expect(table.getByRole('link', { name: /Các kiện khác trạng thái/ })).toHaveAttribute('href', '/ops/delivery-assignments?site=SITE-1');
+  await capture(page, 'ops-couriers');
+  for (const width of [1366, 768, 360]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
+  await activity.getByRole('link', { name: 'Đơn giao thất bại' }).click();
+  await page.getByRole('button', { name: 'Xem vận đơn' }).click();
+  const detail = page.getByRole('region', { name: 'Chi tiết ' + item.shipmentCode });
+  await expect(detail).toContainText('Tiết kiệm');
+  await expect(detail).toContainText('650 g · 400 × 200 × 80 mm');
+  await expect(detail).toContainText('Lần giao 1 · Từ chối thanh toán COD');
+  await expect(detail).toContainText('Chưa có thông tin COD');
+  await expect(detail.getByRole('link')).toHaveCount(1);
+  await detail.getByText('Hành trình kiện 2').press('Enter');
+  await expect(detail.locator('details[open]')).toContainText('Giao thất bại');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await capture(page, 'ops-partial');
+  const target = page.waitForRequest('**/sites/' + id(1) + '/delivery-assignments/' + id(91));
+  await detail.getByRole('link').click();
+  expect((await target).method()).toBe('GET');
+});
+
 test('TEST exceptions lead to the exact site and filtered shipment, with guarded parcel and timeline detail', async ({ page }) => {
   const state = await setup(page);
   state.sites[0].permissions.push('DELIVERY_ELIGIBILITY_READ', 'RECEIVING_READ', 'TRANSFER_INCIDENT_READ');

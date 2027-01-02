@@ -61,11 +61,11 @@ public final class CourierHandback {
                     && confirmedAt != null && confirmedAt.getNano() % 1_000 == 0);
         }
 
-        public Saved bind(Command expected, Designation designated, boolean verifiedNonCod) {
-            require(expected != null && expected.original().equals(designated) && verifiedNonCod);
+        public Saved bind(Command expected, Designation designated, boolean verifiedHandbackTerms) {
+            require(expected != null && expected.original().equals(designated) && verifiedHandbackTerms);
             requireHeader(expected);
             var receipt = new StationHandback.Confirmation(id, CourierHandback.request(designated), courierId, confirmedAt);
-            return new Saved(operationKey, new Committed(designated, verifiedNonCod, receipt));
+            return new Saved(operationKey, new Committed(designated, verifiedHandbackTerms, receipt));
         }
         @Override public String toString() { return "StoredConfirmation[redacted]"; }
     }
@@ -82,7 +82,7 @@ public final class CourierHandback {
      * Retain admission, Station, command, confirmation and independent non-COD checks
      * through commit. A missing source or an unverified mode cannot return a row.
      */
-    public record ConfirmationEvidence(StoredConfirmation row, boolean verifiedNonCod) {
+    public record ConfirmationEvidence(StoredConfirmation row, boolean verifiedHandbackTerms) {
         @Override public String toString() { return "ConfirmationEvidence[redacted]"; }
     }
 
@@ -98,7 +98,7 @@ public final class CourierHandback {
         var thread = Thread.currentThread();
         return new History() {
             private StoredConfirmation recorded;
-            private boolean verifiedNonCod;
+            private boolean verifiedHandbackTerms;
 
             public void requireCurrent(Object actual, Command target) {
                 require(thread == Thread.currentThread() && resource == actual && command.equals(target));
@@ -106,11 +106,11 @@ public final class CourierHandback {
                 scope.require(StationReceivingScope.Operation.COURIER_HANDBACK, expected.courierId(),
                         expected.station().id(), expected.station().version());
                 var proof = confirmations.requireRecorded(resource, command);
-                require(proof != null && proof.verifiedNonCod());
+                require(proof != null && proof.verifiedHandbackTerms());
                 var row = proof.row();
                 require(row != null && (recorded == null || recorded.equals(row)));
                 row.requireHeader(command);
-                verifiedNonCod = proof.verifiedNonCod();
+                verifiedHandbackTerms = proof.verifiedHandbackTerms();
                 recorded = row;
             }
 
@@ -134,14 +134,14 @@ public final class CourierHandback {
                 }
                 require(lookup.checked);
                 requireCurrent(resource, target);
-                return recorded.bind(command, designation, verifiedNonCod);
+                return recorded.bind(command, designation, verifiedHandbackTerms);
             }
         };
     }
 
     /** Read under lock, including current effective assignment, terminal state and original movement.
      * The owner checks non-COD, no accepted POD and the original release through commit. */
-    public record Locked(Instant observedAt, boolean verifiedNonCod, Map<Binding, StationHandback.Current> held,
+    public record Locked(Instant observedAt, boolean verifiedHandbackTerms, Map<Binding, StationHandback.Current> held,
                          Map<Binding, Reattempt> retries) {
         public Locked {
             held = Map.copyOf(held);
@@ -263,7 +263,7 @@ public final class CourierHandback {
             }
             check(scope, command, store, resource);
             var physical = store.lockPhysical(command);
-            require(physical != null && physical.verifiedNonCod() && physical.observedAt() != null
+            require(physical != null && physical.verifiedHandbackTerms() && physical.observedAt() != null
                     && physical.held().keySet().equals(current.evidence().keySet()));
             int retries = 0;
             for (var item : designation.items()) {
@@ -346,7 +346,7 @@ public final class CourierHandback {
         require(row != null && command.key().equals(row.key()) && row.courier() != null);
         var courier = row.courier();
         var confirmed = courier.confirmed();
-        require(courier.verifiedNonCod() && command.original().equals(courier.original())
+        require(courier.verifiedHandbackTerms() && command.original().equals(courier.original())
                 && confirmed != null && valid(confirmed.id()) && confirmed.confirmedAt() != null
                 && command.original().courierId().equals(confirmed.courierId())
                 && request(command.original()).equals(confirmed.request()));

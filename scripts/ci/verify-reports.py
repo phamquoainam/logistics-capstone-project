@@ -1224,6 +1224,7 @@ REQUIRED[BASE + 'workflow.internal.LinehaulPlanningWorkflowTests'] = ['forwardLo
     'routedCourierDetailUsesWholeExpectedSetInBoundedOrdersBatches',
     'routedCourierDisabledTruncatedAndForeignLabelsStayUnavailable']
 REQUIRED[BASE + 'identity.internal.web.ProductionOperationalGuardTests'] = [
+    'pickupRevocationAndLookupRequireTestScopeAndBothDispatchFlags',
     'counterRequiresExplicitTestAdmissionForExactlyEightPosts',
     'acceptedPlanningRoutesUseNativeAdmissionAndClearRequestAndSecurityContext',
     'unapprovedTransportOtherPortalAndUnsupportedVerbsCannotReachController',
@@ -3305,7 +3306,7 @@ CUS07_RUNTIME_COMPOSITION_REQUIRED = {
     "com.elogistic.backend.workflow.internal.web.CourierFailureHttpTests": [
         "onlyTheAttemptAndServerTimeLeaveTheCommittedCommand",
         "recoveryAlwaysUsesTheSameObservationAndCannotFallBackToSubmission",
-        "rejectsClientHistoryFreeTextAndAmbiguousOrMissingEvidence",
+        "rejectsClientHistoryMalformedNoteAndAmbiguousOrMissingEvidence",
         "bothRoutesRejectDuplicateHeadersQueryAndMissingPreconditions",
         "invalidSessionAndAmbientTransactionNeverReachEitherCommand",
         "commitFailureSuppressesBothProvisionalResults"
@@ -3387,7 +3388,7 @@ HANDBACK_REQUEST_INGRESS_REQUIRED = {
         'freshRequestUsesOnlyServerResolvedExpectedAndExistingAssignmentNetworkChecks',
         'unresolvedLookupNeverCreatesOrResolvesNewCommandInput',
         'existingOriginalReturnsWithoutRepeatingDesignation',
-        'nonCodAndCurrentHandbackAuthorityRemainMandatoryOnReceiptLookup',
+        'bookingProofAndCurrentHandbackAuthorityRemainMandatoryOnReceiptLookup',
         'changedServerReleaseOrTransactionCannotIssueARequest'
     ],
     BASE + 'workflow.internal.web.CourierHandbackRequestHttpTests': [
@@ -3444,6 +3445,56 @@ REQUIRED[IDENTITY_GRANTS].insert(
     REQUIRED[IDENTITY_GRANTS].index('roadServiceBookingIsolated'),
     'unifiedCodPreservesTestBaseline',
 )
+
+# Goal 4.2B. Keep the two-Courier case in the disposable PostgreSQL lane.
+REQUIRED[BASE + 'dispatch.internal.infrastructure.JdbcCourierHandbacksTests'] += [
+    'handbackReceiptAcceptsExactlyOnePositiveProofAcrossVersions',
+]
+REQUIRED[BASE + 'finance.internal.infrastructure.ReconciliationJournalTests'] += [
+    'shortageCannotReopenEarlyPeriodAfterCorrection',
+    'excessCannotReopenEarlyPeriodAfterCorrection',
+]
+REQUIRED[BASE + 'finance.internal.infrastructure.UnifiedCorrectionDutiesTests'] = [
+    'bothAssignmentsRequireTheSameCaseStationAndOriginalCashierKey',
+    'checksCommittedHoldAndOriginalPartiesAndRemovesAccessBeforeCommit',
+]
+REQUIRED[BASE + 'identity.internal.infrastructure.HandbackTerminalHistoryTests'] = [
+    'handbackRequiresBothOriginalHistoriesWithNoTerminalOutcome',
+]
+REQUIRED[IDENTITY_GRANTS].insert(
+    REQUIRED[IDENTITY_GRANTS].index('networkPersistentExceptionsPreserveFinanceAndAuthorization'),
+    'pickupAssignmentRevocationIsolated',
+)
+REQUIRED[BASE + 'identity.internal.web.CorrectionBrowserAdmissionTests'] = [
+    'onlyExplicitCorrectionRoutesBindAndStayBoundToTheSameOperation',
+]
+REQUIRED[BASE + 'orders.internal.infrastructure.BusinessManagementFiltersTests'] += [
+    'pickupAndJourneyDoNotExtendExportGrammar',
+]
+REQUIRED[BASE + 'workflow.internal.CourierFailureReportingTests'] += [
+    'wholeCodLoadRequiresOneReleaseAndRecoversBothOriginalAttempts',
+    'otherRequiresNoteAndOnlyRescheduleAcceptsProposedTime',
+]
+REQUIRED[BASE + 'workflow.internal.CourierHandbackDesignationTests'] += [
+    'codAnchorRequiresEveryHeldParcelOnCreationAndReceiptWithoutAnotherDecision',
+    'anotherReleaseMovementCannotJoinTheHandbackEvenUnderTheSameCourier',
+]
+REQUIRED[BASE + 'workflow.internal.ShipmentJourneyTests'] += [
+    'loadsDistinguishReleasedHeldCompletedAndRevokedWithoutCountingSuccessorTwice',
+    'failureHintsRespectCodAssignmentExpiryAndRights',
+]
+REQUIRED[BASE + 'workflow.internal.web.CourierFailureHttpTests'] += [
+    'onlyTheOriginalPayloadCanRecoverAnObservationWithNote',
+]
+REQUIRED[BASE + 'workflow.internal.web.CustomerJourneyFilterTests'] = [
+    'partialDeliveryNeedsEveryParcelAndOnlyCurrentMovementsCount',
+    'approvedReturnIsNeitherTransitNorReceiptBySender',
+    'cancellationRequiresTheWholeShipment',
+    'invalidQueryOrUnavailableSourcesNeverFallBackToUnfilteredResults',
+]
+REQUIRED[BASE + 'workflow.internal.web.PickupAssignmentHttpTests'] += [
+    'revocationRequiresItsOriginalProofAndKeepsTheReasonPrivate',
+]
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)

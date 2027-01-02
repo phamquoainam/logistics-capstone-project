@@ -118,6 +118,19 @@ final class JdbcReconciliationSources implements JdbcReconciliationJournal.Sourc
         return Set.copyOf(actors);
     }
 
+    /** Corrections require explicit current controls. An exclusion alone is not evidence of a hold. */
+    static void requireCorrectionHold(JdbcTemplate jdbc, UUID organization, UUID obligation) {
+        var items=Set.of(obligation);
+        var current=reviews(jdbc,organization,items,null);
+        var controls=new Controls(current.get(Optional.empty()),current.get(Optional.of(obligation)));
+        if (controls.restriction()!=Restriction.FINANCIAL_HOLD) throw new Unavailable();
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override public void beforeCommit(boolean readOnly) {
+                if (readOnly || !current.equals(reviews(jdbc,organization,items,null))) throw new Unavailable();
+            }
+        });
+    }
+
     // Rank first. An expired, uncommitted or incompatible latest row must never reveal an older clearance.
     private static Map<Optional<UUID>,Decision> reviews(JdbcTemplate jdbc, UUID organization,
                                                         Set<UUID> obligations, Instant closed) {

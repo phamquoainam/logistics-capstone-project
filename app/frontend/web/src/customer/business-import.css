@@ -25,5 +25,9 @@
 .ig-sheet .mw-grid-title span {font-size:13px;color:var(--quiet)}
 .ig-grid .ig-next a {font-size:13px;font-weight:500;text-underline-offset:4px;padding:12px 4px}
 .ig-jump span {flex:1 1 280px}
+.ig-progress {font-variant-numeric:tabular-nums}
+.ig-progress a {text-align:center;white-space:normal}
+.ig-grid-scroll {scroll-padding:76px 4px 4px 348px}
+@media(max-width:700px){.ig-grid-scroll{scroll-padding-left:174px}}
 
 @media(max-width:700px){.ig-workspace{--ig-select-width:28px;--ig-number-width:32px;--ig-status-width:110px}}

@@ -6,6 +6,7 @@ import com.elogistic.backend.dispatch.api.DeliveryFailureAccess;
 import com.elogistic.backend.dispatch.api.HandbackStations;
 import com.elogistic.backend.orders.api.FailedDeliveryCommands;
 import com.elogistic.backend.orders.api.FailedDeliveryReads;
+import com.elogistic.backend.orders.api.FailedDeliveryReads.Release;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.Revision;
 import com.elogistic.backend.orders.api.HandbackRequestReads;
 import com.elogistic.backend.orders.api.StationParcelReads.Binding;
@@ -16,7 +17,7 @@ import java.util.UUID;
 import javax.sql.DataSource;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-/** Single-Parcel designation from committed failure facts; never a custody or receiving command. */
+/** The selected parcel anchors a server-resolved failure group. Designation never moves custody. */
 public final class CourierHandbackDesignation {
     public record Result(Optional<HandbackRequestReads.Designation> designation,boolean created) {}
     private final DataSource source;
@@ -41,26 +42,52 @@ public final class CourierHandbackDesignation {
                     ||!release.courierId().equals(actor.accountId()))throw new ScopeChanged();
             var resource=TransactionSynchronizationManager.getResource(source);
             var thread=Thread.currentThread();
+            if(resource==null)throw new ScopeChanged();
+            Runnable current=()->{
+                if(thread!=Thread.currentThread() || resource!=TransactionSynchronizationManager.getResource(source))
+                    throw new ScopeChanged();
+                actor.requireCurrent(resource);
+                scope.requireCurrent(resource);
+            };
+            current.run();
+            var group=requests.group(actor,resource,release,current,current);
+            List<Release> members=group.stream().map(binding->{
+                if(binding.equals(parcel))return release;
+                return selections.withCurrent(actor,station,binding,assignment,other->{
+                    var item=other.effective();
+                    if(!binding.equals(item.binding())||!assignment.equals(item.assignment())
+                            ||!release.courierId().equals(item.courierId())||!release.movementId().equals(item.movementId())
+                            ||other.approval().isPresent()||selected.approval().isPresent())throw new ScopeChanged();
+                    return item;
+                });
+            }).toList();
             class Proof implements FailedDeliveryReads.Access {
                 boolean live=true;
-                public void requireCurrent(Object actual,FailedDeliveryReads.Release expected) {
-                    if(!live||resource==null||actual!=resource||thread!=Thread.currentThread()
-                            ||resource!=TransactionSynchronizationManager.getResource(source)||!release.equals(expected))
-                        throw new ScopeChanged();
-                    actor.requireCurrent(resource);scope.requireCurrent(resource);
-                    requests.requireNonCod(actor,resource,release,()->scope.requireCurrent(resource),
-                            ()->scope.requireCurrent(resource));
+                public void requireCurrent(Object actual,Release expected) {
+                    if(!live||actual!=resource||!members.contains(expected))throw new ScopeChanged();
+                    current.run();
+                    if(!group.equals(requests.group(actor,resource,expected,current,current)))throw new ScopeChanged();
                 }
             }
             var proof=new Proof();
             try {
                 proof.requireCurrent(resource,release);
                 var saved=originals.receipt(proof,release,key);
+                saved.ifPresent(receipt->{
+                    if(!receipt.station().id().equals(station)||receipt.request().version()!=1
+                            ||!receipt.items().stream().map(HandbackRequestReads.Item::release).toList().equals(members))
+                        throw new ScopeChanged();
+                    requests.verifyReceipt(resource,scope,proof,receipt);
+                });
                 if(lookup||saved.isPresent())return new Result(saved,false);
-                var original=originals.input(proof,release,key);
-                if(!original.release().equals(release))throw new ScopeChanged();
-                var result=requests.request(actor,resource,scope,key,List.of(original));
+                var input=members.stream().map(member->{
+                    var original=originals.input(proof,member,key);
+                    if(!original.release().equals(member))throw new ScopeChanged();
+                    return original;
+                }).toList();
+                var result=requests.request(actor,resource,scope,key,input);
                 proof.requireCurrent(resource,release);
+                if(!result.station().id().equals(station))throw new ScopeChanged();
                 return new Result(Optional.of(result),true);
             }finally{proof.live=false;}
         }));

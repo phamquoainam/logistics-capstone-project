@@ -1,10 +1,12 @@
-import { initialSite } from './operations-access';
+import { initialSite, linkedRecord } from './operations-access';
+import { useLocation } from 'react-router-dom';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { CustomerApiError } from './client';
 import { operationsClient } from './operations-client';
 import { assignmentUuid } from './delivery-assignments';
 import type { CourierPage, OpenPickup, PickupPage, PickupStation, PoolCursor, Recovery } from './pickup-dispatch';
-import { dismissPickupCommand, leavePickupDispatch, restorePickupReceipt, sendPickup, usePickupCommand } from './pickup-command';
+import { pickupLookup } from './pickup-dispatch';
+import { dismissPickupCommand, leavePickupDispatch, lookupPickup, restorePickupReceipt, sendPickup, usePickupCommand } from './pickup-command';
 import './station-inventory.css';
 import './station-pickup-dispatch.css';
 
@@ -30,6 +32,67 @@ function WindowTime({ row }: { row: Pick<OpenPickup, 'start' | 'end' | 'zone'> }
 }
 
 type Previous = Extract<ReturnType<typeof usePickupCommand>, { state: 'confirmed' }>;
+const validReason = (text: string) => !!text && [...text].length <= 250 && !/[\p{Cc}\p{Cs}]/u.test(text);
+const changesEnabled = import.meta.env.VITE_PICKUP_REASSIGNMENT === '1';
+
+function ReceiptLookup({ station }: { station: PickupStation }) {
+  const [reference, setReference] = useState('');
+  const [reason, setReason] = useState('');
+  const change = /^(REVOKE|REASSIGN)\//.test(reference);
+  const enabled = !change || changesEnabled && (!reference.startsWith('REVOKE/') || operationsClient.getSnapshot().subject?.environment === 'TEST');
+  const attempt = enabled && pickupLookup(station, reference, reason.trim());
+  return <details className="pd-lookup" onToggle={event => {
+    if (!event.currentTarget.open) { setReference(''); setReason(''); }
+  }}>
+    <summary>Tra biên nhận phân công</summary>
+    <form className="pd-reason" onSubmit={event => { event.preventDefault(); if (attempt) void lookupPickup(station, attempt); }}>
+      <label htmlFor="pickup-lookup">Mã tra cứu đã giữ từ lần gửi trước</label>
+      <input id="pickup-lookup" autoComplete="off" spellCheck={false} value={reference} maxLength={320}
+        onChange={event => { setReference(event.target.value.trim()); setReason(''); }} />
+      {change && enabled && <>
+        <label htmlFor="pickup-original-reason">Lý do gốc</label>
+        <input id="pickup-original-reason" autoComplete="off" value={reason} onChange={event => setReason(event.target.value)} />
+      </>}
+      {!enabled ? <span role="alert">Thao tác này chưa được bật trong phiên hiện tại.</span>
+        : reference && !attempt && (!change || reason) ? <span role="alert">Kiểm tra mã tra cứu, trạm lấy hàng và lý do gốc.</span> : null}
+      <button className="ap-secondary" disabled={!attempt}>Tra biên nhận</button>
+    </form>
+  </details>;
+}
+
+function RevokePickup({ previous, back }: { previous: Previous; back: () => void }) {
+  const { actor, station, receipt, attempt } = previous;
+  const [reason, setReason] = useState('');
+  const title = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { title.current?.focus(); }, []);
+  const explanation = reason.trim();
+  const valid = validReason(explanation);
+  return <div className="pd-choice">
+    <h2 ref={title} tabIndex={-1}>Thu hồi phân công lấy hàng</h2>
+    <p>{station.name} · {receipt.parcelCount} kiện · Phiên bản {receipt.assignmentVersion}</p>
+    <div className="pd-summary">
+      <div>Mã phân công<code>{receipt.assignmentId}</code></div>
+      <div>Mã nhân viên<code>{attempt.selection.courierId}</code></div>
+    </div>
+    <p>Chỉ thu hồi khi nhân viên chưa bắt đầu xử lý. Yêu cầu sẽ trở về danh sách chờ phân công và giữ nguyên lịch lấy hàng.</p>
+    <div className="pd-reason">
+      <label htmlFor="pickup-revoke-reason">Lý do thu hồi</label>
+      <input id="pickup-revoke-reason" required autoComplete="off" value={reason} onChange={e => setReason(e.target.value)}
+        aria-invalid={!!reason && !valid} aria-describedby="pickup-revoke-hint" />
+      <span id="pickup-revoke-hint">Nhập 1–250 ký tự, không ghi thông tin khách hàng. {[...explanation].length}/250</span>
+    </div>
+    <div className="pd-actions">
+      <button className="ap-secondary" onClick={back}>Về biên nhận</button>
+      <button className="ap-primary" disabled={!valid} onClick={() => {
+        if (!valid || !operationsClient.canAct(station.code, 'PICKUP_ASSIGNMENT_WRITE')) return;
+        void sendPickup({ actor, station, attempt: { ...attempt, selection: {
+          ...attempt.selection, operationKey: crypto.randomUUID(), replacement: { revoke: true, reason: explanation,
+            previousAssignmentId: receipt.assignmentId, previousAssignmentVersion: receipt.assignmentVersion },
+        } } }, 'POST', previous);
+      }}>Xác nhận thu hồi</button>
+    </div>
+  </div>;
+}
 type ReplacementRow = Pick<OpenPickup, 'requestId' | 'requestVersion' | 'parcelCount' | 'end'>;
 function ChooseCourier({ station, row, back, previous }: {
   station: PickupStation; row: OpenPickup | ReplacementRow; back: () => void; previous?: Previous;
@@ -65,7 +128,7 @@ function ChooseCourier({ station, row, back, previous }: {
   const page = typeof result === 'string' ? undefined : result;
   const courier = page?.items.find(person => person.id === selected);
   const explanation = reason.trim();
-  const valid = !previous || (!!explanation && [...explanation].length <= 250 && !/[\p{Cc}\p{Cs}]/u.test(explanation));
+  const valid = !previous || validReason(explanation);
   function confirm() {
     if (!actor || !courier || !valid) return;
     void sendPickup({ actor, station, attempt: { parcelCount: row.parcelCount, end: row.end,
@@ -219,6 +282,7 @@ function RecoveryQueue({ station, refresh }: { station: PickupStation; refresh: 
 }
 
 function Directory({ retry }: { retry: () => void }) {
+  const { state: hint } = useLocation();
   const progress = usePickupCommand();
   const [editing, setEditing] = useState('');
   const [sites, setSites] = useState<PickupStation[]>();
@@ -232,10 +296,10 @@ function Directory({ retry }: { retry: () => void }) {
       void restorePickupReceipt(result);
       setSites(result);
       const station = result.find(row => row.code === initialSite(result));
-      if (station) setFilters({ station, date: '', requestId: '', cursors: [undefined] });
+      if (station) setFilters({ station, date: '', requestId: searchEnabled ? linkedRecord(hint, station.id) ?? '' : '', cursors: [undefined] });
     }).catch(reason => { if (live) setError(failure(reason)); });
     return () => { live = false; };
-  }, []);
+  }, [hint]);
   if (error || sites?.length === 0) return <div role={error ? 'alert' : 'status'}>
     <p>{error || 'Tài khoản chưa có trạm lấy hàng khả dụng.'}</p>
     <button onClick={retry} className="ap-secondary">Tải lại danh sách trạm</button></div>;
@@ -257,7 +321,10 @@ function Directory({ retry }: { retry: () => void }) {
       <p role="alert">Trạm đã thay đổi. Hãy kiểm tra quyền truy cập trước khi đối chiếu phân công.</p>
       <button className="ap-secondary" onClick={retry}>Tải lại danh sách trạm</button>
     </>;
-    const allowChange = import.meta.env.VITE_PICKUP_REASSIGNMENT === '1' && operationsClient.canAct(station.code, 'PICKUP_ASSIGNMENT_WRITE');
+    const allowChange = changesEnabled && operationsClient.canAct(station.code, 'PICKUP_ASSIGNMENT_WRITE');
+    const allowRevoke = allowChange && operationsClient.getSnapshot().subject?.environment === 'TEST';
+    if (allowRevoke && progress.state === 'confirmed' && editing === 'revoke-' + progress.receipt.assignmentId)
+      return <RevokePickup previous={progress} back={() => setEditing('')} />;
     if (allowChange && progress.state === 'confirmed' && editing === progress.receipt.assignmentId) {
       const { selection, end, parcelCount } = progress.attempt;
       return <ChooseCourier station={station} previous={progress} back={() => setEditing('')}
@@ -267,21 +334,43 @@ function Directory({ retry }: { retry: () => void }) {
       {state === 'confirmed' ? <div role="status"><h2>{progress.receipt.assignmentVersion > 1 ? 'Đã đổi nhân viên lấy hàng' : 'Đã phân công lấy hàng'}</h2>
         <p>{station.name} · {progress.receipt.parcelCount} kiện · {new Date(progress.receipt.assignedAt).toLocaleString('vi-VN')}</p>
         <p>Mã phân công · phiên bản {progress.receipt.assignmentVersion}<code>{progress.receipt.assignmentId}</code></p></div>
+        : state === 'revoked' ? <div role="status"><h2>Đã thu hồi phân công lấy hàng</h2>
+          <p>{station.name} · {progress.receipt.parcelCount} kiện · {new Date(progress.receipt.revokedAt).toLocaleString('vi-VN')}</p>
+          <p>Giữ nguyên lịch lấy hàng. Kiểm tra yêu cầu trong danh sách chờ trước khi phân công lại.<code>{progress.attempt.selection.requestId}</code></p>
+          <p>Mã phân công · phiên bản {progress.receipt.assignmentVersion}<code>{progress.receipt.assignmentId}</code></p></div>
         : state === 'rejected' ? <p role="alert">{progress.message}</p>
-        : state === 'checking' || state === 'sending' || state === 'locked' || state === 'rechecking'
-          ? <p role="status">{state === 'sending' ? 'Đang gửi phân công…' : 'Đang tra biên nhận…'}</p>
-        : <><p role="alert">{state === 'unknown' ? 'Chưa rõ kết quả. Tra biên nhận trước khi gửi lại. Giữ tab này mở để đối chiếu yêu cầu gốc.'
+        : state === 'checking' || state === 'sending' || state === 'locked' || state === 'rechecking' || state === 'looking-up'
+          ? <p role="status">{state !== 'sending' ? 'Đang tra biên nhận…'
+            : progress.attempt.selection.replacement?.revoke ? 'Đang thu hồi phân công…' : 'Đang gửi phân công…'}</p>
+        : <><p role="alert">{state === 'unknown' ? 'Chưa rõ kết quả. Tra biên nhận trước khi gửi lại. Giữ mã tra cứu nếu cần tải lại trang.'
           : operationsClient.canAct(station.code, 'PICKUP_ASSIGNMENT_WRITE') ? 'Chưa tìm thấy biên nhận. Bạn có thể gửi lại đúng yêu cầu ban đầu.' : 'Chưa tìm thấy biên nhận. Quyền phân công tại trạm đã thay đổi.'}</p>
           <div className="pd-actions">
             <button className="ap-secondary" onClick={() => void sendPickup(progress, 'GET')}>Tra biên nhận</button>
             {state === 'absent' && operationsClient.canAct(station.code, 'PICKUP_ASSIGNMENT_WRITE') && <button className="ap-primary" onClick={() => void sendPickup(progress, 'POST')}>Gửi lại yêu cầu</button>}
           </div></>}
-      {(state === 'confirmed' || state === 'rejected') && <div className="pd-actions"><button className="ap-secondary" onClick={() => {
+      {progress.reference && ['sending', 'confirmed', 'revoked', 'unknown', 'absent'].includes(state) &&
+        <details className="pd-lookup" open={state === 'unknown'}>
+          <summary>Mã tra cứu sau khi tải lại trang</summary>
+          <div className="pd-reason">
+            <input aria-label="Mã tra cứu biên nhận" readOnly autoComplete="off" value={progress.reference}
+              onFocus={event => event.target.select()} />
+            <span>Chọn và sao chép mã để tra lại tại trạm này. Chỉ dùng trong tài khoản của bạn.
+              {!progress.reference.startsWith('ASSIGN/') && ' Khi tra lại, nhập đúng lý do gốc.'}</span>
+          </div>
+        </details>}
+      {(state === 'confirmed' || state === 'revoked' || state === 'rejected') && <div className="pd-actions"><button className="ap-secondary" onClick={() => {
+        setEditing('');
         dismissPickupCommand(progress);
         update({ station, date: filters?.date ?? '', requestId: filters?.requestId ?? '', cursors: [undefined] });
       }}>Về danh sách</button>
-      {state === 'confirmed' && allowChange && <button className="ap-secondary"
-        onClick={() => setEditing(progress.receipt.assignmentId)}>Đổi nhân viên</button>}</div>}
+      {state === 'revoked' && searchEnabled && <button className="ap-primary" onClick={() => {
+        dismissPickupCommand(progress);
+        update({ station, date: '', requestId: progress.attempt.selection.requestId, cursors: [undefined] });
+      }}>Tìm lại yêu cầu</button>}
+      {state === 'confirmed' && allowChange && <>
+        <button className="ap-secondary" onClick={() => setEditing(progress.receipt.assignmentId)}>Đổi nhân viên</button>
+        {allowRevoke && <button className="ap-secondary" onClick={() => setEditing('revoke-' + progress.receipt.assignmentId)}>Thu hồi phân công</button>}
+      </>}</div>}
     </div>;
   }
   if (!filters) return <div className="pd-filters">{stationSelector}</div>;
@@ -300,6 +389,8 @@ function Directory({ retry }: { retry: () => void }) {
       </label>}
       <button className="ap-primary" disabled={invalidId} onClick={reset}>Làm mới</button>
     </div>
+    {operationsClient.canAct(filters.station.code, 'PICKUP_ASSIGNMENT_WRITE') &&
+      <ReceiptLookup key={filters.station.id} station={filters.station} />}
     {import.meta.env.VITE_PICKUP_RECOVERY === '1' && operationsClient.canAct(filters.station.code, 'PICKUP_ASSIGNMENT_WRITE') &&
       <RecoveryQueue key={filters.station.id} station={filters.station} refresh={reset} />}
     {invalidId ? <p id="pd-id-hint" role="status">Nhập đủ mã yêu cầu gồm 36 ký tự, kể cả dấu gạch ngang.</p>
