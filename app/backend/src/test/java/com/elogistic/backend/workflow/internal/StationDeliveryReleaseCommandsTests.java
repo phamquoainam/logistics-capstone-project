@@ -168,7 +168,9 @@ class StationDeliveryReleaseCommandsTests {
     @Test void codReleaseNeverInitializesANonCodFailureSource() {
         codLoad(false);failures=mock(FailedDeliveryCommands.class);
         assertNotNull(run().workspace().completed());
-        verifyNoInteractions(failures);
+        verify(failures).supportsCodFailures();
+        verify(failures,never()).initialize(any());
+        verifyNoMoreInteractions(failures);
     }
     private void denied(StationDeliveryRelease.Code code){assertEquals(code,assertThrows(StationDeliveryRelease.Failure.class,this::run).code());assertEquals(0,commits);}
     @Test void fullTwoHundredAndOneLoadUsesOriginalPortsAndClosesHeldViewsBeforeMutation(){
