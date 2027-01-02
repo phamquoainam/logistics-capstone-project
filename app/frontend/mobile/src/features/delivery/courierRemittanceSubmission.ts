@@ -1,14 +1,26 @@
 import { deliveryUuid } from './courierDeliveryAssignments';
 import { fields, inShift, remittanceBody, type ReceiptLookup } from './courierRemittanceHistory';
 import { releaseVersion } from './courierDeliveryRelease';
-import { remittanceWindow, selectionRequest, type RemittanceShift } from './courierRemittanceSelection';
+import { remittanceInstant, remittanceWindow, selectionRequest, type RemittanceShift } from './courierRemittanceSelection';
 
 export type Holder = 'COURIER' | 'CASHIER' | 'UNKNOWN';
 type Context = { courierId: string; stationId: string; shift: RemittanceShift };
 export type HolderStatement = Readonly<Context & { origin: string; requestId: string; collectionId: string; holder: Holder; key: string }>;
 type Post = (station: string, path: string, body: string, key?: string) => Promise<unknown>;
+export type CorrectionOffer = Readonly<{ caseId: string; caseRevision: 1; collectionId: string;
+  differenceVnd: number; step: 'SUBMIT_SHORTAGE' | 'ACK_EXCESS' }>;
+export type CorrectionCommand = Readonly<{ key: string; requestId: string; countId: string; item: CorrectionOffer }>;
 
 function invalid(): never { throw new Error('REMITTANCE_INVALID'); }
+
+function offer(value: unknown, collection: string): CorrectionOffer {
+  fields(value, ['caseId', 'caseRevision', 'collectionId', 'differenceVnd', 'step']);
+  const { caseId, caseRevision, collectionId, differenceVnd, step } = value;
+  if (!deliveryUuid(caseId) || caseRevision !== 1 || !deliveryUuid(collectionId) || collectionId !== collection
+    || caseId === collectionId || typeof differenceVnd !== 'number' || !Number.isSafeInteger(differenceVnd)
+    || differenceVnd <= 0 || (step !== 'SUBMIT_SHORTAGE' && step !== 'ACK_EXCESS')) invalid();
+  return Object.freeze({ caseId, caseRevision, collectionId, differenceVnd, step });
+}
 
 function revision({ stationId, courierId, shift }: Context) {
   if (!deliveryUuid(courierId) || !shift) invalid();
@@ -19,6 +31,22 @@ function revision({ stationId, courierId, shift }: Context) {
 
 export function remittanceCommands(origin: string, post: Post) {
   return {
+    async previewCorrection(stationId: string, collectionId: string) {
+      if (!deliveryUuid(stationId) || !deliveryUuid(collectionId)) invalid();
+      return offer(await post(stationId, '/corrections/preview', JSON.stringify({ collectionId })), collectionId);
+    },
+    async correction(stationId: string, original: CorrectionCommand, action: 'confirm' | 'receipt') {
+      const { key, item, requestId, countId } = original;
+      if (![stationId, key, requestId, countId].every(deliveryUuid) || !['confirm', 'receipt'].includes(action)) invalid();
+      const body = JSON.stringify(offer(item, item.collectionId));
+      const value = await post(stationId, '/corrections/' + action, body, key);
+      fields(value, ['item', 'receiptId', 'recordedAt']);
+      const { receiptId, recordedAt } = value;
+      if (body !== JSON.stringify(offer(value.item, item.collectionId)) || !deliveryUuid(receiptId)
+        || [key, requestId, countId, item.collectionId, item.caseId].includes(receiptId)
+        || typeof recordedAt !== 'string' || !remittanceInstant(recordedAt)) invalid();
+      return Object.freeze({ item, receiptId, recordedAt });
+    },
     async review(context: Context, ids: readonly string[]) {
       const ref = revision(context);
       const collectionIds = [...ids];

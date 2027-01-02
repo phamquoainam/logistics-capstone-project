@@ -38,11 +38,11 @@ public final class JdbcBusinessShipmentManagement implements BusinessShipmentMan
         }
         var at=r.getTimestamp("assignment_at");return new Captured(id,r.getObject("quote_id",UUID.class),site,r.getLong("total_vnd"),new Source(r.getString("channel"),r.getString("external_ref"),site,batches),new Assignment(id,org,r.getObject("assignee_account_id",UUID.class),r.getLong("assignment_version"),at==null?null:at.toInstant()),report,r.getBoolean("accepted"));
     }
-    private Capture capture(Access a,BusinessManagementFilters f,boolean export,Consumer<List<FeeBinding>> validate){return capture(a,f,export,validate,null,false);}
+    private Capture capture(Access a,BusinessManagementFilters f,boolean export,Consumer<List<FeeBinding>> validate){return capture(a,f,export,validate,null,false,null);}
     private void scope(Access a,String permission,String alias,StringBuilder where,List<Object> args){
         if(!a.scope().permits(permission,null)){var sites=a.scope().facilities(permission);if(sites.isEmpty())throw fail("RESOURCE_NOT_FOUND");where.append(" AND "+alias+".facility_id IN ("+String.join(",",Collections.nCopies(sites.size(),"?"))+")");args.addAll(sites);}
     }
-    private Capture capture(Access a,BusinessManagementFilters f,boolean export,Consumer<List<FeeBinding>> validate,String reportPermission,boolean reportExport){
+    private Capture capture(Access a,BusinessManagementFilters f,boolean export,Consumer<List<FeeBinding>> validate,String reportPermission,boolean reportExport,ShipmentJourneyFilter journey){
         UUID org=org(a);if(validate==null)throw new IllegalStateException("FINANCE_CAPTURE_VALIDATION_REQUIRED");
         if(f.facility()!=null&&(!a.scope().facilityExists(f.facility())||!a.scope().permits("shipment.draft.read",f.facility())))throw fail("RESOURCE_NOT_FOUND");
         if(f.creator()!=null&&!a.scope().memberExists(f.creator()))throw fail("RESOURCE_NOT_FOUND");
@@ -66,7 +66,10 @@ public final class JdbcBusinessShipmentManagement implements BusinessShipmentMan
         if(!f.selected().isEmpty()){where.append(" AND s.id IN ("+String.join(",",Collections.nCopies(f.selected().size(),"?"))+")");args.addAll(f.selected());}
         if(f.search()!=null){where.append(" AND lower(concat_ws(' ',s.code,s.draft_snapshot->>'reference',v.snapshot->>'sourceOrderReference',s.draft_snapshot#>>'{recipient,name}',s.draft_snapshot#>>'{recipient,phone}',CASE WHEN s.draft_snapshot#>>'{recipient,phone}' LIKE '+84%' THEN '0'||substring(s.draft_snapshot#>>'{recipient,phone}' FROM 4) END,(SELECT string_agg('AP-P-'||replace(p.id::text,'-','')||' '||p.id::text,' ') FROM orders.pilot_parcel p WHERE p.shipment_id=s.id))) LIKE ? ESCAPE '!'");args.add(BusinessManagementFilters.like(f.search()));}
         if(!f.status().isEmpty())where.append(" AND "+(f.status().equals("WAITING_FOR_HANDOVER")?"NOT ":"")+"EXISTS(SELECT 1 FROM orders.pilot_tracking_event t WHERE t.shipment_id=s.id AND t.organization_id=s.organization_id AND t.owner_type='BUSINESS')");
-        String sql="SELECT "+(reportPermission==null?"":"s.code,s.created_at,s.creator_account_id,s.quote_snapshot::text report_quote,")+"EXISTS(SELECT 1 FROM orders.pilot_tracking_event t WHERE t.shipment_id=s.id AND t.organization_id=s.organization_id AND t.owner_type='BUSINESS') accepted,s.id,s.quote_id,s.facility_id,s.total_vnd,s.carrier_state,v.snapshot->>'sourceChannel' channel,v.snapshot->>'sourceOrderReference' external_ref,a.assignee_account_id,coalesce(a.version,0) assignment_version,a.updated_at assignment_at,coalesce((SELECT jsonb_agg(b.job_id ORDER BY b.job_id)::text FROM (SELECT DISTINCT i.job_id FROM orders.organization_import_row i WHERE i.organization_id=s.organization_id AND i.preparation_id=s.organization_preparation_id AND i.state='CREATED') b),'[]') batches FROM orders.pilot_shipment s JOIN orders.organization_preparation_version v ON v.id=s.organization_preparation_id AND v.organization_id=s.organization_id AND v.version=s.organization_preparation_version LEFT JOIN orders.organization_shipment_assignment a ON a.shipment_id=s.id AND a.organization_id=s.organization_id WHERE "+where+" ORDER BY "+f.order();
+        String from="FROM orders.pilot_shipment s JOIN orders.organization_preparation_version v ON v.id=s.organization_preparation_id AND v.organization_id=s.organization_id AND v.version=s.organization_preparation_version LEFT JOIN orders.organization_shipment_assignment a ON a.shipment_id=s.id AND a.organization_id=s.organization_id WHERE ";
+        ShipmentManagementSelection.handover(where,f.parameters().get("handover"));
+        ShipmentManagementSelection.journey(jdbc,from,where,args,journey);
+        String sql="SELECT "+(reportPermission==null?"":"s.code,s.created_at,s.creator_account_id,s.quote_snapshot::text report_quote,")+"EXISTS(SELECT 1 FROM orders.pilot_tracking_event t WHERE t.shipment_id=s.id AND t.organization_id=s.organization_id AND t.owner_type='BUSINESS') accepted,s.id,s.quote_id,s.facility_id,s.total_vnd,s.carrier_state,v.snapshot->>'sourceChannel' channel,v.snapshot->>'sourceOrderReference' external_ref,a.assignee_account_id,coalesce(a.version,0) assignment_version,a.updated_at assignment_at,coalesce((SELECT jsonb_agg(b.job_id ORDER BY b.job_id)::text FROM (SELECT DISTINCT i.job_id FROM orders.organization_import_row i WHERE i.organization_id=s.organization_id AND i.preparation_id=s.organization_preparation_id AND i.state='CREATED') b),'[]') batches "+from+where+" ORDER BY "+f.order();
         Instant now=clock.instant().truncatedTo(ChronoUnit.MICROS);
         var result=jdbc.query(c->{var statement=c.prepareStatement(sql);statement.setFetchSize(256);new ArgumentPreparedStatementSetter(args.toArray()).setValues(statement);return statement;},(ResultSetExtractor<Capture>)r->{
             BigInteger total=BigInteger.ZERO,unassigned=BigInteger.ZERO,waiting=BigInteger.ZERO,fees=BigInteger.ZERO,offset=BigInteger.valueOf((long)f.page()*20);List<Captured> rows=new ArrayList<>();List<FeeBinding> chunk=new ArrayList<>();
@@ -85,8 +88,12 @@ public final class JdbcBusinessShipmentManagement implements BusinessShipmentMan
     }
     @Override public Page read(Access a,Map<String,String> parameters,Consumer<List<FeeBinding>> validate){org(a);var f=BusinessManagementFilters.parse(parameters,clock.instant(),false);var c=capture(a,f,false,validate);return new Page(c.at(),new Summary(c.total().toString(),c.waiting().toString(),c.unassigned().toString(),c.fees().toString(),c.fees().toString()),c.total().toString(),f.page(),c.rows().size()>20,c.rows().stream().limit(20).map(row->item(a,row)).toList());}
     @Override public PageV2 readV2(Access a,Map<String,String> parameters,Consumer<List<FeeBinding>> validate){
+        return readV2(a,parameters,validate,null);
+    }
+    @Override public PageV2 readV2(Access a,Map<String,String> parameters,Consumer<List<FeeBinding>> validate,
+                                   ShipmentJourneyFilter journey){
         org(a);if(!(handling instanceof JdbcPilotHandling owned))throw fail("BUSINESS_HANDLING_UNAVAILABLE");
-        var f=BusinessManagementFilters.parse(parameters,clock.instant(),false);var c=capture(a,f,false,validate);
+        var f=BusinessManagementFilters.parse(parameters,clock.instant(),false);var c=capture(a,f,false,validate,null,false,journey);
         var items=c.rows().stream().limit(20).map(row->item(a,row)).toList();
         var current=owned.businessProjections(items.stream().map(Item::shipment).toList());a.requireCurrent();
         return new PageV2(c.at(),new Summary(c.total().toString(),c.waiting().toString(),c.unassigned().toString(),c.fees().toString(),c.fees().toString()),
@@ -140,7 +147,7 @@ public final class JdbcBusinessShipmentManagement implements BusinessShipmentMan
         org(a);if(!Set.of("OPERATIONS","FINANCE").contains(kind))throw fail("VALIDATION_FAILED");
         String permission=kind.equals("FINANCE")?"shipment.finance.read":"shipment.reports.read";
         var f=BusinessManagementFilters.parse(reportQuery(parameters),clock.instant(),false);reportScope(a,permission,f.facility(),exporting);
-        var result=capture(a,f,false,validate,permission,exporting);var rows=result.rows().stream().map(Captured::report).toList();
+        var result=capture(a,f,false,validate,permission,exporting,null);var rows=result.rows().stream().map(Captured::report).toList();
         var sites=reportSites(a,permission);boolean financial=kind.equals("FINANCE")||(f.facility()!=null?a.scope().permits("shipment.finance.read",f.facility()):sites==null?a.scope().permits("shipment.finance.read",null):!sites.isEmpty()&&sites.stream().allMatch(site->a.scope().permits("shipment.finance.read",site)));
         financial=financial&&rows.stream().allMatch(row->a.scope().permits("shipment.finance.read",row.facilityId()));
         boolean comparable=kind.equals("OPERATIONS")&&Collections.disjoint(parameters.keySet(),Set.of("origin","destination","service","status","assignee","obligation","handover","search"));

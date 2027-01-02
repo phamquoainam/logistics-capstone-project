@@ -13,6 +13,11 @@ export function validOperatingHours(value: unknown): value is Record<string, str
 
 export const siteCapabilityCodes = ['SITE_READ', 'STATION_INTAKE', 'LINEHAUL_RECEIVING'] as const;
 export type SiteCapability = typeof siteCapabilityCodes[number];
+export const capabilityNames: Record<SiteCapability, string> = {
+  SITE_READ: 'đọc địa điểm',
+  STATION_INTAKE: 'tiếp nhận tại Station',
+  LINEHAUL_RECEIVING: 'tiếp nhận đường dài',
+};
 export function isSiteCapabilities(value: unknown): value is SiteCapability[] {
   return Array.isArray(value) && value.length <= siteCapabilityCodes.length && new Set(value).size === value.length
     && value.every(capability => typeof capability === 'string' && (siteCapabilityCodes as readonly string[]).includes(capability));

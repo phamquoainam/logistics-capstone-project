@@ -26,6 +26,18 @@ import static java.util.UUID.randomUUID;
 import static org.junit.jupiter.api.Assertions.*;
 
 class JdbcCourierHandbacksTests {
+    @Test void handbackReceiptAcceptsExactlyOnePositiveProofAcrossVersions() {
+        var json=tools.jackson.databind.json.JsonMapper.builder().build();
+        var row=json.createObjectNode().put("state","RECORDED").put("result",1).put("stored",1);
+        assertFalse(JdbcCourierHandbackEvidence.verifiedTerms(row));
+        assertTrue(JdbcCourierHandbackEvidence.verifiedTerms(row.put("verifiedNonCod",true)));
+        assertFalse(JdbcCourierHandbackEvidence.verifiedTerms(row.put("verifiedHandbackTerms",true)));
+        row.remove("verifiedNonCod");
+        assertTrue(JdbcCourierHandbackEvidence.verifiedTerms(row));
+        assertFalse(JdbcCourierHandbackEvidence.verifiedTerms(row.put("verifiedHandbackTerms",false)));
+        assertFalse(JdbcCourierHandbackEvidence.verifiedTerms(row.put("verifiedHandbackTerms","true")));
+    }
+
     private final UUID site = randomUUID(), owner = randomUUID(), shipment = randomUUID();
     private final Access access = (resource, station, courier) -> {
         assertEquals(site, station);

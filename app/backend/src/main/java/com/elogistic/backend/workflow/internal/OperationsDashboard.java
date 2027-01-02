@@ -41,6 +41,11 @@ public final class OperationsDashboard {
         this.register = register;
     }
 
+    public java.util.List<OperationsShipmentRegister.Courier> couriers(Context context,SiteAccess access) {
+        ops.requireCurrent(context);
+        return register.couriers(context,access);
+    }
+
     public Map<String,Long> metrics(Context context, SiteAccess access) {
         ops.requireCurrent(context);
         var result = new LinkedHashMap<String,Long>();

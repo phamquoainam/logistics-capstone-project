@@ -10,6 +10,8 @@ export type FailureCommand = Readonly<{
   key: string;
   observation: Readonly<FailureObservation>;
   confirmed: true;
+  cod?: true;
+  codParcelIds?: readonly string[];
 }>;
 
 export type FailureResult = Readonly<{ attemptId: string; recordedAt: string }>;
@@ -25,7 +27,8 @@ export function failureEnvelope(command: FailureCommand) {
     path: `/api/v1/courier/delivery-assignments/${assignmentId}/parcels/${parcelId}/failures`,
     headers: { 'Idempotency-Key': key, 'If-Match': `"${assignmentVersion}"` },
     body: JSON.stringify({ siteId, shipmentId, completionVersion: 1, reason: observation.reason,
-      contactOutcome: observation.outcome, siteVerification: observation.site, confirmed }),
+      contactOutcome: observation.outcome, siteVerification: observation.site, confirmed,
+      note: observation.note, proposedAt: observation.proposedAt }),
   };
 }
 

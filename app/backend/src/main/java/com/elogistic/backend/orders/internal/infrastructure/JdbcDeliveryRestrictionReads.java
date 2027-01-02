@@ -506,6 +506,25 @@ public final class JdbcDeliveryRestrictionReads implements DeliveryRestrictionRe
         });
     }
 
+    @Override public Optional<Booking> failureBooking(com.elogistic.backend.orders.api.CourierDeliveryCompletions.Access actor,
+            com.elogistic.backend.orders.api.FailedDeliveryReads.Release release,Runnable verify) {
+        if (!enabled || !"TEST".equals(actor.environment())) throw unavailable();
+        var resource=joined();
+        actor.requireCurrent(resource);
+        if (!actor.accountId().equals(release.courierId())) throw unavailable();
+        var group=bookingGroup(release.binding());
+        if (group.isEmpty()) return Optional.empty();
+        var members=group.orElseThrow();
+        new FailedDeliveryLedger(jdbc,"TEST").lock(members);
+        actor.requireCurrent(resource);
+        verify.run();
+        var booking=retainedBooking(release.binding().shipmentId(),"TEST");
+        if (!booking.parcels().equals(members.stream().map(StationParcelReads.Binding::parcelId).sorted().toList()))
+            throw unavailable();
+        actor.requireCurrent(resource);
+        return Optional.of(booking);
+    }
+
     @Override public Mode verifyMode(com.elogistic.backend.orders.api.CourierDeliveryCompletions.Access admission,
                                      StationParcelReads.Binding anchor, Runnable verifyCodLoad,
                                      Runnable verifyReleasedParcel) {

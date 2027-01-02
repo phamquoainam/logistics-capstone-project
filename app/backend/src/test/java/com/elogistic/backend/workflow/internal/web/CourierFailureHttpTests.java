@@ -106,10 +106,21 @@ class CourierFailureHttpTests {
         verify(service, never()).confirm(any(), any(), any());
     }
 
-    @Test void rejectsClientHistoryFreeTextAndAmbiguousOrMissingEvidence() {
+    @Test void onlyTheOriginalPayloadCanRecoverAnObservationWithNote() {
+        var withNote = new Observation(key, new Binding(parcel, shipment), new Revision(assignment, 3), 1,
+                Reason.REFUSED, ContactOutcome.RECIPIENT_REFUSED, SiteVerification.NOT_VERIFIED, true, "Confirmed on site", null);
+        when(service.recover(any(), eq(site), eq(withNote))).thenReturn(result);
+        var payload=body.replace("}", ",\"note\":\"Confirmed on site\"}");
+        assertEquals(attempt,http.receipt(assignment.toString(),parcel.toString(),request(payload)).getBody().attemptId());
+        verify(service).recover(any(),eq(site),eq(withNote));
+        assertFalse(withNote.toString().contains("Confirmed on site"));
+    }
+
+    @Test void rejectsClientHistoryMalformedNoteAndAmbiguousOrMissingEvidence() {
         for (String json : List.of(body + "{}", body.replace("true", "\"true\""), body.replace("true", "false"),
                 body.replace(":1,", ":1.0,"), body.replace(":1,", ":2,"), body.replace("REFUSED", "refused"),
-                body.replace("}", ",\"historyId\":1}"), body.replace("}", ",\"note\":\"x\"}"),
+                body.replace("}", ",\"historyId\":1}"), body.replace("}", ",\"note\":false}"),
+                body.replace("}", ",\"proposedAt\":\"invalid\"}"),
                 body.replace("}", ",\"confirmed\":true}"), body.replace("\"reason\":\"REFUSED\",", ""))) {
             assertEquals(400, assertThrows(HttpProblem.class,
                     () -> http.report(assignment.toString(), parcel.toString(), request(json))).status);

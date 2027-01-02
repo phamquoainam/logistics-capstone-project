@@ -62,7 +62,7 @@ public final class StationHandbackReview {
     }
 
     /** The exact Station and failure history revisions the Courier confirmed. */
-    public record Committed(HandbackRequestReads.Designation original, boolean verifiedNonCod,
+    public record Committed(HandbackRequestReads.Designation original, boolean verifiedHandbackTerms,
                             Confirmation confirmed) {}
 
     /** Independent, immutable Station and Courier observations retained at the original commit. */
@@ -165,7 +165,7 @@ public final class StationHandbackReview {
         history.requireCurrent(resource, target, key);
         var row = history.original(key);
         history.requireCurrent(resource, target, key);
-        if (row == null || row.designated() == null || row.courier() == null || !row.courier().verifiedNonCod()
+        if (row == null || row.designated() == null || row.courier() == null || !row.courier().verifiedHandbackTerms()
                 || !row.designated().equals(row.courier().original()) || row.courier().confirmed() == null)
             throw unavailable();
         var original = row.courier().confirmed();
@@ -291,7 +291,7 @@ public final class StationHandbackReview {
         source.requireCurrent(resource, target);
         var committed = source.lockCurrent(target.request(), target.confirmationId());
         source.requireCurrent(resource, target);
-        if (committed == null || !committed.verifiedNonCod() || committed.confirmed() == null
+        if (committed == null || !committed.verifiedHandbackTerms() || committed.confirmed() == null
                 || committed.confirmed().confirmedAt() == null || committed.confirmed().request() == null)
             return Result.UNAVAILABLE;
         var selection = designated.designation();

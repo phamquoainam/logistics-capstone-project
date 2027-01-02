@@ -11,6 +11,7 @@ import com.elogistic.backend.orders.api.FailedDeliveryCommands.Receipt;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.Release;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.Revision;
 import com.elogistic.backend.orders.api.StationParcelReads.Binding;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -20,12 +21,14 @@ import java.util.UUID;
  * the Booking, policy, restrictions, terminal and absence of accepted POD.
  * Neither selection nor authorization is supplied by the Mobile observations. */
 public final class CourierFailureAdmission {
-    /** Adapt PendingCodBookings.Modes.verifyMode at composition. Only an explicit
-     * NON_COD result with the live released-parcel callback can authorize a write. */
+    /** An empty COD result still requires an explicit non-COD proof. */
     @FunctionalInterface
     public interface BookingCheck {
         boolean nonCod(CourierDeliveryCompletions.Access admission, Binding anchor,
                        Runnable rejectCodLoad, Runnable verifyReleasedParcel);
+        default Optional<List<Binding>> codGroup(CourierDeliveryCompletions.Access actor,Release release,Runnable verify) {
+            return Optional.empty();
+        }
     }
 
     private final String environment;
@@ -67,14 +70,14 @@ public final class CourierFailureAdmission {
     }
 
     /** Revalidate the original released parcel for the V93 source lookup.
-     * The same live grants, Station and non-COD proof are required on recovery. */
-    void verifyInitialScope(CourierAccess actor, UUID site, Object resource, Release release) {
+     * The same live grants, Station and Booking proof are required on recovery. */
+    Optional<List<Binding>> verifyInitialScope(CourierAccess actor, UUID site, Object resource, Release release) {
         Runnable current = () -> {
             actor.requireCurrent(resource);
             if (!release.courierId().equals(actor.accountId())) throw new ScopeChanged();
         };
         current.run();
-        verifyNonCod(booking, environment, actor, resource, release, current,
+        return verifyBooking(booking, environment, actor, resource, release, current,
                 () -> access.require(actor, resource, site, release));
     }
 
@@ -114,6 +117,17 @@ public final class CourierFailureAdmission {
 
     static void verifyNonCod(BookingCheck booking, String environment, CourierAccess actor, Object resource,
                              Release release, Runnable current, Runnable verifyRelease) {
+        if (verifyBooking(booking,environment,actor,resource,release,current,verifyRelease).isPresent())
+            throw new ScopeChanged();
+    }
+
+    static List<Binding> failureGroup(BookingCheck booking,CourierAccess actor,Object resource,Release release,
+                                      Runnable current,Runnable verify) {
+        return verifyBooking(booking,"TEST",actor,resource,release,current,verify).orElse(List.of(release.binding()));
+    }
+
+    private static Optional<List<Binding>> verifyBooking(BookingCheck booking,String environment,CourierAccess actor,
+                                      Object resource,Release release,Runnable current,Runnable verifyRelease) {
         var thread = Thread.currentThread();
         class Check implements CourierDeliveryCompletions.Access {
             boolean live = true;
@@ -139,9 +153,16 @@ public final class CourierFailureAdmission {
         }
         var check = new Check();
         try {
-            if (!booking.nonCod(check, release.binding(), check::reject, check::verify) || !check.released)
-                throw new ScopeChanged();
+            var group="TEST".equals(environment)?booking.codGroup(check,release,check::verify):Optional.<List<Binding>>empty();
+            if (group.isPresent()) {
+                var items=group.orElseThrow();
+                if (!items.contains(release.binding()) || items.stream().distinct().count()!=items.size()
+                        || items.stream().anyMatch(b->!b.shipmentId().equals(release.binding().shipmentId())))
+                    throw new ScopeChanged();
+            } else if (!booking.nonCod(check,release.binding(),check::reject,check::verify)) throw new ScopeChanged();
+            if (!check.released) throw new ScopeChanged();
             check.requireCurrent(resource);
+            return group.map(items->items.stream().sorted(java.util.Comparator.comparing(Binding::parcelId)).toList());
         } finally {
             check.live = false;
         }

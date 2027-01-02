@@ -46,6 +46,24 @@ public final class JdbcShipmentMovementReads implements ShipmentMovementReads {
         return ids;
     }
 
+    public List<Delivery> deliveries(Access access,UUID site,UUID shipment) {
+        current(access);
+        var result=db.query("""
+                SELECT h.id,h.courier_id,i.parcel_id,i.shipment_id,h.created_at,h.state='REVOKED',
+                       c.current_holder_kind='COURIER' AND c.current_courier_id=h.courier_id
+                  FROM dispatch.delivery_assignment h
+                  JOIN dispatch.delivery_assignment_item i ON i.assignment_id=h.id AND i.assignment_version=h.version
+                  JOIN dispatch.pilot_custody c ON c.parcel_id=i.parcel_id AND c.shipment_id=i.shipment_id
+                 WHERE h.site_id=? AND h.environment='TEST' AND (?::uuid IS NULL OR i.shipment_id=?)
+                   AND NOT EXISTS (SELECT FROM dispatch.delivery_assignment v WHERE v.id=h.id AND v.version>h.version)
+                 ORDER BY h.created_at DESC,h.id,i.parcel_id
+                """,(r,n)->new Delivery(r.getObject(1,UUID.class),r.getObject(2,UUID.class),
+                r.getObject(3,UUID.class),r.getObject(4,UUID.class),r.getTimestamp(5).toInstant(),
+                r.getBoolean(6),r.getBoolean(7)),site,shipment,shipment);
+        current(access);
+        return result;
+    }
+
     public List<Movement> movements(Access access, List<UUID> shipments) {
         current(access);
         if (shipments.isEmpty() || shipments.size()>100) throw new IllegalArgumentException();

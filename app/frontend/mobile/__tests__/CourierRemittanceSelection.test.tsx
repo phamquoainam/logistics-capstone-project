@@ -1,4 +1,4 @@
-import { mockDb } from '../test-support/encryptedSqlite';
+import { mockDb, mockKeys } from '../test-support/encryptedSqlite';
 import { deliveryReceiptJournal } from '../src/platform/secure-storage/deliveryReceiptJournal';
 import React from 'react';
 import { AppState } from 'react-native';
@@ -328,6 +328,112 @@ it('checks encrypted original deposit and cash-holder statements after restart a
   expect(fetch.mock.calls[3]).toEqual([submitUrl + '/receipt', fetch.mock.calls[2][1]]);
   expect(fetch.mock.calls[6]).toEqual([submitUrl + '/holder/receipt', fetch.mock.calls[4][1]]);
   expect(await deliveryReceiptJournal({ origin, courierId: actor, siteId: station.id }, rows => rows.length, true)).toBe(0);
+});
+
+describe('Courier correction of a counted remittance', () => {
+  const site = { ...station, permissions: ['COD_REMITTANCE_READ', 'COD_REMITTANCE_SUBMIT'] };
+  const offer = { caseId: id(53), caseRevision: 1, collectionId: due.collectionId,
+    differenceVnd: 5000, step: 'SUBMIT_SHORTAGE' as const };
+  const receipt = { item: offer, receiptId: id(54), recordedAt: '2026-12-17T08:30:00Z' };
+  const entry = { collectionId: due.collectionId, declaredVnd: due.dueVnd };
+  const correctionPath = '/corrections/';
+  const discrepancy = (excess: boolean) => ({ ...pending, lines: [{ ...entry, count: {
+    ...verifiedCount, countedVnd: excess ? 130000 : 120000, acceptedVnd: excess ? 125000 : 120000,
+    outstandingVnd: excess ? 0 : 5000, excessVnd: excess ? 5000 : 0,
+  } }] });
+  async function prepare(excess = false) {
+    const history = discrepancy(excess);
+    const fetch = jest.fn().mockResolvedValueOnce(readReview()).mockResolvedValueOnce(readReview())
+      .mockResolvedValueOnce(response('', { requestId: pending.requestId })).mockResolvedValueOnce(response('/receipt', history));
+    const { service, session } = await signedIn(fetch, false, true, true, [site]);
+    const quote = await service.reviewRemittance(actor, station.id, shift, [id(7)], active);
+    const saved = await service.submitRemittance(quote, [entry], id(12), active);
+    fetch.mockClear();
+    return { service, history, fetch, saved, session };
+  }
+  afterEach(() => { mockDb.exec('DROP TABLE IF EXISTS originals'); mockKeys.clear(); });
+
+  it.each([false, true])('requires an assigned preview and an explicit physical confirmation, excess=%s', async excess => {
+    const { service, history, fetch } = await prepare(excess);
+    const item = { ...offer, step: excess ? 'ACK_EXCESS' : 'SUBMIT_SHORTAGE' };
+    fetch.mockResolvedValueOnce(response('/receipt', history)).mockResolvedValueOnce(response(correctionPath + 'preview', item))
+      .mockResolvedValueOnce(response(correctionPath + 'confirm', { ...receipt, item }));
+    const ui = await render(<CourierRemittanceSelectionPanel courierId={actor} sites={[site]} service={service} />);
+    await fireEvent.press(await ui.findByText('Tra biên nhận lần nộp 1 · ST1'));
+    const confirm = excess ? 'Tôi đã nhận lại tiền dư' : 'Tôi đã nộp bù';
+    expect(ui.queryByText(confirm)).toBeNull();
+    await fireEvent.press(await ui.findByText('Kiểm tra cách xử lý chênh lệch'));
+    const button = await ui.findByText(confirm);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ collectionId: due.collectionId });
+    expect(fetch.mock.calls[1][1].headers['Idempotency-Key']).toBeUndefined();
+    await fireEvent.press(button);
+    expect(await ui.findByText(new RegExp(receipt.receiptId))).toBeOnTheScreen();
+    expect(ui.getByText('Tra biên nhận điều chỉnh')).toBeOnTheScreen();
+    expect(ui.queryByText(confirm)).toBeNull();
+    expect(fetch.mock.calls[2][0]).toBe(submitUrl + correctionPath + 'confirm');
+    expect(JSON.parse(fetch.mock.calls[2][1].body)).toEqual(item);
+    expect(fetch.mock.calls[2][1].headers['Idempotency-Key']).toBeTruthy();
+    await ui.unmount();
+  });
+
+  it('restores the same key after response loss and rejects a changed receipt without another write', async () => {
+    const { service, fetch, saved, history } = await prepare();
+    fetch.mockResolvedValueOnce(response(correctionPath + 'preview', offer)).mockRejectedValueOnce(new Error('lost'));
+    const item = await service.remittanceCorrection(id(12), saved, id(7), 'preview', active);
+    if ('receiptId' in item) throw new Error('Expected preview');
+    const confirm = () => service.remittanceCorrection(id(12), saved, id(7), { item, key: id(80) }, active);
+    await expect(confirm()).rejects.toThrow();
+    await expect(confirm()).rejects.toThrow();
+    service.dispose();
+    const next = (await signedIn(fetch, false, true, true, [site])).service;
+    await next.restoreRemittances(actor, station.id);
+    fetch.mockResolvedValueOnce(response('/receipt', history))
+      .mockResolvedValueOnce(response(correctionPath + 'receipt', { ...receipt, item: { ...offer, caseId: id(86) } }))
+      .mockResolvedValueOnce(response(correctionPath + 'receipt', receipt));
+    const original = await next.remittanceReceipt(id(12), active);
+    const recover = () => next.remittanceCorrection(id(12), original, id(7), 'receipt', active);
+    await expect(next.remittanceCorrection(id(12), original, id(7), 'preview', active)).rejects.toThrow();
+    await expect(recover()).rejects.toThrow();
+    await expect(recover()).resolves.toEqual(receipt);
+    expect(fetch.mock.calls.slice(3)).toEqual(Array(2).fill([submitUrl + correctionPath + 'receipt', fetch.mock.calls[1][1]]));
+  });
+
+  it('only reads the original correction receipt on a session retry and rejects simultaneous confirmation', async () => {
+    const { service, fetch, saved } = await prepare();
+    fetch.mockResolvedValueOnce(response(correctionPath + 'preview', offer))
+      .mockResolvedValueOnce(response(correctionPath + 'confirm', null, 401))
+      .mockResolvedValueOnce(response(correctionPath + 'receipt', receipt));
+    const item = await service.remittanceCorrection(id(12), saved, id(7), 'preview', active);
+    if ('receiptId' in item) throw new Error('Expected preview');
+    const confirm = () => service.remittanceCorrection(id(12), saved, id(7), { item, key: id(80) }, active);
+    const first = confirm();
+    await expect(confirm()).rejects.toThrow();
+    await expect(first).resolves.toEqual(receipt);
+    expect(fetch.mock.calls.map(([path]) => path)).toEqual(['preview', 'confirm', 'receipt']
+      .map(action => submitUrl + correctionPath + action));
+    expect(fetch.mock.calls[2][1].headers['Idempotency-Key']).toBe(id(80));
+    expect(fetch.mock.calls[2][1].body).toBe(fetch.mock.calls[1][1].body);
+  });
+
+  it('denies cashier steps, mismatched amounts, foreign collections, stale previews and revoked sessions', async () => {
+    const { service, fetch, saved, session } = await prepare();
+    const preview = () => service.remittanceCorrection(id(12), saved, id(7), 'preview', active);
+    for (const changed of [{ step: 'ACCEPT_SHORTAGE' }, { step: 'ACK_EXCESS' }, { caseRevision: 2 },
+      { collectionId: id(8) }, { differenceVnd: 5001 }, { differenceVnd: -1 }, { cashier: actor }]) {
+      fetch.mockResolvedValueOnce(response(correctionPath + 'preview', { ...offer, ...changed }));
+      await expect(preview()).rejects.toThrow();
+    }
+    fetch.mockResolvedValueOnce(response(correctionPath + 'preview', offer));
+    const item = await preview();
+    if ('receiptId' in item) throw new Error('Expected preview');
+    const confirm = (candidate: typeof item) => service.remittanceCorrection(id(12), saved, id(7),
+      { item: candidate, key: id(80) }, active);
+    await expect(confirm({ ...item })).rejects.toThrow();
+    await session.logout();
+    await expect(confirm(item)).rejects.toThrow();
+    expect(fetch.mock.calls.every(([path]) => !path.endsWith('/confirm'))).toBe(true);
+  });
 });
 
 it.each([
@@ -665,6 +771,24 @@ it('identifies the exact line in holder actions when a receipt has two outstandi
   expect(ui.getByLabelText('Xác nhận người giữ tiền · Khoản ' + id(8))).toBeOnTheScreen();
   expect(ui.queryByLabelText('Xác nhận người giữ tiền · Khoản ' + id(7))).toBeNull();
   expect(fetch).toHaveBeenCalledTimes(6);
+});
+
+it('rejects invalid edits instead of retaining the last valid amount and identifies the line difference', async () => {
+  const fetch = jest.fn().mockResolvedValueOnce(ok(first)).mockResolvedValueOnce(ok({ ...first, collectionIds: [id(7)] }))
+    .mockResolvedValueOnce(readReview());
+  const { service } = await signedIn(fetch, false, true);
+  const { ui } = await openReview(service);
+  const input = await ui.findByLabelText('Số tiền khai nộp ' + id(7));
+  await fireEvent.changeText(input, '120000');
+  expect(ui.getByText(/Khai thiếu/)).toBeOnTheScreen();
+  for (const value of ['130.000', '-10', '1e5', '9007199254740992']) {
+    await fireEvent.changeText(input, value);
+    expect(ui.getByText(/Số tiền không hợp lệ/)).toBeOnTheScreen();
+    expect(ui.queryByText('Xem lại trước khi gửi')).toBeNull();
+  }
+  await fireEvent.changeText(input, '130000');
+  expect(ui.getByText(/Khai thừa/)).toBeOnTheScreen();
+  expect(fetch).toHaveBeenCalledTimes(3);
 });
 
 it('keeps the latest amount if the last digit arrives alongside a review press', async () => {

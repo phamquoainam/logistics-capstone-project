@@ -141,7 +141,8 @@ public final class StationDeliveryReleaseCommands {
                 };
                 validation.requireCurrent(resource[0]);selected.forEach(validation::requireItem);
                 var result=pending.commit(validation);
-                var candidates=selected.stream().filter(item->!codShipments.contains(item.binding().shipmentId())).toList();
+                var candidates=!codShipments.isEmpty() && failures.filter(FailedDeliveryCommands::supportsCodFailures).isPresent()
+                        ?selected:selected.stream().filter(item->!codShipments.contains(item.binding().shipmentId())).toList();
                 if(failures.isPresent()&&!candidates.isEmpty()&&result.workspace().completed()!=null) {
                     if(result.receipt().replayed()||command.operation()!=StationDeliveryRelease.Operation.CONFIRM
                             ||!load.equals(result.workspace().load()))throw fail(STATE_CONFLICT);

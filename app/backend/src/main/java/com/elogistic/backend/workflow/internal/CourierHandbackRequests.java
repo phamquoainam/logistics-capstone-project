@@ -5,6 +5,7 @@ import com.elogistic.backend.dispatch.api.DeliveryAssignments.CourierAccess;
 import com.elogistic.backend.dispatch.api.HandbackStations;
 import com.elogistic.backend.orders.api.FailedDeliveryCommands;
 import com.elogistic.backend.orders.api.FailedDeliveryCommands.Expected;
+import com.elogistic.backend.orders.api.FailedDeliveryReads;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.Release;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.Revision;
 import com.elogistic.backend.orders.api.HandbackDesignationEvidence.SuccessorStation;
@@ -40,6 +41,23 @@ public final class CourierHandbackRequests {
      * Dispatch supplies the current scope and checks possession inside verify. */
     public void requireNonCod(CourierAccess actor, Object resource, Release release, Runnable current, Runnable verify) {
         CourierFailureAdmission.verifyNonCod(booking, "TEST", actor, resource, release, current, verify);
+    }
+
+    List<Binding> group(CourierAccess actor, Object resource, Release release, Runnable current, Runnable verify) {
+        return CourierFailureAdmission.failureGroup(booking, actor, resource, release, current, verify);
+    }
+
+    void verifyReceipt(Object resource, HandbackStations.Assignments scope, FailedDeliveryReads.Access proof,
+                       Designation receipt) {
+        stations.with(scope, issued -> {
+            for (var item : receipt.items()) {
+                proof.requireCurrent(resource, item.release());
+                if (!receipt.station().equals(issued.requireAssignedStation(resource, item.release(),
+                        item.attempt(), item.history()))) throw new ScopeChanged();
+            }
+            issued.requireReceivingStation(resource, receipt.station());
+            return receipt;
+        });
     }
 
     /** An approved reattempt that expired without a second attempt. The caller supplies the
@@ -141,12 +159,15 @@ public final class CourierHandbackRequests {
                 if ((!recorded && !history.equals(before.history())) || (replay != null && replay != recorded))
                     throw new ScopeChanged();
                 replay = recorded;
-                CourierFailureAdmission.verifyNonCod(booking, "TEST", actor, resource, release,
+                var group = group(actor, resource, release,
                         () -> requireCurrent(actual), () -> {
                             var effective = assignments.requireAssignedStation(actual, release, attempt, history);
                             if (effective == null || station != null && !station.equals(effective)) throw new ScopeChanged();
                             station = effective;
                         });
+                if (group.size() > 1 && (group.size() != input.size() || input.stream().anyMatch(line ->
+                        !group.contains(line.release().binding()) || !release.assignment().equals(line.release().assignment())
+                        || !release.movementId().equals(line.release().movementId())))) throw new ScopeChanged();
                 return station;
             }
         }

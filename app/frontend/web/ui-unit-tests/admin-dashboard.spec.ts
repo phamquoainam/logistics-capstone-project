@@ -391,6 +391,21 @@ test('compact dashboard keeps date presets visible and reveals custom filters fr
   await expect(grain).toHaveValue('WEEK');
 });
 
+test('dashboard keeps focused tabs visible when the tab strip scrolls', async ({ page, context }) => {
+  await fixture(context);
+  await page.goto(origin + '/admin');
+  const tabs = page.getByRole('tablist', { name: 'Dashboard điều hành' }).getByRole('tab');
+  for (const width of [360, 768, 1366]) {
+    await page.setViewportSize({ width, height: 900 });
+    await tabs.first().press('End');
+    await expect(tabs.last()).toBeFocused();
+    await expect(tabs.last()).toBeInViewport({ ratio: 0.99 });
+    await tabs.last().press('Home');
+    await expect(tabs.first()).toBeFocused();
+    await expect(tabs.first()).toBeInViewport({ ratio: 0.99 });
+  }
+});
+
 test('internal shell retains nine parent menus and distinguishes seven authorized dashboard views', async ({ page, context }) => {
   const calls = await fixture(context); await page.goto(origin + '/admin');
   await expect(page.getByRole('button', { name: 'Vận đơn đã đặt: 3 vận đơn' })).toBeVisible();

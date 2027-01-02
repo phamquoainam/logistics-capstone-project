@@ -39,6 +39,37 @@ async function loadAll(context: BusinessContext, id: string, expectedFacility?: 
   return { ...first, rows };
 }
 
+type ImportProgress = { booked: Map<string, string>; archived: Set<string>; next?: number };
+async function readProgress(context: BusinessContext, job: BusinessImportJob, active: () => boolean): Promise<ImportProgress> {
+  const drafts = job.rows.filter(row => row.preparationId);
+  const ids = new Set(drafts.map(row => row.preparationId));
+  if (ids.size !== job.createdRows || drafts.length !== ids.size) throw new Error('PRECONDITION_STALE');
+  const booked = new Map<string, string>(), archived = new Set<string>();
+  let total: string | undefined;
+  for (let page = 0; ; page++) {
+    if (!active()) throw new Error('SESSION_CHANGED');
+    const data = await customerClient.readOrganizationManagement(context, new URLSearchParams({ batchId: job.id, page: String(page) }));
+    if (Number(data.total) > job.createdRows || total !== undefined && total !== data.total) throw new Error('PRECONDITION_STALE');
+    total = data.total;
+    for (const item of data.items) {
+      const { preparationId, id } = item.record.shipment;
+      if (!item.source.importJobIds.includes(job.id) || !ids.has(preparationId) || booked.has(preparationId)) throw new Error('PRECONDITION_STALE');
+      booked.set(preparationId, id);
+    }
+    if (!data.hasNext) break;
+  }
+  // A draft missing from this scope's shipment list may have been archived or moved.
+  for (const row of drafts) {
+    if (!row.preparationId || booked.has(row.preparationId)) continue;
+    if (!active()) throw new Error('SESSION_CHANGED');
+    const draft = await customerClient.readBusinessPreparation(context, row.preparationId);
+    if (draft.state === 'BOOKED') throw new Error('PRECONDITION_STALE');
+    if (draft.state === 'DRAFT') return { booked, archived, next: row.rowNumber };
+    archived.add(row.preparationId);
+  }
+  return { booked, archived };
+}
+
 export function BusinessImportWorkspace({ context }: { context: BusinessContext }) {
   const [params] = useSearchParams(), id = params.get('job'), navigate = useNavigate(), base = '/merchant/' + context.organizationId;
   const [grid, setGrid] = useState<Grid>(() => ({ rows: initialRows(), revision: 0, past: [], future: [] })), [outcomes, setOutcomes] = useState<Record<string, RowOutcome>>({}), [check, setCheck] = useState<Check>();
@@ -72,6 +103,21 @@ export function BusinessImportWorkspace({ context }: { context: BusinessContext 
   const snapshot = useRef(customerClient.getSnapshot());
   const current = () => live.current && snapshot.current === customerClient.getSnapshot();
   const checked = !!check && check.revision === grid.revision, locked = new Set(Object.keys(outcomes).filter(key => outcomes[key].state === 'CREATED'));
+  const job = checked && check.job.createdRows && !busy && !uncertain && check.job.id === id ? check.job : undefined;
+  const [progress, setProgress] = useState<{ job: BusinessImportJob; data?: ImportProgress }>();
+  const [attempt, refreshProgress] = useState(0);
+  const progressResult = job && progress?.job === job ? progress : undefined;
+  const bookings = progressResult?.data;
+  const nextRow = bookings?.next && job?.rows[bookings.next - 1];
+  useEffect(() => {
+    if (!job) return;
+    let active = true;
+    const identity = customerClient.getSnapshot();
+    const current = () => active && identity === customerClient.getSnapshot();
+    void readProgress(context, job, current).then(data => { if (current()) setProgress({ job, data }); })
+      .catch(() => { if (current()) setProgress({ job }); });
+    return () => { active = false; };
+  }, [context, job, attempt]);
   const dataRows = grid.rows.filter(r => hasImportData(r) || outcomes[r.id]);
   // An unrelated edit cannot resolve a duplicate organization/source key.
   const conflicts = dataRows.filter(row => duplicateSource(row, outcomes[row.id]));
@@ -175,7 +221,7 @@ export function BusinessImportWorkspace({ context }: { context: BusinessContext 
   const firstIssue = checked ? (invalid[0] ?? conflicts[0])?.id : conflicts[0]?.id;
   const detailChecked = checked || !!detail && duplicateSource(detail, outcomes[detail.id]);
   function editCell(row: ImportGridRow, column: ImportColumn) {
-    setErrorRow(undefined);
+    setSearch(''); setErrorRow(undefined);
     if (!visible.includes(column)) setVisible(importColumns.map(c => c[0]).filter(key => key === column || visible.includes(key)));
     requestAnimationFrame(() => {
       const cell = root.current?.querySelector<HTMLInputElement>(`input[data-ig-row="${row.id}"][data-ig-field="${column}"]`);
@@ -188,6 +234,17 @@ export function BusinessImportWorkspace({ context }: { context: BusinessContext 
     <div className="ig-heading"><h1>Nhập đơn hàng từ file</h1><div className="ig-heading-actions">{hasFile && <button className="pw-secondary" disabled={busy || uncertain} onClick={() => setDialog('templates')}><ImportIcon name="down" />Tải file mẫu</button>}<button className="pw-secondary" disabled={busy || uncertain} onClick={() => { setHistoryPage(0); setDialog('history'); }}><ImportIcon name="history" />Lịch sử nhập file</button></div></div>
     <BusinessEntryMode base={base} mode="import" canImport={context.permissions.includes('shipment.import')} blocked={busy || uncertain} confirmLeave={() => !keepSheet || window.confirm('Chuyển sang tạo thủ công? Các dòng chưa lưu sẽ mất.')} />
     {hasFile && <dl className="bp-import-totals ig-totals">{['Tổng dòng', 'Hợp lệ', 'Cần sửa', 'Đã lưu nháp', 'Trùng nguồn'].map((label, i) => <div key={label}><dt>{label}</dt><dd>{summary[i]}</dd></div>)}</dl>}
+    {job && <section className="ig-jump ig-progress" aria-label="Tiến độ đặt đơn">
+      {!progressResult ? <span role="status">Đang đối chiếu vận đơn của đợt nhập…</span> : <>
+        {bookings ? <span role="status">Đã đặt {bookings.booked.size}/{job.createdRows} nháp trong phạm vi xem · Đợt {job.id.slice(0, 8)}
+          {bookings.archived.size > 0 && ' · Đã xác minh lưu trữ ' + bookings.archived.size}
+          {nextRow && ' · Còn ' + (job.createdRows - bookings.booked.size - bookings.archived.size) + ' dòng cần xem lại'}
+        </span> : <span role="alert">Chưa xác minh được các vận đơn trong đợt nhập. Kiểm tra lại trước khi đặt đơn.</span>}
+        <button type="button" className="pw-text-link" onClick={() => { setProgress(undefined); refreshProgress(v => v + 1); }}>{bookings ? 'Cập nhật tiến độ' : 'Thử lại'}</button>
+        {!!bookings?.booked.size && <Link className="pw-secondary" to={base + '/shipments?batchId=' + job.id} target={keepSheet ? '_blank' : undefined} rel="noopener noreferrer">Xem vận đơn và nhãn</Link>}
+        {nextRow && <Link className="pw-primary" to={base + '/create?draft=' + nextRow.preparationId + '&step=review&job=' + job.id} target={keepSheet ? '_blank' : undefined} rel="noopener noreferrer">Xem nháp tiếp theo · Dòng {grid.rows.findIndex(row => row.id === check?.rowIds[nextRow.rowNumber - 1]) + 1}</Link>}
+      </>}
+    </section>}
     <div className={hasFile ? 'mw-intake-compact' : 'mw-intake-start'}>
       <section className="mw-section mw-upload">
       {!hasFile && <><h2>Tải bảng đơn hàng</h2><ol className="ig-steps" aria-label="Tiến trình nhập đơn">
@@ -225,7 +282,9 @@ export function BusinessImportWorkspace({ context }: { context: BusinessContext 
     </div>
     <details className="ig-contact-copy"><summary>Áp dụng danh bạ cho dòng được chọn</summary><p className="se-hint">Chỉ thay các ô liên hệ trong dòng được chọn, chưa lưu nháp hoặc Booking.</p>{(['sender', 'recipient'] as const).map(kind => <section key={kind}><h3>{kind === 'sender' ? 'Người gửi' : 'Người nhận'}</h3><OrganizationContactPicker selectionVersion={String(grid.revision) + ':' + [...selected].sort().join(',')} context={context} kind={kind === 'sender' ? 'SENDER' : 'RECIPIENT'} facilityId={facilityId} disabled={busy || uncertain || !selected.size || [...selected].some(id => locked.has(id))} value={{ name: '', phone: '', address: { country: 'VN', administrativeArea: '', locality: '', addressLine: '' } }} change={contact => { if (busy || uncertain || !window.confirm('Thay liên hệ cho ' + selected.size + ' dòng được chọn? Nội dung cũ trong các ô này sẽ được thay.')) return; try { mutate(applyOrganizationContactRows(grid.rows, selected, locked, kind, contact)); } catch (e) { setError(message(e)); } }} /></section>)}</details>
     <input ref={file} className="ig-file-input" tabIndex={-1} type="file" aria-label="Chọn file CSV hoặc Excel" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" disabled={busy || uncertain} onChange={e => { const chosen = e.target.files?.[0]; e.target.value = ''; if (chosen) void openFile(chosen); }} />
-    {error && <p role="alert" className="cp-notice cp-error">{error}</p>}{uncertain && <button className="pw-secondary" disabled={busy} onClick={() => { void resolve(); }}>Kiểm tra kết quả nhập</button>}
+    {error && <div role="alert" className="cp-notice cp-error">{error}
+      {id && !busy && !uncertain && !checked && <button type="button" className="pw-secondary" onClick={() => openHistory(id)}>Tải lại đợt nhập</button>}
+    </div>}{uncertain && <button className="pw-secondary" disabled={busy} onClick={() => { void resolve(); }}>Kiểm tra kết quả nhập</button>}
     {firstIssue && <div className="ig-jump">
       <span>{checked && invalid.length > 0 ? 'Sửa dòng lỗi rồi kiểm tra lại.' : 'Mã đơn đã có trong hệ thống. Kiểm tra bản nháp trước khi sửa mã.'}
         {checked && check.job.validRows > 0 ? ' Bạn có thể lưu riêng các dòng hợp lệ.' : checked && invalid.length && conflicts.length ? ' Hệ thống sẽ bỏ qua mã đơn trùng nguồn.' : ''}</span>
@@ -243,7 +302,7 @@ export function BusinessImportWorkspace({ context }: { context: BusinessContext 
       <button title="Thêm dòng" aria-label="Thêm dòng" disabled={busy || uncertain || grid.rows.length >= 100} onClick={() => mutate([...grid.rows, blankImportRow()])}><ImportIcon name="plus" /></button><button title="Xóa dòng được chọn khỏi bảng" aria-label="Xóa dòng được chọn khỏi bảng" disabled={busy || uncertain || !selected.size} onClick={() => { if (window.confirm('Bỏ dòng được chọn khỏi bảng? Không xóa bản nháp đã lưu.')) { mutate(grid.rows.filter(r => !selected.has(r.id))); setSelected(new Set()); } }}><ImportIcon name="trash" /></button>
       <button title="Chọn cột hiển thị" aria-label="Chọn cột hiển thị" disabled={busy} onClick={() => setDialog('columns')}><ImportIcon name="columns" /></button><button title="Xuất bảng hiện tại" aria-label="Xuất bảng hiện tại" disabled={busy || uncertain || !dataRows.length} onClick={() => setDialog('export')}><ImportIcon name="down" /></button><button title="Toàn màn hình" aria-label="Toàn màn hình" onClick={() => { const action = document.fullscreenElement ? document.exitFullscreen() : root.current?.requestFullscreen(); void action?.catch(() => setError('Trình duyệt chưa cho phép toàn màn hình.')); }}><ImportIcon name="expand" /></button>
     </div></div><div className="ig-formula"><span>{active ? (visible.indexOf(active.column) + 1) + ':' + (grid.rows.findIndex(r => r.id === active.id) + 1) : '—'}</span><i>fx</i><output>{focusRow && active ? focusRow.cells[active.column] : 'Chọn một ô để xem nội dung đầy đủ'}</output></div>
-      <WorksheetGrid rows={grid.rows} outcomes={outcomes} checked={checked} selected={selected} visible={visible} search={search} busy={busy || uncertain} base={base} keepSheet={keepSheet} select={(key, yes) => setSelected(v => { const next = new Set(v); if (yes) next.add(key); else next.delete(key); return next; })} selectVisible={(keys, yes) => setSelected(v => { const next = new Set(v); keys.forEach(key => { if (yes) next.add(key); else next.delete(key); }); return next; })} edit={(key, field, value) => { if (locked.has(key) || value.length > 4000) return; mutate(grid.rows.map(r => r.id === key ? { ...r, cells: { ...r.cells, [field]: value }, ...(importColumns.find(c => c[0] === field)?.[3] === 'parcel' ? { rawParcels: undefined } : {}) } : r)); }} paste={(key, field, value) => { if (search.trim()) { setError('Xóa tìm kiếm trước khi dán nhiều ô để tránh sửa dòng đang ẩn.'); return; } try { mutate(applyGridPaste(grid.rows, key, field, value, visible, locked)); } catch (e) { setError(message(e)); } }} active={(key, column) => setActive({ id: key, column })} parcels={setParcelRow} errors={setErrorRow} />
+      <WorksheetGrid bookings={bookings} rows={grid.rows} outcomes={outcomes} checked={checked} selected={selected} visible={visible} search={search} busy={busy || uncertain} base={base} keepSheet={keepSheet} select={(key, yes) => setSelected(v => { const next = new Set(v); if (yes) next.add(key); else next.delete(key); return next; })} selectVisible={(keys, yes) => setSelected(v => { const next = new Set(v); keys.forEach(key => { if (yes) next.add(key); else next.delete(key); }); return next; })} edit={(key, field, value) => { if (locked.has(key) || value.length > 4000) return; mutate(grid.rows.map(r => r.id === key ? { ...r, cells: { ...r.cells, [field]: value }, ...(importColumns.find(c => c[0] === field)?.[3] === 'parcel' ? { rawParcels: undefined } : {}) } : r)); }} paste={(key, field, value) => { if (search.trim()) { setError('Xóa tìm kiếm trước khi dán nhiều ô để tránh sửa dòng đang ẩn.'); return; } try { mutate(applyGridPaste(grid.rows, key, field, value, visible, locked)); } catch (e) { setError(message(e)); } }} active={(key, column) => setActive({ id: key, column })} parcels={setParcelRow} errors={setErrorRow} />
     </div>
     {!hasFile && <dl className="bp-import-totals ig-totals">{['Tổng dòng', 'Hợp lệ', 'Cần sửa', 'Đã lưu nháp', 'Trùng nguồn'].map((label, i) => <div key={label}><dt>{label}</dt><dd>{summary[i]}</dd></div>)}</dl>}
     <div className="ig-footer"><div className="ig-footer-note"><span role="status">{notice || 'Tối đa 100 đơn · 5 kiện/đơn. Kiểm tra rồi chọn dòng hợp lệ để lưu nháp.'}</span></div><div className="ig-submit"><button className={checked ? 'pw-secondary' : 'pw-primary'} disabled={busy || uncertain || !canPreview || !toCheck.length} onClick={() => { void preview(); }}><ImportIcon name="check" />Kiểm tra dữ liệu</button><button className={checked ? 'pw-primary' : 'pw-secondary'} disabled={busy || uncertain || !validSelected.length || !canSave} onClick={() => { void commit(); }}>Lưu {validSelected.length} dòng thành nháp</button></div></div>
@@ -252,7 +311,7 @@ export function BusinessImportWorkspace({ context }: { context: BusinessContext 
     {dialog === 'columns' && <WorksheetDialog title="Cột hiển thị" close={() => setDialog(undefined)}><div className="ig-column-options">{importColumns.map(c => <label key={c[0]}><input type="checkbox" checked={visible.includes(c[0])} disabled={visible.length === 1 && visible.includes(c[0])} onChange={e => setVisible(v => e.target.checked ? importColumns.filter(col => col[0] === c[0] || v.includes(col[0])).map(col => col[0]) : v.filter(key => key !== c[0]))} />{c[2]}</label>)}</div><p className="ig-dialog-hint">Ẩn cột không xóa dữ liệu.</p></WorksheetDialog>}
     {dialog === 'history' && <WorksheetDialog title="Lịch sử nhập file" close={() => setDialog(undefined)} wide><div className="ig-history">{historyError ? <p role="alert">{historyError}</p> : !history ? <p role="status">Đang tải lịch sử doanh nghiệp…</p> : !history.items.length ? <p>Chưa có đợt nhập trong phạm vi quyền hiện tại.</p> : <table className="mw-list"><thead><tr><th>Đợt nhập / thời gian</th><th>Tổng dòng</th><th>Đã lưu</th><th>Cần sửa</th><th>Trùng nguồn</th><th>Thao tác</th></tr></thead><tbody>{history.items.map(job => <tr key={job.id}><td data-label="Đợt nhập / thời gian">{job.id.slice(0, 8)}<small>{new Date(job.createdAt).toLocaleString('vi-VN')}</small></td><td data-label="Tổng dòng">{job.totalRows}</td><td data-label="Đã lưu">{job.createdRows}</td><td data-label="Cần sửa">{job.invalidRows}</td><td data-label="Trùng nguồn">{job.conflictRows}</td><td data-label="Thao tác"><button className="pw-text-link" onClick={() => openHistory(job.id)}>Mở đợt nhập</button></td></tr>)}</tbody></table>}</div><footer><button className="pw-secondary" disabled={!history || historyPage === 0} onClick={() => setHistoryPage(v => v - 1)}>Trang trước</button><span>Trang {historyPage + 1}</span><button className="pw-secondary" disabled={!history?.hasNext} onClick={() => setHistoryPage(v => v + 1)}>Trang sau</button></footer></WorksheetDialog>}
     {parcel && <ParcelDialog key={parcel.id} row={parcel} readOnly={locked.has(parcel.id)} close={() => setParcelRow(undefined)} save={next => { mutate(grid.rows.map(r => r.id === next.id ? next : r)); setParcelRow(undefined); }} />}
-    {detail && <WorksheetDialog title={'Kiểm tra dòng ' + (grid.rows.indexOf(detail) + 1)} close={() => setErrorRow(undefined)} wide><div className="mw-split"><div className="ig-row-detail">{outcomes[detail.id]?.state === 'CREATED' ? <p>Đã lưu bản nháp. Mở nháp để tiếp tục chỉnh sửa theo phiên bản hiện hành.</p> : <><p>{detailChecked ? 'Kết quả kiểm tra và gợi ý định dạng' : 'Kiểm tra lại bảng sau khi chỉnh sửa.'}</p><ul>{(detailChecked ? outcomes[detail.id]?.errors ?? [] : []).map((e, i) => {
+    {detail && <WorksheetDialog title={'Kiểm tra dòng ' + (grid.rows.indexOf(detail) + 1)} close={() => setErrorRow(undefined)} wide><div className="mw-split"><div className="ig-row-detail">{outcomes[detail.id]?.state === 'CREATED' ? <p>Đã lưu bản nháp. Kiểm tra tiến độ đặt đơn và mở chi tiết để xem trạng thái mới nhất.</p> : <><p>{detailChecked ? 'Kết quả kiểm tra và gợi ý định dạng' : 'Kiểm tra lại bảng sau khi chỉnh sửa.'}</p><ul>{(detailChecked ? outcomes[detail.id]?.errors ?? [] : []).map((e, i) => {
         const column = importColumns.find(c => c[1] === e.field)?.[0];
         return <li key={i}>{fieldName(e.field)}: {importErrorNames[e.code] ?? 'Dữ liệu chưa hợp lệ.'}
           {column && <button className="pw-secondary" type="button" onClick={() => editCell(detail, column)}>Sửa {fieldName(e.field).toLowerCase()}</button>}

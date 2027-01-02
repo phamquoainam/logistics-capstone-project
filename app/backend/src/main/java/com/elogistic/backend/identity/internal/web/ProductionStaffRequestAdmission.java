@@ -21,7 +21,8 @@ import java.util.UUID;
 public final class ProductionStaffRequestAdmission implements CustomerRequestAdmission,StaffRequestContext {
     enum FinanceAction { READ, PREVIEW, CLOSE, SETTLEMENT, SETTLEMENT_HISTORY, SETTLEMENT_RECEIPT, SETTLEMENT_PREPARE,
         SETTLEMENT_APPROVE, SETTLEMENT_PAYOUT, CONTROL_RECORD, CONTROL_RECEIPT,
-        REVIEW_RECORD, REVIEW_RECEIPT, RESOLVE, RESOLUTION_RECEIPT, FREIGHT_APPROVE, FREIGHT_RECEIPT }
+        REVIEW_RECORD, REVIEW_RECEIPT, RESOLVE, RESOLUTION_RECEIPT, FREIGHT_APPROVE, FREIGHT_RECEIPT,
+        CORRECTION_PREVIEW, CORRECTION_CONFIRM, CORRECTION_RECEIPT }
     private record BoundFinance(UUID scope, boolean freight, FinanceAction action, UUID originalKey, boolean personal) {}
     private record State(Request request, UUID session, HttpServletRequest http, Runnable recheck, BoundFinance finance) {}
 
@@ -31,11 +32,17 @@ public final class ProductionStaffRequestAdmission implements CustomerRequestAdm
         var http = financeRequest();
         boolean freight=path.startsWith("/api/v1/finance-operations/freight/");
         boolean personal = path.startsWith("/api/v1/finance-operations/beneficiaries/");
-        String prefix = freight ? "/api/v1/finance-operations/freight/" : personal
+        boolean correction = path.startsWith("/api/v1/finance-operations/sites/");
+        String prefix = correction ? "/api/v1/finance-operations/sites/" : freight ? "/api/v1/finance-operations/freight/" : personal
                 ? "/api/v1/finance-operations/beneficiaries/" : "/api/v1/finance-operations/organizations/";
         int end = prefix.length() + 36;
         if (!"POST".equals(http.getMethod()) || !path.startsWith(prefix) || path.length() <= end) return false;
-        var action = freight?switch(path.substring(end)){
+        var action = correction ? switch (path.substring(end)) {
+            case "/remittances/corrections/preview" -> FinanceAction.CORRECTION_PREVIEW;
+            case "/remittances/corrections/confirm" -> FinanceAction.CORRECTION_CONFIRM;
+            case "/remittances/corrections/receipt" -> FinanceAction.CORRECTION_RECEIPT;
+            default -> null;
+        } : freight?switch(path.substring(end)){
             case "/approve" -> FinanceAction.FREIGHT_APPROVE;
             case "/receipt" -> FinanceAction.FREIGHT_RECEIPT;
             default -> null;
@@ -86,6 +93,7 @@ public final class ProductionStaffRequestAdmission implements CustomerRequestAdm
 
     private static boolean command(FinanceAction action) {
         return action == FinanceAction.RESOLVE || action == FinanceAction.RESOLUTION_RECEIPT
+                || action == FinanceAction.CORRECTION_CONFIRM || action == FinanceAction.CORRECTION_RECEIPT
                 || action == FinanceAction.CONTROL_RECORD || action == FinanceAction.CONTROL_RECEIPT
                 || action == FinanceAction.REVIEW_RECORD || action == FinanceAction.REVIEW_RECEIPT
                 || action == FinanceAction.FREIGHT_APPROVE || action == FinanceAction.FREIGHT_RECEIPT

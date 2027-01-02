@@ -677,9 +677,10 @@ final class DeliveryAssignmentNativePostgresCases {
                 if(releaseVariant==3) {
                     assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive(),"Close native/released command transactions before consumer I/O");
                     Objects.requireNonNull(completionConsumer).accept(fixture,source,first,releasePort,releaseReference,List.copyOf(labels),driverName,password,scope.until());
-                    // A completion consumer must leave canonical persisted terminal
-                    // facts for every original Parcel, never a successful no-op.
-                    assertDeliveryFacts(jdbc, labels);
+                    if (completionConsumer instanceof ReleasedCompletionCohortConsumer.Handback)
+                        assertHandbackFacts(fixture, jdbc, labels, releaseReference, driver, site);
+                    else
+                        assertDeliveryFacts(jdbc, labels);
                     return;
                 }
                 ReleasedDeliveryProofPostgresCases.Read foreign=projection->second.execute("assignment-courier",UUID.randomUUID(),c->releasePort.withCurrent(releasedCourier(second,c),releaseReference,selectedBinding,projection));
@@ -873,6 +874,65 @@ final class DeliveryAssignmentNativePostgresCases {
         }
         assertEquals(before,custody(fixture));
         assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM orders.terminal_delivery_revision WHERE observation<>'NONE'",Integer.class));
+    }
+
+    record Terminal(UUID shipment, UUID parcel, long revision, String observation) {}
+
+    static void assertHandbackHistory(List<StationParcelReads.Label> labels, List<Terminal> history) {
+        assertEquals(2, labels.size());
+        var first = labels.getFirst();
+        var second = labels.getLast();
+        assertEquals(first.shipmentId(), second.shipmentId());
+        assertNotEquals(first.parcelId(), second.parcelId());
+        assertEquals(2, history.size());
+        assertEquals(Set.of(new Terminal(first.shipmentId(), first.parcelId(), 1, "NONE"),
+                new Terminal(second.shipmentId(), second.parcelId(), 1, "NONE")), Set.copyOf(history));
+    }
+
+    private static void assertHandbackFacts(AdminOnboardingPostgresFixture fixture, JdbcTemplate jdbc,
+            List<StationParcelReads.Label> labels, StationDeliveryRelease.Reference release,
+            UUID courier, UUID site) throws Exception {
+        UUID shipment = labels.getFirst().shipmentId();
+        assertHandbackHistory(labels, jdbc.query("""
+                SELECT shipment_id,parcel_id,revision,observation FROM orders.terminal_delivery_revision
+                WHERE shipment_id=? OR parcel_id IN (?,?)
+                """, (r,n) -> new Terminal(r.getObject(1,UUID.class),r.getObject(2,UUID.class),
+                        r.getLong(3),r.getString(4)), shipment, labels.getFirst().parcelId(), labels.getLast().parcelId()));
+        for (String table : List.of("orders.delivery_attempt", "orders.delivery_pod_evidence",
+                "orders.delivery_pod_reservation", "finance.cod_obligation"))
+            assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM " + table + " WHERE shipment_id=?",
+                    Integer.class, shipment), table);
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM orders.failed_delivery_attempt WHERE shipment_id=?",
+                Integer.class, shipment));
+        UUID refused = jdbc.queryForObject("""
+                SELECT f.parcel_id FROM orders.failed_delivery_attempt f
+                JOIN orders.handback_request_item i ON i.attempt_id=f.id
+                WHERE f.shipment_id=? AND f.courier_id=? AND f.assignment_id=? AND f.assignment_version=?
+                  AND f.reason='REFUSED' AND f.contact_outcome='RECIPIENT_REFUSED'
+                """, UUID.class, shipment, courier, release.assignmentId(), release.assignmentVersion());
+        UUID other = labels.getFirst().parcelId().equals(refused) ? labels.getLast().parcelId() : labels.getFirst().parcelId();
+        assertTrue(labels.stream().anyMatch(label -> label.parcelId().equals(refused)));
+        // The runtime role cannot read private station receipts. Use the fixture's read-only observer.
+        assertEquals("1", StationReleaseNativePostgresCases.scalar(fixture, """
+                SELECT count(*) FROM dispatch.station_handback_receipt r
+                JOIN dispatch.station_handback_item i ON i.receipt_id=r.id
+                JOIN dispatch.carrier_site s ON s.id=r.site_id
+                JOIN dispatch.pilot_custody h ON h.current_movement_id=r.movement_id AND h.parcel_id=i.parcel_id
+                WHERE r.shipment_id='%1$s' AND r.site_id='%2$s' AND r.courier_id='%3$s' AND i.parcel_id='%4$s'
+                  AND h.current_holder_kind='SITE' AND h.current_site_code=s.code AND h.current_courier_id IS NULL
+                  AND (SELECT count(*) FROM dispatch.station_handback_receipt WHERE shipment_id='%1$s')=1
+                  AND (SELECT count(*) FROM dispatch.custody_movement_item x
+                       JOIN dispatch.custody_movement m ON m.id=x.movement_id
+                       WHERE x.shipment_id='%1$s' AND m.movement_kind='STATION_HANDBACK')=1
+                """.formatted(shipment, site, courier, refused)), "Expected one station receipt and one handback movement");
+        assertEquals("1", StationReleaseNativePostgresCases.scalar(fixture, """
+                SELECT count(*) FROM dispatch.pilot_custody h
+                JOIN dispatch.custody_movement m ON m.id=h.current_movement_id
+                WHERE h.shipment_id='%s' AND h.parcel_id='%s' AND h.current_holder_kind='COURIER' AND h.current_courier_id='%s'
+                  AND m.movement_kind='STATION_DELIVERY_RELEASE' AND m.delivery_assignment_id='%s'
+                  AND m.delivery_assignment_version=%d
+                """.formatted(shipment, other, courier, release.assignmentId(), release.assignmentVersion())),
+                "The other parcel must stay on the original Courier");
     }
 
     private static void assertDeliveryFacts(JdbcTemplate jdbc, List<StationParcelReads.Label> labels) {

@@ -4,7 +4,7 @@ import { deliveryUuid } from '../../features/delivery/courierDeliveryAssignments
 import type { CodPartition } from '../../features/delivery/courierCodReceiptStore';
 import type { FailureCommand } from '../../features/delivery/courierFailureReport';
 import type { HandbackCommand, HandbackRequestCommand } from '../../features/returns/courierHandbacks';
-import type { HolderStatement, remittanceCommands } from '../../features/delivery/courierRemittanceSubmission';
+import type { CorrectionCommand, HolderStatement, remittanceCommands } from '../../features/delivery/courierRemittanceSubmission';
 import type { reviewCourierRemittance } from '../../features/delivery/courierRemittanceReview';
 
 type Quote = Awaited<ReturnType<ReturnType<typeof remittanceCommands>['review']>>;
@@ -13,7 +13,7 @@ type ReceiptRow =
   | { kind: 'request'; original: HandbackRequestCommand }
   | { kind: 'confirmation'; original: HandbackCommand }
   | { kind: 'fund'; original: { key: string; quote: Quote; entries: Parameters<typeof reviewCourierRemittance>[2] };
-      holders: HolderStatement[] };
+      holders: HolderStatement[]; corrections?: CorrectionCommand[] };
 
 // Only original lookup inputs survive. No access token, photo or cached result.
 export type DeliveryJournal = <T>(owner: CodPartition, work: (rows: ReceiptRow[]) => T, inspect?: boolean) => Promise<T>;

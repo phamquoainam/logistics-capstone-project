@@ -113,11 +113,15 @@ public final class StationDeliveryReleaseHttp {
         return body(http, fields, "RELEASE_UNAVAILABLE");
     }
     static JsonNode body(HttpServletRequest http, Set<String> fields, String unavailable) {
+        return body(http,fields,Set.of(),unavailable);
+    }
+    static JsonNode body(HttpServletRequest http, Set<String> fields, Set<String> optional, String unavailable) {
         if(!http.getParameterMap().isEmpty())throw problem(400,"VALIDATION_FAILED");byte[] bytes;
         try{bytes=http.getInputStream().readNBytes(65537);}catch(IOException failure){throw problem(503,unavailable);}
         if(bytes.length==0||bytes.length>65536)throw problem(400,"VALIDATION_FAILED");JsonNode value;
         try{value=JSON.readTree(bytes);}catch(RuntimeException failure){throw problem(400,"VALIDATION_FAILED");}
-        if(value==null||!value.isObject()||!value.propertyNames().equals(fields))throw problem(400,"VALIDATION_FAILED");return value;
+        if(value==null||!value.isObject()||!value.propertyNames().containsAll(fields)
+                ||value.propertyNames().stream().anyMatch(k->!fields.contains(k)&&!optional.contains(k)))throw problem(400,"VALIDATION_FAILED");return value;
     }
     static UUID key(HttpServletRequest http){String value=single(http,"Idempotency-Key");if(value==null)throw problem(400,"VALIDATION_FAILED");return uuid(value);}
     static long expected(HttpServletRequest http){String value=single(http,"If-Match");if(value==null)throw problem(428,"PRECONDITION_REQUIRED");

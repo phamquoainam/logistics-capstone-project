@@ -8,6 +8,18 @@ const org = '10000000-0000-4000-8000-000000000001', shipment = '10000000-0000-40
 test('organization list query retains filter cohort and canonical waiting category', () => {
   const q = organizationQuery(new URLSearchParams({ category: 'WAITING', sourceChannel: 'WEB', sort: 'FEE_DESC', page: '2' })); expect(q.valid).toBe(true); expect(q.api.get('status')).toBe('WAITING_FOR_HANDOVER'); expect(q.api.has('category')).toBe(false); expect(q.api.get('page')).toBe('2'); expect(organizationQuery(new URLSearchParams('status=WAITING_FOR_HANDOVER')).category).toBe('WAITING');
 });
+test('scoped journeys keep pagination, and import returns stay in this organization', () => {
+  for (const journey of ['TRANSIT', 'COMPLETED', 'RETURNED', 'CANCELLED']) {
+    const q = organizationQuery(new URLSearchParams({ category: journey, batchId: shipment, page: '1' }));
+    expect(q.valid).toBe(true);
+    expect(Object.fromEntries(q.api)).toEqual({ journey, batchId: shipment, page: '1' });
+    expect(organizationQuery(new URLSearchParams({ category: journey, status: 'AT_STATION' })).valid).toBe(false);
+  }
+  const url = '/merchant/' + org + '/imports?job=' + shipment;
+  expect(organizationReturn(org, url)).toBe(url);
+  for (const bad of [url + '&job=' + org, url + '#bad', url + '&external=x', url.replace(org, shipment)])
+    expect(organizationReturn(org, bad)).toBe('/merchant/' + org + '/shipments');
+});
 test('organization query rejects duplicate, forged and overflowing selectors', () => {
   for (const raw of ['page=2147483648', 'page=-1', 'page=01', 'category=ANYTHING', 'accountId=' + org, 'search=a&search=b', 'search=%00', 'page=Infinity']) expect(organizationQuery(new URLSearchParams(raw)).valid, raw).toBe(false);
 });

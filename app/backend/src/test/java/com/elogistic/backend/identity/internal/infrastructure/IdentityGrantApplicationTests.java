@@ -338,6 +338,11 @@ class IdentityGrantApplicationTests {
     @Test void roadServiceBookingIsolated() throws Exception {
         new NetworkRegistryPostgresCases(POSTGRES).roadBookings();
     }
+    @Test
+    @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named="ARGOPOST_PICKUP_RECOVERY_TEST",matches="true")
+    void pickupAssignmentRevocationIsolated() throws Exception {
+        new NetworkRegistryPostgresCases(POSTGRES).pickupRevocation();
+    }
     @Test void networkPersistentExceptionsPreserveFinanceAndAuthorization()throws Exception{new NetworkAdministrationPostgresCases(POSTGRES).persistentExceptionsPreserveCurrentFinanceAndAuthorizationBoundaries();}
     @Test void networkSevenPermissionsForwardTestAmendmentPreservesAcl()throws Exception{new NetworkAdministrationPostgresCases(POSTGRES).sevenApprovedPermissionsUseForwardTestAmendmentAndPreserveEveryBoundary();}
     @Test void networkExplicitCurrentAuthorityIsPhysicalAndCommitBound()throws Exception{new NetworkAdministrationPostgresCases(POSTGRES).explicitCurrentNetworkAuthorityIsPhysicalAndCommitBound();}

@@ -20,6 +20,13 @@ import static com.elogistic.backend.workflow.internal.web.CustomerProfileHttp.pr
 @RestController @Profile("customer")
 public final class OrganizationShipmentManagementHttp {
     private static final String BASE="/api/v1/merchant-organizations/{organizationId}";
+    private com.elogistic.backend.workflow.internal.ShipmentJourney journey;
+
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    public void journey(com.elogistic.backend.workflow.internal.ShipmentJourney source) {
+        this.journey=source;
+    }
+
     private static final JsonMapper JSON=JsonMapper.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).build();
     private final BusinessPreparationHttp admission;private final BusinessShipmentManagement management;private final BusinessShipments shipments;private final BusinessObligations finance;
     public OrganizationShipmentManagementHttp(BusinessPreparationHttp admission,BusinessShipmentManagement management,BusinessShipments shipments,BusinessObligations finance){this.admission=admission;this.management=management;this.shipments=shipments;this.finance=finance;}
@@ -41,7 +48,11 @@ public final class OrganizationShipmentManagementHttp {
         return execute(organizationId,Set.of(),a->{
             Map<String,Object> response=new LinkedHashMap<>();response.put("timeZone","Asia/Ho_Chi_Minh");response.put("size",20);
             if(v2){
-                var result=management.readV2(a,p,rows->validate(a,rows));response.put("schemaVersion","ORGANIZATION_MANAGEMENT_2");
+                var query=new HashMap<>(p);
+                var filter=CustomerJourneyFilter.extract(query,journey,a::requireCurrent);
+                var result=filter==null?management.readV2(a,p,rows->validate(a,rows))
+                        :management.readV2(a,Map.copyOf(query),rows->validate(a,rows),filter);
+                response.put("schemaVersion","ORGANIZATION_MANAGEMENT_2");
                 response.put("generatedAt",result.generatedAt());response.put("summary",result.summary());response.put("total",result.total());
                 response.put("page",result.page());response.put("hasNext",result.hasNext());
                 response.put("items",result.items().stream().map(item->Map.of("record",record(a,item.shipment()),"status",item.handling().state(),"source",item.source(),"assignment",item.assignment(),"allowedActions",item.allowedActions(),"handling",item.handling())).toList());

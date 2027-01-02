@@ -106,6 +106,15 @@ public final class JdbcFailedDelivery implements FailedDeliveryCommands, FailedD
         }
     }
 
+    @Override public boolean supportsCodFailures() {
+        new Scope().check();
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (SELECT FROM pg_catalog.pg_constraint
+                  WHERE conrelid='orders.failed_delivery_attempt'::regclass
+                    AND conname='failure_proposal_window' AND convalidated)
+                """,Boolean.class));
+    }
+
     @Override public void initialize(NewRelease proof) {
         write(tx->{ initialize(tx,proof); return null; });
     }
@@ -430,6 +439,7 @@ public final class JdbcFailedDelivery implements FailedDeliveryCommands, FailedD
         return read(access,release,view->{
             var tx=new Scope();
             var saved=requestReceipt(tx,release,key);
+            saved.ifPresent(group -> group.items().forEach(item -> access.requireCurrent(tx.resource,item.release())));
             view.requireCurrent(tx.resource);
             return saved;
         });
@@ -443,8 +453,8 @@ public final class JdbcFailedDelivery implements FailedDeliveryCommands, FailedD
         if(refs.size()!=1)throw invalid();
         tx.requireCommitted(Entry.HANDBACK,refs.getFirst().id());
         var state=load(refs.getFirst());
-        if(!(state instanceof Current current)||current.designation().items().size()!=1
-                ||!current.designation().items().getFirst().release().equals(release))
+        if(!(state instanceof Current current)||current.designation().items().stream()
+                .noneMatch(item -> item.release().equals(release)))
             throw new IllegalArgumentException("IDEMPOTENCY_CONFLICT");
         return Optional.of(current.designation());
     }

@@ -28,6 +28,32 @@ public class CourierFailureConfiguration {
         return new CourierHandbackDesignation(source,reporting.selections(),admission,stations,originals,orders,booking);
     }
     @Bean
+    CourierFailureAdmission.BookingCheck verifiedFailureBooking(
+            com.elogistic.backend.orders.api.PendingCodBookings.Modes modes,
+            org.springframework.beans.factory.ObjectProvider<CodDispatchChecks> finance,
+            FailedDeliveryCommands commands) {
+        var base=failureBookingCheck(modes);
+        return new CourierFailureAdmission.BookingCheck() {
+            public boolean nonCod(com.elogistic.backend.orders.api.CourierDeliveryCompletions.Access actor,
+                                  com.elogistic.backend.orders.api.StationParcelReads.Binding binding,
+                                  Runnable reject,Runnable verify) {
+                return base.nonCod(actor,binding,reject,verify);
+            }
+            public java.util.Optional<java.util.List<com.elogistic.backend.orders.api.StationParcelReads.Binding>> codGroup(
+                    com.elogistic.backend.orders.api.CourierDeliveryCompletions.Access actor,
+                    com.elogistic.backend.orders.api.FailedDeliveryReads.Release release,Runnable verify) {
+                if (!commands.supportsCodFailures()) return java.util.Optional.empty();
+                return modes.failureBooking(actor,release,verify).map(booking->{
+                    var checks=finance.getIfAvailable();
+                    if (checks==null) throw new IllegalStateException("COD_SOURCE_UNAVAILABLE");
+                    checks.requireUncollected(booking,actor);
+                    return booking.parcels().stream().map(id->new com.elogistic.backend.orders.api.StationParcelReads.Binding(
+                            id,booking.shipment())).toList();
+                });
+            }
+        };
+    }
+
     CourierFailureAdmission.BookingCheck failureBookingCheck(com.elogistic.backend.orders.api.PendingCodBookings.Modes modes) {
         return (admission, binding, rejectCod, verifyReleased) -> modes.verifyMode(admission, binding, rejectCod, verifyReleased)
                 == com.elogistic.backend.orders.api.PendingCodBookings.Mode.NON_COD;
@@ -37,8 +63,10 @@ public class CourierFailureConfiguration {
     @ConditionalOnProperty(name = "shipping.pilot.courier-handback-enabled", havingValue = "true")
     com.elogistic.backend.dispatch.api.CourierHandbacks.Booking courierHandbackBooking(
             CourierFailureAdmission.BookingCheck booking, Environment env) {
-        return (actor, resource, release, current, verify) -> CourierFailureAdmission.verifyNonCod(
-                booking, env.getRequiredProperty("shipping.pilot.environment"), actor, resource, release, current, verify);
+        if (!"TEST".equals(env.getRequiredProperty("shipping.pilot.environment")))
+            throw new IllegalStateException("HANDBACK_TEST_ONLY");
+        return (actor, resource, release, current, verify) -> CourierFailureAdmission.failureGroup(
+                booking, actor, resource, release, current, verify);
     }
 
     @Bean

@@ -8,7 +8,7 @@ import { CustomerApiError } from './client';
 import type { AssignmentPage } from './delivery-assignments';
 import type { InventoryPage } from './station-inventory';
 import OperationsShipmentRegister from './OperationsShipmentRegister';
-import { canReadRegister, validRegisterFilter, type DashboardMetrics } from './operations-overview';
+import { canReadRegister, taskStates, validRegisterFilter, type CourierLoad, type DashboardMetrics, type DashboardSnapshot, type ShipmentFilter } from './operations-overview';
 
 const number = new Intl.NumberFormat('vi-VN').format;
 const timestamp = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short', timeStyle: 'short' }).format;
@@ -21,7 +21,7 @@ type Measure = { count: number; pickups?: OpenPickup[]; partial?: boolean; urgen
 type Reading = Measure | string;
 type Metric = 'inventory' | 'pickup' | 'eligible' | 'assignments' | 'incidents' | 'handbacks';
 type Values = Partial<Record<Metric, Reading>>;
-type Snapshot = Record<string, DashboardMetrics | string>;
+type Snapshot = Record<string, DashboardSnapshot | string>;
 type Task = { site: OperationsSite; metric: Metric; text: string; priority: 1 | 2 | 3; to: string };
 const metrics: Record<Metric, [string, string, string]> = {
   inventory: ['Kiện đang giữ', 'shipments', 'Vận đơn'],
@@ -161,6 +161,73 @@ function scopedValues(reads: ReturnType<typeof sources>, local: Values, metrics?
   return result;
 }
 
+function CourierTable({ site, rows, names }: { site: OperationsSite; rows: CourierLoad[]; names?: Map<string, string> }) {
+  const labels = { assigned: 'Phân công', held: 'Thực giữ', remaining: 'Còn lại', completed: 'Đã giao', failed: 'Thất bại' };
+  const columns = Object.keys(labels) as (keyof typeof labels)[];
+  return <section className="ops-block ops-queue ops-couriers" aria-label={'Nhân viên giao tại ' + site.code}>
+    <header><h2>Nhân viên giao tại {site.name} · {site.code}</h2>
+      <Link to={url('delivery-assignments', site.code)}>Xem phân công</Link></header>
+    <p>Số kiện theo từng nhân viên. Phân công có thể bao gồm kiện đã giao. Chỉ cột Thực giữ phản ánh người đang giữ kiện.</p>
+    {!rows.length ? <p>Chưa có nhiệm vụ giao tại điểm này.</p> : <div className="ops-table" role="region" aria-label="Tiến độ giao theo kiện" tabIndex={0}>
+      <table data-records=""><thead><tr><th scope="col">Nhân viên và nhiệm vụ</th>
+        {columns.map(k => <th scope="col" key={k}>{labels[k]}</th>)}</tr></thead><tbody>
+        {rows.map(row => <tr key={row.courierId}>
+          <th scope="row" data-label="Nhân viên và nhiệm vụ">
+            {names?.get(row.courierId)}<code>{row.courierId}</code>
+            <details><summary>{number(row.tasks.length)} nhiệm vụ</summary>
+              <ul>{row.tasks.map(task => <li key={task.id}>
+                <Link to={url('delivery-assignments', site.code)} state={{ siteId: site.id, targetId: task.id }}>
+                  {taskStates[task.status]} · {number(task.parcelCount)} kiện</Link>
+                <code>{task.id}</code><time dateTime={task.occurredAt}>{timestamp(Date.parse(task.occurredAt))}</time>
+              </li>)}</ul>
+            </details>
+          </th>
+          {columns.map(k => <td key={k} data-label={labels[k]}>{row[k] === null ? 'Chưa rõ' : number(row[k])}</td>)}
+        </tr>)}
+      </tbody></table>
+    </div>}
+  </section>;
+}
+
+function SiteActivity({ site, snapshot }: { site: OperationsSite; snapshot: DashboardSnapshot }) {
+  const { metrics, asOf } = snapshot;
+  const rows: [string, number | null, string][] = [];
+  function add(key: keyof DashboardMetrics, label: string, to: string) {
+    const value = metrics[key];
+    if (value !== undefined) rows.push([label, value, to]);
+  }
+  const shipments = (key: keyof DashboardMetrics, label: string, status: ShipmentFilter) => {
+    if (canReadRegister(site)) add(key, label, url('shipments', site.code) + '&status=' + status);
+  };
+  shipments('booked', 'Đơn mới', 'BOOKED');
+  if (sources(site).pickup) add('pickingUp', 'Yêu cầu đang lấy', url('pickup-requests', site.code));
+  if (hasOperationsAccess(site, 'sorting')) add('sorting', 'Kiện chờ phân loại', url('sorting', site.code));
+  if (hasOperationsAccess(site, 'manifests')) add('manifests', 'Bảng kê', url('manifests', site.code));
+  if (hasOperationsAccess(site, 'transfers')) add('awaitingDeparture', 'Chuyến chờ đi', url('transfers', site.code));
+  shipments('inTransit', 'Đơn đang vận chuyển', 'IN_TRANSIT');
+  if (hasOperationsAccess(site, 'receiving')) add('awaitingReceipt', 'Chuyến chờ nhận', url('receiving', site.code));
+  shipments('outForDelivery', 'Đơn đang giao', 'OUT_FOR_DELIVERY');
+  shipments('delivered', 'Đơn đã giao', 'DELIVERED');
+  if (hasOperationsAccess(site, 'delivery-assignments')) {
+    shipments('failed', 'Đơn giao thất bại', 'DELIVERY_FAILED');
+    shipments('reattempt', 'Đơn giao lại', 'REATTEMPT');
+  }
+  shipments('returning', 'Đơn đang hoàn', 'RETURNING');
+  shipments('returned', 'Đơn đã hoàn', 'RETURNED');
+  shipments('cancelled', 'Đơn đã hủy', 'CANCELLED');
+  shipments('partial', 'Đơn có kiện khác trạng thái', 'PARTIAL');
+  if (!rows.length) return null;
+  return <section className="ops-block ops-activity" aria-label={'Tiến độ tại ' + site.code}>
+    <header><h2>Tiến độ tại {site.name} · {site.code}</h2>
+      {asOf && <time dateTime={asOf}>{timestamp(Date.parse(asOf))} · UTC+7</time>}</header>
+    <dl>{rows.map(([label, value, to]) => <div key={label}>
+      <dt><Link to={to}>{label}</Link></dt>
+      <dd>{value === null ? <span aria-label="Thiếu dữ liệu">—</span> : number(value)}</dd>
+    </div>)}</dl>
+    <p>Mỗi vận đơn được tính một lần trong từng trạng thái khớp. Đơn nhiều kiện có thể xuất hiện ở nhiều trạng thái hoặc nhiều điểm.</p>
+  </section>;
+}
+
 function exceptionTasks(site: OperationsSite, counts: DashboardMetrics, values: Values): Task[] {
   const tasks: Task[] = [];
   function add(metric: Metric, amount: number | null | undefined, text: string, priority: Task['priority'], to: string) {
@@ -239,7 +306,8 @@ function Summary({ sites, visible, paged, snapshot }: {
   let loading = false;
   let previewOnly = visible.length < sites.length;
   for (const { site, reads } of rows) {
-    const counts = snapshot?.[site.id];
+    const source = snapshot?.[site.id];
+    const counts = typeof source === 'object' ? source.metrics : source;
     const local = data[site.id] ?? {};
     measures[site.id] = snapshot ? scopedValues(reads, local, counts) : local;
     if (typeof counts === 'object') {
@@ -265,9 +333,9 @@ function Summary({ sites, visible, paged, snapshot }: {
       loads.set(id, load);
     }
     if (!value.count || key === 'inventory' || key === 'assignments') continue;
-    const summary = snapshot?.[site.id];
-    if (typeof summary === 'object' && (key === 'incidents' && summary.incidentOverdue
-      || key === 'pickup' && (summary.pickupDue || summary.pickupOverdue))) continue;
+    const source = snapshot?.[site.id];
+    if (typeof source === 'object' && (key === 'incidents' && source.metrics.incidentOverdue
+      || key === 'pickup' && (source.metrics.pickupDue || source.metrics.pickupOverdue))) continue;
     const quantity = number(value.count) + (value.partial ? '+' : '');
     const text = key === 'incidents' ? (!aggregate && value.urgent ? number(value.urgent) + ' sự cố quá hạn' : quantity + ' sự cố đang mở')
       : key === 'pickup' ? (!aggregate && value.urgent ? number(value.urgent) + ' yêu cầu đã đến giờ lấy' : quantity + ' yêu cầu chờ lấy')
@@ -310,13 +378,26 @@ function Summary({ sites, visible, paged, snapshot }: {
       </section>}
       {(queue || failed.size > 0) && <section className="ops-block ops-priorities" aria-label="Việc cần ưu tiên">
         <h2>Cần xử lý</h2>
-        {tasks.length ? <ul>{tasks.sort((a, b) => a.priority - b.priority).map(task =>
-          <li key={task.site.id + task.text}><Link to={task.to}>
-            <TaskIcon kind={task.metric} /><span><strong data-urgent={task.priority < 3}>{task.text}</strong><small>{['Khẩn', 'Ưu tiên', 'Thường'][task.priority - 1]} · {task.site.name} · {task.site.code}</small></span>
-          </Link></li>)}</ul> : queue && <p>{loading ? 'Đang kiểm tra…' : 'Chưa thấy việc chờ xử lý trong dữ liệu đã tải.'}</p>}
+        {tasks.length ? <ul>{tasks.sort((a, b) => a.priority - b.priority).map(task => {
+          const source = snapshot?.[task.site.id];
+          const at = typeof source === 'object' ? source.asOf : undefined;
+          return <li key={task.site.id + task.text}><Link to={task.to}>
+            <TaskIcon kind={task.metric} /><span><strong data-urgent={task.priority < 3}>{task.text}</strong><small>{['Khẩn', 'Ưu tiên', 'Thường'][task.priority - 1]} · {task.site.name} · {task.site.code}</small>
+              {at && <time dateTime={at}>Ghi nhận lúc {timestamp(Date.parse(at))}</time>}</span>
+          </Link></li>;
+        })}</ul> : queue && <p>{loading ? 'Đang kiểm tra…' : 'Chưa thấy việc chờ xử lý trong dữ liệu đã tải.'}</p>}
         {[...failed].map(code => <p key={code} className="ops-missing"><TaskIcon kind="error" />{code} · Thiếu dữ liệu tại điểm</p>)}
       </section>}
     </div>}
+    {snapshot && visible.map(site => {
+      const source = snapshot[site.id];
+      const assignments = measures[site.id]?.assignments;
+      return typeof source === 'object' && source.asOf && <div key={site.id} className="ops-site-group">
+        <SiteActivity site={site} snapshot={source} />
+        {typeof assignments === 'object' && source.couriers && <CourierTable site={site} rows={source.couriers} names={assignments.names} />}
+        {typeof assignments === 'object' && source.couriers === null && <p className="ops-caveat">Chưa tải được tiến độ giao tại {site.code}.</p>}
+      </div>;
+    })}
     {pickups.length > 0 && <section className="ops-block ops-queue">
       <header><h2>Yêu cầu chờ phân công</h2>
         <Link to={queueUrl(sites, 'pickup')}>Xem tất cả <span aria-hidden="true">↗</span></Link></header>
@@ -325,7 +406,8 @@ function Summary({ sites, visible, paged, snapshot }: {
           <th scope="col">Số kiện</th><th scope="col">Thời gian lấy</th><th scope="col">Trạng thái</th></tr></thead>
           <tbody>{pickups.slice(0, 5).map(({ site, row }) => <tr key={site.id + row.requestId}>
             <th scope="row" data-label="Khu vực lấy hàng">{row.locality}<small>{row.administrativeArea}</small></th>
-            <td data-label="Điểm phụ trách"><Link to={url('pickup-requests', site.code)}>{site.name}</Link></td>
+            <td data-label="Điểm phụ trách"><Link to={url('pickup-requests', site.code)}
+              state={{ siteId: site.id, targetId: row.requestId }}>{site.name}</Link></td>
             <td data-label="Số kiện">{number(row.parcelCount)}</td>
             <td data-label="Thời gian lấy">{timestamp(Date.parse(row.start))} – {timestamp(Date.parse(row.end))}</td>
             <td data-label="Trạng thái"><span className="ops-state">{updated && updated >= Date.parse(row.end)
@@ -368,8 +450,9 @@ function Overview({ sites, filter }: { sites: OperationsSite[]; filter: string }
     void Promise.resolve().then(async () => {
       for (const site of rows) {
         if (!live) return;
-        if (!Object.keys(sources(site)).length) continue;
-        let result: DashboardMetrics | string;
+        if (!Object.keys(sources(site)).length && !hasOperationsAccess(site, 'manifests')
+          && !hasOperationsAccess(site, 'transfers') && !hasOperationsAccess(site, 'receiving')) continue;
+        let result: DashboardSnapshot | string;
         try { result = await client.dashboard(site); }
         catch (error) { result = errorText(error); }
         if (live && site.until > Date.now()) setSnapshot(current => ({ ...current, [site.id]: result }));

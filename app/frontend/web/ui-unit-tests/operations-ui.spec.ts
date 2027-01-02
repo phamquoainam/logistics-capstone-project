@@ -11,7 +11,7 @@ test('verified OPS context with no current site shows an actionable empty state 
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(value) });
   });
   await page.goto(origin + '/ops/station'); await expect(page.getByRole('status')).toContainText('Chưa có Station được phân công');
-  await expect(page.locator('#intake-barcode')).toHaveCount(0); await expect(page.locator('.iw-footer')).toContainText('OPS context');
+  await expect(page.locator('#intake-barcode')).toHaveCount(0); await expect(page.locator('.iw-footer')).toContainText('Quyền vận hành theo điểm');
   await page.getByRole('button', { name: 'Kiểm tra lại phân công', exact: true }).click(); await expect.poll(() => reads).toBe(2);
   await page.locator('.iw-portals>summary').click(); await expect(page.getByRole('button', { name: /^Administration Console/ })).toBeDisabled(); await expect(page.getByRole('button', { name: /^Carrier Business & Finance/ })).toBeDisabled();
 });

@@ -228,7 +228,7 @@ public final class JdbcCourierHandbacks implements CourierHandbacks {
     }
 
     private static Receipt receipt(Selection original, Committed record) {
-        if (record == null || !record.verifiedNonCod() || record.confirmed() == null) throw new ScopeChanged();
+        if (record == null || !record.verifiedHandbackTerms() || record.confirmed() == null) throw new ScopeChanged();
         requireExact(original, record.original());
         return new Receipt(original, record.confirmed().id(), record.confirmed().confirmedAt());
     }

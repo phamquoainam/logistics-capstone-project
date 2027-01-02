@@ -18,7 +18,7 @@ import type { StaffSupportOperation } from './support-ticket-data';
 
 export type PickupAssignmentSelection = Readonly<{
   stationId: string; stationVersion: number; requestId: string; requestVersion: number; courierId: string; operationKey: string;
-  replacement?: Readonly<{ previousAssignmentId: string; previousAssignmentVersion: number; reason: string }>;
+  replacement?: Readonly<{ previousAssignmentId: string; previousAssignmentVersion: number; reason: string; revoke?: true }>;
 }>;
 export type StaffSubject = { accountId: string; displayName: string; principalType: 'STAFF'; purpose: 'SUPPORT'; environment: 'LOCAL' | 'TEST' };
 export type PricingSubject = { accountId: string; principalType: 'STAFF'; purpose: 'PRICING'; environment: 'LOCAL' | 'TEST'; permissionVersion: string; permissions: { scope: { serviceCode: string; datasetVersion: string; originCode: string; destinationCode: string }; permission: 'TARIFF_PROPOSE' | 'TARIFF_DRAFT' | 'TARIFF_PUBLISH'; version: number }[] };
@@ -357,13 +357,15 @@ export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING'
         || !Number.isSafeInteger(requestVersion) || requestVersion < 1) throw new CustomerApiError('VALIDATION_FAILED');
       const base = 'ops/sites/' + stationId + '/pickup-requests/' + requestId + '/assignments';
       if (replacement !== undefined) {
+        if (replacement.revoke !== undefined && (replacement.revoke !== true || operator?.environment !== 'TEST'))
+          throw new CustomerApiError('AUTHORITY_REQUIRED', 403);
         const { previousAssignmentId, previousAssignmentVersion, reason } = replacement;
         if (!id(previousAssignmentId) || !Number.isSafeInteger(previousAssignmentVersion)
           || previousAssignmentVersion < 1 || previousAssignmentVersion >= Number.MAX_SAFE_INTEGER
           || typeof reason !== 'string' || !reason || reason !== reason.trim() || [...reason].length > 250
           || /[\p{Cc}\p{Cs}]/u.test(reason)) throw new CustomerApiError('VALIDATION_FAILED');
         // Both requests need the same private body. The lookup route cannot write an assignment.
-        const path = base + (method === 'POST' ? '/reassign' : '/reassign/lookup');
+        const path = base + (replacement.revoke ? '/revoke' : '/reassign') + (method === 'POST' ? '' : '/lookup');
         return authorized(path, parse, 'POST', { stationVersion, courierId, previousAssignmentId, previousAssignmentVersion, reason },
           operationKey, requestVersion, false, 'pickup', operator);
       }
@@ -545,7 +547,7 @@ export function reconciliationSession(organization: string, ports: Ports = finan
   function ownReference() { return access && access.expires > ports.now() ? references.get(access.accountId) : undefined; }
   function sendReference(command: Reference, lookup: boolean) {
     const issued = access;
-    let sent = false;
+    let sent = false, received = false;
     return ports.lock(async () => {
       const current = () => {
         if (!issued || access !== issued || issued.expires <= ports.now() || issued.accountId !== command.account)
@@ -566,12 +568,14 @@ export function reconciliationSession(organization: string, ports: Ports = finan
       sent = true;
       const result = await request(target, 'POST', body, { Authorization: 'Bearer ' + current().token,
         'X-CSRF-Token': proof, 'Idempotency-Key': command.key });
+      // Expiry after a successful POST must still allow the same actor to recover the original.
+      received = true;
       current();
       const receipt = reviewReceipt(result, original.kind, original.kind === 'RESOLVE' ? original.input.caseId : undefined);
       references.delete(command.account);
       return receipt;
     }).catch(error => {
-      if (!lookup && references.get(command.account) === command && (!sent || (error instanceof CustomerApiError
+      if (!lookup && !received && references.get(command.account) === command && (!sent || (error instanceof CustomerApiError
         && [400,401,403,409].includes(error.status)))) references.delete(command.account);
       throw error;
     });
@@ -768,28 +772,32 @@ export function cashierSession(station: string, ports: Ports = financePorts) {
   let reviewed: Correction | undefined;
   function post(action: 'corrections/preview' | 'corrections/confirm' | 'corrections/receipt' | 'journal' | 'count/preview' | 'count/confirm' | 'count/receipt'
       | 'opening/current' | 'opening/confirm' | 'opening/receipt'
-      | 'holder' | 'holder/receipt' | 'closing/review' | 'closing/confirm' | 'closing/receipt', body: unknown, key?: string) {
+      | 'holder' | 'holder/receipt' | 'closing/review' | 'closing/confirm' | 'closing/receipt', body: unknown, key?: string,
+      progress?: { sent: boolean; received: boolean }) {
     const current = access;
     return ports.lock(async () => {
       if (!current || current !== access || current.expires <= ports.now()) throw new CustomerApiError('SESSION_INVALID', 401);
       const proof = await csrf();
       if (current !== access || current.expires <= ports.now()) throw new CustomerApiError('SESSION_INVALID', 401);
+      if (progress) progress.sent = true;
       const result = await request(path + action, 'POST', body, { Authorization: 'Bearer ' + current.token,
         'X-CSRF-Token': proof, ...(key ? { 'Idempotency-Key': requireId(key) } : {}) });
+      if (progress) progress.received = true;
       if (access !== current || current.expires <= ports.now()) throw new CustomerApiError('SESSION_INVALID', 401);
       return result;
     });
   }
   async function correct(actor: string, command: Pending, lookup: boolean) {
+    const progress = { sent: false, received: false };
     try {
-      const data = await post(lookup ? 'corrections/receipt' : 'corrections/confirm', command.offer, command.key);
+      const data = await post(lookup ? 'corrections/receipt' : 'corrections/confirm', command.offer, command.key, progress);
       if (corrections.get(actor) !== command) throw invalid();
       const receipt = correctionReceipt(command.offer, data);
       corrections.delete(actor);
       return receipt;
     } catch (error) {
-      if (!lookup && error instanceof CustomerApiError && [400,401,403,409].includes(error.status)
-          && corrections.get(actor) === command) corrections.delete(actor);
+      if (!lookup && !progress.received && corrections.get(actor) === command && (!progress.sent
+          || error instanceof CustomerApiError && [400,401,403,409].includes(error.status))) corrections.delete(actor);
       throw error;
     }
   }

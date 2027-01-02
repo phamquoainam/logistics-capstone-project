@@ -208,6 +208,54 @@ describe('CUR-07 local failure review', () => {
     expect(f.service.complete).not.toHaveBeenCalled();
   });
 
+  it('requires a safe note for OTHER and clears confirmation after any edit', async () => {
+    const f = reviewFixture();
+    const ui = await render(<CourierDeliveryCompletionPanel {...f.props}
+      failureReview={{ ...f.review, reasons: ['OTHER'] }} />);
+    await fireEvent.press(await ui.findByText('Không giao được kiện'));
+    for (const name of ['Lý do khác', 'Đã liên hệ nhưng chưa có xác nhận', 'Tình huống khác tại điểm giao'])
+      await fireEvent.press(ui.getByRole('radio', { name }));
+    const note = ui.getByLabelText('Ghi chú giao thất bại');
+    const next = ui.getByRole('button', { name: 'Kiểm tra trước khi gửi' });
+    expect(next).toBeDisabled();
+    for (const text of ['a'.repeat(251), 'a\nb', '000 000 0000', 'test@example.invalid']) {
+      await fireEvent.changeText(note, text);
+      expect(ui.queryByRole('checkbox')).toBeNull();
+    }
+    await fireEvent.changeText(note, 'Lối vào đang sửa');
+    await fireEvent.press(ui.getByRole('checkbox'));
+    await fireEvent.changeText(note, 'Khu vực đang sửa');
+    expect(next).toBeDisabled();
+    await fireEvent.press(ui.getByRole('checkbox'));
+    await fireEvent.press(next);
+    expect(f.review.onReview).toHaveBeenCalledWith(f.review.reference, {
+      reason: 'OTHER', outcome: 'REACHED_WITHOUT_CONFIRMATION', site: 'OTHER', note: 'Khu vực đang sửa',
+    });
+  });
+
+  it('accepts only a valid proposed local time in the upcoming 24 hours without rescheduling the task', async () => {
+    const f = reviewFixture();
+    const ui = await render(<CourierDeliveryCompletionPanel {...f.props} />);
+    await fireEvent.press(await ui.findByText('Không giao được kiện'));
+    for (const name of ['Người nhận hẹn giao lại', 'Người nhận đề nghị giao vào lúc khác', 'Chưa kiểm tra tại chỗ'])
+      await fireEvent.press(ui.getByRole('radio', { name }));
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-31T16:00:00Z'));
+    try {
+      const time = ui.getByLabelText('Giờ hẹn đề xuất tại Việt Nam');
+      for (const value of ['31/02/2027 01:00', '31/12/2026 23:00', '01/01/2027 23:00']) {
+        await fireEvent.changeText(time, value);
+        expect(ui.queryByRole('checkbox')).toBeNull();
+      }
+      await fireEvent.changeText(time, '01/01/2027 09:30');
+      await fireEvent.press(ui.getByRole('checkbox'));
+      await fireEvent.press(ui.getByText('Kiểm tra trước khi gửi'));
+      expect(f.review.onReview).toHaveBeenCalledWith(f.review.reference, {
+        reason: 'RECIPIENT_RESCHEDULED', outcome: 'RECIPIENT_REQUESTED_RESCHEDULE', site: 'NOT_VERIFIED',
+        proposedAt: '2027-01-01T02:30:00.000Z',
+      });
+    } finally { clock.mockRestore(); }
+  });
+
   it('keeps NO_ANSWER unchanged and requires explicit on-site evidence for absence', async () => {
     const f = reviewFixture();
     const ui = await render(<CourierDeliveryCompletionPanel {...f.props} />);

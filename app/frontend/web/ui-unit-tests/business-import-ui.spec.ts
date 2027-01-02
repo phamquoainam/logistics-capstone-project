@@ -40,7 +40,7 @@ for (const width of [360, 1440]) test(`Business CSV outcomes are readable and bo
   expect(headerMetrics.length).toBeGreaterThan(0);
   expect(Math.min(...headerMetrics.map(value => value.fontPx))).toBeGreaterThanOrEqual(12);
   expect(Math.min(...headerMetrics.map(value => value.contrast))).toBeGreaterThanOrEqual(4.5);
-  await expect(page.getByRole('link', { name: 'Mở nháp', exact: true })).toHaveAttribute('href', '/merchant/' + organizationA + '/create?draft=' + draftId);
+  await expect(page.getByRole('link', { name: 'Mở nháp', exact: true })).toHaveAttribute('href', '/merchant/' + organizationA + '/create?draft=' + draftId + '&job=' + jobId);
   await page.screenshot({ path: '../../../.demo/business-import-grid/debug-' + width + '.png', fullPage: true, animations: 'disabled' });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   const status = page.locator('tbody .ig-status').first(), before = await status.boundingBox();

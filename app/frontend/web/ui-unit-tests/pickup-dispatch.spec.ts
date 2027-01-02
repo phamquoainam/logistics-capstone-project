@@ -10,7 +10,7 @@ const courier = '55555555-5555-4555-8555-555555555555';
 const alternate = '77777777-7777-4777-8777-777777777777';
 const changedId = '88888888-8888-4888-8888-888888888888';
 const replacementEnabled = process.env.VITE_PICKUP_REASSIGNMENT === '1';
-async function prepare(page: Page) {
+async function prepare(page: Page, environment: 'LOCAL' | 'TEST' = 'TEST') {
   const calls: URL[] = [];
   const state = { status: 200, extra: false, directory: 200, empty: false, lost: false, missing: false,
     keys: [] as string[], reads: 0, assigned: false, changes: [] as string[], checks: [] as string[],
@@ -20,7 +20,7 @@ async function prepare(page: Page) {
     const reply = (json: unknown, status = 200) => route.fulfill({ status, json, headers: { 'Cache-Control': 'no-store' } });
     if (path.endsWith('/csrf')) return reply({ csrfToken: 'synthetic-operations-token' });
     if (path.endsWith('/refresh')) return reply({ accessToken: 'o'.repeat(128), accountId: actor, expiresAt: new Date(Date.now()+900000).toISOString() });
-    if (path.endsWith('/me')) return reply({ accountId: actor, displayName: 'Điều phối viên', principalType: 'STAFF', purpose: 'OPERATIONS', environment: 'TEST' });
+    if (path.endsWith('/me')) return reply({ accountId: actor, displayName: 'Điều phối viên', principalType: 'STAFF', purpose: 'OPERATIONS', environment });
     if (path === '/api/v1/ops/sites') return reply({ sites: [site, other].map((stationId,i) => ({
       id: stationId, code: 'TRAM-' + (i + 1), name: i ? 'Trạm phía Nam' : 'Trạm trung tâm', type: 'STATION', state: 'ACTIVE',
       version: i+1, capabilities: ['SITE_READ'], effectiveFrom: '2026-01-01T00:00:00Z', effectiveTo: null,
@@ -309,6 +309,97 @@ if (enabled) test('a late write response and a previous 404 cannot authorize a r
   await expect(page.getByText(other)).toBeVisible();
   expect(state.keys).toHaveLength(1);
   expect(state.reads).toBe(2);
+});
+
+if (enabled && replacementEnabled) test('reload can recover a pickup receipt but a missing lookup never resubmits', async ({ page }) => {
+  const { state } = await prepare(page);
+  await page.getByRole('button', { name: /Phân công yêu cầu/ }).click();
+  await page.getByRole('radio', { name: /Nguyễn An/ }).check();
+  await page.getByRole('button', { name: 'Xác nhận phân công' }).click();
+  await expect(page.getByRole('button', { name: 'Thu hồi phân công' })).toBeVisible();
+  const reference = await page.getByLabel('Mã tra cứu biên nhận').inputValue();
+  expect(reference).toContain(state.keys[0]);
+  for (const missing of [true, false]) {
+    state.missing = missing;
+    await page.reload();
+    await page.getByText('Tra biên nhận phân công', { exact: true }).click();
+    await page.getByLabel('Mã tra cứu đã giữ từ lần gửi trước').fill(reference);
+    await page.getByRole('button', { name: 'Tra biên nhận', exact: true }).click();
+    if (missing) {
+      await expect(page.getByText(/Chưa xác minh được biên nhận/)).toBeVisible();
+      await expect(page.getByRole('button', { name: /Gửi lại|Thu hồi phân công/ })).toHaveCount(0);
+    } else await expect(page.getByRole('button', { name: 'Thu hồi phân công' })).toBeVisible();
+    expect(state.keys).toHaveLength(1);
+  }
+  expect(state.reads).toBe(2);
+});
+
+if (enabled && replacementEnabled) test('pickup revocation stays hidden on LOCAL without disabling reassignment', async ({ page }) => {
+  await prepare(page, 'LOCAL');
+  await page.getByRole('button', { name: /Phân công yêu cầu/ }).click();
+  await page.getByRole('radio', { name: /Nguyễn An/ }).check();
+  await page.getByRole('button', { name: 'Xác nhận phân công' }).click();
+  await expect(page.getByRole('button', { name: 'Đổi nhân viên' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Thu hồi phân công' })).toHaveCount(0);
+});
+
+if (enabled && replacementEnabled) for (const conflict of [true, false]) test('pickup revocation requires a reason and binds the original assignment · ' + (conflict ? 'stale' : 'recovery'), async ({ page }, info) => {
+  if (!conflict) await page.setViewportSize({ width: 390, height: 860 });
+  const { state, calls } = await prepare(page);
+  await page.getByRole('button', { name: /Phân công yêu cầu/ }).click();
+  await page.getByRole('radio', { name: /Nguyễn An/ }).check();
+  await page.getByRole('button', { name: 'Xác nhận phân công' }).click();
+  const keys: string[] = [];
+  const base = '/api/v1/ops/sites/' + site + '/pickup-requests/' + id + '/assignments/revoke';
+  await page.route('**' + base + '**', route => {
+    const req = route.request();
+    expect(req.method()).toBe('POST');
+    expect(new URL(req.url()).pathname).toBe(keys.length ? base + '/lookup' : base);
+    expect(new URL(req.url()).search).toBe('');
+    expect(req.headers()['x-csrf-token']).toBeTruthy();
+    expect(req.headers()['if-match']).toBe('"4"');
+    expect(req.postDataJSON()).toEqual({ stationVersion: 1, courierId: courier, previousAssignmentId: other,
+      previousAssignmentVersion: 1, reason: 'Đổi ca' });
+    keys.push(req.headers()['idempotency-key']);
+    const headers = { 'Cache-Control': 'no-store' };
+    if (conflict) return route.fulfill({ status: 409, headers, json: { code: 'CONFLICT' } });
+    if (keys.length === 1) return route.abort();
+    state.assigned = false;
+    return route.fulfill({ headers, json: { stationId: site, stationVersion: 1, requestId: id, requestVersion: 4, courierId: courier,
+      operationKey: keys[0], assignmentId: other, assignmentVersion: 2, parcelCount: 2, revokedAt: '2026-12-16T00:01:00Z' } });
+  });
+  await page.getByRole('button', { name: 'Thu hồi phân công' }).click();
+  await expect(page.getByRole('heading', { name: 'Thu hồi phân công lấy hàng' })).toBeFocused();
+  const confirm = page.getByRole('button', { name: 'Xác nhận thu hồi' });
+  await expect(confirm).toBeDisabled();
+  await page.getByLabel('Lý do thu hồi').fill('x'.repeat(251));
+  await expect(confirm).toBeDisabled();
+  await page.getByLabel('Lý do thu hồi').fill(' Đổi ca ');
+  if (!conflict) {
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    await page.screenshot({ path: info.outputPath('revoke-390.png'), fullPage: true });
+  }
+  await confirm.click();
+  if (conflict) {
+    await expect(page.getByRole('alert')).toContainText('Không thể thu hồi');
+    expect(keys).toHaveLength(1);
+  } else {
+    await expect(page.getByRole('alert')).toContainText('Chưa rõ kết quả');
+    await returnToDispatch(page);
+    await expect(page.getByRole('button', { name: 'Gửi lại yêu cầu' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Tra biên nhận' }).click();
+    await expect(page.getByRole('heading', { name: 'Đã thu hồi phân công lấy hàng' })).toBeVisible();
+    expect(keys).toEqual([keys[0], keys[0]]);
+    if (searchEnabled) {
+      await page.getByRole('button', { name: 'Tìm lại yêu cầu' }).click();
+      await page.getByRole('button', { name: /Phân công yêu cầu/ }).click();
+      expect(calls.at(-1)?.searchParams.get('requestId')).toBe(id);
+      await expect(page.getByRole('button', { name: 'Xác nhận phân công' })).toBeDisabled();
+      expect(state.keys).toHaveLength(1);
+    }
+  }
+  expect(keys[0]).not.toBe(state.keys[0]);
+  await expect(page.getByRole('button', { name: 'Đổi nhân viên' })).toHaveCount(0);
 });
 
 if (enabled) for (const width of [390, 1280]) test('replacement requires a reason and recovers the exact new key at ' + width, async ({ page }, info) => {

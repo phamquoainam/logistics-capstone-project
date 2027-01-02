@@ -25,7 +25,8 @@ type PendingClosing = { key: string; scope: CashierScope; body: { desk: ReturnTy
 type Admission = { scope: CashierScope; expires: number; closeKey?: string } & (
   { first: JournalPage } | { first: null; opening: PendingOpening } | { first: null; closed: true }
 );
-type Status = 'loading' | 'guest' | 'denied' | 'unavailable' | 'expired' | 'logoutUnknown';
+type CountReceipt = { receiptId: string; expires: number };
+type Status = 'offline' | 'loading' | 'guest' | 'denied' | 'unavailable' | 'expired' | 'logoutUnknown';
 
 function exact(value: unknown, keys: string): value is Record<string, unknown> {
   const fields = keys.split(' ');
@@ -142,6 +143,7 @@ async function open(session: Session, target: JournalTarget, credentials?: Login
 function reason(error: unknown) {
   if (error instanceof CustomerApiError && error.status === 401) return 'guest';
   if (error instanceof CustomerApiError && error.status === 403) return 'denied';
+  if (error instanceof CustomerApiError && ['NETWORK_UNAVAILABLE', 'OUTCOME_UNKNOWN'].includes(error.code)) return 'offline';
   return 'unavailable';
 }
 
@@ -153,12 +155,14 @@ export default function CashierDeskPage({ target, loginForm }: {
   target: JournalTarget; loginForm: (login: (email: string, password: string) => Promise<void>) => React.ReactNode;
 }) {
   const [session] = useState(() => cashierSession(target.stationId));
-  const [state, setState] = useState<Status | Admission>('loading');
-  const admission = typeof state === 'string' ? null : state;
+  const [state, setState] = useState<Status | Admission | CountReceipt>('loading');
+  const admission = typeof state !== 'string' && 'scope' in state ? state : null;
+  const receipt = typeof state !== 'string' && 'receiptId' in state ? state : null;
   const generation = useRef(0);
   const invalidate = useCallback(() => { generation.current++; }, []);
   const hidden = useRef(0);
   const pending = useRef<PendingCount | null>(null);
+  const lastCount = useRef<PendingCount | null>(null);
   const holding = useRef<PendingHolder | null>(null);
   const opening = useRef<PendingOpening | null>(null);
   const closing = useRef<PendingClosing | null>(null);
@@ -193,10 +197,32 @@ export default function CashierDeskPage({ target, loginForm }: {
   }, []);
 
   useEffect(() => {
-    if (!admission) return;
-    const timeout = window.setTimeout(() => setState('expired'), Math.max(0, admission.expires - Date.now()));
+    if (typeof state === 'string') return;
+    const timeout = window.setTimeout(() => setState('expired'), Math.max(0, state.expires - Date.now()));
     return () => clearTimeout(timeout);
-  }, [admission]);
+  }, [state]);
+
+  async function lookupCount() {
+    const command = pending.current ?? lastCount.current;
+    if (!command || document.hidden) return;
+    const id = ++generation.current, visibleAt = hidden.current;
+    setState('loading');
+    try {
+      const auth = await session.start();
+      const { order, shift, requestedAt } = command;
+      if (auth.accountId !== order.desk.cashierId || target.stationId !== shift.stationId)
+        throw new CustomerApiError('AUTHORITY_REQUIRED', 403);
+      if (id !== generation.current || visibleAt !== hidden.current || document.hidden) throw new Error();
+      const result = countReadback(order, shift, requestedAt, await session.receipt(order.key, countBody(order)));
+      if (id !== generation.current) return;
+      if (visibleAt !== hidden.current || document.hidden || Date.now() >= auth.expires) return setState('expired');
+      lastCount.current = command;
+      pending.current = null;
+      setState({ receiptId: result.receiptId, expires: auth.expires });
+    } catch (error) {
+      if (id === generation.current) setState(reason(error));
+    }
+  }
 
   async function start(credentials?: Login) {
     const id = ++generation.current;
@@ -208,8 +234,11 @@ export default function CashierDeskPage({ target, loginForm }: {
         holding.current = null;
       if (id === generation.current && opening.current?.scope.cashierId === result.scope.cashierId)
         opening.current = null;
-      if (id === generation.current && pending.current?.order.desk.cashierId === result.scope.cashierId)
+      if (id === generation.current && pending.current?.order.desk.cashierId === result.scope.cashierId) {
+        lastCount.current = pending.current;
         pending.current = null;
+      }
+      if (id === generation.current && lastCount.current?.order.desk.cashierId !== result.scope.cashierId) lastCount.current = null;
       if (id === generation.current) setState(visibleAt === hidden.current && !document.hidden ? result : 'expired');
     } catch (error) {
       if (id !== generation.current) return;
@@ -343,6 +372,7 @@ export default function CashierDeskPage({ target, loginForm }: {
         });
       const verified = countReadback(original, shift, requestedAt, response);
       if (!active()) return 'unknown' as const;
+      lastCount.current = pending.current;
       pending.current = null;
       return verified;
     }
@@ -385,17 +415,27 @@ export default function CashierDeskPage({ target, loginForm }: {
   async function logout() {
     generation.current++;
     setState('loading');
+    lastCount.current = null;
     try { await session.logout(); holding.current = null; pending.current = null; opening.current = null; closing.current = null; setState('guest'); }
     catch { setState('logoutUnknown'); }
   }
 
   const canLogout = state !== 'loading' && state !== 'guest';
+  const lookup = pending.current || lastCount.current
+    ? <button className="ap-secondary" onClick={() => void lookupCount()}>Tra biên nhận kiểm đếm gần nhất</button>
+    : null;
   return <InternalShell portal="finance" contextLabel="FINANCE" name="Thu ngân" path="/finance/cashier"
-    environment={admission?.scope.environment} authenticated={!!admission} logoutLabel="Đăng xuất Finance"
+    environment={admission?.scope.environment} authenticated={!!admission || !!receipt} logoutLabel="Đăng xuất Finance"
     logout={canLogout ? () => void logout() : undefined}>
-    {admission && 'closed' in admission ? <section className="cc-desk" aria-label="Biên nhận đóng ca">
+    {receipt ? <section className="cc-desk" aria-label="Biên nhận kiểm đếm">
+      <h1>Biên nhận kiểm đếm</h1>
+      <p role="status">Đã xác minh biên nhận gốc tại {target.stationName}</p>
+      <code>{receipt.receiptId}</code>
+      <button className="ap-secondary" onClick={() => void start()}>Kiểm tra lại ca</button>
+    </section> : admission && 'closed' in admission ? <section className="cc-desk" aria-label="Biên nhận đóng ca">
       <header><div><p className="cc-context">{target.stationName} · Thu ngân</p><h1>Đã đóng ca</h1></div></header>
       <p>Mã ca <strong>{admission.scope.desk.shift.id}</strong> · Phiên bản {admission.scope.desk.shift.version}</p>
+      {lookup}
       <button className="ap-secondary" onClick={() => { closing.current = null; void start(); }}>Kiểm tra ca hiện tại</button>
     </section>
       : admission?.first === null ? <CashierOpening key={scopeKey(admission.scope)} scope={admission.scope}
@@ -411,7 +451,9 @@ export default function CashierDeskPage({ target, loginForm }: {
         <p role="alert">{state === 'denied' ? 'Bạn không có quyền xem sổ tại trạm này.'
           : state === 'logoutUnknown' ? 'Chưa xác nhận được đăng xuất. Hãy thử đăng xuất lại.'
           : state === 'expired' ? 'Cần kiểm tra lại phiên và ca trước khi xem tiếp.'
+          : state === 'offline' ? 'Chưa nhận được phản hồi. Kiểm tra kết nối rồi thử lại.'
           : 'Chưa xác minh được ca đang mở. Kiểm tra lại phân công hoặc tải lại sổ.'}</p>
+        {['offline', 'unavailable', 'expired'].includes(String(state)) && (lookup ?? <p>Chỉ tra được biên nhận kiểm đếm trong thẻ còn giữ lệnh gốc. Đối chiếu phiếu nộp trước khi thực hiện thao tác mới.</p>)}
         {state !== 'logoutUnknown' && <button className="ap-secondary" onClick={() => void start()}>Kiểm tra lại ca</button>}
       </section>}
   </InternalShell>;

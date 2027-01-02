@@ -129,8 +129,10 @@ public final class ProductionFinanceChargesComposition {
             BooleanSupplier settlementPreviewEnabled, BooleanSupplier settlementHistoryEnabled,
             BooleanSupplier settlementReceiptEnabled, BooleanSupplier settlementPrepareEnabled,
             BooleanSupplier settlementApproveEnabled, BooleanSupplier settlementPayoutEnabled,
-            BooleanSupplier controlsEnabled,BooleanSupplier reviewsEnabled,BooleanSupplier freightEnabled, BooleanSupplier... resolutionEnabled) {
-        BooleanSupplier resolution=resolutionEnabled.length==1 ? resolutionEnabled[0] : ()->false;
+            BooleanSupplier controlsEnabled,BooleanSupplier reviewsEnabled,BooleanSupplier freightEnabled, BooleanSupplier... exceptions) {
+        if (exceptions.length>2) throw new IllegalArgumentException();
+        BooleanSupplier resolution=exceptions.length>0 ? exceptions[0] : ()->false;
+        BooleanSupplier corrections=exceptions.length==2 ? exceptions[1] : ()->false;
         var browser=new JdbcIdentityBrowserState(source,IdentitySessionStorage.FINANCE);
         var sessionAdmission=new ProductionSessionAdmission(browser,limiter,false,"FINANCE:");
         var sessions=IdentitySessions.staff(new JdbcIdentitySessionStore(source,IdentitySessionStorage.FINANCE),new ProtectedSessionCredentials(),sessionAdmission,clock);
@@ -198,7 +200,8 @@ public final class ProductionFinanceChargesComposition {
                 || settlementHistoryEnabled.getAsBoolean() || settlementReceiptEnabled.getAsBoolean()
                 || settlementPrepareEnabled.getAsBoolean() || settlementApproveEnabled.getAsBoolean()
                 || settlementPayoutEnabled.getAsBoolean() || controlsEnabled.getAsBoolean()
-                || reviewsEnabled.getAsBoolean() || freightEnabled.getAsBoolean() || resolution.getAsBoolean())) {
+                || reviewsEnabled.getAsBoolean() || freightEnabled.getAsBoolean() || resolution.getAsBoolean()
+                || corrections.getAsBoolean())) {
             reconciliation = JdbcFinanceChargesAdmission.cashier(source, verifier, (request, session) -> {
                 if (!available.getAsBoolean())
                     throw new FinanceChargesAdmission.Failure(FinanceChargesAdmission.Code.AUTHORITY_REQUIRED);
@@ -209,7 +212,7 @@ public final class ProductionFinanceChargesComposition {
                 auth,activation,browser,limiter,origin,environment,available,journalEnabled,journal,count,opening,closing,holder,reconciliation,
                 reconciliationReadEnabled, previewEnabled, closeEnabled, settlementPreviewEnabled, settlementHistoryEnabled,
                 settlementReceiptEnabled, settlementPrepareEnabled, settlementApproveEnabled, settlementPayoutEnabled,
-                controlsEnabled,reviewsEnabled,freightEnabled,resolution);
+                controlsEnabled,reviewsEnabled,freightEnabled,resolution,corrections);
         return new Services(admission, requestAdmission, guard,
                 StaffInvitationDeliveryWorker.finance(outbox,transport,available), journal, count, opening, closing, holder);
     }

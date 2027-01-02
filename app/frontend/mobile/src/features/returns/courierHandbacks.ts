@@ -13,11 +13,15 @@ export type HandbackCommand = Readonly<{
 }>;
 export type HandbackRequestCommand = Readonly<{
   origin: string; courierId: string; siteId: string; selected: Readonly<CourierCompletionReference>; key: string;
+  codParcelIds?: readonly string[];
 }>;
 
 export function handbackRequestEnvelope(original: HandbackRequestCommand) {
   const { selected, siteId, courierId, key } = original;
   if (!validCompletionReference(selected) || !deliveryUuid(siteId) || !deliveryUuid(courierId) || !deliveryUuid(key)) invalid();
+  const ids = original.codParcelIds;
+  if (ids !== undefined && (!Array.isArray(ids) || !ids.includes(selected.parcelId)
+    || !ids.every(deliveryUuid) || new Set(ids).size !== ids.length)) invalid();
   return { path: `/api/v1/courier/delivery-assignments/${selected.assignmentId}/parcels/${selected.parcelId}/handback-request`,
     headers: { 'Idempotency-Key': key, 'If-Match': `"${selected.assignmentVersion}"` },
     body: JSON.stringify({ siteId, shipmentId: selected.shipmentId }) };
@@ -26,9 +30,10 @@ export function handbackRequestEnvelope(original: HandbackRequestCommand) {
 export function handbackRequested(value: unknown, original: HandbackRequestCommand, stationVersion: number): HandbackSelection {
   const saved = selection(value, original.siteId, stationVersion);
   const expected = original.selected;
-  if (saved.parcels.length !== 1 || saved.parcels[0].parcelId !== expected.parcelId
-    || saved.parcels[0].assignmentId !== expected.assignmentId || saved.parcels[0].assignmentVersion !== expected.assignmentVersion
-    || [original.key, original.courierId, original.siteId, expected.parcelId, expected.shipmentId, expected.assignmentId].includes(saved.requestId)) invalid();
+  const ids = new Set(original.codParcelIds ?? [expected.parcelId]);
+  if (!ids.has(expected.parcelId) || saved.parcels.length !== ids.size || saved.parcels.some(parcel =>
+    !ids.has(parcel.parcelId) || parcel.assignmentId !== expected.assignmentId || parcel.assignmentVersion !== expected.assignmentVersion)
+    || ids.has(saved.requestId) || [original.key, original.courierId, original.siteId, expected.shipmentId, expected.assignmentId].includes(saved.requestId)) invalid();
   return saved;
 }
 

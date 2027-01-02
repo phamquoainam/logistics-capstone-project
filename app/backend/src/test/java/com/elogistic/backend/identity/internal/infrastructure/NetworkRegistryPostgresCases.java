@@ -66,9 +66,15 @@ final class NetworkRegistryPostgresCases {
 
     private void pickupBookings(boolean browser) throws Exception { bookings(browser,false); }
     void roadBookings() throws Exception { bookings(false,true); }
+    void pickupRevocation() throws Exception { bookings(false,true,true); }
 
     private void bookings(boolean browser,boolean road) throws Exception {
+        bookings(browser,road,false);
+    }
+
+    private void bookings(boolean browser,boolean road,boolean revocation) throws Exception {
         boolean recovery=road && "true".equals(System.getenv("ARGOPOST_PICKUP_RECOVERY_TEST"));
+        if (revocation) assertTrue(recovery);
         boolean physical=road && ("true".equals(System.getenv("ARGOPOST_ROAD_FLOW_TEST")) || recovery);
         var realm = UUID.randomUUID();
         var password = PostgresTestcontainersSupport.password();
@@ -84,6 +90,13 @@ final class NetworkRegistryPostgresCases {
                 assertEquals(2, integration.migrate().migrationsExecuted);
                 integration.validate();
                 assertEquals(0, integration.migrate().migrationsExecuted);
+                if (revocation) {
+                    var forward=org.flywaydb.core.Flyway.configure().configuration(integration.getConfiguration())
+                            .target("127").load();
+                    assertEquals(1,forward.migrate().migrationsExecuted);
+                    forward.validate();
+                    assertEquals(0,forward.migrate().migrationsExecuted);
+                }
                 if (!physical) {
                     var config=integration.getConfiguration();
                     var locations=new ArrayList<>(Arrays.asList(config.getLocations()));
@@ -257,7 +270,7 @@ final class NetworkRegistryPostgresCases {
                 } else com.elogistic.backend.workflow.internal.PickupBookingPostgresCases.verify(source,customer,org,slot);
             }
             if (recovery) {
-                LinehaulSourceOrderingPostgresCases.pickupRecovery(fixture,source,password,customer,roadOrgs.getFirst());
+                LinehaulSourceOrderingPostgresCases.pickupRecovery(fixture,source,password,customer,roadOrgs.getFirst(),revocation);
             } else if (physical && LinehaulSourceOrderingPostgresCases.roadFlow(fixture,source,password,staff)==4) {
                 trackingChecks.forEach(Runnable::run);
                 System.out.println("ROAD_FLOW_POD=8 TRACKING=4 NOTICE=4");

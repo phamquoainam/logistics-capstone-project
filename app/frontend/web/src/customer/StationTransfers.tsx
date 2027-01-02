@@ -1,6 +1,7 @@
 import { refreshLinehaul } from './linehaul-refresh';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
+import { linkedRecord } from './operations-access';
 import { lifecycleStateLabel, manifestCode, tripUuid } from './linehaul-planning';
 import { useLinehaulSites } from './useLinehaulSites';
 import { operationsClient } from './operations-client';
@@ -37,9 +38,15 @@ async function readTripDriverOptions(code: string, trip: Trip, canPrepare: boole
 }
 
 export default function StationTransfers() {
+  const { state: hint } = useLocation();
   const { sites, site, setSite, clearSites, retrySites } = useLinehaulSites(
     operationsClient.listTransferSites,
-    code => { if (code) void load(code, {}, [undefined], 0); else setReading(false); },
+    code => {
+      const trip = linkedRecord(hint, operationsClient.currentSites().find(s => s.code === code)?.id);
+      if (code && trip) void open(trip, code);
+      else if (code) void load(code, {}, [undefined], 0);
+      else setReading(false);
+    },
     failure => { report(failure); setReading(false); },
   );
   const [page, setPage] = useState<LifecycleTripPage>(), [eligible, setEligible] = useState<TripEligiblePage>(), [drivers, setDrivers] = useState<TripDrivers>(), [detail, setDetail] = useState<Trip>();
@@ -116,11 +123,11 @@ export default function StationTransfers() {
     try {const result = await operationsClient.transferEligible(site, after);if (owner.active && turn === generation.current) setEligible(previous => ({ ...result, items: [...(previous?.items ?? []), ...result.items] }));}
     catch (e) {if (owner.active && turn === generation.current) report(e);}finally {if (owner.active && turn === generation.current) setReading(false);}
   }
-  async function open(id: string) {
+  async function open(id: string, code = site) {
     const turn = ++generation.current, owner = lifetime.current;setReading(true);setError('');setDetail(undefined);setDrivers(undefined);setEligible(undefined);setReceipt(undefined);setCreating(false);setDriver('');
     try {
-      const result = await operationsClient.readTransfer(site, id);
-      const current = await readTripDriverOptions(site, result, page?.canPrepare === true, () => owner.active && turn === generation.current);
+      const result = await operationsClient.readTransfer(code, id);
+      const current = await readTripDriverOptions(code, result, page?.canPrepare === true, () => owner.active && turn === generation.current);
       if (owner.active && turn === generation.current) {setDetail(current.trip);setDrivers(current.options);}
     }
     catch (e) {if (owner.active && turn === generation.current) report(e);}finally {if (owner.active && turn === generation.current) setReading(false);}

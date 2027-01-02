@@ -160,6 +160,18 @@ test('validates the entire original selection and confirmed load on both verbs',
   }
 });
 
+test('revoke keeps the original assignment and rejects an assignment receipt, foreign key or partial load', () => {
+  const replacement = { revoke: true as const, previousAssignmentId: assignmentId, previousAssignmentVersion: 1, reason: 'Đổi ca' };
+  const revoke = { ...attempt, selection: { ...selection, replacement } };
+  const saved = { ...selection, assignmentId, assignmentVersion: 2, revokedAt: assignmentTime, parcelCount: 2 };
+  expect(parsePickupReceipt(saved, revoke)).toEqual({ assignmentId, assignmentVersion: 2, revokedAt: assignmentTime, parcelCount: 2 });
+  expect(() => parsePickupReceipt(result, revoke)).toThrow();
+  for (const change of [{ operationKey: assignmentId }, { assignmentId: assignmentShipment }, { assignmentVersion: 1 },
+    { parcelCount: 1 }, { courierId: assignmentShipment }, { revokedAt: 'not a date' }, { revokedAt: item.end }, { reason: replacement.reason }]) {
+    expect(() => parsePickupReceipt({ ...saved, ...change }, revoke)).toThrow();
+  }
+});
+
 test('client uses only the current directory, exact cursor and original-key recovery', async () => {
   let current = station.id;
   const calls: string[] = [];

@@ -83,13 +83,15 @@ public interface FailedDeliveryReads {
         }
     }
 
-    enum Reason { UNREACHABLE, RECIPIENT_ABSENT, RECIPIENT_RESCHEDULED, REFUSED, WRONG_ADDRESS, SITE_INACCESSIBLE }
+    enum Reason { UNREACHABLE, RECIPIENT_ABSENT, RECIPIENT_RESCHEDULED, REFUSED, WRONG_ADDRESS, SITE_INACCESSIBLE,
+        INCOMPLETE_ADDRESS, DAMAGED, OTHER, COD_PAYMENT_REFUSED, COD_PAYMENT_UNAVAILABLE }
     enum ContactOutcome {
         NO_ANSWER, CONNECTION_FAILED, REACHED_WITHOUT_CONFIRMATION,
-        RECIPIENT_CONFIRMED_ABSENCE, RECIPIENT_REQUESTED_RESCHEDULE, RECIPIENT_REFUSED
+        RECIPIENT_CONFIRMED_ABSENCE, RECIPIENT_REQUESTED_RESCHEDULE, RECIPIENT_REFUSED,
+        RECIPIENT_REFUSED_COD, RECIPIENT_UNABLE_TO_PAY_COD
     }
     enum SiteVerification {
-        NOT_VERIFIED, CLOSED_DOOR_ONLY, ADDRESS_UNCLEAR, WRONG_ADDRESS, INACCESSIBLE,
+        NOT_VERIFIED, CLOSED_DOOR_ONLY, ADDRESS_UNCLEAR, WRONG_ADDRESS, INACCESSIBLE, DAMAGED, OTHER,
         /** Courier reached the correct destination, tried contact and verified nobody eligible was present. */
         VERIFIED_ON_SITE_NO_ELIGIBLE_RECIPIENT
     }
@@ -113,16 +115,18 @@ public interface FailedDeliveryReads {
         public static VerifiedContact verify(ContactOutcome outcome, SiteVerification site) {
             Objects.requireNonNull(outcome);
             Objects.requireNonNull(site);
-            if (site == SiteVerification.ADDRESS_UNCLEAR)
-                throw new IllegalArgumentException("ADDRESS_VERIFICATION_REQUIRED");
             Reason confirmed = switch (outcome) {
                 case RECIPIENT_CONFIRMED_ABSENCE -> Reason.RECIPIENT_ABSENT;
                 case RECIPIENT_REQUESTED_RESCHEDULE -> Reason.RECIPIENT_RESCHEDULED;
                 case RECIPIENT_REFUSED -> Reason.REFUSED;
+                case RECIPIENT_REFUSED_COD -> Reason.COD_PAYMENT_REFUSED;
+                case RECIPIENT_UNABLE_TO_PAY_COD -> Reason.COD_PAYMENT_UNAVAILABLE;
                 default -> null;
             };
             if (confirmed != null) {
-                if (site == SiteVerification.WRONG_ADDRESS || site == SiteVerification.INACCESSIBLE)
+                if (site == SiteVerification.WRONG_ADDRESS || site == SiteVerification.INACCESSIBLE
+                        || site == SiteVerification.ADDRESS_UNCLEAR || site == SiteVerification.DAMAGED
+                        || site == SiteVerification.OTHER)
                     throw new IllegalArgumentException("CONFLICTING_SITE_EVIDENCE");
                 return new VerifiedContact(outcome, site, confirmed);
             }
@@ -135,7 +139,9 @@ public interface FailedDeliveryReads {
                         throw new IllegalArgumentException("CONTACT_EVIDENCE_INSUFFICIENT");
                     yield Reason.UNREACHABLE;
                 }
-                case ADDRESS_UNCLEAR -> throw new IllegalArgumentException("ADDRESS_VERIFICATION_REQUIRED");
+                case ADDRESS_UNCLEAR -> Reason.INCOMPLETE_ADDRESS;
+                case DAMAGED -> Reason.DAMAGED;
+                case OTHER -> Reason.OTHER;
             };
             return new VerifiedContact(outcome, site, reason);
         }
@@ -168,7 +174,8 @@ public interface FailedDeliveryReads {
             if (!courierConfirmed || contact == null || contact.reason != reason)
                 throw new IllegalArgumentException("UNVERIFIED_ATTEMPT");
             boolean historical = failure.source().policy().equals(HISTORICAL_POLICY);
-            if (historical != (contact.outcome == null) || historical && reason == Reason.SITE_INACCESSIBLE)
+            if (historical != (contact.outcome == null) || historical && !java.util.Set.of(Reason.RECIPIENT_ABSENT,
+                    Reason.REFUSED, Reason.RECIPIENT_RESCHEDULED, Reason.UNREACHABLE, Reason.WRONG_ADDRESS).contains(reason))
                 throw new IllegalArgumentException("INCOMPATIBLE_CONTACT_EVIDENCE");
         }
 

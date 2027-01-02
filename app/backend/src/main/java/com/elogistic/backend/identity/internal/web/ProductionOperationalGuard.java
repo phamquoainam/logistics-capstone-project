@@ -163,7 +163,8 @@ public final class ProductionOperationalGuard extends OncePerRequestFilter {
         if (path.contains("/pickup-requests")) {
             return pickupAssignment.getAsBoolean() && switch (method) {
                 case "POST" -> path.matches(PICKUP_ASSIGNMENT)
-                        || (query == null && path.matches(PICKUP_ASSIGNMENT + "/reassign(?:/lookup)?")
+                        || (query == null && (path.matches(PICKUP_ASSIGNMENT + "/reassign(?:/lookup)?")
+                            || "TEST".equals(environment) && path.matches(PICKUP_ASSIGNMENT + "/revoke(?:/lookup)?"))
                             && pickupReassignment.getAsBoolean());
                 case "GET" -> path.matches(PICKUP_REQUESTS)
                         || path.matches(PICKUP_REQUESTS + "/" + PATH_UUID + "/couriers")

@@ -12,13 +12,18 @@ export function OrganizationDownloads({ context, data, query, selected, onLabelR
   const chosen = selected.length ? data.items.filter(i => selected.includes(i.record.shipment.id)) : data.items;
   const canExport = chosen.length > 0 && (!selected.length || chosen.length === selected.length) && chosen.every(i => i.allowedActions.includes('EXPORT'));
   const canPii = chosen.length > 0 && chosen.every(i => i.allowedActions.includes('EXPORT_PII'));
-  const canFiltered = canExport;
+  const canFiltered = canExport && !query.has('journey') && query.get('handover') !== 'PICKUP';
   const canLabel = selected.length > 0 && chosen.length === selected.length && chosen.every(i => i.allowedActions.includes('READ_LABEL'));
   async function exportFile(format: 'csv' | 'xlsx') {
     const run = lifecycle.current, generation = run.generation, identity = customerClient.getSnapshot(); if (run.running || !canExport || pii && !canPii || scope === 'filtered' && !canFiltered) return;
     run.running = true; setBusy(true); setError(''); setNotice('');
     try {
-      const result = await customerClient.exportOrganizationShipments(context, query, pii, scope === 'filtered' ? undefined : chosen.map(i => i.record.shipment.id));
+      const filters = new URLSearchParams(query);
+      if (scope === 'page') {
+        filters.delete('journey');
+        if (filters.get('handover') === 'PICKUP') filters.delete('handover');
+      }
+      const result = await customerClient.exportOrganizationShipments(context, filters, pii, scope === 'filtered' ? undefined : chosen.map(i => i.record.shipment.id));
       if (!run.active || run.generation !== generation || customerClient.getSnapshot() !== identity) return;
       const rows = [['ARGOPOST LOCAL/TEST SIMULATION — Không phải chứng từ thương mại'], ['Doanh nghiệp', context.displayName], ['Phạm vi', scope === 'filtered' ? 'Toàn bộ kết quả phù hợp (tối đa 200)' : 'Các vận đơn đã chọn / trang hiện tại'], ['Số vận đơn', String(result.rowCount)], ['Thời điểm', result.generatedAt], result.columns.map(k => names[k]), ...result.rows];
       let blob: Blob;

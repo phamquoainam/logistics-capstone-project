@@ -257,7 +257,10 @@ class FailedDeliveryPolicyTests {
                             () -> new AttemptEvidence(first, wrong, contact, true, failedAt));
                 }
             }
-            assertThrows(IllegalArgumentException.class, () -> VerifiedContact.verify(outcome, SiteVerification.ADDRESS_UNCLEAR));
+            var unclear=VerifiedContact.verify(outcome, SiteVerification.ADDRESS_UNCLEAR);
+            assertTrue(unclear.absenceSource().isEmpty());
+            assertEquals(BLOCKED, reviewCurrent(first, new AttemptEvidence(first,Reason.INCOMPLETE_ADDRESS,
+                    unclear,true,failedAt),restrictions,failedAt));
         }
     }
 

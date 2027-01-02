@@ -1,5 +1,12 @@
 # Traceability Matrix (living document)
 
+### Goal 4.2B · Operations and Courier, isolated TEST
+
+- OPS-033. Under the existing Pickup assignment and reassignment switches, the scoped Dispatcher can POST `/api/v1/ops/sites/{siteId}/pickup-requests/{requestId}/assignments/revoke` and recover via `/revoke/lookup`. V127 retains the original assignment, customer reservation and custody. See `PickupAssignmentHttpTests`, `IdentityGrantApplicationTests.pickupAssignmentRevocationIsolated` and `pickup-dispatch.spec.ts`.
+- AND-038. The existing Courier parcel failure and receipt commands accept an optional note and requested time. A proposed time does not schedule delivery. V126 requires a complete uncollected COD group. Handback verification covers both eligible groups and legacy non-COD receipts. Returning custody to a station does not complete a return. See `CourierFailureReportingTests`, `JdbcCourierHandbacksTests` and `ShipmentJourneyTests`.
+- AND-049 and D04. The TEST correction switch requires case-specific assignments, original parties and current HOLD for a new correction. Resolution is independent of the two physical confirmations. See `UnifiedCorrectionDutiesTests`, `CorrectionBrowserAdmissionTests` and `ReconciliationJournalTests`. A simulated period transition proves journal logic only. Verify the same case through the following real period, settlement, simulated payout and statement before runtime acceptance.
+- The disposable PostgreSQL upgrade and booking checks are `unifiedCodPreservesTestBaseline` and `roadServiceBookingIsolated`. They do not establish cross-portal runtime acceptance. Integrated status pending.
+
 ### Goal 4 · Continuous operations on isolated TEST (2027-01-01)
 
 - Owner-approved exception for the isolated road demo. Apply `continuous-operations-test` V122 after V121 and opt in with `shipping.pilot.continuous-operations-enabled=true` only on the TEST/SANDBOX service-booking stack. Standard deployments omit both. No new grants or historical edits.

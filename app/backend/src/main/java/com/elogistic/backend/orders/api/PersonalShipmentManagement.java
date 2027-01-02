@@ -11,4 +11,7 @@ public interface PersonalShipmentManagement {
         public Page{items=List.copyOf(items);}
     }
     Page read(ShippingDrafts.Access access,Map<String,String> parameters);
+    default Page read(ShippingDrafts.Access access,Map<String,String> parameters,ShipmentJourneyFilter journey) {
+        throw new IllegalStateException("JOURNEY_FILTER_UNAVAILABLE");
+    }
 }

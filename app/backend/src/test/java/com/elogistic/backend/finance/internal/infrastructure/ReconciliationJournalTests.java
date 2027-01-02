@@ -383,6 +383,17 @@ public class ReconciliationJournalTests {
         env.setProperty("identity.finance-charges.enabled","true");
         env.setProperty("customer.rollout","SANDBOX");
         assertTrue(UnifiedCodConfiguration.demoCutoff(env));
+        String isolated="https://localhost:45443";
+        env.setProperty("G4_ORIGIN",isolated);
+        assertThrows(IllegalStateException.class,()->UnifiedCodConfiguration.demoCutoff(env));
+        env.setProperty("finance.unified.demo-cutoff-origin",isolated);
+        assertTrue(UnifiedCodConfiguration.demoCutoff(env));
+        for (String invalid:List.of("https://localhost:*","https://localhost:45443/","http://localhost:45443",
+                "https://localhost:45444","https://127.0.0.1:45443","https://localhost:24443")) {
+            env.setProperty("G4_ORIGIN",invalid);
+            env.setProperty("finance.unified.demo-cutoff-origin",invalid);
+            assertThrows(IllegalStateException.class,()->UnifiedCodConfiguration.demoCutoff(env));
+        }
         env.setProperty("G4_ORIGIN","https://localhost:34443");
         assertThrows(IllegalStateException.class,()->UnifiedCodConfiguration.demoCutoff(env));
         env.setProperty("finance.unified.demo-cutoff-origin","https://localhost:34443");
@@ -650,6 +661,10 @@ public class ReconciliationJournalTests {
         var cmd = reviewed();
         tx.execute(s -> close.close(closing,cmd));
         discrepancy = db.queryForObject("select case_id from finance.cod_discrepancy_revision",UUID.class);
+        correctionShiftFixture(cashier,dutyShift);
+    }
+
+    private void correctionShiftFixture(UUID cashier,UUID dutyShift) {
         db.update("update finance.cod_remittance_request set shift_id=?",dutyShift);
         db.update("""
             insert into finance.cod_cashier_shift_revision(shift_id,revision,station_id,cashier_id,starts_at,ends_at)
@@ -768,6 +783,10 @@ public class ReconciliationJournalTests {
     private UUID correctAndResolve(long amount, UUID deskActor) {
         correctionSchema(amount);
         attachPair();
+        return resolvePair(amount,deskActor);
+    }
+
+    private UUID resolvePair(long amount, UUID deskActor) {
         if (!deskActor.equals(cashier)) {
             correctionDesk = deskActor;
             correctionShift = randomUUID();
@@ -788,6 +807,56 @@ public class ReconciliationJournalTests {
     }
 
     private final CodReconciliationDay next = new CodReconciliationDay(day.date().plusDays(1),day.zone());
+
+    @Test void shortageCannotReopenEarlyPeriodAfterCorrection() { earlyCorrection(70); }
+    @Test void excessCannotReopenEarlyPeriodAfterCorrection() { earlyCorrection(120); }
+
+    private void earlyCorrection(long counted) {
+        collect();
+        submit(request,null,day.start());
+        count(request,counted,cashier);
+        attachPair();
+        closeSchema();
+        review(due,2,reviewer,false,true,false);
+        db.execute("ALTER TABLE finance.cod_reconciliation_period ADD demo_cutoff boolean default true");
+        journal=new JdbcReconciliationJournal(source,"TEST",null,new ReconciliationCutoffs(true));
+        var writer=new JdbcReconciliationClose(source,"TEST",day.zone(),withEvidence(),journal);
+        var at=day.cutoff().minusSeconds(600);
+        try {
+            testClock.set(at);
+            var original=reviewed(withEvidence());
+            var first=tx.execute(s -> writer.close(closing,original));
+            assertEquals(0,first.matchedVnd());
+            assertEquals("EXCLUDED",db.queryForObject("select outcome from finance.cod_reconciliation_line",String.class));
+            assertEquals("FINANCIAL_HOLD",db.queryForObject("select exclusion_reason from finance.cod_reconciliation_line",String.class));
+            discrepancy=db.queryForObject("select case_id from finance.cod_discrepancy_revision",UUID.class);
+            correctionShiftFixture(cashier,dutyShift);
+            testClock.set(at.plusSeconds(60));
+            var resolution=resolvePair(counted,cashier);
+            assertThrows(Conflict.class,()->tx.execute(s -> writer.close(closing,
+                    new Original(org,day.date(),randomUUID(),original.digest()))));
+            assertEquals(first,tx.execute(s -> writer.close(closing,original)));
+            assertEquals(1,db.queryForObject("select count(*) from finance.cod_reconciliation_period",Integer.class));
+            testClock.set(next.start().plusSeconds(5));
+            for (UUID item : new UUID[]{null,due})
+                db.update("insert into finance.cod_control_revision values(?,?,?,?,?,?,?,?,?,?,'TEST','DEC-19',1)",
+                        randomUUID(),reviewer,org,item,item==null?2:3,next.start(),next.cutoff().plusSeconds(1),false,false,false);
+            testClock.set(next.cutoff());
+            var daily=new JdbcReconciliationJournal(source,"TEST",null,new ReconciliationCutoffs(false));
+            var window=daily.window(closing.issued,next,null);
+            assertEquals(at,window.start());
+            var snapshot=tx.execute(s -> daily.reviewForClose(closing,org,window,withEvidence()));
+            assertEquals(Result.MATCHED,snapshot.entries().getFirst().result());
+            var cmd=new Original(org,next.date(),randomUUID(),snapshot.digest());
+            var secondWriter=new JdbcReconciliationClose(source,"TEST",day.zone(),withEvidence(),daily);
+            var second=tx.execute(s -> secondWriter.close(closing,cmd));
+            assertEquals(100,second.matchedVnd());
+            assertEquals(second,tx.execute(s -> secondWriter.close(closing,cmd)));
+            assertEquals(resolution,db.queryForObject("select discrepancy_id from finance.cod_reconciliation_line where period_id=?",
+                    UUID.class,second.period()));
+            assertEquals(100,db.queryForObject("select sum(matched_vnd) from finance.cod_reconciliation_period",Integer.class));
+        } finally { testClock.remove(); }
+    }
 
     @Test void matchesOnlyTheCorrectedShortageInTheNextPeriodAndReplaysTheSameRoster() {
         var relief = randomUUID();

@@ -147,6 +147,28 @@ class PickupAssignmentHttpTests {
         assertEquals(2, reads);
     }
 
+    @Test void revocationRequiresItsOriginalProofAndKeepsTheReasonPrivate() {
+        var http = new PickupReassignmentHttp(handler);
+        status(400, () -> http.revoke(site, request, post()));
+        status(400, () -> http.recoverRevocation(site, request, change(" ")));
+        String reason = "Shift ended";
+        expected = new Selection(target.station(), target.request(), target.courierId(), target.operationKey(),
+                new Replacement(saved.assignment(), reason, true));
+        result = new Receipt(expected, new Ref(saved.assignment().id(), 2), 2, saved.assignedAt());
+        var response = http.revoke(site, request, change(reason));
+        assertEquals(2, response.getBody().assignmentVersion());
+        assertEquals(saved.assignment().id(), response.getBody().assignmentId());
+        assertEquals("no-store", response.getHeaders().getCacheControl());
+        assertEquals(response, http.recoverRevocation(site, request, change(reason)));
+        var json = JsonMapper.builder().build().valueToTree(response.getBody());
+        assertTrue(json.has("revokedAt"));
+        assertFalse(json.has("assignedAt"));
+        assertFalse(json.toString().contains(reason));
+        assertEquals(1, writes);
+        assertEquals(1, reads);
+        assertEquals(1, actions);
+    }
+
     @Test void rejectsMissingAmbiguousOrUnadmittedReassignmentsBeforeDispatch() {
         var http = new PickupReassignmentHttp(handler);
         status(400, () -> http.reassign(site, request, post()));

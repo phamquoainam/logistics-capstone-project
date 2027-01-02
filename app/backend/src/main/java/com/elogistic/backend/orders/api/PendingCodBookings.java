@@ -47,6 +47,11 @@ public interface PendingCodBookings {
     /** Internal routing only. The workflow must supply both owning checks. The
      * candidate is never exposed before the corresponding live check succeeds. */
     interface Modes {
+        /** TEST only. Does not authorize an attempt: Dispatch still verifies each held release. */
+        default Optional<Booking> failureBooking(CourierDeliveryCompletions.Access actor,
+                                                  FailedDeliveryReads.Release release,Runnable verify) {
+            return Optional.empty();
+        }
         Mode verifyMode(CourierDeliveryCompletions.Access admission, StationParcelReads.Binding anchor,
                         Runnable verifyCodLoad, Runnable verifyReleasedParcel);
     }

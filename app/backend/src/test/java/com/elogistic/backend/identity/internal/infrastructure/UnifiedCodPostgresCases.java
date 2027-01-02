@@ -62,8 +62,33 @@ final class UnifiedCodPostgresCases {
             var continuous=add(road,"continuous-operations-test","122").load();
             continuous.migrate();
             continuous.validate();
-            install(db,continuous);
+            installOperations(db,install(db,continuous));
         }
+    }
+
+    private static Flyway installOperations(Database db, Flyway periods) {
+        var config=add(periods,"delivery-failure-test","126");
+        var params=new HashMap<>(periods.getConfiguration().getPlaceholders());
+        params.put("unifiedCodTestDatabase","wrong");
+        assertThrows(FlywayException.class,()->config.placeholders(params).load().migrate());
+        params.put("unifiedCodTestDatabase",db.name());
+        var failures=config.placeholders(params).load();
+        assertEquals(1,failures.migrate().migrationsExecuted);
+        failures.validate();
+        assertEquals(0,failures.migrate().migrationsExecuted);
+        var operations=Flyway.configure().configuration(failures.getConfiguration()).target("127").load();
+        assertEquals(1,operations.migrate().migrationsExecuted);
+        operations.validate();
+        assertEquals(0,operations.migrate().migrationsExecuted);
+        var jdbc=new JdbcTemplate(new DriverManagerDataSource(db.url(),db.runtime(),db.runtimePassword()));
+        assertTrue(jdbc.queryForObject("""
+            SELECT NOT has_function_privilege('orders.check_failure_group()','EXECUTE')
+              AND NOT has_table_privilege('orders.failed_delivery_attempt','UPDATE,DELETE,TRUNCATE,TRIGGER')
+              AND (SELECT count(*) FROM pg_trigger WHERE tgname='require_cod_group' AND tgdeferrable
+                    AND tginitdeferred AND tgenabled='O')=3
+              AND EXISTS(SELECT FROM pg_constraint WHERE conname='failure_proposal_window' AND convalidated)
+            """,Boolean.class));
+        return operations;
     }
 
     private static org.flywaydb.core.api.configuration.FluentConfiguration add(Flyway previous,String path,String target) {
@@ -175,7 +200,7 @@ final class UnifiedCodPostgresCases {
 
     // roadServiceBookingIsolated already provisioned verified TEST owners at V122.
     static Flyway migrate(Database db,Flyway continuous) throws SQLException {
-        var installed=install(db,continuous);
+        var installed=installOperations(db,install(db,continuous));
         try(var c=db.migrationConnection();var s=c.createStatement()) {
             s.execute("SET ROLE "+db.owner());
             UUID org,actor,member;

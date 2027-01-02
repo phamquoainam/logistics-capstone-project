@@ -667,7 +667,7 @@ describe('CUR-05 actions on the selected assignment', () => {
       expect.objectContaining({ method: 'GET' }));
   });
 
-  it('releases a replaced assignment only after a definitive lookup and reloads without reposting', async () => {
+  it.each(['replaced', 'revoked'])('releases a %s assignment only after a definitive lookup and reloads without reposting', async state => {
     const { screen, fetchImpl } = await mount({ ...response(), parcels: response().parcels.map(p => ({ ...p, scanId: null })) });
     await fireEvent.press(screen.getByText('Quét nhãn lấy hàng'));
     await fireEvent(screen.getByTestId('pickup-camera'), 'cameraReady');
@@ -685,9 +685,13 @@ describe('CUR-05 actions on the selected assignment', () => {
     expect(fetchImpl).toHaveBeenLastCalledWith(expect.stringContaining('/commands/' + id(11)),
       expect.objectContaining({ method: 'GET' }));
     expect(mockStorage.size).toBe(0);
-    fetchImpl.mockImplementationOnce(client({ ...page, items: [{ ...selected, assignmentId: id(88) }] }).fetchImpl);
+    fetchImpl.mockImplementationOnce(client({ ...page, items: state === 'revoked' ? [] : [{ ...selected, assignmentId: id(88) }] }).fetchImpl);
     await fireEvent.press(screen.getByText('Tải lại danh sách lấy hàng'));
-    expect(await screen.findByText('Xem nhiệm vụ')).toBeEnabled();
+    if (state === 'revoked') {
+      await screen.findByText('Bạn chưa có nhiệm vụ lấy hàng đang mở.');
+      expect(screen.queryByText('Xem nhiệm vụ')).toBeNull();
+      expect(screen.queryByText('Địa chỉ lấy hàng')).toBeNull();
+    } else expect(await screen.findByText('Xem nhiệm vụ')).toBeEnabled();
     expect(fetchImpl).toHaveBeenCalledTimes(5);
     expect(mockKey).toHaveBeenCalledTimes(1);
   });

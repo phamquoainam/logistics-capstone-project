@@ -25,7 +25,7 @@ import type { BusinessContext } from './business-data';
 export const pilotMoney = (amount: number) => amount.toLocaleString('vi-VN') + ' VND';
 function errorMessage(error: unknown) { const code = error instanceof CustomerApiError ? error.code : ''; return ({ PICKUP_SLOT_UNAVAILABLE: 'Khung giờ đã hết chỗ. Hãy cập nhật lịch và chọn giờ khác.', PICKUP_UNAVAILABLE: 'Chưa thể xác nhận lịch lấy hàng. Vui lòng kiểm tra kết quả.', PILOT_DISABLED: 'Pilot chưa được mở trong môi trường này.', UNSUPPORTED_ROUTE: 'Tuyến này không nằm trong bốn tuyến mô phỏng được hỗ trợ.', PARCEL_NOT_ELIGIBLE: 'Kiện hàng vượt giới hạn trọng lượng, kích thước hoặc chu vi của dịch vụ.', ORDINARY_GOODS_REQUIRED: 'Cần xác nhận hàng thông thường; pilot không nhận hàng cấm, nguy hiểm, dễ hỏng hoặc cần điều kiện đặc biệt.', PRECONDITION_STALE: 'Bản nháp đã thay đổi. Hãy tải lại và lấy báo giá mới.', QUOTE_EXPIRED: 'Báo giá đã hết hạn. Hãy lấy báo giá mới.', QUOTE_CONSUMED: 'Báo giá đã được sử dụng. Hãy kiểm tra danh sách vận đơn.', DRAFT_ALREADY_BOOKED: 'Bản nháp này đã được đặt. Hãy kiểm tra danh sách vận đơn.', IDEMPOTENCY_CONFLICT: 'Mã thao tác đã gắn với một yêu cầu khác.', RESOURCE_NOT_FOUND: 'Dữ liệu không còn khả dụng trong tài khoản này.', OUTCOME_UNKNOWN: 'Chưa xác định kết quả. Kiểm tra kết quả trước khi gửi thao tác mới.', RESPONSE_INVALID: 'Không xác thực được dữ liệu trả về.', VALIDATION_FAILED: 'Thông tin chưa hợp lệ. Hãy kiểm tra lại.' } as Record<string, string>)[code] ?? 'Không thể hoàn tất yêu cầu. Vui lòng thử lại sau.'; }
 
-export function PilotBookingPanel({ draft, onEdit, preferredRoute, business, existingQuoteId }: { existingQuoteId?: string; draft: ShippingDraft | BusinessPreparation; business?: BusinessContext; onEdit?: () => void; preferredRoute?: { originCode: string; destinationCode: string } }) {
+export function PilotBookingPanel({ draft, onEdit, preferredRoute, business, existingQuoteId, returnTo }: { returnTo?: string; existingQuoteId?: string; draft: ShippingDraft | BusinessPreparation; business?: BusinessContext; onEdit?: () => void; preferredRoute?: { originCode: string; destinationCode: string } }) {
   const [catalog, setCatalog] = useState<Omit<PilotCatalog, 'bookingEnabled'> & { bookingEnabled: boolean }>(), [loadError, setLoadError] = useState(''), [revision, setRevision] = useState(0), [origin, setOrigin] = useState(''), [destination, setDestination] = useState(''), [ordinary, setOrdinary] = useState(false);
   const [quote, setQuote] = useState<PilotQuoteView | BusinessQuoteView>(), [remaining, setRemaining] = useState(0), [busy, setBusy] = useState(false), [uncertain, setUncertain] = useState(false), [error, setError] = useState('');
   const [collectCash, setCollectCash] = useState(false);
@@ -123,6 +123,11 @@ export function PilotBookingPanel({ draft, onEdit, preferredRoute, business, exi
   const canBook = !busy && !uncertain && !!quote?.usable && !quoteProblem && remaining > 0
     && !invalidAmount && amount === quotedCash && ordinary && !!catalog?.bookingEnabled && issues.length === 0
     && !!quote.pickup === pickup && (!pickup || !!catalog.pickupEnabled);
+  function openShipment(id: string) {
+    const base = business ? '/merchant/' + business.organizationId : '/personal';
+    const back = business && returnTo ? '?' + new URLSearchParams({ returnTo }) : '';
+    navigate(base + '/shipments/' + id + back, { replace: true });
+  }
   async function book() {
     if (running.current || pending.current || !quote || !canBook || session !== customerClient.getSnapshot()) return;
     running.current = true;
@@ -138,7 +143,7 @@ export function PilotBookingPanel({ draft, onEdit, preferredRoute, business, exi
         throw new CustomerApiError('OUTCOME_UNKNOWN');
       if (mounted.current) {
         pending.current = undefined;
-        navigate((business ? '/merchant/' + business.organizationId : '/personal') + '/shipments/' + result.shipment.id, { replace: true });
+        openShipment(result.shipment.id);
       }
     } catch (error) {
       if (mounted.current) rejected(error);
@@ -179,7 +184,7 @@ export function PilotBookingPanel({ draft, onEdit, preferredRoute, business, exi
             || codAmountVnd !== request.amount || !sameQuoteSnapshot(request.accepted, shipment.quote) || !samePickup(bookedTime, request.pickup)) throw new CustomerApiError('RESPONSE_INVALID');
         if (mounted.current) {
           pending.current = undefined;
-          navigate((business ? '/merchant/' + business.organizationId : '/personal') + '/shipments/' + shipment.id, { replace: true });
+          openShipment(shipment.id);
         }
       }
     } catch {

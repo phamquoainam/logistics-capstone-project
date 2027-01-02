@@ -43,7 +43,8 @@ export default function FinanceReviewActions({ client, expire, view }: {
       }
       setReceipt(result); setConfirmed(false);
     } catch (failure) {
-      if (failure instanceof CustomerApiError && failure.status === 401) expire();
+      if (failure instanceof CustomerApiError && failure.status === 401) { expire(); return; }
+      setConfirmed(false);
       setError(client.pendingReview() ? 'Chưa xác định được kết quả. Giữ yêu cầu này và tra biên nhận gốc trước khi tiếp tục.'
         : failure instanceof CustomerApiError && failure.status === 403 ? 'Bạn chưa có quyền hiện hành với hồ sơ này.'
           : failure instanceof CustomerApiError && failure.status === 409 ? 'Khóa gốc không khớp hồ sơ. Cần đối chiếu trước khi gửi tiếp.'
@@ -61,7 +62,13 @@ export default function FinanceReviewActions({ client, expire, view }: {
         <button className="ap-secondary" type="button" disabled={busy} onClick={() => void submit(true)}>
           {busy ? 'Đang tra cứu…' : 'Tra biên nhận gốc'}</button></header>
     </section> : <form onSubmit={event => { event.preventDefault(); void submit(false); }}>
-      <fieldset className="fc-filters" disabled={busy}>
+      <p id="review-source">{kind === 'FREIGHT'
+        ? 'Tra mã nghĩa vụ trong Nghĩa vụ cước → Xem chi tiết. Dùng biên nhận đối chứng số dư và phiên bản trên hồ sơ được giao.'
+        : kind === 'RESOLVE'
+          ? 'Dùng mã hồ sơ gốc và biên nhận của bước thứ hai. Với tiền thiếu, dùng biên nhận thu ngân nhận tiền nộp bù. Với tiền thừa, dùng biên nhận nhân viên giao hàng xác nhận đã nhận lại tiền.'
+          : 'Đối chiếu mã hồ sơ và phiên bản trên phân công với chứng từ độc lập của cùng người hưởng.'}
+        {' '}Lấy mã thao tác từ phân công. Nếu mất phản hồi, giữ nguyên các mã và tra biên nhận gốc.</p>
+      <fieldset className="fc-filters" disabled={busy} aria-describedby="review-source">
         <legend>Chọn hồ sơ cần xác nhận</legend>
         <label>Nghiệp vụ<select value={kind} onChange={event => {
           const selected = event.target.value;
@@ -98,7 +105,7 @@ export default function FinanceReviewActions({ client, expire, view }: {
     {error && <p role="alert">{error}</p>}
     {receipt && <section className="rc-period rc-document" aria-label="Biên nhận xác nhận Finance">
       <header><div><h3 role="status">Đã có biên nhận xác nhận</h3>
-        {kind === 'RESOLVE' && <p>Đã xử lý chênh lệch. Không tự đối soát lại.</p>}</div>
+        {kind === 'RESOLVE' && <p>Đã xử lý chênh lệch. Khoản tiền vẫn cần quyết định kiểm soát mới để gỡ tạm giữ và xét vào kỳ sau.</p>}</div>
         {receipt.approvedVnd && <strong>{new Intl.NumberFormat('vi-VN').format(BigInt(receipt.approvedVnd))} ₫</strong>}</header>
       <dl className="fg-record">
         {target && <div><dt>{kind === 'FREIGHT' ? 'Nghĩa vụ cước' : 'Hồ sơ gốc'}</dt><dd>{target}</dd></div>}

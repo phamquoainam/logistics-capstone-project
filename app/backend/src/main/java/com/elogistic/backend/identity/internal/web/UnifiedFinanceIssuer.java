@@ -1,6 +1,7 @@
 package com.elogistic.backend.identity.internal.web;
 
 import com.elogistic.backend.identity.api.finance.CashierAdmission;
+import com.elogistic.backend.identity.api.finance.CorrectionAdmission;
 import com.elogistic.backend.identity.api.finance.FinanceDutyAdmission;
 import com.elogistic.backend.identity.api.staff.StaffRequestContext;
 import com.elogistic.backend.identity.internal.FinanceDutyBinding;
@@ -25,7 +26,7 @@ import tools.jackson.databind.json.JsonMapper;
 @org.springframework.stereotype.Component
 @org.springframework.context.annotation.Profile("customer & identity & postgres & test & !production & !prod & !demo & !migration")
 @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name="shipping.pilot.unified-cod-enabled", havingValue="true")
-final class UnifiedFinanceIssuer implements FinanceDutyAdmission {
+final class UnifiedFinanceIssuer implements FinanceDutyAdmission, CorrectionAdmission {
     private static final JsonMapper JSON = JsonMapper.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS, DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES,
                     DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES, DeserializationFeature.FAIL_ON_MISSING_CREATOR_PROPERTIES)
@@ -127,6 +128,31 @@ final class UnifiedFinanceIssuer implements FinanceDutyAdmission {
                     || !roster.equals(read())) throw denied();
             duty.check(now);
         });
+    }
+
+    @Override public CashierAdmission cashier(StaffRequestContext.Request request, UUID station,
+                                               CashierAdmission.Operation operation, UUID key) {
+        var action=FinanceAction.valueOf("CORRECTION_"+operation.name());
+        return new CashierAdmission() {
+            public <T> T execute(String encoded, UUID id, Function<Session,T> work) {
+                if (!request.requestId().equals(id) || !request.encodedAccess().equals(encoded)) throw denied();
+                return guard.beneficiaryFinance(request,station,action,key,work);
+            }
+        };
+    }
+
+    @Override public void retainDistinct(Object resource, UUID actor, boolean courier, List<UUID> participants) {
+        var roster=read();
+        roster.distinct(actor,participants);
+        java.util.function.Consumer<Instant> check=instant->{
+            if (!"true".equals(environment.getProperty("finance.reconciliation.corrections.enabled"))
+                    || !"true".equals(environment.getProperty("shipping.pilot.unified-cod-enabled"))
+                    || !"TEST".equals(environment.getProperty("shipping.pilot.environment"))
+                    || !"SANDBOX".equals(environment.getProperty("customer.rollout"))
+                    || !roster.equals(read())) throw denied();
+        };
+        if (courier) binding.retainCourier(resource,roster.database(),roster.realm(),actor,check);
+        else binding.retain(resource,roster.database(),roster.realm(),actor,check);
     }
 
     @Override public <T> T execute(StaffRequestContext.Request request,Target target,Function<Proof,T> work) {

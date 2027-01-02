@@ -75,7 +75,7 @@ public final class JdbcCourierHandbackRecovery {
             var row = snapshot.row();
             return new CourierHandback.ConfirmationEvidence(new StoredConfirmation(row.id(), row.request(),
                     row.shipmentId(), row.courierId(), row.station(), row.itemCount(), row.environment(),
-                    row.operationKey(), row.confirmedAt()), snapshot.verifiedNonCod());
+                    row.operationKey(), row.confirmedAt()), snapshot.verifiedHandbackTerms());
         };
         var history = CourierHandback.recordedHistory(scope, resource, command, source, orders);
         var recovered = CourierHandback.recover(scope, command, history, resource);

@@ -201,7 +201,7 @@ public final class JdbcCourierDeliveryCompletions implements CourierDeliveryComp
                     if(!actor.actor().equals(released.courierId())||!admitted.site().equals(released.siteId())||!admitted.movement().equals(released.releaseMovementId())||admitted.custody()!=released.currentCustodyVersion())throw fail(AUTHORITY_REQUIRED);}
                 private void newWrite(ReleasedProof released){
                     if(mutated[0]||header(binding).version()!=version||version!=1)throw fail(PRECONDITION_STALE);
-                    if(failures!=null&&bookingModes.bookingGroup(binding).isEmpty()&&!failures.completionOpen(resource.holder(),new FailedDeliveryReads.Release(
+                    if(failures!=null&&(bookingModes.bookingGroup(binding).isEmpty()||failures.supportsCodFailures())&&!failures.completionOpen(resource.holder(),new FailedDeliveryReads.Release(
                             binding,new FailedDeliveryReads.Revision(ref.assignmentId(),ref.assignmentVersion()),
                             actor.actor(),admitted.movement(),admitted.custody()),released))throw fail(STATE_CONFLICT);
                 }

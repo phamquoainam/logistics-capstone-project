@@ -27,6 +27,7 @@ public final class FirstPickupAssignment {
                     || !station.equals(selected.station().id())) throw unavailable();
         }
         public long version() { return replacement == null ? 1 : replacement.previous().version() + 1; }
+        public boolean revoking() { return replacement != null && replacement.revoke(); }
     }
 
     public sealed interface Lookup permits Receipt, Missing {}
@@ -48,6 +49,7 @@ public final class FirstPickupAssignment {
         SiteDetail station();
         /** Append the assignment, items and audit atomically. No custody write. */
         void insert(UUID key, Choice choice);
+        default void revoke(UUID key, Choice choice) { throw unavailable(); }
     }
 
     /** Caller rolls back any exception and exposes the receipt only after commit. */
@@ -55,6 +57,13 @@ public final class FirstPickupAssignment {
         var prior = recover(store, resource, key, choice);
         if (prior instanceof Receipt original) return original;
         if (prior != Missing.VERIFIED_UNUSED) throw unavailable();
+        if (choice.revoking()) {
+            requireHistory(store, choice, choice.version() - 1);
+            store.revoke(key, choice);
+            if (!(recover(store, resource, key, choice) instanceof Receipt saved)) throw unavailable();
+            requireHistory(store, choice, 0);
+            return saved;
+        }
 
         var result = PickupAssignmentPolicy.currentForAssignment(orders, store, resource, choice.selected(),
                 choice.station(), choice.courier(), () -> {
@@ -84,7 +93,7 @@ public final class FirstPickupAssignment {
         if (!(row instanceof Receipt saved) || !key.equals(saved.key()) || saved.original() == null
                 || saved.assignment() == null || saved.assignment().version() != saved.original().version()
                 || saved.original().replacement() != null
-                    && saved.original().replacement().previous().id().equals(saved.assignment().id())
+                    && saved.original().revoking() != saved.original().replacement().previous().id().equals(saved.assignment().id())
                 || saved.assignedAt() == null
                 || !saved.assignedAt().isBefore(saved.original().selected().slot().end())) throw unavailable();
         if (!choice.equals(saved.original())) throw new IllegalStateException("PICKUP_IDEMPOTENCY_CONFLICT");

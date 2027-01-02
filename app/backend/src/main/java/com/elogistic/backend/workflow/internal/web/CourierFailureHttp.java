@@ -71,7 +71,7 @@ public final class CourierFailureHttp {
                 var actor = courierAccess(courier, context);
                 var ref = new Revision(uuid(assignment), expected(http));
                 var operation = key(http);
-                var input = body(http, FIELDS, "SOURCE_UNAVAILABLE");
+                var input = body(http, FIELDS, Set.of("note","proposedAt"), "SOURCE_UNAVAILABLE");
                 var station = StationDeliveryReleaseHttp.uuid(input.get("siteId"));
                 var binding = new Binding(uuid(parcel), StationDeliveryReleaseHttp.uuid(input.get("shipmentId")));
                 var observed = observation(operation, binding, ref, input);
@@ -114,8 +114,17 @@ public final class CourierFailureHttp {
                 || !confirmed.asBoolean() || !input.get("reason").isString()
                 || !input.get("contactOutcome").isString() || !input.get("siteVerification").isString())
             throw problem(400, "VALIDATION_FAILED");
+        if (input.has("note") && !input.get("note").isString()
+                || input.has("proposedAt") && !input.get("proposedAt").isString())
+            throw problem(400, "VALIDATION_FAILED");
+        java.time.Instant proposed=null;
+        if (input.has("proposedAt")) {
+            try { proposed=java.time.Instant.parse(input.get("proposedAt").asString()); }
+            catch (java.time.DateTimeException invalid) { throw problem(400, "VALIDATION_FAILED"); }
+        }
         return new Observation(key, binding, ref, 1, Reason.valueOf(input.get("reason").asString()),
                 ContactOutcome.valueOf(input.get("contactOutcome").asString()),
-                SiteVerification.valueOf(input.get("siteVerification").asString()), true);
+                SiteVerification.valueOf(input.get("siteVerification").asString()), true,
+                input.has("note") ? input.get("note").asString() : null, proposed);
     }
 }

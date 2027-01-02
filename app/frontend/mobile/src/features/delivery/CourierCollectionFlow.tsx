@@ -30,7 +30,7 @@ type Turn = { id: symbol; sending: boolean; interrupted: boolean; parcel: boolea
 type Stage = { kind: 'loading' | 'failureReceipt' | 'nonCod' | 'posting' | 'unknown' }
   | { kind: 'done'; receipt?: MatchedCollection }
   | { kind: 'blocked'; message: string }
-  | { kind: 'photos'; due: string; total: number; otherMissing: number; next?: () => void }
+  | { kind: 'photos'; due: string; total: number; otherMissing: number; next?: () => void; refusal?: CourierCodQuery }
   | { kind: 'review'; source: CodReviewSource }
   | { kind: 'confirm'; turn: symbol; lookup: CourierCodLookup; query: CourierCodQuery; due: string; total: number };
 
@@ -39,6 +39,7 @@ class NotInForeground extends Error {}
 function explain(error: unknown, check = 'yêu cầu thu hộ') {
   if (error instanceof CourierApiError) {
     if (error.code === 'COD_RECEIPT_REQUIRED') return 'Đơn đã có lệnh thu. Quay lại danh sách để đối chiếu biên nhận.';
+    if (error.code === 'COD_FAILURE_RECEIPT_REQUIRED') return 'Đơn COD đã có báo cáo giao thất bại. Mở kiện đã báo để tra biên nhận. Không giao hoặc thu tiền.';
     if (error.status === 403) return 'Bạn không còn quyền thực hiện bước này tại trạm.';
     if (error.status === 401) return 'Phiên đã thay đổi. Hãy đăng nhập lại.';
     if (error.status === 412 || error.status === 404) return 'Phân công đã thay đổi. Quay lại và làm mới danh sách.';
@@ -74,9 +75,10 @@ export function CourierCollectionFlow({ assignments, releases, service, load, bi
         await assignments.restoreFailure(load, selected);
         if (!live()) return;
       }
-      // A transmitted non-COD observation can only be reconciled by its original
+      // A transmitted observation can only be reconciled by its original
       // receipt. Do not make this lookup depend on another collection preflight.
-      if (assignments.routesFailures && assignments.failureStatus(load, selected) === 'unknown') {
+      const saved = assignments.routesFailures ? assignments.failureStatus(load, selected) : null;
+      if (saved === 'unknown' || saved?.cod) {
         scope.parcel = true;
         setStage({ kind: 'failureReceipt' });
         return;
@@ -85,6 +87,7 @@ export function CourierCollectionFlow({ assignments, releases, service, load, bi
       if (!live()) return;
       if (mode === 'NON_COD') { scope.parcel = true; setStage({ kind: 'nonCod' }); return; }
       if (mode !== 'COD' || !releases) throw new Error('SOURCE_UNAVAILABLE');
+      if (saved) throw new CourierApiError({ status: 409, code: 'FAILURE_CONTEXT_CHANGED' });
       const owner = { origin, courierId, siteId };
       check = 'biên nhận trên thiết bị';
       await assignments.requireNoCodReceipt(owner, selected.shipmentId);
@@ -130,7 +133,9 @@ export function CourierCollectionFlow({ assignments, releases, service, load, bi
           onOpenParcel(nextId);
         } : undefined;
         scope.parcel = true;
-        setStage({ kind: 'photos', due, total, otherMissing: others.length, next });
+        const refusal = assignments.durableReceipts && assignments.canReportFailure(siteId)
+          && details.length === total && details.every(item => !item.acceptedPodId) ? query : undefined;
+        setStage({ kind: 'photos', due, total, otherMissing: others.length, next, refusal });
         return;
       }
       check = 'biên nhận giao hàng';
@@ -212,8 +217,10 @@ export function CourierCollectionFlow({ assignments, releases, service, load, bi
     }
   }
 
-  if (stage.kind === 'failureReceipt' || (stage.kind === 'nonCod' && assignments.canReportFailure(load.assignment.siteId))) {
+  if (stage.kind === 'failureReceipt' || (stage.kind === 'nonCod' && assignments.canReportFailure(load.assignment.siteId))
+    || (stage.kind === 'photos' && stage.refusal)) {
     return <CourierFailureReview key={[load.assignment.id, load.assignment.version, binding.shipmentId, binding.parcelId].join('/')}
+      cod={stage.kind === 'photos' && stage.refusal ? { query: stage.refusal, evidence: { ...stage, refresh: reload } } : undefined}
       receiptOnly={stage.kind === 'failureReceipt'} assignments={assignments} service={service} load={load} binding={binding} onClose={onClose} revealPod={revealPod} />;
   }
   if (stage.kind === 'nonCod' || stage.kind === 'photos') {

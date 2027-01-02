@@ -149,8 +149,10 @@ public final class ProductionFinanceChargesGuard extends OncePerRequestFilter {
             BooleanSupplier close, BooleanSupplier settlement, BooleanSupplier settlementHistory,
             BooleanSupplier settlementReceipt, BooleanSupplier settlementPrepare,
             BooleanSupplier settlementApprove, BooleanSupplier settlementPayout, BooleanSupplier controls,
-            BooleanSupplier reviews,BooleanSupplier freight, BooleanSupplier... resolutionEnabled) {
-        BooleanSupplier resolution=resolutionEnabled.length==1 ? resolutionEnabled[0] : ()->false;
+            BooleanSupplier reviews,BooleanSupplier freight, BooleanSupplier... exceptions) {
+        if (exceptions.length>2) throw new IllegalArgumentException();
+        BooleanSupplier resolution=exceptions.length>0 ? exceptions[0] : ()->false;
+        BooleanSupplier corrections=exceptions.length==2 ? exceptions[1] : ()->false;
         this.financeSwitches = Map.ofEntries(
                 Map.entry(ProductionStaffRequestAdmission.FinanceAction.READ, read),
                 Map.entry(ProductionStaffRequestAdmission.FinanceAction.PREVIEW, preview),
@@ -167,6 +169,9 @@ public final class ProductionFinanceChargesGuard extends OncePerRequestFilter {
                 Map.entry(ProductionStaffRequestAdmission.FinanceAction.REVIEW_RECEIPT, reviews),
                 Map.entry(ProductionStaffRequestAdmission.FinanceAction.RESOLVE, resolution),
                 Map.entry(ProductionStaffRequestAdmission.FinanceAction.RESOLUTION_RECEIPT, resolution),
+                Map.entry(ProductionStaffRequestAdmission.FinanceAction.CORRECTION_PREVIEW, corrections),
+                Map.entry(ProductionStaffRequestAdmission.FinanceAction.CORRECTION_CONFIRM, corrections),
+                Map.entry(ProductionStaffRequestAdmission.FinanceAction.CORRECTION_RECEIPT, corrections),
                 Map.entry(ProductionStaffRequestAdmission.FinanceAction.FREIGHT_APPROVE, freight),
                 Map.entry(ProductionStaffRequestAdmission.FinanceAction.FREIGHT_RECEIPT, freight));
         this.reconciliation = reconciliation;

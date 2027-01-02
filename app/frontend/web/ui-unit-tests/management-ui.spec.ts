@@ -31,7 +31,7 @@ async function fixture(context: BrowserContext, count = 45) {
 test('management reconciles KPI status and source pages through URL Back and Forward', async ({ page, context }) => {
   await fixture(context); await page.goto('/personal/shipments'); await expect(page.locator('.pm-table tbody tr')).toHaveCount(20);
   await expect(page.getByRole('button', { name: /Tổng vận đơn/ })).toContainText('45');
-  await expect(page.getByText('Danh sách theo lần tiếp nhận ban đầu; theo dõi các chặng mới trong Hành trình.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Cột tiếp nhận ghi nhận lần bàn giao đầu tiên. Mở Hành trình để xem từng kiện.', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: /Đã tiếp nhận tại Station/ }).click(); await expect(page).toHaveURL(/status=AT_STATION/);
   await expect(page.locator('.pm-results-heading')).toContainText('22 vận đơn'); await expect(page.getByRole('button', { name: /Tổng vận đơn/ })).toContainText('45');
   await page.getByRole('button', { name: 'Trang sau', exact: true }).click(); await expect(page.locator('.pm-table tbody tr')).toHaveCount(2);
@@ -48,16 +48,26 @@ test('advanced filters are sent together to Backend and reset page rather than h
   await expect(page.locator('#pc-filters')).toBeVisible();
   await page.getByLabel('Người nhận', { exact: true }).fill('Synthetic contact'); await page.getByLabel('Từ ngày', { exact: true }).fill('2026-11-02'); await page.getByLabel('Đến ngày', { exact: true }).fill('2026-11-02');
   await page.getByLabel('Trạng thái', { exact: true }).selectOption('AT_STATION'); await page.getByLabel('Dịch vụ', { exact: true }).selectOption('ROAD_STANDARD'); await page.getByLabel('Tuyến gửi hàng', { exact: true }).selectOption('SIM-A1/SIM-A2'); await page.getByLabel('Nghĩa vụ cước', { exact: true }).selectOption('UNPAID'); await page.getByLabel('Sắp xếp', { exact: true }).selectOption('FEE_DESC');
+  await page.getByRole('combobox', { name: 'Phương thức bàn giao' }).selectOption('DROP_OFF');
   await page.getByRole('button', { name: 'Tìm vận đơn', exact: true }).click(); await expect(page.locator('.pm-table tbody tr')).toHaveCount(8);
   await expect(page.locator('.pm-table tbody tr').first()).toContainText('68.000 ₫'); const p = reads.at(-1)!.searchParams;
-  expect(Object.fromEntries(p)).toMatchObject({ view: 'management', recipient: 'Synthetic contact', from: '2026-11-02', until: '2026-11-03', status: 'AT_STATION', service: 'ROAD_STANDARD', origin: 'SIM-A1', destination: 'SIM-A2', obligation: 'UNPAID', sort: 'FEE_DESC' }); expect(p.has('page')).toBe(false);
+  expect(Object.fromEntries(p)).toMatchObject({ view: 'management', handover: 'DROP_OFF', recipient: 'Synthetic contact', from: '2026-11-02', until: '2026-11-03', status: 'AT_STATION', service: 'ROAD_STANDARD', origin: 'SIM-A1', destination: 'SIM-A2', obligation: 'UNPAID', sort: 'FEE_DESC' }); expect(p.has('page')).toBe(false);
   await page.getByRole('button', { name: 'Xóa bộ lọc', exact: true }).click(); await expect(page.locator('.pm-results-heading')).toContainText('45 vận đơn');
 });
-test('nine categories distinguish Draft and unavailable lifecycle from an empty successful result', async ({ page, context }) => {
+test('journey categories request the server filter and preserve it across detail and paging', async ({ page, context }) => {
   const reads = await fixture(context); await page.goto('/personal/shipments'); await expect(page.locator('.pm-table tbody tr')).toHaveCount(20);
   const before = reads.length; await expect(page.getByRole('navigation', { name: 'Nhóm vận đơn' }).getByRole('link')).toHaveCount(9);
   await page.getByRole('navigation', { name: 'Nhóm vận đơn' }).getByRole('link', { name: 'Đơn nháp', exact: true }).click(); await expect(page.getByRole('heading', { name: 'Đơn nháp', exact: true })).toBeVisible(); await expect(page.getByRole('heading', { name: 'Bạn chưa có bản nháp', exact: true })).toBeVisible();
-  await page.getByRole('navigation', { name: 'Nhóm vận đơn' }).getByRole('link', { name: /Đang vận chuyển/ }).click(); await expect(page.locator('.pm-dependency')).toContainText('Carrier Transit'); await expect(page.locator('.pm-kpis')).toHaveCount(0); expect(reads.length).toBe(before);
+  await page.getByRole('navigation', { name: 'Nhóm vận đơn' }).getByRole('link', { name: /Đang vận chuyển/ }).click(); await expect(page.locator('.pm-kpis')).toHaveCount(0);
+  await expect.poll(() => reads.length).toBeGreaterThan(before);
+  expect(reads.at(-1)?.searchParams.get('journey')).toBe('TRANSIT');
+  await page.getByRole('button', { name: 'Trang sau' }).click();
+  await expect(page).toHaveURL(/journey=TRANSIT&page=1/);
+  await page.locator('.pm-code').first().click();
+  await page.getByRole('link', { name: 'Danh sách vận đơn', exact: true }).click();
+  await expect(page).toHaveURL(/journey=TRANSIT&page=1/);
+  await expect(page.locator('.pm-table tbody tr')).toHaveCount(20);
+  expect(reads.at(-1)?.searchParams.has('status')).toBe(false);
   await page.goto('/personal/action-required'); await expect(page.getByRole('heading', { name: 'Chưa có nguồn yêu cầu xử lý' })).toBeVisible(); await expect(page.getByRole('button', { name: /Sửa COD|Duyệt|Đồng ý/ })).toHaveCount(0);
   const summary = page.getByRole('button', { name: 'Quản lý', exact: true }); await summary.focus(); await page.keyboard.press('Enter'); await expect(page.getByRole('link', { name: 'Cước & Thanh toán', exact: true })).toBeHidden(); await page.keyboard.press('Enter'); await expect(page.getByRole('link', { name: 'Cước & Thanh toán', exact: true })).toBeVisible();
 });

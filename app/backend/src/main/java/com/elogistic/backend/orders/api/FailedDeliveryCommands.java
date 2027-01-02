@@ -8,6 +8,8 @@ import java.util.Objects;
 
 /** Internal Orders contract. Only a trusted workflow can issue proofs. No HTTP or runtime activation. */
 public interface FailedDeliveryCommands {
+    /** Only a TEST source with the complete whole-shipment failure guard installed. */
+    default boolean supportsCodFailures() { return false; }
     interface NewRelease {
         /** Only the winning two-sided confirmation, exact set and newly committed movement in this transaction. */
         void requireCurrent(Object resource);
@@ -30,13 +32,23 @@ public interface FailedDeliveryCommands {
     }
 
     record FailureInput(UUID originalKey, Release release, Revision expectedHistory, long completionVersion,
-                        Reason reason, ContactOutcome contact, SiteVerification site, boolean courierConfirmed) {
+                        Reason reason, ContactOutcome contact, SiteVerification site, boolean courierConfirmed,
+                        String note, Instant proposedAt) {
+        public FailureInput(UUID key, Release release, Revision history, long version, Reason reason,
+                            ContactOutcome contact, SiteVerification site, boolean confirmed) {
+            this(key, release, history, version, reason, contact, site, confirmed, null, null);
+        }
         public FailureInput {
             Objects.requireNonNull(originalKey);
             Objects.requireNonNull(release);
             Objects.requireNonNull(expectedHistory);
             Objects.requireNonNull(reason);
             VerifiedContact.verify(contact,site).requireReason(reason);
+            if (reason == Reason.OTHER && note == null || note != null && (note.isBlank() || note.length()>250
+                    || note.codePoints().anyMatch(Character::isISOControl) || note.contains("@")
+                    || note.matches(".*(?:[0-9][ .+-]*){8,}.*") || note.lines().count()!=1)
+                    || proposedAt != null && (reason != Reason.RECIPIENT_RESCHEDULED || proposedAt.getNano()%1000!=0))
+                throw new IllegalArgumentException("INVALID_FAILURE_EVIDENCE");
             if (!courierConfirmed || completionVersion != 1 || originalKey.equals(new UUID(0,0)))
                 throw new IllegalArgumentException("INVALID_FAILURE_INPUT");
         }

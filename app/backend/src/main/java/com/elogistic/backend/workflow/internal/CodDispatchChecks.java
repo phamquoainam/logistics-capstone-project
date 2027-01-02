@@ -87,6 +87,18 @@ public final class CodDispatchChecks {
         }
     }
 
+    void requireUncollected(PendingCodBookings.Booking booking,
+                            com.elogistic.backend.orders.api.CourierDeliveryCompletions.Access actor) {
+        local();
+        var selection=booking.selection();
+        if (!"TEST".equals(environment) || !environment.equals(actor.environment())
+                || !environment.equals(selection.environment())) throw unavailable();
+        var load=new BookedLoad(booking.shipment(),booking.organization(),booking.personalAccountId(),
+                booking.quote(),booking.operation(),environment,selection.policyVersion(),
+                new Money(selection.amountVnd(),selection.currency()),booking.parcels());
+        finance.requireUncollected(holder->{ actor.requireCurrent(holder); return load; });
+    }
+
     private void local() {
         if (!("LOCAL".equals(environment) || "TEST".equals(environment))) throw unavailable();
     }
