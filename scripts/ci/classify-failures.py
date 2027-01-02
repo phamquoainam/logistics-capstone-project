@@ -557,8 +557,8 @@ MAVEN_MAX_FILE_BYTES = 64 * 1024 * 1024
 MAVEN_MAX_READ_BYTES = 256 * 1024
 MAVEN_MAX_LINE_BYTES = 2048
 MAVEN_MAX_MARKERS = 4096
-# Includes the three Operations suites and JdbcSimulatedFreightRefundsTests.
-MAVEN_MAX_SUITES = 326
+# Includes 4.2B correction duties and admission, Handback terminal history and customer journey filters.
+MAVEN_MAX_SUITES = 330
 MAVEN_MAX_PENDING = 16
 MAVEN_MAX_OUTPUT_BYTES = 8192
 _MAVEN_SUITE = r'[A-Za-z_$][A-Za-z0-9_$]*(?:\.[A-Za-z_$][A-Za-z0-9_$]*)+'
